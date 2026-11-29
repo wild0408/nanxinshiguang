@@ -2,6 +2,7 @@ package com.wild0408.nanxinshiguang.ui.service
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,10 +45,12 @@ import com.haooz.softglass.backdrop.backdrops.LayerBackdrop
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.wild0408.nanxinshiguang.Destination
 import com.wild0408.nanxinshiguang.R
+import com.wild0408.nanxinshiguang.data.bulletin.BulletinItem
 import com.wild0408.nanxinshiguang.data.repository.PortalBindingState
 import com.wild0408.nanxinshiguang.ui.components.MainTabScaffold
 import com.wild0408.nanxinshiguang.ui.components.pressSpringClickable
 import com.wild0408.nanxinshiguang.ui.viewmodel.portal.PortalAccountViewModel
+import com.wild0408.nanxinshiguang.ui.viewmodel.service.BulletinViewModel
 import org.koin.compose.viewmodel.koinViewModel
 
 private val BoundGreen = Color(0xFF2E9E5B)
@@ -63,9 +67,11 @@ fun ServiceScreen(
     contentBackdrop: LayerBackdrop,
     onNavigate: (Destination) -> Unit,
     portalViewModel: PortalAccountViewModel = koinViewModel(),
+    bulletinViewModel: BulletinViewModel = koinViewModel(),
 ) {
     val portalState by portalViewModel.state.collectAsStateWithLifecycle()
     val profile by portalViewModel.profile.collectAsStateWithLifecycle()
+    val bulletinPreview by bulletinViewModel.previewState.collectAsStateWithLifecycle()
     val primary = NexioTheme.colorScheme.primary
 
     val serviceTiles = listOf(
@@ -234,6 +240,313 @@ fun ServiceScreen(
                             if (rowItems.size == 1) {
                                 Spacer(modifier = Modifier.weight(1f))
                             }
+                        }
+                    }
+                }
+            }
+
+            // 2.5 校园地图全宽入口卡片（位于 3×2 服务网格与信息公告之间）
+            item(key = "campus_map_banner") {
+                val iconShape = remember { ContinuousRoundedRectangle(12.dp) }
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .pressSpringClickable(pressedScale = 0.975f) {
+                            onNavigate(Destination.CampusMap)
+                        },
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(iconShape)
+                                .background(primary.copy(alpha = 0.12f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.map_24px),
+                                contentDescription = "校园地图",
+                                tint = primary,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                NexioText(
+                                    text = "校园地图",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = NexioTheme.colorScheme.onSurface,
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(primary.copy(alpha = 0.11f))
+                                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                                ) {
+                                    NexioText(
+                                        text = "校本部",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = primary,
+                                    )
+                                }
+                            }
+                            NexioText(
+                                text = "高清瓦片导览、400+ 地点检索与校内步行路线",
+                                fontSize = 12.sp,
+                                color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Icon(
+                            imageVector = NexioIcons.ChevronForward,
+                            contentDescription = null,
+                            tint = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+
+            // 3. 信息公告实时预览（固定 3 条，支持订阅优先展示，点击直达详情或全部列表）
+            item(key = "campus_bulletin_preview") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SmallTitle(text = "信息公告")
+                        if (bulletinPreview.hasSubscription) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(BoundGreen.copy(alpha = 0.14f))
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                            ) {
+                                NexioText(
+                                    text = "已订阅",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = BoundGreen,
+                                )
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable { onNavigate(Destination.Bulletin()) }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        NexioText(
+                            text = "全部",
+                            fontSize = 13.sp,
+                            color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                        Icon(
+                            imageVector = NexioIcons.ChevronForward,
+                            contentDescription = "查看全部公告",
+                            tint = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                BulletinPreviewCard(
+                    items = bulletinPreview.items.take(3),
+                    readIds = bulletinPreview.readIds,
+                    isLoading = bulletinPreview.isLoading,
+                    errorMessage = bulletinPreview.errorMessage,
+                    onRetry = bulletinViewModel::refreshPreview,
+                    onItemClick = { item ->
+                        bulletinViewModel.markRead(item.id)
+                        onNavigate(
+                            Destination.BulletinDetail(
+                                id = item.id,
+                                title = item.title,
+                                url = item.url,
+                                publisher = item.publisher,
+                                publishDate = item.publishDate,
+                                categoryLabel = item.categoryLabel,
+                            ),
+                        )
+                    },
+                    onOpenAll = { onNavigate(Destination.Bulletin()) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BulletinPreviewCard(
+    items: List<BulletinItem>,
+    readIds: Set<String>,
+    isLoading: Boolean,
+    errorMessage: String?,
+    onRetry: () -> Unit,
+    onItemClick: (BulletinItem) -> Unit,
+    onOpenAll: () -> Unit,
+) {
+    val primary = NexioTheme.colorScheme.primary
+    val pillShape = remember { ContinuousRoundedRectangle(6.dp) }
+    Card(modifier = Modifier.fillMaxWidth()) {
+        when {
+            items.isEmpty() && isLoading -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    repeat(3) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.9f)
+                                    .height(14.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(NexioTheme.colorScheme.secondaryContainer),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.5f)
+                                    .height(11.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(NexioTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)),
+                            )
+                        }
+                    }
+                }
+            }
+
+            items.isEmpty() && errorMessage != null -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    NexioText(
+                        text = errorMessage,
+                        fontSize = 13.sp,
+                        color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    NexioText(
+                        text = "重试",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = primary,
+                        modifier = Modifier
+                            .clickable(onClick = onRetry)
+                            .padding(start = 12.dp),
+                    )
+                }
+            }
+
+            items.isEmpty() -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenAll)
+                        .padding(horizontal = 16.dp, vertical = 18.dp),
+                ) {
+                    NexioText(
+                        text = "点击查看南信大最新校园公告",
+                        fontSize = 13.sp,
+                        color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
+            }
+
+            else -> {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    items.forEachIndexed { index, item ->
+                        val isRead = item.id in readIds
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onItemClick(item) }
+                                .padding(horizontal = 16.dp, vertical = 13.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            NexioText(
+                                text = item.title,
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp,
+                                fontWeight = if (isRead) FontWeight.Normal else FontWeight.Medium,
+                                color = if (isRead) {
+                                    NexioTheme.colorScheme.onSurfaceVariantSummary
+                                } else {
+                                    NexioTheme.colorScheme.onSurface
+                                },
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                if (item.categoryLabel.isNotBlank()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(pillShape)
+                                            .background(primary.copy(alpha = 0.11f))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    ) {
+                                        NexioText(
+                                            text = item.categoryLabel,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = primary,
+                                        )
+                                    }
+                                }
+                                val meta = listOfNotNull(
+                                    item.publisher.takeIf { it.isNotBlank() },
+                                    item.publishDate.takeIf { it.isNotBlank() },
+                                ).joinToString(" · ")
+                                NexioText(
+                                    text = meta,
+                                    fontSize = 12.sp,
+                                    color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                        if (index < items.lastIndex) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                                    .height(0.5.dp)
+                                    .background(NexioTheme.colorScheme.outline.copy(alpha = 0.2f)),
+                            )
                         }
                     }
                 }

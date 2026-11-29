@@ -44,9 +44,29 @@ sealed interface Destination {
     @Serializable data object Library : Destination
     @Serializable data object ElectricityCenter : Destination
     @Serializable data object BusMap : Destination
+    @Serializable data object CampusMap : Destination
     @Serializable data object PortalAccount : Destination
     @Serializable data object PortalBind : Destination
     @Serializable data object PortalQrScan : Destination
+
+    @Serializable
+    data class Bulletin(
+        val initialSubscribedTab: Boolean = false,
+    ) : Destination {
+        override val routeId: String get() = "Bulletin:$initialSubscribedTab"
+    }
+
+    @Serializable
+    data class BulletinDetail(
+        val id: String,
+        val title: String,
+        val url: String,
+        val publisher: String = "",
+        val publishDate: String = "",
+        val categoryLabel: String = "",
+    ) : Destination {
+        override val routeId: String get() = "BulletinDetail:$id"
+    }
 
     @Serializable
     data class AddEditCourse(

@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import com.wild0408.nanxinshiguang.data.portal.DailyScheduleAutoSync
+import com.wild0408.nanxinshiguang.service.BulletinNotificationScheduler
 import com.wild0408.nanxinshiguang.tool.AppStartupPreloader
 import com.wild0408.nanxinshiguang.tool.WallpaperPreloader
 import com.wild0408.nanxinshiguang.ui.NanxinApp
@@ -67,11 +68,28 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun parseDestination(intent: Intent?): Destination? {
-        val extra = intent?.getStringExtra("extra_destination")
-            ?: intent?.getStringExtra(ElectricityWidgetRenderer.EXTRA_DESTINATION)
+        val safeIntent = intent ?: return null
+        val extra = safeIntent.getStringExtra("extra_destination")
+            ?: safeIntent.getStringExtra(ElectricityWidgetRenderer.EXTRA_DESTINATION)
             ?: return null
         return when (extra) {
             ElectricityWidgetRenderer.DESTINATION_ELECTRICITY -> Destination.ElectricityCenter
+            BulletinNotificationScheduler.DESTINATION_BULLETIN -> Destination.Bulletin(initialSubscribedTab = true)
+            BulletinNotificationScheduler.DESTINATION_BULLETIN_DETAIL -> {
+                val url = safeIntent.getStringExtra(BulletinNotificationScheduler.EXTRA_BULLETIN_URL)
+                    ?: return Destination.Bulletin(true)
+                val title = safeIntent.getStringExtra(BulletinNotificationScheduler.EXTRA_BULLETIN_TITLE).orEmpty()
+                val id = safeIntent.getStringExtra(BulletinNotificationScheduler.EXTRA_BULLETIN_ID)
+                    ?: url.hashCode().toString()
+                Destination.BulletinDetail(
+                    id = id,
+                    title = title,
+                    url = url,
+                    publisher = safeIntent.getStringExtra(BulletinNotificationScheduler.EXTRA_BULLETIN_PUBLISHER).orEmpty(),
+                    publishDate = safeIntent.getStringExtra(BulletinNotificationScheduler.EXTRA_BULLETIN_DATE).orEmpty(),
+                    categoryLabel = safeIntent.getStringExtra(BulletinNotificationScheduler.EXTRA_BULLETIN_CATEGORY).orEmpty(),
+                )
+            }
             else -> null
         }
     }

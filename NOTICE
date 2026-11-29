@@ -65,10 +65,10 @@ removed from this repository.
 ================================================================================
 
 The NUIST academic overview, grade detail, electricity, labor score, exam schedule,
-free classroom, innovation credit and library catalogue/loans integrations were
-implemented against the publicly observable HTTP behaviour of the corresponding
-NUIST services. The request/response protocol was cross-checked against the public
-project below in order to verify field names and endpoints:
+free classroom, innovation credit, library catalogue/loans and campus bulletin
+integrations were implemented against the publicly observable HTTP behaviour of the
+corresponding NUIST services. The request/response protocol was cross-checked against
+the public project below in order to verify field names and endpoints:
 
   nuist-sta-app
     Repository: https://github.com/DuoHuo/nuist-sta-app

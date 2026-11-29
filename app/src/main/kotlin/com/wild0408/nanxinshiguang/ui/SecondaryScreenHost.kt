@@ -10,10 +10,14 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.wild0408.nanxinshiguang.Destination
 import com.wild0408.nanxinshiguang.R
+import com.wild0408.nanxinshiguang.data.bulletin.BulletinItem
 import com.wild0408.nanxinshiguang.ui.portal.PortalAccountScreen
 import com.wild0408.nanxinshiguang.ui.portal.PortalBindScreen
 import com.wild0408.nanxinshiguang.ui.portal.PortalQrScanScreen
+import com.wild0408.nanxinshiguang.ui.service.BulletinDetailScreen
+import com.wild0408.nanxinshiguang.ui.service.BulletinScreen
 import com.wild0408.nanxinshiguang.ui.service.BusMapScreen
+import com.wild0408.nanxinshiguang.ui.service.CampusMapScreen
 import com.wild0408.nanxinshiguang.ui.service.ElectricityCenterScreen
 import com.wild0408.nanxinshiguang.ui.service.ExamScheduleScreen
 import com.wild0408.nanxinshiguang.ui.service.FreeClassroomScreen
@@ -68,8 +72,25 @@ internal fun SecondaryScreenHost(
         Destination.ExamSchedule -> ExamScheduleScreen(onNavigate = onNavigate, onBack = onBack)
         Destination.FreeClassroom -> FreeClassroomScreen(onNavigate = onNavigate, onBack = onBack)
         Destination.Library -> LibraryScreen(onNavigate = onNavigate, onBack = onBack)
+        is Destination.Bulletin -> BulletinScreen(
+            onNavigate = onNavigate,
+            onBack = onBack,
+            initialSubscribedTab = destination.initialSubscribedTab,
+        )
+        is Destination.BulletinDetail -> BulletinDetailScreen(
+            item = BulletinItem(
+                id = destination.id,
+                title = destination.title,
+                url = destination.url,
+                categoryLabel = destination.categoryLabel,
+                publisher = destination.publisher,
+                publishDate = destination.publishDate,
+            ),
+            onBack = onBack,
+        )
         Destination.ElectricityCenter -> ElectricityCenterScreen(onBack)
         Destination.BusMap -> BusMapScreen(onBack)
+        Destination.CampusMap -> CampusMapScreen(onNavigate = onNavigate, onBack = onBack)
         Destination.PortalAccount -> PortalAccountScreen(onNavigate, onBack)
         Destination.PortalBind -> PortalBindScreen(onBack = onBack, onCompleted = onBack)
         Destination.PortalQrScan -> PortalQrScanScreen(onBack = onBack)
