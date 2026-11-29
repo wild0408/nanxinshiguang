@@ -696,6 +696,230 @@
     throw new Error("未找到「绑定当前设备」入口，请点击重试");
   }
 
+  // ---------- 二次身份验证原生桥接 ----------
+
+  function getAllSameOriginDocs() {
+    const docs = [document];
+    for (const frame of document.querySelectorAll("iframe")) {
+      try {
+        if (frame.contentDocument) docs.push(frame.contentDocument);
+      } catch (_) {}
+    }
+    return docs;
+  }
+
+  function findRecheckModal() {
+    for (const doc of getAllSameOriginDocs()) {
+      for (const modal of doc.querySelectorAll(".ivu-modal, .el-dialog, [role='dialog']")) {
+        if (!isVisible(modal)) continue;
+        const text = modal.textContent ?? "";
+        if (text.includes("身份验证") || (text.includes("登录密码") && text.includes("图形动态码"))) {
+          return modal;
+        }
+      }
+    }
+    return null;
+  }
+
+  function findBestRecheckCaptchaImg(modal) {
+    if (!modal) return null;
+    const candidates = Array.from(modal.querySelectorAll("img")).filter((img) => {
+      if (!isVisible(img)) return false;
+      const w = img.naturalWidth || img.getBoundingClientRect().width || 0;
+      const h = img.naturalHeight || img.getBoundingClientRect().height || 0;
+      return w >= 48 && h >= 16 && w / h >= 1.3;
+    });
+    if (candidates.length === 0) return null;
+    const keywordMatch = candidates.find((img) =>
+      /captcha|kaptcha|verify|valid|code|image/i.test(
+        `${img.getAttribute("src") ?? ""} ${img.className ?? ""} ${img.id ?? ""} ${img.alt ?? ""}`,
+      ),
+    );
+    if (keywordMatch) return keywordMatch;
+    candidates.sort((a, b) => {
+      const wa = a.naturalWidth || a.getBoundingClientRect().width || 0;
+      const wb = b.naturalWidth || b.getBoundingClientRect().width || 0;
+      return wb - wa;
+    });
+    return candidates[0];
+  }
+
+  function extractRecheckCaptchaDataUrl(modal) {
+    if (!modal) return "";
+    // 1. 优先匹配宽幅验证码 <img>（跳过密码眼睛/提示等小图标）
+    const img = findBestRecheckCaptchaImg(modal);
+    if (img) {
+      const src = img.getAttribute("src") || img.src || "";
+      if (src.startsWith("data:image/")) return src;
+      if (img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
+        const dataUrl = captureImgDataUrl(img);
+        if (dataUrl) return dataUrl;
+      }
+    }
+    // 2. <canvas> 验证码
+    for (const canvas of modal.querySelectorAll("canvas")) {
+      if (!isVisible(canvas) || canvas.width < 48 || canvas.height < 16) continue;
+      try {
+        const dataUrl = canvas.toDataURL("image/png");
+        if (dataUrl && dataUrl.startsWith("data:image/")) return dataUrl;
+      } catch (_) {}
+    }
+    // 3. CSS background-image: url("data:image/...")
+    for (const el of modal.querySelectorAll("div, span, a")) {
+      if (!isVisible(el)) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.width < 48 || rect.height < 16) continue;
+      const bg = getComputedStyle(el).backgroundImage || "";
+      const m = bg.match(/url\(["']?(data:image\/[^"')]+)["']?\)/i);
+      if (m && m[1]) return m[1];
+    }
+    return "";
+  }
+
+  function captureImgDataUrl(img) {
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0);
+      return canvas.toDataURL("image/png");
+    } catch (e) {
+      log(`captureImgDataUrl failed: ${e?.message ?? e}`);
+      return "";
+    }
+  }
+
+  function setVueInputValue(input, value) {
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
+    if (setter) {
+      setter.call(input, value);
+    } else {
+      input.value = value;
+    }
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  function collectVisibleErrorMessage(modal) {
+    const selectors = [
+      ".ivu-form-item-error-tip",
+      ".ivu-message-error .ivu-message-custom-content",
+      ".ivu-message-notice-content-text",
+      ".ivu-notice-desc",
+    ];
+    for (const sel of selectors) {
+      for (const el of document.querySelectorAll(sel)) {
+        if (!isVisible(el)) continue;
+        const text = el.textContent?.trim();
+        if (text) return text;
+      }
+    }
+    if (modal) {
+      for (const el of modal.querySelectorAll(".ivu-form-item-error-tip")) {
+        const text = el.textContent?.trim();
+        if (text) return text;
+      }
+    }
+    return "";
+  }
+
+  let recheckBridgeTimer = null;
+  let recheckBridgeActive = false;
+  let lastRecheckDataUrl = "";
+
+  function startRecheckBridge() {
+    stopRecheckBridge();
+    recheckBridgeActive = true;
+    lastRecheckDataUrl = "";
+
+    let loggedModalOnce = false;
+    const pollCaptcha = () => {
+      if (!recheckBridgeActive) return;
+      const modal = findRecheckModal();
+      if (!modal) return;
+      if (!loggedModalOnce) {
+        loggedModalOnce = true;
+        log(
+          `recheck modal found: imgs=${modal.querySelectorAll("img").length}, canvases=${modal.querySelectorAll("canvas").length}, inputs=${modal.querySelectorAll("input").length}`,
+        );
+      }
+      const dataUrl = extractRecheckCaptchaDataUrl(modal);
+      if (dataUrl && dataUrl !== lastRecheckDataUrl) {
+        lastRecheckDataUrl = dataUrl;
+        log(`recheck captcha captured (len=${dataUrl.length})`);
+        post("recheck_captcha", { imageDataUrl: dataUrl });
+      }
+    };
+
+    recheckBridgeTimer = setInterval(pollCaptcha, 300);
+    pollCaptcha();
+
+    globalThis.__nuistRefreshRecheckCaptcha = () => {
+      const modal = findRecheckModal();
+      const target = findBestRecheckCaptchaImg(modal) || modal?.querySelector("canvas");
+      if (target) {
+        lastRecheckDataUrl = "";
+        target.click();
+        setTimeout(pollCaptcha, 400);
+      }
+    };
+
+    globalThis.__nuistSubmitRecheck = (password, captcha) => {
+      const modal = findRecheckModal();
+      if (!modal) {
+        post("recheck_error", { message: "未检测到验证弹窗，请重试或切到网页手动完成" });
+        return;
+      }
+      const pwdInput = modal.querySelector('input[type="password"]');
+      const allInputs = Array.from(modal.querySelectorAll("input")).filter(
+        (el) => el.type !== "hidden" && el.type !== "checkbox" && el.type !== "radio",
+      );
+      const captchaInput = allInputs.find((el) => el !== pwdInput);
+      if (!pwdInput || !captchaInput) {
+        post("recheck_error", { message: "页面验证表单结构异常，请切到网页手动完成" });
+        return;
+      }
+
+      setVueInputValue(pwdInput, String(password ?? ""));
+      setVueInputValue(captchaInput, String(captcha ?? ""));
+
+      const confirmBtn =
+        Array.from(modal.querySelectorAll("button")).find((b) => b.textContent?.trim() === "确定") ||
+        modal.querySelector(".ivu-modal-footer .ivu-btn-primary");
+      if (!confirmBtn) {
+        post("recheck_error", { message: "未找到确认按钮，请切到网页手动完成" });
+        return;
+      }
+
+      lastRecheckDataUrl = "";
+      confirmBtn.click();
+
+      setTimeout(() => {
+        if (!recheckBridgeActive) return;
+        const stillOpen = findRecheckModal();
+        if (!stillOpen) return;
+        const errMsg = collectVisibleErrorMessage(stillOpen);
+        const freshDataUrl = extractRecheckCaptchaDataUrl(stillOpen);
+        if (freshDataUrl) lastRecheckDataUrl = freshDataUrl;
+        post("recheck_error", {
+          message: errMsg || "二次验证未通过，请核对图形动态码后重试",
+          imageDataUrl: freshDataUrl,
+        });
+      }, 1300);
+    };
+  }
+
+  function stopRecheckBridge() {
+    recheckBridgeActive = false;
+    if (recheckBridgeTimer) {
+      clearInterval(recheckBridgeTimer);
+      recheckBridgeTimer = null;
+    }
+    delete globalThis.__nuistRefreshRecheckCaptcha;
+    delete globalThis.__nuistSubmitRecheck;
+  }
+
   async function ensureVerified(bindButton) {
     // 从这一刻起，页面自己那套添加流程不可能真的完成：它的 finishRegister 会被拦掉。
     state.blockPageFinishRegister = true;
@@ -711,11 +935,13 @@
     postStatus("verifying");
     log(`click bind button to trigger verification (recheck code ${status?.code ?? "?"})`);
     const signal = waitForBindSignal(CONFIG.verifyWaitTimeoutMs);
+    startRecheckBridge();
     bindButton.click();
     try {
       await signal;
       log("verified");
     } finally {
+      stopRecheckBridge();
       state.interceptDeviceBinded = false;
     }
   }
