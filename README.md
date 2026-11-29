@@ -2,9 +2,9 @@
 
 <img src="docs/images/icon.png" width="88" align="right" alt="南信拾光图标">
 
-面向**南京信息工程大学（NUIST）**的课程表与校园信息工具，仅支持 Android。
+面向**南京信息工程大学（NUIST）**的纯 Android 原生课程表与校园信息工具。
 
-本项目基于[拾光课程表](https://github.com/ShiGuangSchedule/shiguangschedule)二次开发，在保留其课程表能力的基础上，针对 NUIST 教务系统与统一门户做了深度适配，并按双 UI 体系重构了视图层。
+本项目基于[拾光课程表](https://github.com/ShiGuangSchedule/shiguangschedule)二次开发。自 **v2.0.0** 起，工程全面重构为**纯 Android + NexioUI + SoftGlass** 统一设计体系，聚焦 NUIST 教务与校园服务深度集成，并优化冷启动并发预热实现首页秒开。
 
 > 本项目为社区维护的非官方项目，与南京信息工程大学及其官方信息系统没有隶属或授权关系。
 
@@ -16,50 +16,50 @@
 
 ## 简介
 
-- **课程表**：周课表与今日课表、多课表与作息方案、课程增删改与配色、课程提醒、桌面小组件。
-- **NUIST 教务与服务**：教务系统导入课程与成绩、成绩中心、学业概览、统一门户绑定、劳动积分、宿舍电费与趋势、校园公交实时地图。
-- **两套界面风格**：Material 3 与 Miuix（HyperOS 风格）可切换，共用同一份 ViewModel 与业务逻辑。
-- **本地优先**：课表、成绩、电费与设置主要保存在本机；门户通行密钥可导出为口令加密文件，换机后直接导入复用。
-- **开源**：Apache License 2.0，来源与修改声明见 [`NOTICE`](NOTICE)。
+- **纯 Android + NexioUI / SoftGlass 统一视觉**：原生液态玻璃底栏、悬浮渐进模糊顶栏、弹簧物理动效、原生滚轮弹窗与 `BlurBottomSheet`；支持自定义主题色、深浅色模式与材质等级。
+- **高效课程表与个性化**：今日课表与周课表、点击顶栏滚轮跳周、今日列柔和底带高亮、多课表与作息方案管理、课程增删改与自定义配色、壁纸背景压暗/高斯模糊实时预览、WCAG 深浅色自适应高对比课程文字、课程提醒、勿扰模式与 Android 桌面小组件。
+- **NUIST 统一门户与免密生态**：支持原生表单登录（含图形验证码、二次验证原生化与 WebView 无缝兜底）并自动注册本机 Passkey 通行密钥；支持**扫码登录电脑端统一身份认证**（离线 CameraX + ZXing 扫码弹窗，扫码后免密一键确认电脑登录）；通行密钥支持口令加密导入导出换机复用。
+- **完整校园服务套件**：
+  - **成绩中心**：教务成绩明细、学业概览（GPA/平均绩点）、劳动积分与**双创学分**一站式汇总与联动刷新；
+  - **考试安排**：教务排考时间/地点查询与今日课表 7 天内考前倒计时条；
+  - **空教室查询**：按日期、教学楼、节次与楼层多维筛选实时空闲教室；
+  - **图书馆**：免登录公开馆藏检索（关键词/书名/作者/ISBN）、书目封面与各分馆架位分布详情、统一门户免密查看「我的借阅」及到期提醒；
+  - **宿舍电费**：实时余量查询、历史账单与电费趋势图表、桌面电费小组件；
+  - **校园公交**：校园底图、站点与公交车辆实时位置。
+- **冷启动秒开与本地优先**：应用启动阶段并发预热设置、样式、壁纸与 Room 课表数据，首帧即完整课表；课表、成绩、考试、电费与双创数据均本地持久化（敏感数据加密存储）。
+- **开源协议**：Apache License 2.0，来源与修改声明见 [`NOTICE`](NOTICE)。
 
-当前版本 **1.0.8（versionCode 9）**，要求 Android 8.0（API 26）及以上，提供 `arm64-v8a`、`armeabi-v7a`、`x86_64` 三个 ABI 的独立 APK。
+当前版本 **2.0.0（versionCode 13）**，要求 Android 8.0（API 26）及以上，提供 `arm64-v8a`、`armeabi-v7a`、`x86_64` 三个 ABI 的独立 APK。
 
 ---
 
-## 功能
+## 功能一览
 
-### 课程表
+### 课程表与样式定制
 
-- 今日课表与周课表展示，多课表与作息方案管理
-- 课程增删改、周次调整与课程颜色自定义
-- 深色模式、配色主题与课表布局个性化
-- 课程提醒、勿扰模式与 Android 桌面小组件
+- **今日课表与周课表**：支持单双周/自定义周次、非本周弱化展示、重叠课程角标与详情弹窗、点击顶栏「第 X 周」滚轮快速跳周、当前周「今日」列淡色高亮。
+- **教务课表智能同步**：导入当前学期课表时自动保留用户自定义的课程配色与备注，并在同步完成后以变更摘要弹窗展示新增 / 调整 / 移除课程。
+- **外观与壁纸自定义**：5 列真实比例实时课表预览、卡片透明度 / 圆角 / 节高 / 字体缩放、自定义壁纸压暗遮罩（`0%–75%`）与高斯模糊（`0–24 dp`）；课程卡片文字基于 WCAG 相对亮度在深浅色与半透明背景下自动保持高对比可读。
+- **提醒与小组件**：上课前提醒、课中勿扰模式、系统日历同步（ICS 导出）以及多形态 Android 桌面课表 / 电费小组件。
 
-### NUIST 教务适配
+### 统一身份认证与安全
 
-- 通过 NUIST 教务系统 Web 导入课程数据，支持当前学期课程处理
-- 支持 NUIST 成绩导入与本地持久化，成绩中心默认显示当前学期，可切换学期并查看课程成绩详情
+- **原生表单登录 + Passkey 绑定**：本地按金智 IDS 规则加密后直连南信大统一认证（不保存明文密码），支持图形验证码点击刷新、二次身份校验原生化（自动复用内存密码）及一键切换网页 / 微信扫码兜底。
+- **扫码登录电脑端**：在「统一门户」页右上角拉起底部扫码弹窗，离线识别电脑端统一认证二维码，自动以本机 Passkey 完成核验并一键确认电脑端登录，支持手电筒与相册选图。
+- **换机迁移**：支持将本机 Passkey 凭据导出为口令加密 JSON 文件并在新设备一键导入。
 
-### 学业与校园服务
+### 教务与校园服务
 
-- 学业概览卡片：平均绩点、GPA、平均成绩等指标
-- 劳动积分总览与详情：总积分、理论劳动、生活劳动、服务劳动、专业劳动、竞赛积分及确认/归档状态
-- 劳动积分区分官方核算结果与活动页实时累计数据，实时数据可能早于官方核算，详情页分别标注来源
-- 统一门户账号绑定；宿舍电费查询与历史趋势图表
-- 校园公交：校园底图、站点与公交车辆实时位置，支持缩放拖拽与手动刷新（数据依赖校园公交平台接口）
+- **成绩中心**：整合学期成绩明细、学业概览（平均绩点、GPA、平均分）、劳动积分（官方核算与活动页实时累计分源标注）与**双创学分**（总学分、达标状态与认定明细）。
+- **考试安排**：拉取教务排考数据，展示最近一场考试倒计时主卡与即将考试 / 已结束分组，并在今日课表顶部自动提示未来 7 天内的考前倒计时。
+- **空教室查询**：支持今天 / 明天与滚轮日期选择、教学楼切换、五大节与楼层组合筛选及空/占矩阵展示。
+- **图书馆**：支持公开馆藏分页检索、查看书目编目详情 / 封面 / 各分馆阅览室架位与可借状态，以及绑定门户后的「我的借阅」与逾期/即将到期状态提醒。
+- **宿舍电费与校园公交**：宿舍电费余额、按时间正序整理的历史账单与趋势图；校园公交实时位置与站点地图。
 
 ### 数据与备份
 
-- JSON 课表导入导出、ICS 日历导出与系统日历同步、WebDAV 备份与恢复
-- 成绩写入本地 Room 数据库，重启后仍可查看；学业概览与劳动积分使用加密 DataStore 缓存
-- 查询失败时优先保留已有数据并在页面内提示；未绑定账号、暂无数据与服务异常分别提供对应入口
-
-### 界面风格
-
-- **Material 3**：`ui/material/<domain>`
-- **Miuix（HyperOS 风格）**：`ui/miuix/<domain>`，使用 Miuix 组件与主题
-
-两套界面共享 `ui/viewmodel/<domain>` 下的同一套状态与逻辑，切换风格不影响数据。
+- JSON 课表导入（支持弹窗内联新建课表）与导出、ICS 日历导出、WebDAV 云端配置 / 备份与二次确认恢复。
+- 课表与成绩写入本地 Room 数据库，门户凭据、学业概览、劳动积分、考试安排、双创学分与电费历史使用本地加密存储，断网或学校接口波动时优先保留本地缓存。
 
 ---
 
@@ -77,33 +77,30 @@
   <sub>小组件形态示意（素材取自上游项目）</sub>
 </p>
 
-图标设计稿为 [`docs/images/icon.svg`](docs/images/icon.svg)，全套启动图标（旧式方形、自适应背景/前景、Android 13+ 主题图标）由 [`tools/generate_launcher_icons.py`](tools/generate_launcher_icons.py) 一键生成。
+图标设计稿为 [`docs/images/icon.svg`](docs/images/icon.svg)，全套启动图标由 [`tools/generate_launcher_icons.py`](tools/generate_launcher_icons.py) 生成。
 
 ---
 
 ## 下载与安装
 
-前往 [Releases](https://github.com/wild0408/nanxinshiguang/releases) 下载与设备 ABI 对应的 APK（无法确定时优先选 `arm64-v8a`）。
+前往 [Releases](https://github.com/wild0408/nanxinshiguang/releases) 下载与设备 ABI 对应的 APK（主流安卓手机优先选 `arm64-v8a`）。
 
 ```powershell
-adb install -r nanxinshiguang-v1.0.11-arm64-v8a-release.apk
+adb install -r nanxinshiguang-v2.0.0-arm64-v8a-release.apk
 ```
 
-- `-r` 仅适用于同包名且签名兼容的已安装版本。Debug 与 Release 使用不同证书，不能互相覆盖；如需切换签名，先评估并备份应用数据，**不要为了安装而直接卸载现有应用**。
-- 旧版拾光课程表与本项目的 applicationId 不同，可分别安装。
+- `-r` 仅适用于同包名且签名兼容的已安装版本。Debug 与 Release 使用不同证书，不能互相覆盖；如需切换签名，请先导出备份课表与通行密钥，**不要为了安装而直接卸载现有应用**。
 - 本项目 Release 使用的证书 SHA-256 指纹：
 
 ```text
 C6:23:57:85:44:DF:D6:12:2E:8C:37:1E:D4:55:5A:CF:90:41:1A:FD:C0:4B:92:67:CC:D7:91:6B:76:3B:AA:3D
 ```
 
-安装或分发前可用 Android SDK 的 `apksigner verify --print-certs` 核对指纹。
-
 ---
 
 ## 构建与测试
 
-需要 **JDK 21** 与 **Android SDK**（compileSdk 37 / minSdk 26）。可用 Android Studio，或直接使用 Gradle Wrapper。
+需要 **JDK 21** 与 **Android SDK**（compileSdk 37 / minSdk 26）。
 
 ```powershell
 # 调试构建
@@ -112,15 +109,13 @@ C6:23:57:85:44:DF:D6:12:2E:8C:37:1E:D4:55:5A:CF:90:41:1A:FD:C0:4B:92:67:CC:D7:91
 # 单元测试
 ./gradlew.bat :app:testDebugUnitTest --no-daemon --console=plain
 
-# 仪器测试（需要已连接的设备或模拟器）
-./gradlew.bat :app:connectedDebugAndroidTest --no-daemon --console=plain
+# Release 构建（需配置签名环境变量，否则回退 debug 签名）
+./gradlew.bat :app:assembleRelease --no-configuration-cache --console=plain
 ```
 
-APK 按 ABI 分别输出到 `app/build/outputs/apk/debug/` 与 `app/build/outputs/apk/release/`，不提供通用 APK。
+APK 按 ABI 分别输出到 `app/build/outputs/apk/debug/` 与 `app/build/outputs/apk/release/`。
 
-### Release 签名
-
-本地 Release 构建需要在当前进程提供以下环境变量，缺失时签名配置不生效：
+### Release 签名环境变量
 
 | 环境变量 | 内容 |
 |---|---|
@@ -129,12 +124,6 @@ APK 按 ABI 分别输出到 `app/build/outputs/apk/debug/` 与 `app/build/output
 | `NANXINSHIGUANG_KEY_ALIAS` | `nanxinshiguang` |
 | `NANXINSHIGUANG_KEY_PASSWORD` | 私钥密码 |
 
-```powershell
-./gradlew.bat :app:assembleRelease --no-configuration-cache
-```
-
-不要把密钥库、密码或带密码的 Gradle 参数写入仓库与构建日志，也不要硬编码在脚本中；密钥库与可恢复的密码应分别离线备份。
-
 ---
 
 ## 技术栈与架构
@@ -142,89 +131,40 @@ APK 按 ABI 分别输出到 `app/build/outputs/apk/debug/` 与 `app/build/output
 | 方面 | 选型 |
 |---|---|
 | 语言与构建 | Kotlin 2.4.0、AGP 9.3.1、Gradle 版本目录（`gradle/libs.versions.toml`） |
-| UI | Compose Multiplatform 1.11.1、Compose Material 3、Miuix 0.9.4 |
-| 架构 | ViewModel + UiState，双 UI 层共用业务层 |
-| 依赖注入 | Koin 4.2.2（注解 + 编译器插件） |
-| 持久化 | Room 3、DataStore、`app/schemas/` 下的迁移文件 |
-| 网络与协议 | Ktor 3.5.2（CIO）、Wire 6.4.5、kotlinx.serialization |
-| 系统集成 | WorkManager、精确闹钟、桌面小组件、无障碍与通知 |
+| UI 与动效 | Jetpack Compose（Android 原生）、NexioUI、SoftGlass（Apache-2.0） |
+| 架构 | 纯 Android 单模块 MVVM（ViewModel + StateFlow + `AppStartupPreloader` 并发预热） |
+| 依赖注入 | Koin 4.2.2（Annotations + Compiler Plugin） |
+| 持久化 | Room 3、DataStore、Wire Proto、`app/schemas/` 迁移文件 |
+| 网络与扫码 | Ktor 3.5.2（CIO）、kotlinx.serialization、CameraX 1.4.2 + ZXing Core 3.5.3 |
+| 系统集成 | WorkManager、精确闹钟、AppWidget 桌面小组件、AboutLibraries 离线许可证 |
 
-工程为单模块多源集结构：
+工程目录结构：
 
-- `app/src/main/`：`AndroidManifest.xml`、Android 原生资源与 assets
-- `app/src/commonMain/`：跨平台业务逻辑、Proto 协议、共享 ViewModel/UiState 与 Material 3 界面
-- `app/src/androidMain/`：平台实现、系统组件集成（小组件、通知 Worker、精确闹钟）与 Miuix/HyperOS 视觉组件
-- `app/src/commonTest/`、`app/src/androidUnitTest/`、`app/src/androidTest/`：单元测试与仪器测试
+- `app/src/main/kotlin/`：纯 Android 业务逻辑、数据层、解析器、ViewModel、NexioUI 界面与系统集成
+- `app/src/main/proto/`：Wire Protobuf 协议定义
+- `app/src/main/res/` & `assets/`：Android 原生资源、`portal_passkey.js` 与离线许可证元数据
+- `app/src/test/`：JVM 单元测试（覆盖课表 diff、考试、空教室、双创、图书馆、扫码、对比度等解析与核心逻辑）
 - `app/schemas/`：Room schema 迁移文件
-- `tools/`：图标生成、更新日志生成等维护脚本
-- `docs/images/`：文档展示素材；`fastlane/metadata/`：发布元数据
-
----
-
-## 发布与维护
-
-- **版本号**：`versionCode` 单调递增，`versionName` 采用 `主版本.次版本.修订号`，在 `app/build.gradle.kts` 中维护。
-- **发布日志**：每个版本在 `fastlane/metadata/android/<locale>/changelogs/<versionCode>.txt` 提供更新说明，同时在 GitHub Releases 填写发布说明。
-- **GitHub Actions**：
-  - `Android CI Build`（手动触发）：使用 `Release-Signing` 环境中的 `KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD` Secrets 构建签名 Release，产物可下载。
-  - `需要审核的发布操作`（手动触发）：先展示发布参数供确认，再经 `Production-Release` 环境审批后发布到 GitHub Releases。
-  - `Check PR Source Branch`（PR 触发）：检查拉取请求的来源分支。
-  - Fork 仓库不会继承 Secrets 与环境审批配置，需自行配置后才能运行发布构建。
-- **更新日志**：`CHANGELOG.md` 由 [`tools/generate_changelog.py`](tools/generate_changelog.py) 从 GitHub Releases 汇总生成：
-  ```powershell
-  python tools/generate_changelog.py
-  ```
-
----
-
-## 更新日志
-
-各版本变更见 [`CHANGELOG.md`](CHANGELOG.md)；完整发布说明与安装包见 [Releases](https://github.com/wild0408/nanxinshiguang/releases)。
 
 ---
 
 ## 隐私与安全
 
-- 账号凭据仅用于访问用户主动使用的学校服务。
-- 成绩、课表和电费数据主要保存在本地设备。
-- 请勿提交真实账号、密码、通行密钥、Cookie、Token 或个人成绩数据。
-- 使用学校统一门户和教务系统时，请遵守学校信息系统的使用规则。
-
----
-
-## 参与开发
-
-欢迎提交 Issue、功能建议和代码改进。提交代码前请确认：
-
-1. 不包含真实账号、密码、Cookie、Token 或个人信息。
-2. 新增的第三方代码具有明确许可证，并保留必要的版权和归属信息。
-3. NUIST 接口相关改动经过脱敏，且不会绕过学校系统的安全校验。
-4. 提交前完成必要的构建和测试（含涉及网络与平台行为改动时的仪器测试）。
+- 账号凭据仅用于访问用户主动使用的学校服务，登录密码仅在本地内存即时加密直连校方认证服务，绝不落盘或上传第三方。
+- 课表、成绩、考试、电费与双创等数据主要保存在本地设备。
+- 请勿在 Issue 或 PR 中提交真实账号、密码、通行密钥、Cookie、Token 或个人隐私数据。
 
 ---
 
 ## 开源来源与许可证
 
-本项目是拾光课程表的派生项目。上游项目及本项目的主要代码使用 Apache License 2.0，许可证文本见 [`LICENSE`](LICENSE)，完整的来源与修改声明见 [`NOTICE`](NOTICE)。
+本项目是[拾光课程表](https://github.com/ShiGuangSchedule/shiguangschedule)的派生项目，采用 **Apache License 2.0** 许可协议（见 [`LICENSE`](LICENSE) 与 [`NOTICE`](NOTICE)）。
 
-- 上游主仓库：[ShiGuangSchedule/shiguangschedule](https://github.com/ShiGuangSchedule/shiguangschedule)（原组织名 XingHeYuZhuan）
-
-### 修改声明
-
-本仓库中源自上游项目的文件均已针对南信拾光专版做过修改（包与应用标识、单模块工程结构、Material 3 与 Miuix/Hyper 双 UI 层、NUIST 各项服务接入等），修改自 2025 年起由本仓库维护者进行。该声明对全仓库生效并随 `NOTICE` 一并保留；上游版权行与 Apache-2.0 许可证文本不得移除或替换。
-
-### 移植的第三方源码
-
-`app/src/androidMain/kotlin/com/kyant/` 下的源码移植自 Kyant 的 Backdrop / 连续圆角实现（[Kyant0/AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass)，`io.github.kyant0:backdrop`、`io.github.kyant0:shapes`，Apache-2.0，Copyright 2025 Kyant）。这些文件保留了上游版权与许可证头。
-
-### 接口参考的边界
-
-NUIST 学业概览、成绩明细、电费与劳动积分的请求协议参考了公开项目 [DuoHuo/nuist-sta-app](https://github.com/DuoHuo/nuist-sta-app)（核对至提交 `6e9f464`）。**该项目未声明任何开源许可证**，因此不得从其复制、翻译或改写源码；本项目仅基于可公开观察到的接口行为独立实现，后续如需引用其代码必须先解决许可问题。
-
-重新分发本项目或其衍生版本时，请保留 Apache-2.0 许可证、原作者版权和归属声明，一并附带 `NOTICE`，并在修改文件中说明修改内容。项目中使用的第三方依赖许可证可在应用内“开源许可证”页面查看，该页面由构建期生成的 AboutLibraries 元数据离线渲染。
+- **UI 与玻璃渲染依赖**：[NexioUI](https://github.com/HaoZai000/NexioUI) 与 [SoftGlass](https://github.com/HaoZai000/SoftGlass)（Apache-2.0），已移除旧版 Material 3 / Miuix 双 UI 层及 vendored `com.kyant` 源码。
+- **接口参考边界**：NUIST 学业概览、成绩、电费、劳动积分、考试安排、空教室、双创学分与图书馆的请求协议参考了公开项目 [DuoHuo/nuist-sta-app](https://github.com/DuoHuo/nuist-sta-app)（AGPL-3.0，与 Apache-2.0 不兼容，仅作公开协议核对参考，未复制、翻译或引入其任何源码，所有代码均为独立编写）。
 
 ---
 
 ## 免责声明
 
-本项目按现状提供，不保证学校接口持续可用，也不保证教务系统、统一门户或电费系统的响应格式长期不变。使用本项目产生的账号、数据和系统风险由使用者自行承担。
+本项目按现状提供，不保证学校接口持续可用，也不保证教务系统、统一门户、图书馆或电费系统的响应格式长期不变。使用本项目产生的账号、数据和系统风险由使用者自行承担。

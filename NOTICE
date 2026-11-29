@@ -31,8 +31,8 @@ Every file in this repository that originates from the upstream project has
 been modified and/or adapted for the NUIST edition. Modifications have been
 made by the maintainers of this repository since 2025 and include, among
 others: package and application identity changes
-(com.wild0408.nanxinshiguang), the single-module `app/` project layout, the
-Material 3 and Miuix/Hyper dual UI layers, and the NUIST-specific service
+(com.wild0408.nanxinshiguang), the single-module Android-only `app/` project
+layout, the unified NexioUI + SoftGlass UI layer, and the NUIST-specific service
 integrations (academic affairs import, grade center, academic overview,
 unified portal binding, dormitory electricity, labor score, campus bus map).
 
@@ -43,38 +43,39 @@ The upstream copyright notice and the Apache License 2.0 text are preserved in
 the `LICENSE` file and must not be removed or replaced.
 
 ================================================================================
-3. Bundled third-party source code
+3. Key UI and glass dependencies (Apache License 2.0)
 ================================================================================
 
-The following source code was ported into this repository and is retained with
-its original copyright and license header:
+The unified UI layer and glass rendering engine are consumed as published
+dependencies under the Apache License, Version 2.0:
 
-  Kyant Backdrop / continuous rounded rectangle implementation
-    Source files: app/src/androidMain/kotlin/com/kyant/
-    Upstream:     https://github.com/Kyant0/AndroidLiquidGlass
-    Artifacts:    io.github.kyant0:backdrop, io.github.kyant0:shapes
-                  (Maven Central)
-    Copyright 2025 Kyant
-    License:      Apache License, Version 2.0
+  NexioUI
+    Repository: https://github.com/HaoZai000/NexioUI
+    License:    Apache License, Version 2.0
+
+  SoftGlass
+    Repository: https://github.com/HaoZai000/SoftGlass
+    License:    Apache License, Version 2.0
+
+Previously vendored `com.kyant` source files and Miuix UI layers have been
+removed from this repository.
 
 ================================================================================
 4. Interface references (no third-party source code copied)
 ================================================================================
 
-The NUIST academic overview, grade detail, electricity and labor score
-integrations were implemented against the publicly observable HTTP behaviour
-of the corresponding NUIST services. The request/response protocol was
-cross-checked against the public project below in order to verify field names
-and endpoints:
+The NUIST academic overview, grade detail, electricity, labor score, exam schedule,
+free classroom, innovation credit and library catalogue/loans integrations were
+implemented against the publicly observable HTTP behaviour of the corresponding
+NUIST services. The request/response protocol was cross-checked against the public
+project below in order to verify field names and endpoints:
 
   nuist-sta-app
     Repository: https://github.com/DuoHuo/nuist-sta-app
-    Reference:  commit 6e9f464 (Dart/Flutter)
-    License:    NONE DECLARED
+    License:    AGPL-3.0 (incompatible with Apache-2.0; protocol reference only)
 
-That reference project declares no open-source license. Therefore no source
-code from it may be copied, translated or otherwise incorporated into this
-repository; only independently written implementations of the observed
+No source code from that project may be copied, translated or otherwise incorporated
+into this repository; only independently written implementations of the observed
 network protocol are permitted.
 
 The upstream school-adapter repository and its client library (previously
