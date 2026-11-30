@@ -29,7 +29,7 @@
 - **冷启动秒开与本地优先**：应用启动阶段并发预热设置、样式、壁纸与 Room 课表数据，首帧即完整课表；课表、成绩、考试、电费与双创数据均本地持久化（敏感数据加密存储）。
 - **开源协议**：Apache License 2.0，来源与修改声明见 [`NOTICE`](NOTICE)。
 
-当前版本 **2.0.0（versionCode 13）**，要求 Android 8.0（API 26）及以上，提供 `arm64-v8a`、`armeabi-v7a`、`x86_64` 三个 ABI 的独立 APK。
+当前版本 **2.1.0（versionCode 14）**，要求 Android 8.0（API 26）及以上，提供 `arm64-v8a`、`armeabi-v7a`、`x86_64` 三个 ABI 的独立 APK。
 
 ---
 
@@ -86,7 +86,7 @@
 前往 [Releases](https://github.com/wild0408/nanxinshiguang/releases) 下载与设备 ABI 对应的 APK（主流安卓手机优先选 `arm64-v8a`）。
 
 ```powershell
-adb install -r nanxinshiguang-v2.0.0-arm64-v8a-release.apk
+adb install -r nanxinshiguang-v2.1.0-arm64-v8a-release.apk
 ```
 
 - `-r` 仅适用于同包名且签名兼容的已安装版本。Debug 与 Release 使用不同证书，不能互相覆盖；如需切换签名，请先导出备份课表与通行密钥，**不要为了安装而直接卸载现有应用**。
