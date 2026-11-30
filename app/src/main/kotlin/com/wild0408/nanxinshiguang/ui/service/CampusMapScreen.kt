@@ -63,8 +63,10 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -90,6 +92,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -278,6 +281,11 @@ fun CampusMapScreen(
     var returnToToolsAfterPoiDetail by remember { mutableStateOf(false) }
     var sheetExpanded by remember { mutableStateOf(false) }
     val searchFocusRequester = remember { FocusRequester() }
+    val categoryResultsListState = rememberLazyListState()
+
+    LaunchedEffect(uiState.selectedGroup) {
+        categoryResultsListState.scrollToItem(0)
+    }
     
     val activeSheetMode = when {
         uiState.selectedPoi != null -> MapSheetMode.POI_DETAIL
@@ -1262,6 +1270,7 @@ fun CampusMapScreen(
                     CampusMapToolsContent(
                         selectedGroup = uiState.selectedGroup,
                         categoryResults = uiState.categorySheetResults,
+                        categoryResultsListState = categoryResultsListState,
                         nextCourseTarget = uiState.nextCourseTarget,
                         myLocation = uiState.myLocation,
                         showPoiMarkers = uiState.showPoiMarkers,
@@ -1536,6 +1545,7 @@ private fun MapNonModalSheetContainer(
 private fun CampusMapToolsContent(
     selectedGroup: CampusMapGroup,
     categoryResults: List<Pair<CampusPoi, Int?>>,
+    categoryResultsListState: LazyListState,
     nextCourseTarget: NextCourseMapTarget?,
     myLocation: CampusMapPoint?,
     showPoiMarkers: Boolean,
@@ -1699,9 +1709,25 @@ private fun CampusMapToolsContent(
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
             } else {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        categoryResults.forEachIndexed { index, (poi, distMeters) ->
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .zIndex(2f),
+                ) {
+                    LazyColumn(
+                        state = categoryResultsListState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 360.dp),
+                        contentPadding = PaddingValues(vertical = 4.dp),
+                        userScrollEnabled = true,
+                    ) {
+                        items(
+                            items = categoryResults,
+                            key = { it.first.id },
+                        ) { result ->
+                            val poi = result.first
+                            val distMeters = result.second
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1709,7 +1735,7 @@ private fun CampusMapToolsContent(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                // 主体点击区独立承接地点详情，避免与右侧导航按钮嵌套抢占触摸事件。
+                                // 独立的地点详情点击区，列表末尾也保持完整的实际命中边界。
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
@@ -1759,7 +1785,7 @@ private fun CampusMapToolsContent(
                                     )
                                 }
                             }
-                            if (index < categoryResults.lastIndex) {
+                            if (poi.id != categoryResults.lastOrNull()?.first?.id) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
