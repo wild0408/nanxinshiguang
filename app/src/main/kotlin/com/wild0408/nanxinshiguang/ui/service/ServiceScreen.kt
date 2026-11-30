@@ -20,7 +20,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +39,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronForward
+import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
@@ -49,6 +52,7 @@ import com.wild0408.nanxinshiguang.data.bulletin.BulletinItem
 import com.wild0408.nanxinshiguang.data.repository.PortalBindingState
 import com.wild0408.nanxinshiguang.ui.components.MainTabScaffold
 import com.wild0408.nanxinshiguang.ui.components.pressSpringClickable
+import com.wild0408.nanxinshiguang.ui.portal.PortalQrScanBottomSheet
 import com.wild0408.nanxinshiguang.ui.viewmodel.portal.PortalAccountViewModel
 import com.wild0408.nanxinshiguang.ui.viewmodel.service.BulletinViewModel
 import org.koin.compose.viewmodel.koinViewModel
@@ -73,6 +77,7 @@ fun ServiceScreen(
     val profile by portalViewModel.profile.collectAsStateWithLifecycle()
     val bulletinPreview by bulletinViewModel.previewState.collectAsStateWithLifecycle()
     val primary = NexioTheme.colorScheme.primary
+    var showQrScanSheet by remember { mutableStateOf(false) }
 
     val serviceTiles = listOf(
         ServiceTileItem(
@@ -113,10 +118,25 @@ fun ServiceScreen(
         ),
     )
 
-    MainTabScaffold(
-        title = stringResource(R.string.nav_service),
-        contentBackdrop = contentBackdrop,
-    ) { contentPadding, scrollBehavior, _ ->
+    Box(modifier = Modifier.fillMaxSize()) {
+        MainTabScaffold(
+            title = stringResource(R.string.nav_service),
+            contentBackdrop = contentBackdrop,
+            endAction = if (portalState is PortalBindingState.Bound) {
+                { backdropAlpha, shadowAlpha, backdrop ->
+                    IconButton(
+                        onClick = { showQrScanSheet = true },
+                        backdrop = backdrop,
+                        icon = ImageVector.vectorResource(R.drawable.qr_code_scanner_24px),
+                        contentDescription = "扫码登录电脑端",
+                        backdropAlpha = backdropAlpha,
+                        shadowAlpha = shadowAlpha,
+                    )
+                }
+            } else {
+                null
+            },
+        ) { contentPadding, scrollBehavior, _ ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -395,6 +415,12 @@ fun ServiceScreen(
                 )
             }
         }
+    }
+
+        PortalQrScanBottomSheet(
+            show = showQrScanSheet,
+            onDismiss = { showQrScanSheet = false },
+        )
     }
 }
 
