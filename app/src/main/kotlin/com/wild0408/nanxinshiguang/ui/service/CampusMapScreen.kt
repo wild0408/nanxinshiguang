@@ -143,6 +143,16 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
+import com.haooz.softglass.backdrop.GlassEffectScope
+import com.haooz.softglass.backdrop.backdrops.layerBackdrop
+import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
+import com.haooz.softglass.backdrop.drawBackdrop
+import com.haooz.softglass.backdrop.effects.blur
+import com.haooz.softglass.backdrop.effects.runtimeShaderEffect
+import com.haooz.softglass.glass.SOFT_GLASS_LIVE_SHADER
+import com.haooz.softglass.glass.ThemeFill
+import com.haooz.softglass.glass.applySoftGlass
+import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.wild0408.nanxinshiguang.Destination
 import com.wild0408.nanxinshiguang.R
@@ -832,12 +842,63 @@ fun CampusMapScreen(
                         label = "search_input_alpha",
                     )
 
-                                        Row(
+                    // 官方 SearchBar 同款玻璃参数：胶囊形状 + 模糊 + 软玻璃着色
+                    val searchPillShape = remember { ContinuousCapsule() }
+                    val searchGlassBlur = NexioMaterial.glassBlurDp()
+                    val searchGlassEffectsOn = NexioMaterial.glassEffectsEnabled()
+                    val searchGlassStyle = NexioMaterial.chromeGlassStyle(
+                        isDark = NexioTheme.isDark,
+                        fill = ThemeFill,
+                    )
+                    val searchPillEffects: GlassEffectScope.() -> Unit = remember(
+                        searchGlassBlur,
+                        searchGlassEffectsOn,
+                        searchGlassStyle,
+                    ) {
+                        {
+                            if (searchGlassEffectsOn) {
+                                blur(searchGlassBlur.dp.toPx())
+                                runtimeShaderEffect(
+                                    key = "CampusMapSearchPill",
+                                    shaderString = SOFT_GLASS_LIVE_SHADER,
+                                    uniformShaderName = "content",
+                                ) {
+                                    applySoftGlass(
+                                        style = searchGlassStyle,
+                                        width = size.width,
+                                        height = size.height,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
                         modifier = Modifier
                             .width(pillWidth)
                             .height(44.dp)
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(NexioTheme.colorScheme.surfaceContainer.copy(alpha = 0.95f))
+                            .clip(searchPillShape)
+                            .then(
+                                if (NexioMaterial.isNone()) {
+                                    Modifier.background(NexioTheme.colorScheme.surfaceContainer.copy(alpha = 0.95f))
+                                } else {
+                                    Modifier
+                                        .drawBackdrop(
+                                            backdrop = mapGlassBackdrop,
+                                            shadow = null,
+                                            shape = { searchPillShape },
+                                            effects = searchPillEffects,
+                                            layerBlock = { alpha = 1f },
+                                            onDrawSurface = {},
+                                        )
+                                        .background(NexioTheme.colorScheme.surfaceContainer.copy(alpha = 0.10f))
+                                },
+                            )
+                            .border(
+                                width = 0.5.dp,
+                                color = NexioTheme.colorScheme.outline.copy(alpha = 0.16f),
+                                shape = searchPillShape,
+                            )
                             .then(
                                 if (!searchExpanded) {
                                     Modifier.clickable {
