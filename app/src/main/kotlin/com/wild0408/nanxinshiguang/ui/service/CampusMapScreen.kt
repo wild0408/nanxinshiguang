@@ -142,10 +142,9 @@ import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.switch.Switch
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
-import com.haooz.softglass.backdrop.backdrops.layerBackdrop
-import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.backdrop.GlassEffectScope
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
+import com.haooz.softglass.backdrop.backdrops.rememberCanvasBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.backdrop.drawBackdrop
 import com.haooz.softglass.backdrop.effects.blur
@@ -169,6 +168,7 @@ import com.wild0408.nanxinshiguang.ui.viewmodel.service.NextCourseMapTarget
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.compose.viewmodel.koinViewModel
@@ -1518,6 +1518,29 @@ private fun MapNonModalSheetContainer(
             }
         },
     )
+    // 进入动画早期挂载采样层（官方 80ms 延迟），避免首帧未录制就采样导致空白/崩溃。
+    val sheetVisible = mode != MapSheetMode.NONE
+    var sheetBackdropMounted by remember { mutableStateOf(false) }
+    LaunchedEffect(sheetVisible, isDarkSheet) {
+        if (sheetVisible && !NexioMaterial.isNone()) {
+            delay(80)
+            sheetBackdropMounted = true
+        } else {
+            sheetBackdropMounted = false
+        }
+    }
+    // 未挂载时的纯色占位层：让标题栏玻璃按钮有合法的采样源。
+    val placeholderOnDraw: DrawScope.() -> Unit = remember(sheetBgColor) {
+        {
+            drawRect(
+                color = sheetBgColor,
+                topLeft = Offset(-size.width, -size.height),
+                size = Size(size.width * 3f, size.height * 3f),
+            )
+        }
+    }
+    val sheetPlaceholderBackdrop = rememberCanvasBackdrop(placeholderOnDraw)
+    val headerBackdrop = if (sheetBackdropMounted) sheetContentBackdrop else sheetPlaceholderBackdrop
 
     AnimatedVisibility(
         visible = mode != MapSheetMode.NONE,
@@ -1572,18 +1595,35 @@ private fun MapNonModalSheetContainer(
                             style = Stroke(width = rimEdge.toPx()),
                         )
                     },
-                )
-                .then(
-                    if (NexioMaterial.isNone()) Modifier
-                    else Modifier.layerBackdrop(sheetContentBackdrop),
                 ),
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-            // 官方同款：顶栏下方内容渐隐遮罩，让滚动内容在标题栏底部自然淡出
+            // 采样录制层：只包内容。标题栏与渐隐层必须是它的兄弟节点，
+            // 否则标题栏按钮会采样到自身所在图层，形成渲染节点自环（RenderThread SIGSEGV）。
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (NexioMaterial.isNone() || !sheetBackdropMounted) Modifier
+                        else Modifier.layerBackdrop(sheetContentBackdrop),
+                    ),
+            ) {
+                AnimatedContent(
+                    targetState = mode,
+                    transitionSpec = {
+                        fadeIn(tween(180)) togetherWith fadeOut(tween(120))
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                    label = "map_sheet_content",
+                ) { targetMode ->
+                    content(targetMode)
+                }
+            }
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(84.dp)
+                    .align(Alignment.TopCenter)
                     .zIndex(1f)
                     .background(
                         Brush.verticalGradient(
@@ -1601,6 +1641,7 @@ private fun MapNonModalSheetContainer(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .align(Alignment.TopCenter)
                     .pointerInput(mode, expanded) {
                         detectVerticalDragGestures(
                             onDragEnd = {
@@ -1648,7 +1689,7 @@ private fun MapNonModalSheetContainer(
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onHeaderCloseOrBack()
                         },
-                        backdrop = sheetContentBackdrop,
+                        backdrop = headerBackdrop,
                         icon = if (showBackToTools) NexioIcons.ChevronBackward else NexioIcons.Close,
                         contentDescription = if (showBackToTools) "返回探索与工具" else "关闭",
                         backdropAlpha = 1f,
@@ -1675,28 +1716,13 @@ private fun MapNonModalSheetContainer(
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onExpandedChange(!expanded)
                         },
-                        backdrop = sheetContentBackdrop,
+                        backdrop = headerBackdrop,
                         icon = if (expanded) NexioIcons.ExpandMore else NexioIcons.ExpandLess,
                         contentDescription = if (expanded) "收至半屏" else "展开全屏",
                         backdropAlpha = 1f,
                         shadowAlpha = 1f,
                     )
                 }
-            }
-            
-            // 内容区平滑切换（探索与工具 ⇄ 地点详情）
-            AnimatedContent(
-                targetState = mode,
-                transitionSpec = {
-                    fadeIn(tween(180)) togetherWith fadeOut(tween(120))
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                label = "map_sheet_content",
-            ) { targetMode ->
-                content(targetMode)
-            }
             }
         }
     }
@@ -1733,7 +1759,7 @@ private fun CampusMapToolsContent(
             .padding(
                 start = 16.dp,
                 end = 16.dp,
-                top = 4.dp,
+                top = 84.dp,
                 bottom = navBarBottom + 48.dp,
             ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -2227,7 +2253,7 @@ private fun CampusPoiDetailContent(
             .padding(
                 start = 16.dp,
                 end = 16.dp,
-                top = 4.dp,
+                top = 84.dp,
                 bottom = navBarBottom + 24.dp,
             ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
