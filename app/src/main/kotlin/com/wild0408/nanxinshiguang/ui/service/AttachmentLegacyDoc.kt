@@ -54,49 +54,108 @@ internal object LegacyDocParser {
 
     // ------------------------------------------------------------ 结构化
 
+    private const val CELL_MARK = 0x07
+    private const val PARA_MARK = 0x0D
+    private const val LINE_MARK = 0x0B
+    private const val PAGE_MARK = 0x0C
+
+    /**
+     * 按字符流还原结构，不能先按换行切分：
+     * 单元格内部同样会出现段落标记（如「□医疗机器人\r□恶性肿瘤」），
+     * 提前切分会把一行切成多段，导致单元格数量与表格结构对不上。
+     *
+     * 依据 Word 二进制约定：
+     * - 单个 0x07 结束一个单元格
+     * - 连续两个 0x07 结束一行
+     * - 行内的 0x0D / 0x0B 只是单元格内的软换行
+     */
     private fun toBlocks(raw: String): List<LegacyBlock> {
         val text = stripFieldInstructions(raw)
         val blocks = ArrayList<LegacyBlock>()
-
-        var currentRow: MutableList<String>? = null
+        val row = ArrayList<String>()
+        var cellBuf = StringBuilder()
 
         fun flushRow() {
-            val row = currentRow ?: return
-            currentRow = null
-            if (row.any { it.isNotBlank() }) {
+            if (row.isNotEmpty() && row.any { it.isNotBlank() }) {
                 blocks += LegacyBlock.Table(listOf(row.toList()))
             }
+            row.clear()
         }
 
-        for (paragraph in text.split('\r', '\n')) {
-            var body = paragraph
-            var cellMarks = 0
-            while (body.isNotEmpty() && body.last() == '\u0007') {
-                cellMarks++
-                body = body.dropLast(1)
-            }
-            val content = clean(body)
+        fun flushParagraph() {
+            val body = cleanParagraph(cellBuf.toString())
+            cellBuf = StringBuilder()
+            if (body.isNotEmpty()) blocks += LegacyBlock.Paragraph(body)
+        }
 
-            if (cellMarks == 0) {
-                flushRow()
-                if (content.isNotEmpty()) blocks += LegacyBlock.Paragraph(content)
-                continue
-            }
+        var index = 0
+        while (index < text.length) {
+            val char = text[index]
+            when (char.code) {
+                CELL_MARK -> {
+                    var run = 0
+                    while (index < text.length && text[index].code == CELL_MARK) {
+                        run++
+                        index++
+                    }
+                    if (row.size < MAX_COLS) {
+                        row += cleanCell(cellBuf.toString())
+                    }
+                    cellBuf = StringBuilder()
+                    if (run >= 2) {
+                        flushRow()
+                        // 三个及以上连续标记表示行结束后又出现空单元格。
+                        repeat((run - 2).coerceAtMost(MAX_COLS)) {
+                            if (row.size < MAX_COLS) row += ""
+                        }
+                    }
+                }
 
-            // 一行中连续的单元格段落需要合并成同一行，因此先把每行暂存在 currentRow。
-            val row = currentRow ?: ArrayList<String>().also { currentRow = it }
-            if (row.size < MAX_COLS) row += content
-            if (cellMarks >= 2 || row.size >= MAX_COLS) {
-                flushRow()
+                PARA_MARK, LINE_MARK, PAGE_MARK -> {
+                    if (row.isEmpty()) {
+                        flushParagraph()
+                    } else {
+                        if (cellBuf.isNotEmpty()) cellBuf.append('\n')
+                    }
+                    index++
+                }
+
+                else -> {
+                    if (char.code < 0x20) {
+                        index++
+                        continue
+                    }
+                    cellBuf.append(char)
+                    index++
+                }
             }
         }
-        flushRow()
-        return mergeAdjacentRows(blocks)
+
+        if (row.isEmpty()) flushParagraph() else flushRow()
+        return mergeAdjacentRows(blocks.filterNot { it.isPageNumber() })
     }
 
+    /** 正文流里的页码标记，如「— 2 —」，不作为内容展示。 */
+    private fun LegacyBlock.isPageNumber(): Boolean {
+        if (this !is LegacyBlock.Paragraph) return false
+        return Regex("""^[—–\-]{1,2}\s*\d{1,3}\s*[—–\-]{1,2}$""").matches(text.trim())
+    }
+
+    /** 单元格文本：保留内部换行，折叠多余空格。 */
+    private fun cleanCell(raw: String): String = raw
+        .replace('\t', ' ')
+        .replace('\u00A0', ' ')
+        .replace('\u3000', ' ')
+        .lineSequence()
+        .map { it.replace(Regex(""" {2,}"""), " ").trim() }
+        .filter { it.isNotEmpty() }
+        .joinToString("\n")
+        .trim()
+
+    private fun cleanParagraph(raw: String): String = cleanCell(raw)
+
     /**
-     * 单行表格会被拆成多个只含一行的 Table 块（每行独立识别）。
-     * 这里把紧邻的 Table 块合并成一张表，同时限制总行数。
+     * 每行在双 0x07 处独立成块，这里把紧邻的表格块合并成一张表。
      */
     private fun mergeAdjacentRows(blocks: List<LegacyBlock>): List<LegacyBlock> {
         val merged = ArrayList<LegacyBlock>()
@@ -138,23 +197,6 @@ internal object LegacyDocParser {
             }
         }
         return builder.toString()
-    }
-
-    /** 清理段落内残留的控制符与多余空白。 */
-    private fun clean(text: String): String {
-        val builder = StringBuilder(text.length)
-        for (char in text) {
-            when {
-                char == '\t' -> builder.append(' ')
-                char == '\u00A0' -> builder.append(' ')
-                char.code < 0x20 -> Unit
-                char == '\uFFFD' -> Unit
-                else -> builder.append(char)
-            }
-        }
-        return builder.toString()
-            .replace(Regex("""[ \u3000]{2,}"""), " ")
-            .trim()
     }
 
     // ------------------------------------------------------------ 片段表
