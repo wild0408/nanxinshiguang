@@ -5,11 +5,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -23,6 +21,8 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -33,7 +33,6 @@ import com.haooz.nexioui.blurbottomsheet.BlurBottomSheet
 import com.haooz.nexioui.blurbottomsheet.LocalBlurBottomSheetContentExpanded
 import com.haooz.nexioui.blurbottomsheet.LocalSheetContentBackdrop
 import com.haooz.nexioui.blurbottomsheet.LocalSheetTopBarMaterial
-import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.icon.extended.Share
@@ -43,6 +42,8 @@ import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.wild0408.nanxinshiguang.data.bulletin.BulletinAttachment
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 
 data class AttachmentPreview(
@@ -50,14 +51,23 @@ data class AttachmentPreview(
     val file: File?,
 )
 
+/** 弹窗内容体的三种状态：等待下载 / 解析中 / 就绪。 */
+private sealed interface PreviewStage {
+    data object Downloading : PreviewStage
+
+    data object Parsing : PreviewStage
+
+    data class Ready(val content: AttachmentContent) : PreviewStage
+}
+
 /**
  * 附件预览弹窗。
  *
  * 严格对齐 LibraryScreen / AddEditCourseScreen 的官方用法：
- * - `LocalSheetContentBackdrop` 仅可在 `startAction` / `endAction`（顶栏）内取用；
- *   它记录的是 sheet 内容图层，若在内容体内再用它画玻璃按钮，会形成渲染节点自环，
- *   RenderThread 在 prepareTreeImpl 里无限递归导致 SIGSEGV。
- * - 因此关闭按钮在左上 startAction，分享按钮在右上 endAction，标题由 sheet 自身居中显示。
+ * - `LocalSheetContentBackdrop` 只在 `startAction` / `endAction`（顶栏）内取用。
+ *   若在内容体里读取它去画玻璃按钮，会采样到内容自身图层形成渲染节点自环，
+ *   RenderThread 在 prepareTreeImpl 中无限递归导致 SIGSEGV。
+ * - 关闭按钮位于左上 startAction，分享按钮位于右上 endAction，标题由弹窗自身居中显示。
  */
 @Composable
 fun AttachmentPreviewSheet(
@@ -105,6 +115,24 @@ fun AttachmentPreviewSheet(
         },
     ) {
         val current = preview ?: return@BlurBottomSheet
+        val attachment = current.attachment
+        val file = current.file
+        val stage by produceState<PreviewStage>(
+            initialValue = PreviewStage.Downloading,
+            key1 = file,
+        ) {
+            val target = file
+            if (target == null) {
+                value = PreviewStage.Downloading
+                return@produceState
+            }
+            value = PreviewStage.Parsing
+            val content = withContext(Dispatchers.IO) {
+                AttachmentContentLoader.load(target, attachment.extension)
+            }
+            value = PreviewStage.Ready(content)
+        }
+
         val scrollState = rememberScrollState()
         val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -126,34 +154,26 @@ fun AttachmentPreviewSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Spacer(modifier = Modifier.height(68.dp))
+            AttachmentNameRow(attachment)
             AnimatedContent(
-                targetState = current.file,
+                targetState = stage,
                 transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(140)) },
                 label = "attachment_preview_content",
-            ) { file ->
-                if (file == null) {
-                    Box(
-                        modifier = Modifier.fillMaxWidth().height(300.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator()
-                            Spacer(Modifier.height(16.dp))
-                            NexioText(
-                                text = "正在加载附件",
-                                fontSize = 14.sp,
-                                color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            NexioText(
-                                text = current.attachment.name,
-                                fontSize = 12.sp,
-                                color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
+            ) { state ->
+                when (state) {
+                    PreviewStage.Downloading -> LoadingBox(
+                        title = "正在下载附件",
+                        subtitle = attachment.name,
+                    )
+
+                    PreviewStage.Parsing -> LoadingBox(
+                        title = "正在解析附件",
+                        subtitle = attachment.name,
+                    )
+
+                    is PreviewStage.Ready -> {
+                        AttachmentContentView(state.content) { file?.let(onOpenExternal) }
                     }
-                } else {
-                    AttachmentLoadedContent(current.attachment, file) { onOpenExternal(file) }
                 }
             }
         }
@@ -161,46 +181,39 @@ fun AttachmentPreviewSheet(
 }
 
 @Composable
-private fun AttachmentLoadedContent(
-    attachment: BulletinAttachment,
-    file: File,
-    onOpenExternal: () -> Unit,
-) {
-    val ext = attachment.extension.lowercase()
-    when {
-        ext in setOf("txt", "csv", "json", "md") -> NexioText(
-            text = runCatching { file.readText() }.getOrDefault("无法读取文件内容"),
-            fontSize = 13.sp,
-            lineHeight = 20.sp,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 280.dp, max = 720.dp),
+private fun AttachmentNameRow(attachment: BulletinAttachment) {
+    val ext = attachment.extension.uppercase()
+    NexioText(
+        text = attachment.name,
+        fontSize = 15.sp,
+        lineHeight = 21.sp,
+        color = NexioTheme.colorScheme.onSurface,
+    )
+    if (ext.isNotBlank() && ext != "FILE") {
+        NexioText(
+            text = "$ext 附件",
+            fontSize = 11.sp,
+            color = NexioTheme.colorScheme.onSurfaceVariantSummary,
         )
+    }
+}
 
-        ext in setOf("jpg", "jpeg", "png", "gif", "webp") -> AsyncImage(
-            model = file,
-            contentDescription = attachment.name,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 280.dp, max = 720.dp),
-        )
-
-        else -> Card(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                NexioText(text = attachment.name, fontSize = 15.sp)
-                NexioText(
-                    text = "该格式使用系统应用打开",
-                    fontSize = 12.sp,
-                    color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                )
-                NexioText(
-                    text = "打开附件",
-                    fontSize = 13.sp,
-                    color = NexioTheme.colorScheme.primary,
-                    modifier = Modifier.clickable(onClick = onOpenExternal).padding(12.dp),
-                )
-            }
+@Composable
+private fun LoadingBox(title: String, subtitle: String) {
+    Box(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 260.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            CircularProgressIndicator()
+            Spacer(Modifier.height(16.dp))
+            NexioText(text = title, fontSize = 14.sp)
+            Spacer(Modifier.height(4.dp))
+            NexioText(
+                text = subtitle,
+                fontSize = 12.sp,
+                color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+            )
         }
     }
 }
