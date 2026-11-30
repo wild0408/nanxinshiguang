@@ -152,26 +152,7 @@ class VpnAuthClient(
      * 实测格式为 `host:port||ip:port||port`：前段是域名，中段是 IP，
      * 尾段只有一个端口号，表示沿用上一段的 host。这里取第一个带 host 的项。
      */
-    private fun parseEndpoints(raw: String): List<Pair<String, Int>> {
-        val result = mutableListOf<Pair<String, Int>>()
-        for (part in raw.split("||")) {
-            val value = part.trim()
-            if (value.isEmpty()) continue
-            val singlePort = value.toIntOrNull()
-            if (singlePort != null) {
-                val last = result.lastOrNull() ?: continue
-                if (singlePort in 1..65535) result.add(last.first to singlePort)
-                continue
-            }
-            val segments = value.split(':')
-            if (segments.size != 2) continue
-            val host = segments[0].trim()
-            val port = segments[1].trim().toIntOrNull() ?: continue
-            if (host.isEmpty() || port !in 1..65535) continue
-            result.add(host to port)
-        }
-        return result
-    }
+    private fun parseEndpoints(raw: String): List<Pair<String, Int>> = parseVpnEndpoints(raw)
 
     private fun decodeClientInfo(raw: String): JSONObject? = runCatching {
         // android.util.Base64 没有 URL-safe 的 normalize，需自行归一化。
