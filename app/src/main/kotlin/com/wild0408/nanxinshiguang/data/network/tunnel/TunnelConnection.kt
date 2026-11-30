@@ -90,6 +90,19 @@ internal class TunnelConnection private constructor(
             user: String,
             token: String,
         ): TunnelConnection = withContext(Dispatchers.IO) {
+            return@withContext connectBlocking(host, port, user, token)
+        }
+
+        /**
+         * 阻塞版建立连接，供不支持挂起函数的后台线程使用
+         * （如本地代理的连接处理线程）。
+         */
+        fun connectBlocking(
+            host: String,
+            port: Int,
+            user: String,
+            token: String,
+        ): TunnelConnection {
             val raw = Socket()
             raw.soTimeout = READ_TIMEOUT_MS
             raw.tcpNoDelay = true
@@ -122,7 +135,7 @@ internal class TunnelConnection private constructor(
             val info = TunnelFrame.decodeHandshake(header, body)
             Log.i(TAG, "tunnel ready virtualIp=${info.virtualIp} dns=${info.dns} gw=$host:$port")
 
-            TunnelConnection(ssl, input, output, info, host, port)
+            return TunnelConnection(ssl, input, output, info, host, port)
         }
 
         private fun readFully(input: InputStream, target: ByteArray) {

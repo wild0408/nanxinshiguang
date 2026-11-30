@@ -55,10 +55,14 @@ class SharedModule {
     ): com.wild0408.nanxinshiguang.data.network.CampusNetworkDetector =
         com.wild0408.nanxinshiguang.data.network.AndroidCampusNetworkDetector(context)
 
-    /** 校园 VPN 网关：第 1 期隧道为空实现，isAvailable 恒为 false，行为等同直连。 */
+    /** 校园 VPN 网关：由纯 Kotlin 隧道实现驱动。 */
     @Single
-    fun provideCampusVpnGateway(): com.wild0408.nanxinshiguang.data.network.CampusVpnGateway =
-        com.wild0408.nanxinshiguang.data.network.CampusVpnGateway()
+    fun provideCampusVpnGateway(
+        authClient: com.wild0408.nanxinshiguang.data.network.VpnAuthClient,
+    ): com.wild0408.nanxinshiguang.data.network.CampusVpnGateway =
+        com.wild0408.nanxinshiguang.data.network.CampusVpnGateway(
+            tunnel = com.wild0408.nanxinshiguang.data.network.tunnel.KotlinVpnTunnel(authClient),
+        )
 
     @Single
     fun provideCampusHttpClient(
