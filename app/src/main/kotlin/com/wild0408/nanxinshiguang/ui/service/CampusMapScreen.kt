@@ -1175,7 +1175,7 @@ fun CampusMapScreen(
         val toolBottomOffset by animateDpAsState(
             targetValue = when {
                 activeSheetMode == MapSheetMode.NONE -> 20.dp
-                !sheetExpanded -> halfSheetHeight - 8.dp
+                !sheetExpanded -> halfSheetHeight - 44.dp + 14.dp
                 else -> 20.dp
             },
             animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
