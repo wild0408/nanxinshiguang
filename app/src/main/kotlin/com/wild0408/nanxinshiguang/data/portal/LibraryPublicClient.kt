@@ -37,6 +37,20 @@ private val DANGDANG_COVER_HOST = Regex("""^img3m[0-9]\.ddimg\.cn$""")
 object LibraryPublicClient {
     private val json = Json { ignoreUnknownKeys = true }
 
+    /**
+     * 隧道网关提供者，由 DI 在启动时注入。
+     *
+     * 之所以用函数而不是构造参数：本客户端是无状态 object，
+     * 且书籍检索/封面下载都不该因缺少网关而失败。
+     */
+    var vpnGatewayProvider: (() -> com.wild0408.nanxinshiguang.data.network.CampusVpnGateway)? = null
+
+    private fun vpnGateway(): com.wild0408.nanxinshiguang.data.network.CampusVpnGateway =
+        vpnGatewayProvider?.invoke()
+            ?: com.wild0408.nanxinshiguang.data.network.CampusVpnGateway(
+                tunnel = com.wild0408.nanxinshiguang.data.network.UnavailableVpnTunnel,
+            )
+
     suspend fun search(
         keyword: String,
         field: LibrarySearchField,
@@ -156,10 +170,13 @@ object LibraryPublicClient {
     private fun execute(method: String, url: String, jsonBody: String?): String {
         var lastError: Exception? = null
         repeat(2) { attempt ->
-            val conn = URL(url).openConnection() as HttpURLConnection
+            // 图书馆站点在校外需要走校园 VPN；隧道不可用时自动回退直连。
+            val conn = com.wild0408.nanxinshiguang.data.network.CampusRequest.openConnection(
+                url = url,
+                gateway = vpnGateway(),
+                timeoutMs = 8_000,
+            )
             try {
-                conn.connectTimeout = 8_000
-                conn.readTimeout = 8_000
                 conn.instanceFollowRedirects = false
                 conn.requestMethod = method
                 conn.setRequestProperty("User-Agent", LIBRARY_USER_AGENT)

@@ -76,12 +76,19 @@ class SharedModule {
     fun provideVpnAuthClient(
         session: PortalSession,
         repository: PortalCredentialRepository,
-    ): com.wild0408.nanxinshiguang.data.network.VpnAuthClient =
-        com.wild0408.nanxinshiguang.data.network.VpnAuthClient(
+    ): com.wild0408.nanxinshiguang.data.network.VpnAuthClient {
+        val client = com.wild0408.nanxinshiguang.data.network.VpnAuthClient(
             session = session,
             repository = repository,
             cookieReader = { session.cookieSnapshot() },
         )
+        // 图书馆客户端是无状态 object，通过提供者函数获得网关（校外检索需要隧道）。
+        com.wild0408.nanxinshiguang.data.portal.LibraryPublicClient.vpnGatewayProvider = {
+            org.koin.core.context.GlobalContext.get()
+                .get<com.wild0408.nanxinshiguang.data.network.CampusVpnGateway>()
+        }
+        return client
+    }
 
     @Single
     @Named("FilesDir")

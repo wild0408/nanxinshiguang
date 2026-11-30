@@ -17,7 +17,17 @@ import kotlin.io.encoding.ExperimentalEncodingApi
  * 南京信息工程大学信息公告公开 HTTPS 客户端（零登录依赖）。
  */
 @Single
-class BulletinClient {
+class BulletinClient(
+    /** 校园 VPN 网关：校外时公告站需要走隧道。 */
+    private val vpnGateway: com.wild0408.nanxinshiguang.data.network.CampusVpnGateway,
+) {
+
+    /** 按需走隧道的连接入口；隧道不可用或已在校内时等价于直连。 */
+    private fun open(url: String): HttpURLConnection =
+        com.wild0408.nanxinshiguang.data.network.CampusRequest.openConnection(
+            url = url,
+            gateway = vpnGateway,
+        )
 
     companion object {
         private const val CONNECT_TIMEOUT_MS = 12_000
@@ -95,11 +105,9 @@ class BulletinClient {
         while (hops < 5) {
             currentUrl = upgradeNuistHttpToHttps(currentUrl)
             validateAllowedHost(currentUrl)
-            val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+            val conn = open(currentUrl).apply {
                 requestMethod = "GET"
                 instanceFollowRedirects = false
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
                 setRequestProperty("User-Agent", USER_AGENT)
                 setRequestProperty("Referer", BulletinCategory.BASE_URL)
                 setRequestProperty("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
@@ -181,11 +189,9 @@ class BulletinClient {
         var hops = 0
         while (hops < 5) {
             validateAllowedHost(currentUrl)
-            val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+            val conn = open(currentUrl).apply {
                 requestMethod = "GET"
                 instanceFollowRedirects = false
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
                 setRequestProperty("User-Agent", USER_AGENT)
                 setRequestProperty("Referer", BulletinCategory.BASE_URL)
             }
@@ -238,11 +244,9 @@ class BulletinClient {
         var hops = 0
         while (hops < 5) {
             validateAllowedHost(currentUrl)
-            val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+            val conn = open(currentUrl).apply {
                 requestMethod = "GET"
                 instanceFollowRedirects = false
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
                 setRequestProperty("User-Agent", USER_AGENT)
                 setRequestProperty("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8")
                 setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9")
