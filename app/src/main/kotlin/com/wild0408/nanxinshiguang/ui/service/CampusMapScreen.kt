@@ -191,8 +191,7 @@ private class CampusMapCameraState {
         val sy = viewportHeight * 0.5f - (my - centerY) / ppp
         return Offset(sx, sy)
     }
-    fun scre
-    enToMap(sx: Float, sy: Float): CampusMapPoint {
+    fun screenToMap(sx: Float, sy: Float): CampusMapPoint {
         val mx = centerX + (sx - viewportWidth * 0.5f) * ppp
         val my = centerY - (sy - viewportHeight * 0.5f) * ppp
         return CampusMapPoint(mx, my)
@@ -1564,7 +1563,7 @@ private fun CampusMapToolsContent(
                 start = 16.dp,
                 end = 16.dp,
                 top = 4.dp,
-                bottom = navBarBottom + 24.dp,
+                bottom = navBarBottom + 48.dp,
             ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -1706,16 +1705,20 @@ private fun CampusMapToolsContent(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                        onFocusPoi(poi)
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    .padding(horizontal = 16.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
+                                // 主体点击区独立承接地点详情，避免与右侧导航按钮嵌套抢占触摸事件。
                                 Column(
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                            onFocusPoi(poi)
+                                        }
+                                        .padding(horizontal = 4.dp, vertical = 8.dp),
                                     verticalArrangement = Arrangement.spacedBy(3.dp),
                                 ) {
                                     NexioText(
@@ -1746,7 +1749,7 @@ private fun CampusMapToolsContent(
                                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                             onRouteToPoi(poi)
                                         }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        .padding(horizontal = 10.dp, vertical = 9.dp),
                                 ) {
                                     NexioText(
                                         text = "去这里",
