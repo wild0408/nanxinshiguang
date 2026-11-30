@@ -134,8 +134,8 @@ import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.icon.extended.ExpandLess
-import com.haooz.nexioui.icon.extended.ExpandMore
 import com.haooz.nexioui.iconbutton.IconButton
+import com.haooz.nexioui.iconbutton.IconButtonDefaults
 import com.haooz.nexioui.material.NexioMaterial
 import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.smalltitle.SmallTitle
@@ -162,6 +162,7 @@ import com.wild0408.nanxinshiguang.data.campusmap.CampusMapProjection
 import com.wild0408.nanxinshiguang.data.campusmap.CampusMapRepository
 import com.wild0408.nanxinshiguang.data.campusmap.CampusPoi
 import com.wild0408.nanxinshiguang.data.campusmap.TileCoord
+import com.wild0408.nanxinshiguang.ui.components.ArrowUpwardIcon
 import com.wild0408.nanxinshiguang.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.ui.viewmodel.service.CampusMapViewModel
 import com.wild0408.nanxinshiguang.ui.viewmodel.service.NextCourseMapTarget
@@ -1347,7 +1348,7 @@ fun CampusMapScreen(
                         toolsSheetVisible = true
                     },
                     backdrop = mapGlassBackdrop,
-                    icon = NexioIcons.ExpandLess,
+                    icon = ImageVector.vectorResource(R.drawable.more_vert_24px),
                     contentDescription = "更多地图功能",
                     enabled = activeSheetMode == MapSheetMode.NONE,
                     backdropAlpha = 1f,
@@ -1729,17 +1730,42 @@ private fun MapNonModalSheetContainer(
                         )
                     }
                     // 右侧快速展开/半屏切换按钮（同款玻璃材质）
-                    IconButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onExpandedChange(!expanded)
-                        },
-                        backdrop = headerBackdrop,
-                        icon = if (expanded) NexioIcons.ExpandMore else NexioIcons.ExpandLess,
-                        contentDescription = if (expanded) "收至半屏" else "展开全屏",
-                        backdropAlpha = 1f,
-                        shadowAlpha = 1f,
+                    // 官方 IconButton 不支持图标旋转，故把内置图标尺寸置 0，
+                    // 再叠一枚随展开态平滑旋转 180° 的箭头；玻璃底与按压高光仍走官方实现。
+                    val expandIconRotation by animateFloatAsState(
+                        targetValue = if (expanded) 180f else 0f,
+                        animationSpec = spring(
+                            dampingRatio = 0.72f,
+                            stiffness = Spring.StiffnessMediumLow,
+                        ),
+                        label = "map_sheet_expand_icon_rotation",
                     )
+                    Box(contentAlignment = Alignment.Center) {
+                        IconButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onExpandedChange(!expanded)
+                            },
+                            backdrop = headerBackdrop,
+                            icon = ArrowUpwardIcon,
+                            iconSize = 0.dp,
+                            contentDescription = if (expanded) "收至半屏" else "展开全屏",
+                            backdropAlpha = 1f,
+                            shadowAlpha = 1f,
+                        )
+                        Icon(
+                            imageVector = ArrowUpwardIcon,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .size(IconButtonDefaults.IconSize)
+                                .graphicsLayer { rotationZ = expandIconRotation },
+                            tint = if (NexioTheme.isDark) {
+                                Color.White.copy(alpha = 0.85f)
+                            } else {
+                                Color.Black.copy(alpha = 0.85f)
+                            },
+                        )
+                    }
                 }
             }
         }
