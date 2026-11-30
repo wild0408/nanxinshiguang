@@ -1,0 +1,214 @@
+package com.wild0408.nanxinshiguang.data.network
+
+import android.util.Base64
+import android.util.Log
+import com.wild0408.nanxinshiguang.data.portal.PortalLoginResult
+import com.wild0408.nanxinshiguang.data.portal.PortalService
+import com.wild0408.nanxinshiguang.data.portal.PortalSession
+import com.wild0408.nanxinshiguang.data.repository.PortalBindingState
+import com.wild0408.nanxinshiguang.data.repository.PortalCredentialRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * VPN 控制器下发的短期隧道凭据。只存在于内存，不落盘。
+ */
+data class VpnCredentials(
+    val host: String,
+    val port: Int,
+    val user: String,
+    val token: String,
+)
+
+/**
+ * 一次 `rules` 查询的完整结果，除凭据外还带上网关策略。
+ */
+data class VpnRules(
+    val credentials: VpnCredentials,
+    val requiresSpa: Boolean,
+    val spaPort: Int,
+    /** 网关允许的域名过滤规则，便于上层按需收紧路由。 */
+    val inDomainFilters: List<String>,
+)
+
+/** VPN 凭据链路的可分类失败，便于 UI 给出不同引导。 */
+sealed class VpnAuthException(message: String) : IOException(message) {
+    /** 未绑定统一门户，无法签名断言。 */
+    class NotBound : VpnAuthException("使用校园 VPN 前请先绑定统一门户")
+
+    /** 控制器 CAS 登录未完成（网络或凭据问题）。 */
+    class LoginFailed(detail: String) : VpnAuthException("校园 VPN 登录未完成：$detail")
+
+    /** 控制器未下发 clientInfo，通常表示会话未被接受。 */
+    class SessionRejected : VpnAuthException("校园 VPN 会话未被控制器接受，请稍后重试")
+
+    /** 控制器身份与本地凭据不一致（换号或解绑后残留）。 */
+    class IdentityMismatch : VpnAuthException("校园 VPN 身份与本机凭据不一致，请重新绑定门户")
+
+    /** 控制器返回了非 200 或缺少 token。 */
+    class RulesRejected(detail: String) : VpnAuthException("校园 VPN 未返回有效隧道凭据：$detail")
+}
+
+/**
+ * 校园 VPN 凭据客户端。
+ *
+ * 职责边界：
+ * - 复用现有 [PortalSession] 走控制器 CAS 登录（**控制器是独立 CAS service**，
+ *   不能用普通站点 Cookie 顶替，实测验证见项目笔记）；
+ * - 从会话 Cookie 读取 [CLIENT_INFO_COOKIE]，解出 `userId` 作为控制器 `uid`；
+ * - 请求 `rules/{uid}` 换 `token` 与网关地址；
+ * - 解析 `spa_status / spa_port`，本账号实测为 false，故 SPA 仅在需要时触发。
+ *
+ * 注意：控制器接口本身必须**直连**，因为它正是建立隧道的引导出口。
+ */
+class VpnAuthClient(
+    private val session: PortalSession,
+    private val repository: PortalCredentialRepository,
+    private val cookieReader: () -> Map<String, String>,
+) {
+
+    /**
+     * 获取隧道凭据。
+     *
+     * @param reusingSession 仅内部使用；`true` 表示先尝试复用已有控制器会话，
+     *                       失败后才重走 CAS 登录
+     */
+    suspend fun obtain(): VpnRules = withContext(Dispatchers.IO) {
+        val bundle = (repository.state.value as? PortalBindingState.Bound)?.bundle
+            ?: throw VpnAuthException.NotBound()
+
+        // 1. 已有控制器会话时先直接取 rules，省掉一次完整 CAS 登录。
+        readRules(bundle.studentId).let { if (it != null) return@withContext it }
+
+        // 2. 会话不可用，走一次控制器 CAS 登录。
+        when (val login = session.ensureLoggedIn(PortalService.VPN_CONTROLLER)) {
+            is PortalLoginResult.Success -> Unit
+            is PortalLoginResult.CredentialInvalid -> throw VpnAuthException.LoginFailed(login.message)
+            is PortalLoginResult.NetworkError -> throw VpnAuthException.LoginFailed(login.message)
+            is PortalLoginResult.LoginError -> throw VpnAuthException.LoginFailed(login.message)
+        }
+
+        // 3. 重新读取并解析。
+        readRules(bundle.studentId)
+            ?: throw VpnAuthException.RulesRejected("登录成功但未拿到 controller 会话或 tunnel token")
+    }
+
+    /**
+     * 读取并解析 rules；任一环节不满足都返回 `null`，由调用方决定是否重登。
+     *
+     * @param expectedStudentId 本地凭据中的学号，用于校验控制器身份
+     */
+    private fun readRules(expectedStudentId: String?): VpnRules? {
+        val info = cookieReader()[CLIENT_INFO_COOKIE] ?: return null
+        val decoded = decodeClientInfo(info) ?: return null
+        val uid = decoded.optString("userId")
+        if (!UID_PATTERN.matches(uid)) return null
+        val username = decoded.optString("username")
+        if (expectedStudentId != null && username.isNotEmpty() && username != expectedStudentId) {
+            throw VpnAuthException.IdentityMismatch()
+        }
+
+        val url = "$CONTROLLER/enlink/api/client/user/terminal/rules/$uid"
+        val (status, body) = httpGet(url)
+        if (status != 200) return null
+        val json = runCatching { JSONObject(body) }.getOrNull() ?: return null
+        if (json.optString("code") != "200") return null
+        val data = json.optJSONObject("data") ?: return null
+        val token = data.optString("token")
+        if (token.isEmpty()) return null
+
+        val endpoint = parseEndpoints(data.optString("server")).firstOrNull()
+            ?: throw VpnAuthException.RulesRejected("控制器未返回可用网关")
+
+        val spaStatus = data.optString("spa_status").let { it == "true" || it == "1" }
+        val spaPort = data.optString("spa_port").toIntOrNull()?.takeIf { it in 1..65535 } ?: DEFAULT_SPA_PORT
+
+        val domainFilters = data.optJSONObject("filter_rules")
+            ?.optJSONArray("in_domain_filter")
+            ?.let { array -> (0 until array.length()).map { array.optString(it) } }
+            .orEmpty()
+
+        Log.i(TAG, "rules ok endpoint=${endpoint.first}:${endpoint.second} spa=$spaStatus")
+        return VpnRules(
+            credentials = VpnCredentials(
+                host = endpoint.first,
+                port = endpoint.second,
+                user = username,
+                token = token,
+            ),
+            requiresSpa = spaStatus,
+            spaPort = spaPort,
+            inDomainFilters = domainFilters,
+        )
+    }
+
+    /**
+     * 解析控制器下发的网关地址。
+     *
+     * 实测格式为 `host:port||ip:port||port`：前段是域名，中段是 IP，
+     * 尾段只有一个端口号，表示沿用上一段的 host。这里取第一个带 host 的项。
+     */
+    private fun parseEndpoints(raw: String): List<Pair<String, Int>> {
+        val result = mutableListOf<Pair<String, Int>>()
+        for (part in raw.split("||")) {
+            val value = part.trim()
+            if (value.isEmpty()) continue
+            val singlePort = value.toIntOrNull()
+            if (singlePort != null) {
+                val last = result.lastOrNull() ?: continue
+                if (singlePort in 1..65535) result.add(last.first to singlePort)
+                continue
+            }
+            val segments = value.split(':')
+            if (segments.size != 2) continue
+            val host = segments[0].trim()
+            val port = segments[1].trim().toIntOrNull() ?: continue
+            if (host.isEmpty() || port !in 1..65535) continue
+            result.add(host to port)
+        }
+        return result
+    }
+
+    private fun decodeClientInfo(raw: String): JSONObject? = runCatching {
+        // android.util.Base64 没有 URL-safe 的 normalize，需自行归一化。
+        val normalized = raw.trim()
+            .replace('-', '+')
+            .replace('_', '/')
+            .let { it.padEnd((it.length + 3) / 4 * 4, '=') }
+        JSONObject(Base64.decode(normalized, Base64.DEFAULT).decodeToString())
+    }.getOrNull()
+
+    private fun httpGet(url: String): Pair<Int, String> {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        return try {
+            conn.instanceFollowRedirects = false
+            conn.connectTimeout = CONNECT_TIMEOUT_MS
+            conn.readTimeout = READ_TIMEOUT_MS
+            conn.requestMethod = "GET"
+            conn.setRequestProperty("User-Agent", USER_AGENT)
+            conn.setRequestProperty("Accept", "application/json, text/plain, */*")
+            val cookie = cookieReader().entries.joinToString("; ") { "${it.key}=${it.value}" }
+            if (cookie.isNotEmpty()) conn.setRequestProperty("Cookie", cookie)
+            val status = conn.responseCode
+            val stream = if (status >= 400) conn.errorStream else conn.inputStream
+            status to stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private companion object {
+        const val TAG = "VpnAuthClient"
+        const val CONTROLLER = "https://client.vpn.nuist.edu.cn"
+        const val CLIENT_INFO_COOKIE = "clientInfo"
+        const val DEFAULT_SPA_PORT = 62201
+        const val CONNECT_TIMEOUT_MS = 10_000
+        const val READ_TIMEOUT_MS = 10_000
+        const val USER_AGENT = "Mozilla/5.0 (Linux; Android) NanxinShiguang"
+        val UID_PATTERN = Regex("^[a-fA-F0-9]{32}$")
+    }
+}

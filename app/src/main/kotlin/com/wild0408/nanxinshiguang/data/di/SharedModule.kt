@@ -67,6 +67,18 @@ class SharedModule {
     ): com.wild0408.nanxinshiguang.data.network.CampusHttpClient =
         com.wild0408.nanxinshiguang.data.network.CampusHttpClient(gateway, detector)
 
+    /** VPN 凭据客户端：复用门户会话走控制器 CAS，换取隧道 token。 */
+    @Single
+    fun provideVpnAuthClient(
+        session: PortalSession,
+        repository: PortalCredentialRepository,
+    ): com.wild0408.nanxinshiguang.data.network.VpnAuthClient =
+        com.wild0408.nanxinshiguang.data.network.VpnAuthClient(
+            session = session,
+            repository = repository,
+            cookieReader = { session.cookieSnapshot() },
+        )
+
     @Single
     @Named("FilesDir")
     fun provideFilesDir(appStorage: AppStorage): Path {

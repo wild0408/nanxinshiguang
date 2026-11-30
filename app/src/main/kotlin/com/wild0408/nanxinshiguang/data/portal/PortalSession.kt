@@ -150,4 +150,14 @@ interface PortalSession {
     suspend fun confirmPortalQr(spec: PortalQrConfirmSpec, referer: String): PortalQrConfirmResult =
         PortalQrConfirmResult.Error("未实现")
     suspend fun clear(includeWebView: Boolean = false)
+
+    /**
+     * 当前会话持有的 Cookie 快照（名 → 值）。
+     *
+     * 供校园 VPN 等需要读取控制器会话（`clientInfo` / `ENSSESSIONID`）的模块使用，
+     * 避免它们自建 Cookie 容器而拿不到登录态。
+     *
+     * 返回值只读；不要持久化或打印完整内容。
+     */
+    fun cookieSnapshot(): Map<String, String> = emptyMap()
 }

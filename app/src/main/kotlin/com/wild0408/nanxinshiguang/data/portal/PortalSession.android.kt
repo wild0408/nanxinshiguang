@@ -67,6 +67,8 @@ private class AndroidPortalSession(
     private val cookies = linkedMapOf<String, String>()
     private val json = Json { ignoreUnknownKeys = true }
 
+    override fun cookieSnapshot(): Map<String, String> = cookies.toMap()
+
     override suspend fun verifyCredential(service: PortalService): PortalLoginResult = login(service, force = true)
 
     override suspend fun ensureLoggedIn(service: PortalService): PortalLoginResult = login(service, force = false)
