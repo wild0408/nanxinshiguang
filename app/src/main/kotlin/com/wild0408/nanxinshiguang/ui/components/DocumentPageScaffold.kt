@@ -163,7 +163,8 @@ fun DocumentPageScaffold(
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
-                                .padding(end = 16.dp, bottom = 24.dp),
+                                // 比常规 FAB 略微上移、左移，避开列表底部与右侧边缘
+                                .padding(end = 24.dp, bottom = 88.dp),
                         ) {
                             fab(liquidGlassBackdrop)
                         }

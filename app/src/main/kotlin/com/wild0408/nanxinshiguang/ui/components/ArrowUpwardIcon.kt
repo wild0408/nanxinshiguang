@@ -31,11 +31,10 @@ internal val ArrowUpwardIcon: ImageVector by lazy {
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round,
         ) {
-            moveTo(12f, 19f)
-            lineTo(12f, 5f)
-            moveTo(5f, 12f)
-            lineTo(12f, 5f)
-            lineTo(19f, 12f)
+            // 只保留箭头头部，不画竖杆
+            moveTo(5f, 14.5f)
+            lineTo(12f, 7.5f)
+            lineTo(19f, 14.5f)
         }
     }.build()
 }
