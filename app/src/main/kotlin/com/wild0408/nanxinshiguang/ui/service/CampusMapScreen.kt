@@ -842,6 +842,7 @@ fun CampusMapScreen(
                     contentDescription = "返回",
                     backdropAlpha = 1f,
                     shadowAlpha = 1f,
+                    performHapticFeedback = false,
                 )
                 
                 BoxWithConstraints(
@@ -1339,6 +1340,8 @@ fun CampusMapScreen(
                     contentDescription = "回正到我的位置并跟随",
                     backdropAlpha = 1f,
                     shadowAlpha = 1f,
+                    // 震动已在 onClick 中手动触发，关掉官方内置震动避免连震两下。
+                    performHapticFeedback = false,
                     iconTint = if (isFollowingActive) LocationBlue else NexioTheme.colorScheme.onSurface,
                 )
                 IconButton(
@@ -1353,6 +1356,7 @@ fun CampusMapScreen(
                     enabled = activeSheetMode == MapSheetMode.NONE,
                     backdropAlpha = 1f,
                     shadowAlpha = 1f,
+                    performHapticFeedback = false,
                     modifier = Modifier.graphicsLayer {
                         alpha = moreToolsAlpha
                         scaleX = moreToolsScale
@@ -1713,6 +1717,7 @@ private fun MapNonModalSheetContainer(
                         contentDescription = if (showBackToTools) "返回探索与工具" else "关闭",
                         backdropAlpha = 1f,
                         shadowAlpha = 1f,
+                        performHapticFeedback = false,
                     )
                     Box(
                         modifier = Modifier.weight(1f),
@@ -1752,6 +1757,7 @@ private fun MapNonModalSheetContainer(
                             contentDescription = if (expanded) "收至半屏" else "展开全屏",
                             backdropAlpha = 1f,
                             shadowAlpha = 1f,
+                            performHapticFeedback = false,
                         )
                         Icon(
                             imageVector = ArrowUpwardIcon,
@@ -2270,6 +2276,8 @@ private fun MapToolPill(
         contentDescription = contentDescription,
         backdropAlpha = 1f,
         shadowAlpha = 1f,
+        // onClick 内已手动触发震动，关掉官方内置震动避免连震两下。
+        performHapticFeedback = false,
     )
 }
 
