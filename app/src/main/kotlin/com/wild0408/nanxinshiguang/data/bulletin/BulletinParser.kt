@@ -49,6 +49,15 @@ object BulletinParser {
         """(download\.jsp|downloadattachurl|system/_content/download)""",
         RegexOption.IGNORE_CASE,
     )
+    /** 站内 pdf.js 预览器：正文只嵌入一个 iframe，真实文件地址在 file 参数里。 */
+    private val PDFJS_VIEWER_REGEX = Regex(
+        """(?:pdfjs/viewer\.html|pdfjs/web/viewer\.html)""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val PDFJS_FILE_PARAM_REGEX = Regex(
+        """[?&]file=([^&"']+)""",
+        RegexOption.IGNORE_CASE,
+    )
     private val NUMERIC_ENTITY_REGEX = Regex("""&#(x[0-9a-fA-F]+|\d+);""")
     private val WHITESPACE_REGEX = Regex("""\s+""")
 
@@ -169,7 +178,13 @@ object BulletinParser {
         val attachmentScopeHtml = extractFormOrArticleScope(noScripts) ?: contentHtml
         val attachments = extractAttachments(attachmentScopeHtml, pageUrl)
         val hasComplexTable = TABLE_REGEX.containsMatchIn(contentHtml)
-        val blocks = extractContentBlocks(contentHtml, pageUrl)
+        var blocks = extractContentBlocks(contentHtml, pageUrl)
+
+        // 正文只有一个 pdf.js 内嵌页时，正文区不会产出任何块。
+        // 给出明确提示，把阅读动作引到已还原成附件的 PDF 上。
+        if (blocks.isEmpty() && attachments.any { it.extension == "pdf" }) {
+            blocks = listOf(BulletinBlock.Paragraph("本公告正文以 PDF 形式发布，请点击下方附件在线预览。"))
+        }
 
         return BulletinDetail(
             url = pageUrl,
@@ -245,9 +260,12 @@ object BulletinParser {
         val seenImages = mutableSetOf<String>()
 
         for (iframeMatch in IFRAME_REGEX.findAll(contentHtml)) {
-            val src = parseAttributes(iframeMatch.groupValues[1])["src"]
-                ?.let { resolveUrl(it, pageUrl) }
-            if (src != null) blocks += BulletinBlock.EmbeddedPage(src)
+            val rawSrc = parseAttributes(iframeMatch.groupValues[1])["src"] ?: continue
+            val src = resolveUrl(rawSrc, pageUrl) ?: continue
+            // 站内 pdf.js 预览器无法在 WebView 里正常阅读（脚本 + 画布跨域），
+            // 这里还原出真实 PDF 地址，交给附件预览用 PdfRenderer 渲染。
+            if (PDFJS_VIEWER_REGEX.containsMatchIn(src)) continue
+            blocks += BulletinBlock.EmbeddedPage(src)
         }
 
         // 按顺序扫描段落、标题、列表项、表格行及图片
@@ -358,6 +376,23 @@ object BulletinParser {
                 extension = ext,
             )
         }
+
+        // 正文只嵌了一个 pdf.js 预览器时（常见于「关于…的通知」类公告），
+        // 页面上没有任何 <a> 指向 PDF，需要从 iframe 的 file 参数还原出真实地址。
+        for (iframeMatch in IFRAME_REGEX.findAll(scopeHtml)) {
+            val rawSrc = parseAttributes(iframeMatch.groupValues[1])["src"] ?: continue
+            if (!PDFJS_VIEWER_REGEX.containsMatchIn(rawSrc)) continue
+            val fileParam = PDFJS_FILE_PARAM_REGEX.find(rawSrc)?.groupValues?.get(1) ?: continue
+            val pdfUrl = resolveUrl(fileParam, pageUrl) ?: continue
+            if (!seenUrls.add(pdfUrl)) continue
+            val fileName = pdfUrl.substringAfterLast('/').substringBefore('?').ifEmpty { "公告正文.pdf" }
+            attachments += BulletinAttachment(
+                name = fileName,
+                url = pdfUrl,
+                extension = "pdf",
+            )
+        }
+
         return attachments
     }
 
