@@ -420,6 +420,13 @@ fun WeeklyScheduleScreen(
                                                         fontSize = 9.sp,
                                                         color = (style.pageTextColor ?: NexioTheme.colorScheme.onSurfaceVariantSummary).copy(alpha = 0.7f),
                                                     )
+                                                    if (slot.endTime.isNotBlank()) {
+                                                        NexioText(
+                                                            text = slot.endTime,
+                                                            fontSize = 9.sp,
+                                                            color = (style.pageTextColor ?: NexioTheme.colorScheme.onSurfaceVariantSummary).copy(alpha = 0.7f),
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -499,6 +506,12 @@ fun WeeklyScheduleScreen(
                                         val cardWidth = colWidth / totalSubCols
                                         val cardX = colWidth * colIdx + cardWidth * subColIdx
 
+                                        val isOngoing = isCurrentWeekPage &&
+                                            block.day == today.dayOfWeek.isoDayNumber &&
+                                            uiState.currentSectionIndex >= 1 &&
+                                            block.startSection <= (uiState.currentSectionIndex - 1f) &&
+                                            block.endSection > (uiState.currentSectionIndex - 1f)
+
                                         ScheduleCourseCard(
                                             block = block,
                                             baseColor = baseColor,
@@ -506,6 +519,7 @@ fun WeeklyScheduleScreen(
                                             shape = cardShape,
                                             hasWallpaper = hasWallpaper && !NexioMaterial.isNone(),
                                             style = style,
+                                            isOngoing = isOngoing,
                                             modifier = Modifier
                                                 .offset(x = cardX, y = topOffset)
                                                 .width(cardWidth)
@@ -991,6 +1005,7 @@ private fun ScheduleCourseCard(
     shape: ContinuousRoundedRectangle,
     hasWallpaper: Boolean,
     style: ScheduleGridStyleComposed,
+    isOngoing: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
@@ -1012,14 +1027,19 @@ private fun ScheduleCourseCard(
             .clip(shape)
             .background(baseColor.copy(alpha = resolvedAlpha))
             .border(
-                0.5.dp,
-                if (textPalette.isLightSurface) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.26f),
+                if (isOngoing) 2.dp else 0.5.dp,
+                if (isOngoing) Color(0xFF2F6FED) else if (textPalette.isLightSurface) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.26f),
                 shape,
             )
     } else {
         Modifier
             .clip(shape)
             .background(baseColor.copy(alpha = resolvedAlpha))
+            .border(
+                if (isOngoing) 2.dp else 0.dp,
+                if (isOngoing) Color(0xFF2F6FED) else Color.Transparent,
+                shape,
+            )
     }
 
     val totalCount = maxOf(block.courses.size, block.clusterCourses.size)
