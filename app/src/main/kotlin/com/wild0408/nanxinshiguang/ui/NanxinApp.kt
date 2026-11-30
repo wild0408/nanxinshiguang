@@ -238,10 +238,14 @@ private fun MainShell(
                         .background(surfaceColor),
                 )
 
-                // 冷启动首帧只组合当前激活 Tab，220ms 后再把其余 Tab 预热常驻，缩短冷启动空白与首屏卡顿
+                // 冷启动只组合当前页；在首屏稳定后分批预热相邻页面，避免启动后一次性触发四个 Tab 的组合与布局。
                 var tabBeyondCount by remember { mutableIntStateOf(0) }
                 LaunchedEffect(Unit) {
-                    delay(220L)
+                    delay(700L)
+                    tabBeyondCount = 2
+                    delay(900L)
+                    tabBeyondCount = 3
+                    delay(1200L)
                     tabBeyondCount = tabs.size
                 }
 
