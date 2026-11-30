@@ -103,8 +103,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
@@ -1485,13 +1486,39 @@ private fun MapNonModalSheetContainer(
     
     val sheetShape = remember {
         ContinuousRoundedRectangle(
-            topStart = 28.dp,
-            topEnd = 28.dp,
+            topStart = 36.dp,
+            topEnd = 36.dp,
             bottomStart = 0.dp,
             bottomEnd = 0.dp,
         )
     }
-    
+
+    // 与官方 BlurBottomSheet 一致的底色口径：
+    // 莫奈取色用 surfaceContainer；非莫奈暗色 #1E1E1E / 亮色 #F2F2F2。
+    val isDarkSheet = NexioTheme.isDark
+    val sheetBgColor = if (NexioTheme.isDynamicColor) {
+        NexioTheme.colorScheme.surfaceContainer
+    } else if (isDarkSheet) {
+        Color(0xFF1E1E1E)
+    } else {
+        Color(0xFFF2F2F2)
+    }
+    // 官方 rim highlight 参数：暗色 top 0.28 / bottom 0.09；亮色 top 1.0 / bottom 0.55；
+    // 光向 (0,-1)，即顶部受光、底部仅在下缘收一条细高光。
+    val rimTopAlpha = if (isDarkSheet) 0.28f else 1f
+    val rimBottomAlpha = if (isDarkSheet) 0.09f else 0.55f
+    val rimEdge = 2.2.dp
+
+    // 内容采样层：录制时先铺弹窗底色，保证内部玻璃组件的底边与外壳颜色连续（官方同款做法）。
+    val sheetContentBackdrop = rememberLayerBackdrop(
+        onDraw = remember(sheetBgColor) {
+            {
+                drawRect(sheetBgColor)
+                drawContent()
+            }
+        },
+    )
+
     AnimatedVisibility(
         visible = mode != MapSheetMode.NONE,
         modifier = modifier,
@@ -1504,19 +1531,72 @@ private fun MapNonModalSheetContainer(
             animationSpec = tween(200),
         ) + fadeOut(tween(140)),
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(animatedHeight)
                 .shadow(elevation = 16.dp, shape = sheetShape)
                 .clip(sheetShape)
-                .background(NexioTheme.colorScheme.surface)
-                .border(
-                    width = 0.5.dp,
-                    color = NexioTheme.colorScheme.outline.copy(alpha = 0.16f),
-                    shape = sheetShape,
+                .background(sheetBgColor)
+                .then(
+                    Modifier.drawWithContent {
+                        drawContent()
+                        // 顶部受光带：自上而下淡出的白色高光
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = rimTopAlpha),
+                                    Color.White.copy(alpha = rimTopAlpha * 0.55f),
+                                    Color.Transparent,
+                                ),
+                                startY = 0f,
+                                endY = 36.dp.toPx(),
+                            ),
+                        )
+                        // 底缘细高光
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color.White.copy(alpha = rimBottomAlpha),
+                                ),
+                                startY = size.height - rimEdge.toPx() * 3f,
+                                endY = size.height,
+                            ),
+                        )
+                        // 左右与下沿的 2.2dp 描边
+                        drawRect(
+                            color = Color.White.copy(
+                                alpha = if (isDarkSheet) 0.06f else 0.35f,
+                            ),
+                            style = Stroke(width = rimEdge.toPx()),
+                        )
+                    },
+                )
+                .then(
+                    if (NexioMaterial.isNone()) Modifier
+                    else Modifier.layerBackdrop(sheetContentBackdrop),
                 ),
         ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+            // 官方同款：顶栏下方内容渐隐遮罩，让滚动内容在标题栏底部自然淡出
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(84.dp)
+                    .zIndex(1f)
+                    .background(
+                        Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0.0f to sheetBgColor,
+                                0.2f to sheetBgColor.copy(alpha = 0.95f),
+                                0.5f to sheetBgColor.copy(alpha = 0.8f),
+                                0.8f to sheetBgColor.copy(alpha = 0.45f),
+                                1.0f to sheetBgColor.copy(alpha = 0f),
+                            ),
+                        ),
+                    ),
+            )
             // 顶部拖拽手柄 + 标题栏（支持上下拖动手势在半屏/全屏/收起间切换）
             Column(
                 modifier = Modifier
@@ -1547,7 +1627,8 @@ private fun MapNonModalSheetContainer(
                             },
                         )
                     }
-                    .padding(top = 10.dp, bottom = 8.dp, start = 16.dp, end = 16.dp),
+                    .padding(top = 10.dp, bottom = 8.dp, start = 16.dp, end = 16.dp)
+                    .zIndex(2f),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(
@@ -1562,24 +1643,17 @@ private fun MapNonModalSheetContainer(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(NexioTheme.colorScheme.secondaryContainer)
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onHeaderCloseOrBack()
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = if (showBackToTools) NexioIcons.ChevronBackward else NexioIcons.Close,
-                            contentDescription = if (showBackToTools) "返回探索与工具" else "关闭",
-                            tint = NexioTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+                    IconButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onHeaderCloseOrBack()
+                        },
+                        backdrop = sheetContentBackdrop,
+                        icon = if (showBackToTools) NexioIcons.ChevronBackward else NexioIcons.Close,
+                        contentDescription = if (showBackToTools) "返回探索与工具" else "关闭",
+                        backdropAlpha = 1f,
+                        shadowAlpha = 1f,
+                    )
                     Box(
                         modifier = Modifier.weight(1f),
                         contentAlignment = Alignment.Center,
@@ -1595,27 +1669,18 @@ private fun MapNonModalSheetContainer(
                             color = NexioTheme.colorScheme.onSurface,
                         )
                     }
-                    // 右侧快速展开/半屏切换按钮
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(NexioTheme.colorScheme.secondaryContainer)
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onExpandedChange(!expanded)
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = NexioIcons.ExpandMore,
-                            contentDescription = if (expanded) "收至半屏" else "展开全屏",
-                            tint = NexioTheme.colorScheme.onSurface,
-                            modifier = Modifier
-                                .size(18.dp)
-                                .rotate(if (expanded) 0f else 180f),
-                        )
-                    }
+                    // 右侧快速展开/半屏切换按钮（同款玻璃材质）
+                    IconButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onExpandedChange(!expanded)
+                        },
+                        backdrop = sheetContentBackdrop,
+                        icon = if (expanded) NexioIcons.ExpandMore else NexioIcons.ExpandLess,
+                        contentDescription = if (expanded) "收至半屏" else "展开全屏",
+                        backdropAlpha = 1f,
+                        shadowAlpha = 1f,
+                    )
                 }
             }
             
@@ -1631,6 +1696,7 @@ private fun MapNonModalSheetContainer(
                 label = "map_sheet_content",
             ) { targetMode ->
                 content(targetMode)
+            }
             }
         }
     }
