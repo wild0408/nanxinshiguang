@@ -107,6 +107,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -1181,6 +1182,17 @@ fun CampusMapScreen(
             label = "tool_bottom_offset",
         )
         
+        val moreToolsAlpha by animateFloatAsState(
+            targetValue = if (activeSheetMode == MapSheetMode.NONE) 1f else 0f,
+            animationSpec = tween(durationMillis = 180),
+            label = "more_tools_alpha",
+        )
+        val moreToolsScale by animateFloatAsState(
+            targetValue = if (activeSheetMode == MapSheetMode.NONE) 1f else 0.82f,
+            animationSpec = tween(durationMillis = 180),
+            label = "more_tools_scale",
+        )
+
         AnimatedVisibility(
             visible = !sheetExpanded,
             modifier = Modifier
@@ -1221,28 +1233,31 @@ fun CampusMapScreen(
                         modifier = Modifier.size(21.dp),
                     )
                 }
-                if (activeSheetMode == MapSheetMode.NONE) {
-                    Box(
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .graphicsLayer {
+                            alpha = moreToolsAlpha
+                            scaleX = moreToolsScale
+                            scaleY = moreToolsScale
+                        }
+                        .clip(CircleShape)
+                        .background(NexioTheme.colorScheme.surfaceContainer.copy(alpha = 0.94f))
+                        .clickable(enabled = activeSheetMode == MapSheetMode.NONE) {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            sheetExpanded = false
+                            toolsSheetVisible = true
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = NexioIcons.ExpandMore,
+                        contentDescription = "更多地图功能",
+                        tint = NexioTheme.colorScheme.onSurface,
                         modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(NexioTheme.colorScheme.surfaceContainer.copy(alpha = 0.94f))
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                sheetExpanded = false
-                                toolsSheetVisible = true
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = NexioIcons.ExpandMore,
-                            contentDescription = "更多地图功能",
-                            tint = NexioTheme.colorScheme.onSurface,
-                            modifier = Modifier
-                                .size(22.dp)
-                                .rotate(180f),
-                        )
-                    }
+                            .size(22.dp)
+                            .rotate(180f),
+                    )
                 }
             }
         }
