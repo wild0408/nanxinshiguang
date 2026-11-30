@@ -412,6 +412,15 @@ fun CampusMapScreen(
         }
     }
 
+    // 离开地图页兜底：任何离开路径（返回按钮、手势返回、切目的地）都不残留搜索态，
+    // 否则 ViewModel 中持久化的 searchQuery 会让下次进入直接弹出结果浮层。
+    DisposableEffect(Unit) {
+        onDispose {
+            keyboardController?.hide()
+            viewModel.clearSearch()
+        }
+    }
+
     // 罗盘方向传感器：实时更新高德同款指向光束（仅在 Canvas 绘制阶段读取，零重组）
     DisposableEffect(context) {
         val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
@@ -817,7 +826,16 @@ fun CampusMapScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 IconButton(
-                    onClick = onBack,
+                    onClick = {
+                        // 顶部返回按钮绕过了 BackHandler，需在这里显式收起搜索并清空查询，
+                        // 否则 ViewModel 中残留的 searchQuery 会在重进地图页时恢复出结果浮层。
+                        if (searchExpanded) {
+                            keyboardController?.hide()
+                            viewModel.clearSearch()
+                            searchExpanded = false
+                        }
+                        onBack()
+                    },
                     backdrop = mapGlassBackdrop,
                     icon = NexioIcons.ChevronBackward,
                     contentDescription = "返回",
