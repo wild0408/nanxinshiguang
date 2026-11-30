@@ -132,12 +132,17 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.Close
+import com.haooz.nexioui.icon.extended.ExpandLess
 import com.haooz.nexioui.icon.extended.ExpandMore
+import com.haooz.nexioui.iconbutton.IconButton
+import com.haooz.nexioui.material.NexioMaterial
 import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.switch.Switch
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.backdrop.backdrops.layerBackdrop
+import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.wild0408.nanxinshiguang.Destination
 import com.wild0408.nanxinshiguang.R
@@ -576,6 +581,26 @@ fun CampusMapScreen(
     }
     
     val tapRadiusPx = with(density) { 26.dp.toPx() }
+
+    // 地图画布玻璃采样层：供返回/缩放/定位/更多按钮实时折射地图内容
+    val mapGlassBackdrop = rememberLayerBackdrop()
+    val mapRecordPredicate = remember(camera) {
+        var lastCenterX = Float.NaN
+        var lastCenterY = Float.NaN
+        var lastPpp = Float.NaN
+        var lastRev = -1
+        {
+            val changed = camera.centerX != lastCenterX ||
+                camera.centerY != lastCenterY ||
+                camera.ppp != lastPpp ||
+                tileRevision != lastRev
+            lastCenterX = camera.centerX
+            lastCenterY = camera.centerY
+            lastPpp = camera.ppp
+            lastRev = tileRevision
+            changed
+        }
+    }
     
     Box(
         modifier = Modifier
@@ -586,6 +611,13 @@ fun CampusMapScreen(
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
+                .then(
+                    if (NexioMaterial.isNone()) Modifier
+                    else Modifier.layerBackdrop(
+                        backdrop = mapGlassBackdrop,
+                        mustRecord = mapRecordPredicate,
+                    ),
+                )
                 .onSizeChanged { size ->
                     camera.viewportWidth = size.width
                     camera.viewportHeight = size.height
@@ -773,21 +805,14 @@ fun CampusMapScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(NexioTheme.colorScheme.surfaceContainer.copy(alpha = 0.94f))
-                        .clickable(onClick = onBack),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = NexioIcons.ChevronBackward,
-                        contentDescription = "返回",
-                        tint = NexioTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
+                IconButton(
+                    onClick = onBack,
+                    backdrop = mapGlassBackdrop,
+                    icon = NexioIcons.ChevronBackward,
+                    contentDescription = "返回",
+                    backdropAlpha = 1f,
+                    shadowAlpha = 1f,
+                )
                 
                 BoxWithConstraints(
                     modifier = Modifier.weight(1f),
@@ -1206,59 +1231,53 @@ fun CampusMapScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                MapToolPill(label = "+") {
+                MapToolPill(
+                    icon = ImageVector.vectorResource(R.drawable.add_24px),
+                    contentDescription = "放大地图",
+                    backdrop = mapGlassBackdrop,
+                ) {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     flyTo(camera.centerX, camera.centerY, (camera.ppp * 0.55f).coerceAtLeast(MIN_PPP))
                 }
-                MapToolPill(label = "−") {
+                MapToolPill(
+                    icon = ImageVector.vectorResource(R.drawable.remove_24px),
+                    contentDescription = "缩小地图",
+                    backdrop = mapGlassBackdrop,
+                ) {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     flyTo(camera.centerX, camera.centerY, (camera.ppp * 1.8f).coerceAtMost(MAX_PPP))
                 }
                 val isFollowingActive = uiState.isFollowingLocation && uiState.myLocation != null
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(NexioTheme.colorScheme.surfaceContainer.copy(alpha = 0.94f))
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            triggerLocateMe()
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.my_location_24px),
-                        contentDescription = "回正到我的位置并跟随",
-                        tint = if (isFollowingActive) LocationBlue else NexioTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(21.dp),
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .graphicsLayer {
-                            alpha = moreToolsAlpha
-                            scaleX = moreToolsScale
-                            scaleY = moreToolsScale
-                        }
-                        .clip(CircleShape)
-                        .background(NexioTheme.colorScheme.surfaceContainer.copy(alpha = 0.94f))
-                        .clickable(enabled = activeSheetMode == MapSheetMode.NONE) {
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            sheetExpanded = false
-                            toolsSheetVisible = true
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = NexioIcons.ExpandMore,
-                        contentDescription = "更多地图功能",
-                        tint = NexioTheme.colorScheme.onSurface,
-                        modifier = Modifier
-                            .size(22.dp)
-                            .rotate(180f),
-                    )
-                }
+                IconButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                        triggerLocateMe()
+                    },
+                    backdrop = mapGlassBackdrop,
+                    icon = ImageVector.vectorResource(R.drawable.my_location_24px),
+                    contentDescription = "回正到我的位置并跟随",
+                    backdropAlpha = 1f,
+                    shadowAlpha = 1f,
+                    iconTint = if (isFollowingActive) LocationBlue else NexioTheme.colorScheme.onSurface,
+                )
+                IconButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                        sheetExpanded = false
+                        toolsSheetVisible = true
+                    },
+                    backdrop = mapGlassBackdrop,
+                    icon = NexioIcons.ExpandLess,
+                    contentDescription = "更多地图功能",
+                    enabled = activeSheetMode == MapSheetMode.NONE,
+                    backdropAlpha = 1f,
+                    shadowAlpha = 1f,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = moreToolsAlpha
+                        scaleX = moreToolsScale
+                        scaleY = moreToolsScale
+                    },
+                )
             }
         }
         
@@ -2042,24 +2061,19 @@ private fun selectVisiblePois(
 
 @Composable
 private fun MapToolPill(
-    label: String,
+    icon: ImageVector,
+    contentDescription: String,
+    backdrop: com.haooz.softglass.backdrop.GlassBackdrop,
     onClick: () -> Unit,
 ) {
-    Box(
-        modifier = Modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .background(NexioTheme.colorScheme.surfaceContainer.copy(alpha = 0.94f))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        NexioText(
-            text = label,
-            fontSize = if (label.length == 1) 18.sp else 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = NexioTheme.colorScheme.onSurface,
-        )
-    }
+    IconButton(
+        onClick = onClick,
+        backdrop = backdrop,
+        icon = icon,
+        contentDescription = contentDescription,
+        backdropAlpha = 1f,
+        shadowAlpha = 1f,
+    )
 }
 
 @Composable
