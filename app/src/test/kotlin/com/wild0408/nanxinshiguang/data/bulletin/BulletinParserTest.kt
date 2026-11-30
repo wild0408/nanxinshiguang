@@ -96,6 +96,23 @@ class BulletinParserTest {
     }
 
     @Test
+    fun parseDetailPage_extractsEmbeddedIframeWithoutChangingNormalText() {
+        val detail = BulletinParser.parseDetailPage(
+            html = """
+                <div id="vsb_content">
+                  <p>会议安排如下</p>
+                  <iframe src="https://i.nuist.edu.cn/meeting/index.html?wid=1"></iframe>
+                </div>
+            """.trimIndent(),
+            pageUrl = "https://bulletin.nuist.edu.cn/content.jsp?wbnewsid=52599",
+        )
+
+        assertTrue(detail.blocks.any { it is BulletinBlock.Paragraph && it.text == "会议安排如下" })
+        assertTrue(detail.blocks.any {
+            it is BulletinBlock.EmbeddedPage && it.url == "https://i.nuist.edu.cn/meeting/index.html?wid=1"
+        })
+    }
+    @Test
     fun parseDetailPage_detectsCampusRestrictedNotice() {
         val html = "<html><body><div>该信息仅允许校内地址访问，请通过 VPN 登录后查看。</div></body></html>"
         val detail = BulletinParser.parseDetailPage(

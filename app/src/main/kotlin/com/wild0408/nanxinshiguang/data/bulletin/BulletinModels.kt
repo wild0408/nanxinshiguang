@@ -78,6 +78,7 @@ sealed interface BulletinBlock {
     data class Heading(val text: String, val level: Int = 2) : BulletinBlock
     data class Paragraph(val text: String) : BulletinBlock
     data class Image(val url: String, val alt: String = "") : BulletinBlock
+    data class EmbeddedPage(val url: String) : BulletinBlock
 }
 
 data class BulletinAttachment(

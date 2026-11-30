@@ -30,13 +30,14 @@ object BulletinParser {
     private val INFO_ID_REGEX = Regex("""/info/(\d+)/(\d+)\.htm""", RegexOption.IGNORE_CASE)
 
     private val SCRIPT_STYLE_REGEX = Regex(
-        """<(script|style|noscript|iframe)\b[^>]*>[\s\S]*?</\1>""",
+        """<(script|style|noscript)\b[^>]*>[\s\S]*?</\1>""",
         RegexOption.IGNORE_CASE,
     )
     private val HTML_COMMENT_REGEX = Regex("""<!--[\s\S]*?-->""")
     private val TAG_REGEX = Regex("""<[^>]+>""")
     private val ATTR_REGEX = Regex("""([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""")
     private val IMG_REGEX = Regex("""<img\b([^>]*)>""", RegexOption.IGNORE_CASE)
+    private val IFRAME_REGEX = Regex("""<iframe\b([^>]*)>""", RegexOption.IGNORE_CASE)
     private val TABLE_REGEX = Regex("""<table\b""", RegexOption.IGNORE_CASE)
     private val TITLE_TAG_REGEX = Regex("""<title\b[^>]*>([\s\S]*?)</title>""", RegexOption.IGNORE_CASE)
     private val H_TAG_REGEX = Regex("""<(h[1-4])\b[^>]*>([\s\S]*?)</\1>""", RegexOption.IGNORE_CASE)
@@ -242,6 +243,12 @@ object BulletinParser {
     private fun extractContentBlocks(contentHtml: String, pageUrl: String): List<BulletinBlock> {
         val blocks = mutableListOf<BulletinBlock>()
         val seenImages = mutableSetOf<String>()
+
+        for (iframeMatch in IFRAME_REGEX.findAll(contentHtml)) {
+            val src = parseAttributes(iframeMatch.groupValues[1])["src"]
+                ?.let { resolveUrl(it, pageUrl) }
+            if (src != null) blocks += BulletinBlock.EmbeddedPage(src)
+        }
 
         // 按顺序扫描段落、标题、列表项、表格行及图片
         val segmentRegex = Regex(

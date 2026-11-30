@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.webkit.MimeTypeMap
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -323,6 +326,27 @@ fun BulletinDetailScreen(
                                                         fontSize = 14.sp,
                                                         lineHeight = 23.sp,
                                                         color = NexioTheme.colorScheme.onSurface,
+                                                    )
+                                                }
+
+                                                is BulletinBlock.EmbeddedPage -> {
+                                                    AndroidView(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .heightIn(min = 360.dp, max = 900.dp)
+                                                            .clip(ContinuousRoundedRectangle(12.dp)),
+                                                        factory = { ctx ->
+                                                            WebView(ctx).apply {
+                                                                settings.javaScriptEnabled = true
+                                                                settings.domStorageEnabled = true
+                                                                settings.loadsImagesAutomatically = true
+                                                                webViewClient = WebViewClient()
+                                                                loadUrl(block.url)
+                                                            }
+                                                        },
+                                                        update = { webView ->
+                                                            if (webView.url != block.url) webView.loadUrl(block.url)
+                                                        },
                                                     )
                                                 }
 
