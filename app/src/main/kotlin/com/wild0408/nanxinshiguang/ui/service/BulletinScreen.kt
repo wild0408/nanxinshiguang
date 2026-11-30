@@ -66,7 +66,7 @@ import com.haooz.nexioui.blurbottomsheet.LocalSheetTopBarMaterial
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Close
-import com.haooz.nexioui.icon.extended.ExpandLess
+import com.wild0408.nanxinshiguang.ui.components.ArrowUpwardIcon
 import com.haooz.nexioui.icon.extended.Refresh
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overscroll.overScrollVertical
@@ -187,7 +187,7 @@ fun BulletinScreen(
                         scope.launch { listState.animateScrollToItem(0) }
                     },
                     backdrop = backdrop,
-                    icon = NexioIcons.ExpandLess,
+                    icon = ArrowUpwardIcon,
                     contentDescription = "回到顶部",
                     backdropAlpha = 1f,
                     shadowAlpha = 1f,
