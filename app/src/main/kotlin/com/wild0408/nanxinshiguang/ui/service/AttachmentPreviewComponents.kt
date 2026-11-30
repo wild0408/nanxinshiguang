@@ -25,10 +25,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.haooz.nexioui.blurbottomsheet.BlurBottomSheet
 import com.haooz.nexioui.blurbottomsheet.LocalBlurBottomSheetContentExpanded
 import com.haooz.nexioui.blurbottomsheet.LocalSheetContentBackdrop
@@ -61,13 +59,12 @@ private sealed interface PreviewStage {
 }
 
 /**
- * 附件预览弹窗。
+ * 附件预览弹窗。内容区的写法与 NexioSchedule 的 CourseDetailSheet 完全一致：
+ * `fillMaxHeight` 仅在弹窗展开时生效，随后是 `overScrollVertical()` 再 `verticalScroll()`，
+ * 这样 SheetScrollState 才能收到滚动回调，顶栏材质与按钮阴影才会随滚动联动。
  *
- * 严格对齐 LibraryScreen / AddEditCourseScreen 的官方用法：
- * - `LocalSheetContentBackdrop` 只在 `startAction` / `endAction`（顶栏）内取用。
- *   若在内容体里读取它去画玻璃按钮，会采样到内容自身图层形成渲染节点自环，
- *   RenderThread 在 prepareTreeImpl 中无限递归导致 SIGSEGV。
- * - 关闭按钮位于左上 startAction，分享按钮位于右上 endAction，标题由弹窗自身居中显示。
+ * `LocalSheetContentBackdrop` 只能在顶栏 startAction / endAction 内取用；
+ * 在内容体里取用会采样到内容自身图层，形成渲染节点自环导致 RenderThread 栈溢出。
  */
 @Composable
 fun AttachmentPreviewSheet(
@@ -117,6 +114,7 @@ fun AttachmentPreviewSheet(
         val current = preview ?: return@BlurBottomSheet
         val attachment = current.attachment
         val file = current.file
+
         val stage by produceState<PreviewStage>(
             initialValue = PreviewStage.Downloading,
             key1 = file,
@@ -127,25 +125,28 @@ fun AttachmentPreviewSheet(
                 return@produceState
             }
             value = PreviewStage.Parsing
-            val content = withContext(Dispatchers.IO) {
+            val parsed = withContext(Dispatchers.IO) {
                 AttachmentContentLoader.load(target, attachment.extension)
             }
-            value = PreviewStage.Ready(content)
+            value = PreviewStage.Ready(parsed)
         }
 
-        val scrollState = rememberScrollState()
         val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                // 拉到全屏时铺满（内容自己滚动），半屏时按内容高度收着
                 .then(
-                    if (LocalBlurBottomSheetContentExpanded.current) Modifier.fillMaxHeight()
-                    else Modifier,
+                    if (LocalBlurBottomSheetContentExpanded.current) {
+                        Modifier.fillMaxHeight()
+                    } else {
+                        Modifier
+                    },
                 )
                 .overScrollVertical()
-                .verticalScroll(scrollState)
+                .verticalScroll(rememberScrollState())
                 .padding(
                     start = 16.dp,
                     end = 16.dp,
@@ -171,8 +172,8 @@ fun AttachmentPreviewSheet(
                         subtitle = attachment.name,
                     )
 
-                    is PreviewStage.Ready -> {
-                        AttachmentContentView(state.content) { file?.let(onOpenExternal) }
+                    is PreviewStage.Ready -> AttachmentContentView(state.content) {
+                        file?.let(onOpenExternal)
                     }
                 }
             }
