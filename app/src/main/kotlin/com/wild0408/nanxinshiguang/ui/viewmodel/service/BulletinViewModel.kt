@@ -431,17 +431,37 @@ class BulletinDetailViewModel(
 
     fun load(item: BulletinItem, force: Boolean = false) {
         if (!force && loadedUrl == item.url && _uiState.value.detail != null) return
+        val isNewArticle = loadedUrl != item.url
         loadedUrl = item.url
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            // 切换公告时必须清空上一篇文章的详情与已下载图片，
+            // 否则加载期间会继续显示上一篇的内容，等请求返回后才突然替换。
+            _uiState.update { state ->
+                if (isNewArticle) {
+                    state.copy(
+                        isLoading = true,
+                        errorMessage = null,
+                        detail = null,
+                        downloadingUrl = null,
+                        downloadError = null,
+                        imageFiles = emptyMap(),
+                        failedImageUrls = emptySet(),
+                    )
+                } else {
+                    state.copy(isLoading = true, errorMessage = null)
+                }
+            }
             runCatching { repository.fetchDetail(item) }
                 .onSuccess { detail ->
+                    // 请求返回时用户可能已经切到别的公告，旧结果必须丢弃。
+                    if (loadedUrl != item.url) return@onSuccess
                     _uiState.update {
                         it.copy(isLoading = false, detail = detail, errorMessage = null)
                     }
                     prefetchImages(detail)
                 }
                 .onFailure { err ->
+                    if (loadedUrl != item.url) return@onFailure
                     _uiState.update {
                         it.copy(isLoading = false, errorMessage = err.message ?: "公告详情加载失败")
                     }

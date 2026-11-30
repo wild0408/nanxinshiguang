@@ -42,7 +42,7 @@ object BulletinParser {
     private val TITLE_TAG_REGEX = Regex("""<title\b[^>]*>([\s\S]*?)</title>""", RegexOption.IGNORE_CASE)
     private val H_TAG_REGEX = Regex("""<(h[1-4])\b[^>]*>([\s\S]*?)</\1>""", RegexOption.IGNORE_CASE)
     private val ATTACHMENT_EXT_REGEX = Regex(
-        """\.(pdf|docx?|xlsx?|pptx?|zip|rar|7z|txt|wps)(?:$|[?#])""",
+        """\.(pdf|docx?|xlsx?|pptx?|zip|rar|7z|txt|wps|jpe?g|png|gif|bmp|webp|heic|heif|svg|csv|md)(?:$|[?#])""",
         RegexOption.IGNORE_CASE,
     )
     private val ATTACHMENT_HREF_HINT_REGEX = Regex(
