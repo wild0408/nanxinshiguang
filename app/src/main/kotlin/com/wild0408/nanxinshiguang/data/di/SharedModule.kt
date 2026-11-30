@@ -48,6 +48,25 @@ class SharedModule {
     @Single
     fun provideFileSystem(): FileSystem = FileSystem.SYSTEM
 
+    /** 校园网探测器：判定当前是否需要走校园 VPN。 */
+    @Single
+    fun provideCampusNetworkDetector(
+        context: android.content.Context,
+    ): com.wild0408.nanxinshiguang.data.network.CampusNetworkDetector =
+        com.wild0408.nanxinshiguang.data.network.AndroidCampusNetworkDetector(context)
+
+    /** 校园 VPN 网关：第 1 期隧道为空实现，isAvailable 恒为 false，行为等同直连。 */
+    @Single
+    fun provideCampusVpnGateway(): com.wild0408.nanxinshiguang.data.network.CampusVpnGateway =
+        com.wild0408.nanxinshiguang.data.network.CampusVpnGateway()
+
+    @Single
+    fun provideCampusHttpClient(
+        gateway: com.wild0408.nanxinshiguang.data.network.CampusVpnGateway,
+        detector: com.wild0408.nanxinshiguang.data.network.CampusNetworkDetector,
+    ): com.wild0408.nanxinshiguang.data.network.CampusHttpClient =
+        com.wild0408.nanxinshiguang.data.network.CampusHttpClient(gateway, detector)
+
     @Single
     @Named("FilesDir")
     fun provideFilesDir(appStorage: AppStorage): Path {
