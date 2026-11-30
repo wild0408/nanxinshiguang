@@ -17,11 +17,12 @@ import java.util.zip.ZipFile
  * 公告附件在弹窗内的本地解析结果。
  *
  * 全部使用系统能力实现，不引入第三方解析库：
- * - PDF   → PdfRenderer 逐页渲染成位图
- * - DOCX  → 解压 word/document.xml，按段落与表格还原
- * - XLSX  → 解压 xl/sharedStrings.xml 与 xl/worksheets 下的 sheet XML，还原为单元格网格
- * - PPTX  → 解压 ppt/slides 下的 slide XML，按页提取文字大纲
- * - ZIP   → 直接列条目清单
+ * - PDF   -> PdfRenderer 逐页渲染成位图
+ * - DOCX  -> 解压 word/document.xml，按段落与表格还原
+ * - DOC   -> 读取 CFB 复合文档的 WordDocument 流与片段表，抽取纯文本
+ * - XLSX  -> 解压 sharedStrings 与 worksheets，还原为单元格网格
+ * - PPTX  -> 解压 slides，按页提取文字大纲
+ * - ZIP   -> 直接列条目清单
  */
 sealed interface AttachmentContent {
     data class PlainText(val text: String, val truncated: Boolean) : AttachmentContent
@@ -100,9 +101,9 @@ object AttachmentContentLoader {
         "js", "ts", "py", "c", "h", "cpp", "sh", "bat", "gradle",
     )
 
-    /** 旧版二进制 Office 格式，只能交给系统应用。 */
-    private val LEGACY_OFFICE_EXTENSIONS = setOf(
-        "doc", "xls", "ppt", "wps", "et", "dps", "rar", "7z",
+    /** 其余旧版二进制 Office 格式与压缩格式，只能交给系统应用。 */
+    private val OTHER_LEGACY_EXTENSIONS = setOf(
+        "xls", "ppt", "wps", "et", "dps", "rar", "7z",
     )
 
     fun load(file: File, extension: String): AttachmentContent {
@@ -120,10 +121,11 @@ object AttachmentContentLoader {
             ext in TEXT_EXTENSIONS || (ext == "file" && looksLikeText(file)) -> readPlainText(file)
             ext == "pdf" -> readPdf(file)
             ext == "docx" -> readDocx(file)
+            ext == "doc" -> readLegacyDoc(file)
             ext == "xlsx" -> readXlsx(file)
             ext == "pptx" -> readPptx(file)
             ext == "zip" -> readArchive(file)
-            ext in LEGACY_OFFICE_EXTENSIONS ->
+            ext in OTHER_LEGACY_EXTENSIONS ->
                 AttachmentContent.Unsupported("该格式需要系统应用打开，点下方按钮即可")
 
             else -> if (looksLikeText(file)) readPlainText(file)
@@ -214,49 +216,87 @@ object AttachmentContentLoader {
         return openZip(file) { zip ->
             val entry = zip.getEntry("word/document.xml")
                 ?: return@openZip AttachmentContent.Failure("文档结构异常，缺少正文内容")
-            zip.getInputStream(entry).use { input ->
-                AttachmentContent.Doc(blocks = parseDocxBody(input), truncated = false)
+            val blocks = zip.getInputStream(entry).use { parseDocxBody(it) }
+            if (blocks.isEmpty()) {
+                AttachmentContent.Failure("未能从文档中提取到文字，请用系统应用打开")
+            } else {
+                AttachmentContent.Doc(blocks = blocks, truncated = blocks.size >= MAX_DOC_BLOCKS)
             }
         }
     }
 
+    private fun newParser(input: InputStream): XmlPullParser {
+        val parser = Xml.newPullParser()
+        runCatching { parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false) }
+        parser.setInput(input, null)
+        return parser
+    }
+
+    /**
+     * 取标签本地名。不依赖命名空间设置：无论解析器返回 "w:t" 还是 "t"，都归一为 "t"。
+     * 之前 docx 解析为空的根因就是解析器开启了命名空间处理，返回本地名而比较串带了前缀。
+     */
+    private fun XmlPullParser.tag(): String = name.substringAfter(':')
+
+    /** 按本地名取属性，兼容 "w:val" 与 "val" 两种写法。 */
+    private fun XmlPullParser.attr(local: String): String? {
+        for (index in 0 until attributeCount) {
+            if (getAttributeName(index).substringAfter(':') == local) return getAttributeValue(index)
+        }
+        return null
+    }
+
     private fun parseDocxBody(input: InputStream): List<DocBlock> {
         val blocks = ArrayList<DocBlock>()
-        val parser = Xml.newPullParser()
-        parser.setInput(input, null)
+        val parser = newParser(input)
 
         var paragraph: StringBuilder? = null
         var paragraphStyle: String? = null
+        var inDeletedRun = false
         var event = parser.eventType
 
         while (event != XmlPullParser.END_DOCUMENT && blocks.size < MAX_DOC_BLOCKS) {
             when (event) {
-                XmlPullParser.START_TAG -> when (parser.name) {
-                    "w:tbl" -> {
-                        blocks += DocBlock.Table(parseDocxTable(parser))
-                        // parseDocxTable 已推进到 </w:tbl>，这里只需继续取下一个事件。
+                XmlPullParser.START_TAG -> when (parser.tag()) {
+                    "tbl" -> {
+                        val rows = parseDocxTable(parser)
+                        if (rows.isNotEmpty()) blocks += DocBlock.Table(rows)
+                        // parseDocxTable 返回时已停在 tbl 的结束标签上。
                     }
 
-                    "w:p" -> {
+                    "p" -> {
                         paragraph = StringBuilder()
                         paragraphStyle = null
                     }
 
-                    "w:pStyle" -> paragraphStyle = parser.getAttributeValue(null, "w:val")
+                    "pStyle" -> paragraphStyle = parser.attr("val")
 
-                    "w:t" -> paragraph?.append(parser.nextText())
+                    "del" -> inDeletedRun = true
 
-                    "w:tab" -> paragraph?.append('\t')
+                    "t" -> if (!inDeletedRun) paragraph?.append(parser.nextText())
 
-                    "w:br" -> paragraph?.append('\n')
+                    "tab" -> paragraph?.append('\t')
+
+                    "br" -> paragraph?.append('\n')
+
+                    "cr" -> paragraph?.append('\n')
                 }
 
-                XmlPullParser.END_TAG -> if (parser.name == "w:p") {
-                    val text = paragraph?.toString()?.trim().orEmpty()
-                    paragraph = null
-                    if (text.isNotEmpty()) {
-                        val level = headingLevel(paragraphStyle)
-                        blocks += if (level > 0) DocBlock.Heading(text, level) else DocBlock.Paragraph(text)
+                XmlPullParser.END_TAG -> when (parser.tag()) {
+                    "del" -> inDeletedRun = false
+
+                    "p" -> {
+                        val text = paragraph?.toString()?.trim().orEmpty()
+                        paragraph = null
+                        if (text.isNotEmpty()) {
+                            val level = headingLevel(paragraphStyle)
+                            blocks += if (level > 0) {
+                                DocBlock.Heading(normalizeSpaces(text), level)
+                            } else {
+                                DocBlock.Paragraph(normalizeSpaces(text))
+                            }
+                        }
+                        paragraphStyle = null
                     }
                 }
             }
@@ -265,13 +305,21 @@ object AttachmentContentLoader {
         return blocks
     }
 
+    private fun normalizeSpaces(text: String): String =
+        text.replace('\u00A0', ' ').replace(Regex("""[ \t]{2,}"""), " ")
+
     private fun headingLevel(style: String?): Int {
         val value = style?.lowercase(Locale.ROOT) ?: return 0
-        val match = Regex("""heading\s*([1-6])""").find(value) ?: return 0
-        return match.groupValues[1].toIntOrNull() ?: 0
+        Regex("""heading\s*([1-6])""").find(value)?.let { match ->
+            return match.groupValues[1].toIntOrNull() ?: 0
+        }
+        Regex("""^(?:标题|標題)\s*([1-6])$""").find(value)?.let { match ->
+            return match.groupValues[1].toIntOrNull() ?: 0
+        }
+        return 0
     }
 
-    /** `w:tbl` 解析，返回时解析器停在结束标签 tbl 上。 */
+    /** 解析表格，返回时解析器停在表格的结束标签上。 */
     private fun parseDocxTable(parser: XmlPullParser): List<List<String>> {
         val rows = ArrayList<List<String>>()
         var row: MutableList<String>? = null
@@ -280,34 +328,62 @@ object AttachmentContentLoader {
         var event = parser.next()
         while (event != XmlPullParser.END_DOCUMENT) {
             when (event) {
-                XmlPullParser.START_TAG -> when (parser.name) {
-                    "w:tr" -> if (rows.size < MAX_DOC_TABLE_ROWS) row = ArrayList()
-                    "w:tc" -> cell = StringBuilder()
-                    "w:t" -> cell?.append(parser.nextText())
-                    "w:tab" -> cell?.append(' ')
-                    "w:br" -> cell?.append('\n')
+                XmlPullParser.START_TAG -> when (parser.tag()) {
+                    "tr" -> if (rows.size < MAX_DOC_TABLE_ROWS) row = ArrayList()
+                    "tc" -> cell = StringBuilder()
+                    "t" -> cell?.append(parser.nextText())
+                    "tab" -> cell?.append(' ')
+                    "br", "cr" -> cell?.append('\n')
                 }
 
-                XmlPullParser.END_TAG -> when (parser.name) {
-                    "w:tc" -> {
+                XmlPullParser.END_TAG -> when (parser.tag()) {
+                    "tc" -> {
                         val target = row
                         if (target != null && target.size < MAX_DOC_TABLE_COLS) {
-                            target += cell?.toString()?.trim().orEmpty()
+                            target += normalizeSpaces(cell?.toString()?.trim().orEmpty())
                         }
                         cell = null
                     }
 
-                    "w:tr" -> {
-                        row?.let { rows += it }
+                    "tr" -> {
+                        row?.let { if (it.isNotEmpty()) rows += it }
                         row = null
                     }
 
-                    "w:tbl" -> return rows
+                    "tbl" -> return rows
                 }
             }
             event = parser.next()
         }
         return rows
+    }
+
+    // ------------------------------------------------------------- DOC 旧格式
+
+    private fun readLegacyDoc(file: File): AttachmentContent {
+        val blocks = LegacyDocParser.extractBlocks(file)
+            ?: return AttachmentContent.Failure("无法读取该 .doc 文档，请用系统应用打开")
+        if (blocks.isEmpty()) {
+            return AttachmentContent.Failure("文档中没有可提取的文字，请用系统应用打开")
+        }
+        var truncated = blocks.size > MAX_DOC_BLOCKS
+        val limited = blocks.take(MAX_DOC_BLOCKS).map { block ->
+            when (block) {
+                is LegacyBlock.Paragraph -> {
+                    if (block.text.length > MAX_TEXT_CHARS) truncated = true
+                    DocBlock.Paragraph(block.text.take(MAX_TEXT_CHARS))
+                }
+
+                is LegacyBlock.Table -> {
+                    val rows = block.rows.take(MAX_DOC_TABLE_ROWS).map { row ->
+                        row.take(MAX_DOC_TABLE_COLS)
+                    }
+                    if (rows.size < block.rows.size) truncated = true
+                    DocBlock.Table(rows)
+                }
+            }
+        }
+        return AttachmentContent.Doc(blocks = limited, truncated = truncated)
     }
 
     // ----------------------------------------------------------------- XLSX
@@ -343,24 +419,25 @@ object AttachmentContentLoader {
     private fun parseSharedStrings(zip: ZipFile): List<String> {
         val entry = zip.getEntry("xl/sharedStrings.xml") ?: return emptyList()
         val result = ArrayList<String>()
-        zip.getInputStream(entry).use { input ->
-            val parser = Xml.newPullParser()
-            parser.setInput(input, null)
-            var builder: StringBuilder? = null
-            var event = parser.eventType
-            while (event != XmlPullParser.END_DOCUMENT) {
-                when (event) {
-                    XmlPullParser.START_TAG -> when (parser.name) {
-                        "si" -> builder = StringBuilder()
-                        "t" -> builder?.append(parser.nextText())
-                    }
+        runCatching {
+            zip.getInputStream(entry).use { input ->
+                val parser = newParser(input)
+                var builder: StringBuilder? = null
+                var event = parser.eventType
+                while (event != XmlPullParser.END_DOCUMENT) {
+                    when (event) {
+                        XmlPullParser.START_TAG -> when (parser.tag()) {
+                            "si" -> builder = StringBuilder()
+                            "t" -> builder?.append(parser.nextText())
+                        }
 
-                    XmlPullParser.END_TAG -> if (parser.name == "si") {
-                        result += builder?.toString().orEmpty()
-                        builder = null
+                        XmlPullParser.END_TAG -> if (parser.tag() == "si") {
+                            result += builder?.toString().orEmpty()
+                            builder = null
+                        }
                     }
+                    event = parser.next()
                 }
-                event = parser.next()
             }
         }
         return result
@@ -371,12 +448,11 @@ object AttachmentContentLoader {
         val names = ArrayList<String>()
         runCatching {
             zip.getInputStream(entry).use { input ->
-                val parser = Xml.newPullParser()
-                parser.setInput(input, null)
+                val parser = newParser(input)
                 var event = parser.eventType
                 while (event != XmlPullParser.END_DOCUMENT) {
-                    if (event == XmlPullParser.START_TAG && parser.name == "sheet") {
-                        names += parser.getAttributeValue(null, "name").orEmpty()
+                    if (event == XmlPullParser.START_TAG && parser.tag() == "sheet") {
+                        names += parser.attr("name").orEmpty()
                     }
                     event = parser.next()
                 }
@@ -396,12 +472,11 @@ object AttachmentContentLoader {
         var cellBuilder: StringBuilder? = null
         var inlineString = false
 
-        val parser = Xml.newPullParser()
-        parser.setInput(input, null)
+        val parser = newParser(input)
         var event = parser.eventType
         while (event != XmlPullParser.END_DOCUMENT) {
             when (event) {
-                XmlPullParser.START_TAG -> when (parser.name) {
+                XmlPullParser.START_TAG -> when (parser.tag()) {
                     "row" -> {
                         if (rows.size >= MAX_SHEET_ROWS) {
                             truncated = true
@@ -411,9 +486,9 @@ object AttachmentContentLoader {
                     }
 
                     "c" -> {
-                        currentCellColumn = columnIndex(parser.getAttributeValue(null, "r"))
-                        currentCellIsShared = parser.getAttributeValue(null, "t") == "s"
-                        inlineString = parser.getAttributeValue(null, "t") == "inlineStr"
+                        currentCellColumn = columnIndex(parser.attr("r"))
+                        currentCellIsShared = parser.attr("t") == "s"
+                        inlineString = parser.attr("t") == "inlineStr"
                         cellBuilder = StringBuilder()
                     }
 
@@ -422,7 +497,7 @@ object AttachmentContentLoader {
                     "t" -> if (inlineString) cellBuilder?.append(parser.nextText())
                 }
 
-                XmlPullParser.END_TAG -> when (parser.name) {
+                XmlPullParser.END_TAG -> when (parser.tag()) {
                     "c" -> {
                         val row = currentRow
                         val raw = cellBuilder?.toString().orEmpty().trim()
@@ -452,7 +527,7 @@ object AttachmentContentLoader {
         return ParsedSheet(rows, truncated)
     }
 
-    /** `A1` / `BC12` 转 0 基列号。 */
+    /** A1 或 BC12 转 0 基列号。 */
     private fun columnIndex(reference: String?): Int {
         if (reference.isNullOrEmpty()) return 0
         var value = 0
@@ -478,31 +553,36 @@ object AttachmentContentLoader {
                 .sortedBy { it.name.filter(Char::isDigit).toIntOrNull() ?: 0 }
                 .take(40)
 
-            if (slideEntries.isEmpty()) return@openZip AttachmentContent.Failure("演示文稿中没有可显示的内容")
+            if (slideEntries.isEmpty()) {
+                AttachmentContent.Failure("演示文稿中没有可显示的内容")
+            } else {
+                val pages = slideEntries.mapIndexed { index, entry ->
+                    val lines = zip.getInputStream(entry).use { parseSlideText(it) }
+                    SlidePage(index = index + 1, lines = lines)
+                }.filter { it.lines.isNotEmpty() }
 
-            val pages = slideEntries.mapIndexed { index, entry ->
-                val lines = zip.getInputStream(entry).use { parseSlideText(it) }
-                SlidePage(index = index + 1, lines = lines)
-            }.filter { it.lines.isNotEmpty() }
-
-            AttachmentContent.Slides(pages = pages)
+                if (pages.isEmpty()) {
+                    AttachmentContent.Failure("演示文稿中没有文字内容，请用系统应用打开")
+                } else {
+                    AttachmentContent.Slides(pages = pages)
+                }
+            }
         }
     }
 
     private fun parseSlideText(input: InputStream): List<String> {
         val lines = ArrayList<String>()
         var builder: StringBuilder? = null
-        val parser = Xml.newPullParser()
-        parser.setInput(input, null)
+        val parser = newParser(input)
         var event = parser.eventType
         while (event != XmlPullParser.END_DOCUMENT) {
             when (event) {
-                XmlPullParser.START_TAG -> when (parser.name) {
-                    "a:p" -> builder = StringBuilder()
-                    "a:t" -> builder?.append(parser.nextText())
+                XmlPullParser.START_TAG -> when (parser.tag()) {
+                    "p" -> builder = StringBuilder()
+                    "t" -> builder?.append(parser.nextText())
                 }
 
-                XmlPullParser.END_TAG -> if (parser.name == "a:p") {
+                XmlPullParser.END_TAG -> if (parser.tag() == "p") {
                     val text = builder?.toString()?.trim().orEmpty()
                     if (text.isNotEmpty()) lines += text
                     builder = null
