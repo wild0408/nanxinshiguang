@@ -7,6 +7,10 @@ import android.webkit.MimeTypeMap
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -48,6 +52,10 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.haooz.nexioui.card.Card
+import com.haooz.nexioui.blurbottomsheet.BlurBottomSheet
+import com.haooz.nexioui.blurbottomsheet.LocalBlurBottomSheetContentExpanded
+import com.haooz.nexioui.blurbottomsheet.LocalSheetContentBackdrop
+import com.haooz.nexioui.blurbottomsheet.LocalSheetTopBarMaterial
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Refresh
 import com.haooz.nexioui.iconbutton.IconButton
@@ -74,6 +82,7 @@ fun BulletinDetailScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var previewImageFile by remember { mutableStateOf<File?>(null) }
+    var attachmentPreview by remember { mutableStateOf<AttachmentPreview?>(null) }
 
     LaunchedEffect(item.url) {
         viewModel.load(item)
@@ -423,8 +432,9 @@ fun BulletinDetailScreen(
                                                 attachment = attachment,
                                                 isDownloading = isDownloading,
                                                 onOpen = {
+                                                    attachmentPreview = AttachmentPreview(attachment, null)
                                                     viewModel.downloadAttachment(attachment) { file ->
-                                                        openLocalAttachment(context, file, attachment.extension)
+                                                        attachmentPreview = AttachmentPreview(attachment, file)
                                                     }
                                                 },
                                                 onShare = {
@@ -455,7 +465,15 @@ fun BulletinDetailScreen(
         }
     }
 
-    // 正文图片点击大图预览
+    attachmentPreview?.let { preview ->
+        AttachmentPreviewSheet(
+            preview = preview,
+            onDismiss = { attachmentPreview = null },
+            onOpenExternal = { file -> openLocalAttachment(context, file, preview.attachment.extension) },
+            onShare = { file -> shareLocalAttachment(context, file, preview.attachment.name) },
+        )
+    }
+
     previewImageFile?.let { imgFile ->
         Dialog(
             onDismissRequest = { previewImageFile = null },
