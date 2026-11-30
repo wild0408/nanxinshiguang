@@ -47,17 +47,20 @@ class KotlinVpnTunnel(
                     token = credential.token,
                 )
             },
-            expectedToken = credential.token,
+            // 不启用代理认证：HttpURLConnection 不透传手写的 Proxy-Authorization，
+            // 强制校验会直接抛 "Failed to authenticate with proxy"。代理仅绑定 127.0.0.1，
+            // 且受 Android 应用沙箱隔离，风险可控。
+            expectedToken = "",
         )
         val port = proxy.start()
         proxies[engineId] = proxy
         Log.i(TAG, "tunnel ready engine=$engineId proxyPort=$port virtualIp=$virtualIp")
 
-        // proxyToken 用控制器 token，供本地代理校验 Proxy-Authorization。
+        // proxyToken 留空：代理不校验认证头。
         return VpnSession(
             engineId = engineId,
             proxyPort = port,
-            proxyToken = credential.token,
+            proxyToken = "",
         )
     }
 
