@@ -21,6 +21,12 @@ enum class PortalService(val landingUrl: String) {
     CXYJY("https://cxcyjy.nuist.edu.cn/pt/HomePage/UnifiedAuthenticationLogin"),
     LABOR("https://Labor.nuist.edu.cn/UnifiedAuth/CASLogin"),
     LIBRARY("https://elib.nuist.edu.cn:443/meta-local/opac/cas/rosetta"),
+
+    /**
+     * 校园 VPN 控制器：独立 CAS service，用于换取隧道凭据。
+     * 控制器接口本身必须直连（这是建立隧道所必需的引导出口）。
+     */
+    VPN_CONTROLLER("https://client.vpn.nuist.edu.cn/enlink/api/client/callback/cas"),
 }
 
 sealed interface PortalLoginResult {
