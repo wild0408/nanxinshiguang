@@ -2,72 +2,105 @@ package com.wild0408.nanxinshiguang.data.network
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.net.Inet4Address
-import java.net.NetworkInterface
 
 /**
- * Android 校园网探测器。
+ * 校园网探测器：判定当前是否可以直接访问校内资源。
  *
- * 判定策略（按可靠性从高到低）：
- * 1. 处于 Wi-Fi 且本机 IPv4 私网地址落在校园内网段 → [CampusNetworkState.OnCampus]；
- * 2. 未联网 → [CampusNetworkState.Unknown]（此时建隧道也没有意义，交由上层报网络错误）；
- * 3. 其余情况 → [CampusNetworkState.OffCampus]。
+ * 判据：**公告详情页是否被重定向到认证页**（校外会跳 auth.htm）。
+ * 这与业务真实体验完全一致——它回答的正是「我能不能拿到校内内容」。
  *
- * 这里刻意**不使用 SSID**：Android 10+ 读取 SSID 需要定位权限，
- * 对一个「可选加速」功能来说权限代价过高。内网网段判定已足够。
+ * 两个关键设计：
+ * 1. **网络变化立即失效缓存**：注册 `NetworkCallback`，一旦切换网络就把缓存清空。
+ *    否则从校内切到校外后、缓存未过期时仍会按「校内」直连，表现为访问失败。
+ * 2. **探测失败不臆断为校内**：以前用网段兜底把超时判成 `OnCampus`，
+ *    结果断网或校园网关不可达时既不直连成功、也不去建隧道。
+ *    现在探测失败一律返回 [CampusNetworkState.Unknown]，交由上层尝试隧道。
  */
 class AndroidCampusNetworkDetector(
     private val context: Context,
 ) : CampusNetworkDetector {
 
+    @Volatile
+    private var cached: CampusNetworkState = CampusNetworkState.Unknown
+
+    @Volatile
+    private var cachedAt: Long = 0L
+
+    /** 记录注册时使用的回调，便于注销。 */
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) = invalidateCache()
+        override fun onLost(network: Network) = invalidateCache()
+        override fun onCapabilitiesChanged(
+            network: Network,
+            networkCapabilities: NetworkCapabilities,
+        ) = invalidateCache()
+    }
+
+    @Volatile
+    private var observing = false
+
+    /** 开始监听网络变化；重复调用安全。 */
+    fun startObserving() {
+        if (observing) return
+        val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE)
+            as? ConnectivityManager ?: return
+        val request = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .build()
+        runCatching {
+            manager.registerNetworkCallback(request, networkCallback)
+            observing = true
+        }
+    }
+
+    /** 停止监听（页面销毁时调用，避免泄漏）。 */
+    fun stopObserving() {
+        if (!observing) return
+        val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE)
+            as? ConnectivityManager ?: return
+        runCatching { manager.unregisterNetworkCallback(networkCallback) }
+        observing = false
+    }
+
     override suspend fun detect(): CampusNetworkState = withContext(Dispatchers.IO) {
-        if (!hasNetwork()) return@withContext CampusNetworkState.Unknown
-        if (onCampusSubnet()) CampusNetworkState.OnCampus else CampusNetworkState.OffCampus
+        val now = System.currentTimeMillis()
+        val hit = cached
+        if (hit != CampusNetworkState.Unknown && now - cachedAt < CACHE_TTL_MS) {
+            return@withContext hit
+        }
+        // 有网络才能真正探测；完全无网时直接返回 Unknown，由上层决定是否建隧道。
+        if (!hasNetwork()) {
+            cached = CampusNetworkState.Unknown
+            cachedAt = now
+            return@withContext CampusNetworkState.Unknown
+        }
+        val probed = BulletinDetailCampusProbe.detect()
+        cached = probed
+        cachedAt = now
+        probed
+    }
+
+    /** 网络环境变化时调用，下次探测重新执行。 */
+    fun invalidateCache() {
+        cached = CampusNetworkState.Unknown
+        cachedAt = 0L
     }
 
     private fun hasNetwork(): Boolean {
-        val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-            ?: return false
+        val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE)
+            as? ConnectivityManager ?: return false
         val network = manager.activeNetwork ?: return false
         val caps = manager.getNetworkCapabilities(network) ?: return false
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
-    private fun onCampusSubnet(): Boolean = runCatching {
-        NetworkInterface.getNetworkInterfaces().toList().any { iface ->
-            if (!iface.isUp) return@any false
-            iface.inetAddresses.toList().any { address ->
-                address is Inet4Address && !address.isLoopbackAddress &&
-                    CAMPUS_SUBNETS.any { (prefix, mask) -> inSubnet(address.address, prefix, mask) }
-            }
-        }
-    }.getOrDefault(false)
-
-    private fun inSubnet(address: ByteArray, prefix: IntArray, maskBits: Int): Boolean {
-        if (address.size != 4 ) return false
-        val ip = ((address[0].toInt() and 0xFF) shl 24) or
-            ((address[1].toInt() and 0xFF) shl 16) or
-            ((address[2].toInt() and 0xFF) shl 8) or
-            (address[3].toInt() and 0xFF)
-        val net = (prefix[0] shl 24) or (prefix[1] shl 16) or (prefix[2] shl 8) or prefix[3]
-        val mask = if (maskBits == 0) 0 else (-1 shl (32 - maskBits))
-        return (ip and mask) == (net and mask)
-    }
-
     private companion object {
-        /**
-         * 校园内网段。仅在探测到这些网段时才认为「已在校内」。
-         *
-         * 202.195.224.0/19 覆盖实测下发的 202.195.225.220 网关所在段；
-         * 10.0.0.0/8、172.16.0.0/12、192.168.0.0/16 是校内常见的私网分配，
-         * 但因其同时可能出现在家庭网络，**不单独据此判定在校内**，
-         * 需配合上层「已登录校园门户」等信号使用。
-         */
-        val CAMPUS_SUBNETS = listOf(
-            intArrayOf(202, 195, 224, 0) to 19,
-        )
+        /** 探测结果缓存时长；网络切换由回调立即失效，因此这里可以放宽。 */
+        const val CACHE_TTL_MS = 60_000L
     }
 }

@@ -20,6 +20,8 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 class BulletinClient(
     /** 校园 VPN 网关：校外时公告站需要走隧道。 */
     private val vpnGateway: com.wild0408.nanxinshiguang.data.network.CampusVpnGateway,
+    /** 校园网探测器：已在校内则直连，不建隧道。 */
+    private val campusDetector: com.wild0408.nanxinshiguang.data.network.CampusNetworkDetector,
 ) {
 
     /** 按需走隧道的连接入口；隧道不可用或已在校内时等价于直连。 */
@@ -27,6 +29,7 @@ class BulletinClient(
         com.wild0408.nanxinshiguang.data.network.CampusRequest.openConnection(
             url = url,
             gateway = vpnGateway,
+            detector = campusDetector,
         )
 
     companion object {

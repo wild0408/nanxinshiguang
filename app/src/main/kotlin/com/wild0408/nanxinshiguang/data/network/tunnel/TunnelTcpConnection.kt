@@ -25,11 +25,18 @@ import java.io.OutputStream
  * ```
  */
 internal class TunnelTcpConnection(
-    private val tunnel: TunnelConnection,
+    private val mux: TunnelMultiplexer,
     private val dstHost: String,
     private val dstPort: Int,
     private val connectTimeoutMs: Int = 10_000,
 ) {
+
+    /** 本端在隧道内的虚拟 IP（由握手结果提供）。 */
+    private val localIp: String get() = mux.tunnel.info.virtualIp
+
+    /** 本端端口：由多路复用器分配，入站包据此分发到本连接。 */
+    val localPort: Int = mux.allocatePort()
+
 
     /** 上游（业务侧）读到的字节：由接收线程写入，`read()` 消费。 */
     private val inbound = ByteArrayOutputStream()
@@ -71,29 +78,29 @@ internal class TunnelTcpConnection(
         dstIp = resolveIpv4(dstHost)
             ?: throw IOException("隧道内无法解析 $dstHost")
         dstIpBytes = dstIp.split('.').map { it.toInt().toByte() }.toByteArray()
-        srcPort = (40000..60000).random()
         // 初始序号取随机 31 位，避免与历史连接重号
         sendSeq = kotlin.random.Random.nextLong(0, 0x7FFFFFFFL)
         sendUna = sendSeq
         state = State.SYN_SENT
+        // 先注册再发 SYN：SYN-ACK 可能在我们进入等待前就到达
+        mux.register(this)
 
         sendSegment(flags = FLAG_SYN, payload = ByteArray(0))
-        Log.i(TAG, "SYN -> $dstIp:$dstPort srcPort=$srcPort seq=$sendSeq")
+        Log.i(TAG, "SYN -> $dstIp:$dstPort localPort=$localPort seq=$sendSeq")
 
         val deadline = System.currentTimeMillis() + connectTimeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            pumpOnce(blocking = false)
-            synchronized(lock) {
+        synchronized(lock) {
+            while (System.currentTimeMillis() < deadline) {
                 if (state == State.ESTABLISHED) {
                     Log.i(TAG, "connected to $dstIp:$dstPort")
-                    startReader()
                     startRetransmit()
                     return
                 }
                 if (reset) throw IOException("连接被重置：$dstHost:$dstPort")
+                lock.wait(50)
             }
-            Thread.sleep(5)
         }
+        mux.unregister(this)
         closeSilently()
         throw IOException("连接超时：$dstHost:$dstPort")
     }
@@ -146,6 +153,7 @@ internal class TunnelTcpConnection(
                 state = State.FIN_WAIT
             }
         }
+        mux.unregister(this)
         closeSilently()
     }
 
@@ -157,17 +165,17 @@ internal class TunnelTcpConnection(
 
     private fun sendSegmentLocked(flags: Int, payload: ByteArray) {
         val packet = Ipv4Tcp.buildPacket(
-            srcIp = tunnel.info.virtualIp,
+            srcIp = localIp,
             dstIp = dstIp,
-            srcPort = srcPort,
+            srcPort = localPort,
             dstPort = dstPort,
-            seq = if (flags and FLAG_SYN != 0) sendSeq else sendSeq,
+            seq = sendSeq,
             ack = if (flags and FLAG_ACK != 0) recvNext else 0,
             flags = flags,
             payload = payload,
             window = RECEIVE_WINDOW,
         )
-        tunnel.sendPacket(packet)
+        mux.send(packet)
 
         if (payload.isNotEmpty() || flags and FLAG_SYN != 0) {
             unacked[sendSeq] = UnackedSegment(payload, System.currentTimeMillis(), flags)
@@ -175,27 +183,9 @@ internal class TunnelTcpConnection(
         sendSeq += payload.size + if (flags and (FLAG_SYN or FLAG_FIN) != 0) 1 else 0
     }
 
-    /** 从隧道非阻塞地取一批包并处理。 */
-    private fun pumpOnce(blocking: Boolean) {
-        val decoder = sharedDecoder
-        val packets = try {
-            tunnel.readPackets(decoder)
-        } catch (e: Exception) {
-            reset = true
-            return
-        } ?: run {
-            reset = true
-            return
-        }
-        for (packet in packets) handlePacket(packet)
-        if (blocking && packets.isEmpty()) Thread.sleep(2)
-    }
-
-    private val sharedDecoder = TunnelFrame.Decoder()
-
-    private fun handlePacket(packet: ByteArray) {
-        val tcp = Ipv4Tcp.parse(packet) ?: return
-        if (tcp.srcPort != dstPort || tcp.dstPort != srcPort) return
+    /** 由多路复用器分发入站包。 */
+    fun onPacket(tcp: Ipv4Tcp.ParsedTcp) {
+        if (tcp.srcPort != dstPort || tcp.dstPort != localPort) return
 
         if (tcp.isRst) {
             synchronized(lock) { reset = true; lock.notifyAll() }
@@ -214,7 +204,7 @@ internal class TunnelTcpConnection(
                     }
                     sendUna = ack
                 }
-                peerWindow = tcpWindow(packet) ?: peerWindow
+                peerWindow = tcp.window ?: peerWindow
             }
 
             if (tcp.isSyn && tcp.isAck && state == State.SYN_SENT) {
@@ -271,25 +261,12 @@ internal class TunnelTcpConnection(
         }
     }
 
-    private fun tcpWindow(packet: ByteArray): Int? {
-        if (packet.size < 36) return null
-        return ((packet[34].toInt() and 0xFF) shl 8) or (packet[35].toInt() and 0xFF)
-    }
-
-    private fun startReader() {
-        reader = Thread({
-            while (!peerClosed && !reset) {
-                try {
-                    pumpOnce(blocking = true)
-                } catch (e: InterruptedException) {
-                    break
-                } catch (e: Exception) {
-                    reset = true
-                    break
-                }
-            }
-            synchronized(lock) { lock.notifyAll() }
-        }, "vpn-tcp-reader").apply { isDaemon = true; start() }
+    /** 隧道断开时由多路复用器调用，唤醒所有阻塞的读写。 */
+    fun onTransportClosed() {
+        synchronized(lock) {
+            reset = true
+            lock.notifyAll()
+        }
     }
 
     private fun startRetransmit() {
@@ -301,39 +278,34 @@ internal class TunnelTcpConnection(
                     break
                 }
                 val now = System.currentTimeMillis()
-                val resend = synchronized(lock) {
+                val resendCount = synchronized(lock) {
                     val stale = unacked.entries
                         .filter { now - it.value.sentAt > RETRANSMIT_TIMEOUT_MS }
-                    stale.take(MAX_RETRANSMIT_BATCH).map { it.key to it.value.payload }
-                        .also { list ->
-                            list.forEach { (seq, payload) ->
-                                val pkt = Ipv4Tcp.buildPacket(
-                                    srcIp = tunnel.info.virtualIp,
-                                    dstIp = dstIp,
-                                    srcPort = srcPort,
-                                    dstPort = dstPort,
-                                    seq = seq,
-                                    ack = recvNext,
-                                    flags = FLAG_PSH or FLAG_ACK,
-                                    payload = payload,
-                                    window = RECEIVE_WINDOW,
-                                )
-                                runCatching { tunnel.sendPacket(pkt) }
-                                unacked[seq] = UnackedSegment(
-                                    payload, now, FLAG_PSH or FLAG_ACK,
-                                )
-                            }
-                        }
+                    stale.take(MAX_RETRANSMIT_BATCH).forEach { entry ->
+                        val packet = Ipv4Tcp.buildPacket(
+                            srcIp = localIp,
+                            dstIp = dstIp,
+                            srcPort = localPort,
+                            dstPort = dstPort,
+                            seq = entry.key,
+                            ack = recvNext,
+                            flags = FLAG_PSH or FLAG_ACK,
+                            payload = entry.value.payload,
+                            window = RECEIVE_WINDOW,
+                        )
+                        runCatching { mux.send(packet) }
+                        unacked[entry.key] = UnackedSegment(
+                            entry.value.payload, now, FLAG_PSH or FLAG_ACK,
+                        )
                     }
-                if (resend.isNotEmpty()) {
-                    Log.d(TAG, "retransmit ${resend.size} segments")
+                    stale.size
                 }
+                if (resendCount > 0) Log.d(TAG, "retransmit $resendCount segments")
             }
         }, "vpn-tcp-retransmit").apply { isDaemon = true; start() }
     }
 
     private fun closeSilently() {
-        runCatching { reader?.interrupt() }
         runCatching { retransmitTimer?.interrupt() }
         synchronized(lock) {
             state = State.CLOSED

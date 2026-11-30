@@ -20,6 +20,15 @@ class KotlinVpnTunnel(
     private val authClient: VpnAuthClient,
 ) : VpnTunnel {
 
+    /**
+     * 隧道被判死时的回调，由网关注册。
+     *
+     * 网关据此把状态从 Ready 切回 Disconnected，下次请求就会重建隧道，
+     * 而不是一直复用一条已经失效的连接。
+     */
+    var onTunnelDead: (suspend (engineId: Long) -> Unit)? = null
+
+
     override val isAvailable: Boolean = true
 
     override suspend fun establish(): VpnSession {
@@ -27,26 +36,27 @@ class KotlinVpnTunnel(
         val credential = rules.credentials
 
         Log.i(TAG, "establishing tunnel to ${credential.host}:${credential.port}")
-        // 先用一次握手验证网关可用，避免代理起来后才发现凭据失效。
-        val probe = TunnelConnection.connect(
+        // 整条隧道只握手一次，之后所有 CONNECT 复用同一隧道（多路复用）。
+        val connection = TunnelConnection.connect(
             host = credential.host,
             port = credential.port,
             user = credential.user,
             token = credential.token,
         )
-        val virtualIp = probe.info.virtualIp
-        probe.close()
+        val virtualIp = connection.info.virtualIp
 
         val engineId = System.nanoTime()
+        val mux = TunnelMultiplexer(connection)
+        // 隧道被判定死亡时通知网关，后续请求会重建隧道而不是一直复用死连接。
+        mux.onDead = {
+            java.util.concurrent.CompletableFuture.runAsync {
+                kotlinx.coroutines.runBlocking { onTunnelDead?.invoke(engineId) }
+            }
+        }
+        mux.start()
+
         val proxy = TunnelProxyServer(
-            tunnelFactory = {
-                TunnelConnection.connectBlocking(
-                    host = credential.host,
-                    port = credential.port,
-                    user = credential.user,
-                    token = credential.token,
-                )
-            },
+            mux = mux,
             // 不启用代理认证：HttpURLConnection 不透传手写的 Proxy-Authorization，
             // 强制校验会直接抛 "Failed to authenticate with proxy"。代理仅绑定 127.0.0.1，
             // 且受 Android 应用沙箱隔离，风险可控。
@@ -54,6 +64,7 @@ class KotlinVpnTunnel(
         )
         val port = proxy.start()
         proxies[engineId] = proxy
+        muxes[engineId] = mux
         Log.i(TAG, "tunnel ready engine=$engineId proxyPort=$port virtualIp=$virtualIp")
 
         // proxyToken 留空：代理不校验认证头。
@@ -66,10 +77,12 @@ class KotlinVpnTunnel(
 
     override suspend fun release(session: VpnSession) {
         proxies.remove(session.engineId)?.stop()
+        muxes.remove(session.engineId)?.shutdown()
         Log.i(TAG, "tunnel released engine=${session.engineId}")
     }
 
     private val proxies = java.util.concurrent.ConcurrentHashMap<Long, TunnelProxyServer>()
+    private val muxes = java.util.concurrent.ConcurrentHashMap<Long, TunnelMultiplexer>()
 
     private companion object {
         const val TAG = "KotlinVpnTunnel"

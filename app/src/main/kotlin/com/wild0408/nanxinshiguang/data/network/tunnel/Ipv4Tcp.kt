@@ -85,6 +85,8 @@ internal object Ipv4Tcp {
         val ack: Long,
         val flags: Int,
         val payload: ByteArray,
+        /** 对端通告窗口。 */
+        val window: Int? = null,
     ) {
         val isSyn: Boolean get() = flags and 0x02 != 0
         val isAck: Boolean get() = flags and 0x10 != 0
@@ -118,7 +120,8 @@ internal object Ipv4Tcp {
         } else {
             ByteArray(0)
         }
-        return ParsedTcp(srcIp, dstIp, srcPort, dstPort, seq, ack, flags, payload)
+        val window = readU16(packet, tcp + 14)
+        return ParsedTcp(srcIp, dstIp, srcPort, dstPort, seq, ack, flags, payload, window)
     }
 
     private fun ipString(packet: ByteArray, offset: Int): String =

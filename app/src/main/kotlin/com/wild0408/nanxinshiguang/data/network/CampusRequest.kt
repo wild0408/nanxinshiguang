@@ -24,6 +24,9 @@ object CampusRequest {
 
     private const val TAG = "CampusRequest"
 
+    /** 隧道可达性探测的超时：远小于正常请求超时，避免白等。 */
+    private const val PROBE_TIMEOUT_MS = 3_000
+
     /**
      * 打开一个可能走隧道的连接。
      *
@@ -47,12 +50,45 @@ object CampusRequest {
         val route = decideRoute(url, gateway, detector)
         return when (route) {
             is Route.Direct -> newConnection(url, null, timeoutMs)
-            is Route.Tunnel -> try {
-                newConnection(url, route.session, timeoutMs)
-            } catch (e: IOException) {
-                Log.w(TAG, "tunnel connect failed, fallback direct: ${e.message}")
-                newConnection(url, null, timeoutMs)
+            is Route.Tunnel -> {
+                // 隧道可能已被网关静默断开。先用**一条独立的临时连接**探测可达性，
+                // 绝不能复用返回给调用方的那条连接——HttpURLConnection 一旦 connect()
+                // 就再也不能设置请求头（会抛 "Cannot set request property after
+                // connection is made"）。
+                if (probeReachable(url, route.session)) {
+                    newConnection(url, route.session, timeoutMs)
+                } else {
+                    Log.w(TAG, "tunnel unreachable, invalidate and use direct")
+                    runCatching {
+                        kotlinx.coroutines.runBlocking {
+                            gateway.invalidate(route.session.engineId)
+                        }
+                    }
+                    newConnection(url, null, timeoutMs)
+                }
             }
+        }
+    }
+
+    /**
+     * 用一次性连接探测隧道是否仍可用。
+     *
+     * 只做 TCP 建连，不读正文；用完立即断开，不影响调用方的连接。
+     */
+    private fun probeReachable(url: String, session: VpnSession): Boolean {
+        val probe = try {
+            newConnection(url, session, PROBE_TIMEOUT_MS)
+        } catch (e: IOException) {
+            return false
+        }
+        return try {
+            probe.connect()
+            true
+        } catch (e: IOException) {
+            Log.w(TAG, "probe failed: ${e::class.simpleName}: ${e.message}")
+            false
+        } finally {
+            runCatching { probe.disconnect() }
         }
     }
 

@@ -45,6 +45,9 @@ object LibraryPublicClient {
      */
     var vpnGatewayProvider: (() -> com.wild0408.nanxinshiguang.data.network.CampusVpnGateway)? = null
 
+    /** 校园网探测器提供者；已在校园网内时直连，不建隧道。 */
+    var campusDetectorProvider: (() -> com.wild0408.nanxinshiguang.data.network.CampusNetworkDetector)? = null
+
     private fun vpnGateway(): com.wild0408.nanxinshiguang.data.network.CampusVpnGateway =
         vpnGatewayProvider?.invoke()
             ?: com.wild0408.nanxinshiguang.data.network.CampusVpnGateway(
@@ -174,6 +177,7 @@ object LibraryPublicClient {
             val conn = com.wild0408.nanxinshiguang.data.network.CampusRequest.openConnection(
                 url = url,
                 gateway = vpnGateway(),
+                detector = campusDetectorProvider?.invoke(),
                 timeoutMs = 8_000,
             )
             try {

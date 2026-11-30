@@ -24,8 +24,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * 这是本项目选择的最小可用策略：简单、无状态复用问题。
  */
 internal class TunnelProxyServer(
-    /** 普通函数：由代理线程同步调用，内部自行等待 TLS/握手完成。 */
-    private val tunnelFactory: () -> TunnelConnection,
+    /** 共享多路复用器：整条隧道只握手一次，所有 CONNECT 复用。 */
+    private val mux: TunnelMultiplexer,
     private val expectedUser: String = "vpn",
     private val expectedToken: String,
 ) {
@@ -82,7 +82,7 @@ internal class TunnelProxyServer(
     }
 
     private fun handleClient(client: Socket) {
-        var tunnel: TunnelConnection? = null
+        var tcp: TunnelTcpConnection? = null
         try {
             client.soTimeout = HANDSHAKE_TIMEOUT_MS
             val input = BufferedInputStream(client.getInputStream())
@@ -98,10 +98,10 @@ internal class TunnelProxyServer(
                 return
             }
 
-            // 建隧道并连接目标
-            tunnel = tunnelFactory()
-            val tcp = TunnelTcpConnection(tunnel, target.host, target.port)
-            tcp.connect()
+            // 复用共享隧道，仅新建一条 TCP 连接
+            val conn = TunnelTcpConnection(mux, target.host, target.port)
+            tcp = conn
+            conn.connect()
 
             writeResponse(output, 200, "Connection Established")
             client.soTimeout = 0
@@ -109,14 +109,14 @@ internal class TunnelProxyServer(
 
             // 双向转发：隧道 → 客户端 必须单独一个线程，否则浏览器发出的
             // TLS ClientHello 永远等不到 ServerHello。
-            val upstream = pumpTunnelToClient(tcp, client.getOutputStream())
-            pump(client.getInputStream(), tcp)
+            val upstream = pumpTunnelToClient(conn, client.getOutputStream())
+            pump(client.getInputStream(), conn)
             runCatching { upstream.interrupt() }
         } catch (e: Throwable) {
             Log.w(TAG, "client failed: ${e::class.simpleName}: ${e.message}")
         } finally {
             runCatching { client.close() }
-            runCatching { tunnel?.close() }
+            runCatching { tcp?.close() }
             activeConnections.decrementAndGet()
         }
     }

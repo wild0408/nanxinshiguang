@@ -52,17 +52,26 @@ class SharedModule {
     @Single
     fun provideCampusNetworkDetector(
         context: android.content.Context,
-    ): com.wild0408.nanxinshiguang.data.network.CampusNetworkDetector =
-        com.wild0408.nanxinshiguang.data.network.AndroidCampusNetworkDetector(context)
+    ): com.wild0408.nanxinshiguang.data.network.CampusNetworkDetector {
+        val detector = com.wild0408.nanxinshiguang.data.network.AndroidCampusNetworkDetector(context)
+        // 监听网络变化：切换网络后立即失效缓存，避免沿用旧的「校内」判定。
+        detector.startObserving()
+        return detector
+    }
 
     /** 校园 VPN 网关：由纯 Kotlin 隧道实现驱动。 */
     @Single
     fun provideCampusVpnGateway(
         authClient: com.wild0408.nanxinshiguang.data.network.VpnAuthClient,
-    ): com.wild0408.nanxinshiguang.data.network.CampusVpnGateway =
-        com.wild0408.nanxinshiguang.data.network.CampusVpnGateway(
-            tunnel = com.wild0408.nanxinshiguang.data.network.tunnel.KotlinVpnTunnel(authClient),
-        )
+    ): com.wild0408.nanxinshiguang.data.network.CampusVpnGateway {
+        val tunnel = com.wild0408.nanxinshiguang.data.network.tunnel.KotlinVpnTunnel(authClient)
+        val gateway = com.wild0408.nanxinshiguang.data.network.CampusVpnGateway(tunnel = tunnel)
+        // 隧道保活判定死亡后，精确作废该引擎，让下次请求重建。
+        tunnel.onTunnelDead = { engineId ->
+            gateway.invalidate(engineId)
+        }
+        return gateway
+    }
 
     @Single
     fun provideCampusHttpClient(
@@ -86,6 +95,10 @@ class SharedModule {
         com.wild0408.nanxinshiguang.data.portal.LibraryPublicClient.vpnGatewayProvider = {
             org.koin.core.context.GlobalContext.get()
                 .get<com.wild0408.nanxinshiguang.data.network.CampusVpnGateway>()
+        }
+        com.wild0408.nanxinshiguang.data.portal.LibraryPublicClient.campusDetectorProvider = {
+            org.koin.core.context.GlobalContext.get()
+                .get<com.wild0408.nanxinshiguang.data.network.CampusNetworkDetector>()
         }
         return client
     }

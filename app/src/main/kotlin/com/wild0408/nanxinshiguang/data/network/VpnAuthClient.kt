@@ -8,7 +8,9 @@ import com.wild0408.nanxinshiguang.data.portal.PortalSession
 import com.wild0408.nanxinshiguang.data.repository.PortalBindingState
 import com.wild0408.nanxinshiguang.data.repository.PortalCredentialRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -78,7 +80,7 @@ class VpnAuthClient(
      *                       失败后才重走 CAS 登录
      */
     suspend fun obtain(): VpnRules = withContext(Dispatchers.IO) {
-        val bundle = (repository.state.value as? PortalBindingState.Bound)?.bundle
+        val bundle = awaitBundle()
             ?: throw VpnAuthException.NotBound()
 
         // 1. 已有控制器会话时先直接取 rules，省掉一次完整 CAS 登录。
@@ -95,6 +97,25 @@ class VpnAuthClient(
         // 3. 重新读取并解析。
         readRules(bundle.studentId)
             ?: throw VpnAuthException.RulesRejected("登录成功但未拿到 controller 会话或 tunnel token")
+    }
+
+    /**
+     * 等待凭据仓库加载完成后再取 bundle。
+     *
+     * 应用刚启动时仓库处于 [PortalBindingState.Loading]，此刻直接读会误判为
+     * 「未绑定」而拒绝建隧道（实测复现：首屏请求全部回退直连）。
+     * 因此这里最多等待 [BINDING_WAIT_MS]，让启动瞬间的请求也能正常走隧道。
+     */
+    private suspend fun awaitBundle(): com.wild0408.nanxinshiguang.data.model.PortalPasskeyBundle? {
+        val immediate = repository.state.value
+        if (immediate is PortalBindingState.Bound) return immediate.bundle
+        if (immediate !is PortalBindingState.Loading) return null
+
+        return withTimeoutOrNull(BINDING_WAIT_MS) {
+            repository.state
+                .first { it !is PortalBindingState.Loading }
+                .let { (it as? PortalBindingState.Bound)?.bundle }
+        }
     }
 
     /**
@@ -191,5 +212,8 @@ class VpnAuthClient(
         const val READ_TIMEOUT_MS = 10_000
         const val USER_AGENT = "Mozilla/5.0 (Linux; Android) NanxinShiguang"
         val UID_PATTERN = Regex("^[a-fA-F0-9]{32}$")
+
+        /** 启动瞬间等待凭据加载完成的上限。 */
+        const val BINDING_WAIT_MS = 3_000L
     }
 }
