@@ -24,16 +24,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.Alignment
@@ -58,7 +55,6 @@ import com.haooz.nexioui.blurbottomsheet.LocalBlurBottomSheetContentExpanded
 import com.haooz.nexioui.blurbottomsheet.LocalSheetContentBackdrop
 import com.haooz.nexioui.blurbottomsheet.LocalSheetTopBarMaterial
 import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.extended.ExpandLess
 import com.haooz.nexioui.icon.extended.Refresh
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overscroll.overScrollVertical
@@ -72,7 +68,6 @@ import com.wild0408.nanxinshiguang.data.bulletin.BulletinItem
 import com.wild0408.nanxinshiguang.ui.components.DocumentPageScaffold
 import com.wild0408.nanxinshiguang.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.ui.viewmodel.service.BulletinDetailViewModel
-import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
 import java.io.File
 
@@ -84,7 +79,6 @@ fun BulletinDetailScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val listState = rememberLazyListState()
     var previewImageFile by remember { mutableStateOf<File?>(null) }
     var attachmentPreview by remember { mutableStateOf<AttachmentPreview?>(null) }
 
@@ -112,30 +106,6 @@ fun BulletinDetailScreen(
                 shadowAlpha = shadowAlpha,
             )
         },
-        floatingActionButton = { backdrop ->
-            val scope = rememberCoroutineScope()
-            // 滚动超过一屏后显示「回到顶部」。
-            // 注意：不要再用 remember {} 包住 derivedStateOf，
-            // 那样会脱离 listState 的快照订阅，showFab 永远停在 false。
-            val showFab by remember(listState) {
-                derivedStateOf {
-                    listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 240
-                }
-            }
-            // 临时对照实验：始终显示，用来确认 FAB 槽位本身能否渲染
-            IconButton(
-                onClick = {
-                    scope.launch {
-                        listState.animateScrollToItem(0)
-                    }
-                },
-                backdrop = backdrop,
-                icon = NexioIcons.ExpandLess,
-                contentDescription = "回到顶部",
-                backdropAlpha = 1f,
-                shadowAlpha = 1f,
-            )
-        },
     ) { paddingValues, scrollBehavior, _ ->
         val detail = uiState.detail
         val displayTitle = detail?.title?.takeIf { it.isNotBlank() } ?: item.title
@@ -144,7 +114,6 @@ fun BulletinDetailScreen(
         val displayCategory = detail?.categoryLabel?.takeIf { it.isNotBlank() } ?: item.categoryLabel
 
         LazyColumn(
-            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .overScrollVertical()

@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,9 +38,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,6 +66,7 @@ import com.haooz.nexioui.blurbottomsheet.LocalSheetTopBarMaterial
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Close
+import com.haooz.nexioui.icon.extended.ExpandLess
 import com.haooz.nexioui.icon.extended.Refresh
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overscroll.overScrollVertical
@@ -83,6 +87,7 @@ import com.wild0408.nanxinshiguang.ui.components.pressSpringClickable
 import com.wild0408.nanxinshiguang.ui.viewmodel.service.BULLETIN_TAB_SUBSCRIBED
 import com.wild0408.nanxinshiguang.ui.viewmodel.service.BulletinViewModel
 import org.koin.compose.viewmodel.koinViewModel
+import kotlinx.coroutines.launch
 
 private val SubscribedGreen = Color(0xFF2E9E5B)
 private val SuggestedKeywords = listOf("选课", "奖学金", "放假", "四六级", "体测", "补考", "竞赛")
@@ -98,6 +103,7 @@ fun BulletinScreen(
     val uiState by viewModel.listState.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val listState = rememberLazyListState()
 
     LaunchedEffect(initialSubscribedTab) {
         val target = if (initialSubscribedTab) BULLETIN_TAB_SUBSCRIBED else BulletinCategory.ALL.id
@@ -166,8 +172,31 @@ fun BulletinScreen(
                 )
             }
         },
+        floatingActionButton = { backdrop ->
+            val scope = rememberCoroutineScope()
+            // 列表滚动离开首屏后出现，点击平滑回到顶部
+            val showFab by remember(listState) {
+                derivedStateOf {
+                    listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 240
+                }
+            }
+            if (showFab) {
+                IconButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                        scope.launch { listState.animateScrollToItem(0) }
+                    },
+                    backdrop = backdrop,
+                    icon = NexioIcons.ExpandLess,
+                    contentDescription = "回到顶部",
+                    backdropAlpha = 1f,
+                    shadowAlpha = 1f,
+                )
+            }
+        },
     ) { paddingValues, scrollBehavior, _ ->
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .overScrollVertical()
