@@ -8,12 +8,6 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -120,15 +114,17 @@ fun BulletinDetailScreen(
         },
         floatingActionButton = { backdrop ->
             val scope = rememberCoroutineScope()
-            // 滚动超过一屏后，显示「回到顶部」悬浮按钮
-            val showFab by remember {
-                derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 240 }
+            // 滚动超过一屏后显示「回到顶部」。
+            // 注意：不要再用 remember {} 包住 derivedStateOf，
+            // 那样会脱离 listState 的快照订阅，showFab 永远停在 false。
+            val showFab by remember(listState) {
+                derivedStateOf {
+                    listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 240
+                }
             }
-            AnimatedVisibility(
-                visible = showFab,
-                enter = fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.85f),
-                exit = fadeOut(tween(140)) + scaleOut(tween(140), targetScale = 0.85f),
-            ) {
+            // 先直接条件渲染：Scaffold 的 FAB 槽位在不可见时测得高度为 0 会被判为空，
+            // 用 AnimatedVisibility 包裹时首帧为空会导致整个槽位不参与布局。
+            if (showFab) {
                 IconButton(
                     onClick = {
                         scope.launch {
