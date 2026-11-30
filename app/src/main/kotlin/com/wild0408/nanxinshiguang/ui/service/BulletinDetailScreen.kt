@@ -122,22 +122,19 @@ fun BulletinDetailScreen(
                     listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 240
                 }
             }
-            // 先直接条件渲染：Scaffold 的 FAB 槽位在不可见时测得高度为 0 会被判为空，
-            // 用 AnimatedVisibility 包裹时首帧为空会导致整个槽位不参与布局。
-            if (showFab) {
-                IconButton(
-                    onClick = {
-                        scope.launch {
-                            listState.animateScrollToItem(0)
-                        }
-                    },
-                    backdrop = backdrop,
-                    icon = NexioIcons.ExpandLess,
-                    contentDescription = "回到顶部",
-                    backdropAlpha = 1f,
-                    shadowAlpha = 1f,
-                )
-            }
+            // 临时对照实验：始终显示，用来确认 FAB 槽位本身能否渲染
+            IconButton(
+                onClick = {
+                    scope.launch {
+                        listState.animateScrollToItem(0)
+                    }
+                },
+                backdrop = backdrop,
+                icon = NexioIcons.ExpandLess,
+                contentDescription = "回到顶部",
+                backdropAlpha = 1f,
+                shadowAlpha = 1f,
+            )
         },
     ) { paddingValues, scrollBehavior, _ ->
         val detail = uiState.detail

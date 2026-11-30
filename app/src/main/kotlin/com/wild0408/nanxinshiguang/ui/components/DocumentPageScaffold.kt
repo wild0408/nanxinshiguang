@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -21,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -33,7 +35,6 @@ import com.haooz.nexioui.overscroll.LocalOverScrollState
 import com.haooz.nexioui.overscroll.OverScrollState
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scaffold.Scaffold
-import com.haooz.nexioui.scaffold.FabPosition
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
@@ -85,12 +86,6 @@ fun DocumentPageScaffold(
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         topBar = {},
-        // 悬浮按钮绘在 Scaffold 的 FAB 层，位于内容采样层之外，
-        // 直接复用页面 liquidGlassBackdrop 采样「底色 + 内容」，不会形成自环。
-        floatingActionButton = {
-            floatingActionButton?.invoke(liquidGlassBackdrop)
-        },
-        floatingActionButtonPosition = FabPosition.EndOverlay,
     ) { paddingValues ->
         CompositionLocalProvider(LocalOverScrollState provides pageOverScroll) {
             val material = rememberTopBarMaterialState(
@@ -158,6 +153,19 @@ fun DocumentPageScaffold(
                                     }
                                 },
                             )
+                        }
+                    }
+
+                    // 悬浮按钮：直接叠在页面内容之上（顶栏之后绘制，保证在最上层）。
+                    // 不复用 Scaffold 的 FAB 槽位——该槽位会用 contentWindowInsets 收缩约束，
+                    // 在二级页里实测被压成 0 尺寸而完全不布局。
+                    floatingActionButton?.let { fab ->
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(end = 16.dp, bottom = 24.dp),
+                        ) {
+                            fab(liquidGlassBackdrop)
                         }
                     }
                 }
