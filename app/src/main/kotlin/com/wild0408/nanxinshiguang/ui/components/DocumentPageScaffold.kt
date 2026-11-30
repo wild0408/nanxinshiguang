@@ -33,6 +33,7 @@ import com.haooz.nexioui.overscroll.LocalOverScrollState
 import com.haooz.nexioui.overscroll.OverScrollState
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scaffold.Scaffold
+import com.haooz.nexioui.scaffold.FabPosition
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
@@ -58,6 +59,7 @@ fun DocumentPageScaffold(
     modifier: Modifier = Modifier,
     collapsedOnly: Boolean = false,
     endAction: (@Composable (backdropAlpha: Float, shadowAlpha: Float, backdrop: GlassBackdrop) -> Unit)? = null,
+    floatingActionButton: (@Composable (GlassBackdrop) -> Unit)? = null,
     content: @Composable (
         paddingValues: PaddingValues,
         scrollBehavior: SharedScrollBehavior,
@@ -83,6 +85,12 @@ fun DocumentPageScaffold(
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         topBar = {},
+        // 悬浮按钮绘在 Scaffold 的 FAB 层，位于内容采样层之外，
+        // 直接复用页面 liquidGlassBackdrop 采样「底色 + 内容」，不会形成自环。
+        floatingActionButton = {
+            floatingActionButton?.invoke(liquidGlassBackdrop)
+        },
+        floatingActionButtonPosition = FabPosition.EndOverlay,
     ) { paddingValues ->
         CompositionLocalProvider(LocalOverScrollState provides pageOverScroll) {
             val material = rememberTopBarMaterialState(

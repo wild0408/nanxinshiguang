@@ -8,8 +8,12 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,13 +30,16 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.Alignment
@@ -57,6 +64,7 @@ import com.haooz.nexioui.blurbottomsheet.LocalBlurBottomSheetContentExpanded
 import com.haooz.nexioui.blurbottomsheet.LocalSheetContentBackdrop
 import com.haooz.nexioui.blurbottomsheet.LocalSheetTopBarMaterial
 import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.ExpandLess
 import com.haooz.nexioui.icon.extended.Refresh
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overscroll.overScrollVertical
@@ -70,6 +78,7 @@ import com.wild0408.nanxinshiguang.data.bulletin.BulletinItem
 import com.wild0408.nanxinshiguang.ui.components.DocumentPageScaffold
 import com.wild0408.nanxinshiguang.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.ui.viewmodel.service.BulletinDetailViewModel
+import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
 import java.io.File
 
@@ -81,6 +90,7 @@ fun BulletinDetailScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val listState = rememberLazyListState()
     var previewImageFile by remember { mutableStateOf<File?>(null) }
     var attachmentPreview by remember { mutableStateOf<AttachmentPreview?>(null) }
 
@@ -108,6 +118,31 @@ fun BulletinDetailScreen(
                 shadowAlpha = shadowAlpha,
             )
         },
+        floatingActionButton = { backdrop ->
+            val scope = rememberCoroutineScope()
+            // 滚动超过一屏后，显示「回到顶部」悬浮按钮
+            val showFab by remember {
+                derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 240 }
+            }
+            AnimatedVisibility(
+                visible = showFab,
+                enter = fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.85f),
+                exit = fadeOut(tween(140)) + scaleOut(tween(140), targetScale = 0.85f),
+            ) {
+                IconButton(
+                    onClick = {
+                        scope.launch {
+                            listState.animateScrollToItem(0)
+                        }
+                    },
+                    backdrop = backdrop,
+                    icon = NexioIcons.ExpandLess,
+                    contentDescription = "回到顶部",
+                    backdropAlpha = 1f,
+                    shadowAlpha = 1f,
+                )
+            }
+        },
     ) { paddingValues, scrollBehavior, _ ->
         val detail = uiState.detail
         val displayTitle = detail?.title?.takeIf { it.isNotBlank() } ?: item.title
@@ -116,6 +151,7 @@ fun BulletinDetailScreen(
         val displayCategory = detail?.categoryLabel?.takeIf { it.isNotBlank() } ?: item.categoryLabel
 
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .overScrollVertical()
