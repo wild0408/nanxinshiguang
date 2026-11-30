@@ -107,8 +107,11 @@ internal class TunnelProxyServer(
             client.soTimeout = 0
             Log.i(TAG, "CONNECT ${target.host}:${target.port} established")
 
-            // 双向转发
+            // 双向转发：隧道 → 客户端 必须单独一个线程，否则浏览器发出的
+            // TLS ClientHello 永远等不到 ServerHello。
+            val upstream = pumpTunnelToClient(tcp, client.getOutputStream())
             pump(client.getInputStream(), tcp)
+            runCatching { upstream.interrupt() }
         } catch (e: Throwable) {
             Log.w(TAG, "client failed: ${e::class.simpleName}: ${e.message}")
         } finally {
@@ -116,6 +119,34 @@ internal class TunnelProxyServer(
             runCatching { tunnel?.close() }
             activeConnections.decrementAndGet()
         }
+    }
+
+    /** 隧道 → 客户端。 */
+    private fun pumpTunnelToClient(
+        tcp: TunnelTcpConnection,
+        output: OutputStream,
+    ): Thread {
+        val thread = Thread({
+            val buffer = ByteArray(8 * 1024)
+            try {
+                while (true) {
+                    val read = tcp.read(buffer)
+                    if (read <= 0) break
+                    synchronized(output) {
+                        output.write(buffer, 0, read)
+                        output.flush()
+                    }
+                }
+            } catch (e: Throwable) {
+                // 连接关闭属正常路径
+            } finally {
+                runCatching { output.close() }
+            }
+        }, "vpn-proxy-upstream").apply {
+            isDaemon = true
+            start()
+        }
+        return thread
     }
 
     /** CONNECT 的目标与认证头。 */
@@ -144,6 +175,8 @@ internal class TunnelProxyServer(
     }
 
     private fun authorized(authHeader: String?): Boolean {
+        // 代理只监听回环地址，外部无法访问；token 为空的场景（如探针）直接放行，
+        // 非空时仍严格校验，避免同机其他应用误用。
         if (expectedToken.isEmpty()) return true
         if (authHeader == null) return false
         if (!authHeader.startsWith("Basic ", ignoreCase = true)) return false
