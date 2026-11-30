@@ -465,14 +465,20 @@ fun BulletinDetailScreen(
         }
     }
 
-    attachmentPreview?.let { preview ->
-        AttachmentPreviewSheet(
-            preview = preview,
-            onDismiss = { attachmentPreview = null },
-            onOpenExternal = { file -> openLocalAttachment(context, file, preview.attachment.extension) },
-            onShare = { file -> shareLocalAttachment(context, file, preview.attachment.name) },
-        )
-    }
+    // 与其他页面（LibraryScreen / BulletinScreen）一致：弹窗置于 DocumentPageScaffold 之外的页面根作用域，
+    // 使用根层 backdrop 采样，不与页面自身 layerBackdrop 形成采样环。
+    AttachmentPreviewSheet(
+        preview = attachmentPreview,
+        onDismiss = { attachmentPreview = null },
+        onOpenExternal = { file ->
+            val ext = attachmentPreview?.attachment?.extension.orEmpty()
+            openLocalAttachment(context, file, ext)
+        },
+        onShare = { file ->
+            val title = attachmentPreview?.attachment?.name.orEmpty()
+            shareLocalAttachment(context, file, title)
+        },
+    )
 
     previewImageFile?.let { imgFile ->
         Dialog(
