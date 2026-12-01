@@ -61,6 +61,9 @@ class CourseAlarmReceiver : BroadcastReceiver(), KoinComponent {
         private const val CANCEL_REQUEST_CODE = 59001
         private const val REFRESH_REQUEST_CODE = 59002
 
+        /** NexioUI 主题主色（NexioLightColorScheme.primary = 0xFF3482FF） */
+        private const val NEXIO_PRIMARY_COLOR = 0xFF3482FF.toInt()
+
         fun toggleMode(context: Context, enableMode: Boolean, modeType: AutoControlMode) {
             val audioManager = context.getSystemService<AudioManager>()
             val notificationManager = context.getSystemService<NotificationManager>()
@@ -94,16 +97,21 @@ class CourseAlarmReceiver : BroadcastReceiver(), KoinComponent {
 
             // chip 分钟级刷新：原地覆写同一通知，不重弹
             if (intent?.action == ACTION_REFRESH_LIVE_CHIP) {
-                val startTime = intent.getStringExtra(EXTRA_COURSE_START_TIME).orEmpty()
-                val endTime = intent.getStringExtra(EXTRA_COURSE_END_TIME).orEmpty()
+                val startTime = intent.getStringExtra(EXTRA_COURSE_START_TIME)
+                    ?.takeIf { it.isNotBlank() } ?: "08:00"
+                val endTime = intent.getStringExtra(EXTRA_COURSE_END_TIME)
+                    ?.takeIf { it.isNotBlank() } ?: "08:45"
+                val name = intent.getStringExtra(EXTRA_COURSE_NAME)
+                    ?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.item_course_reminder)
                 val nm = ctx.getSystemService<NotificationManager>()
-                if (nm != null && startTime.isNotBlank() && endTime.isNotBlank()) {
+                if (nm != null) {
                     val chip = buildLiveChipText(ctx, startTime, endTime)
                     val refreshed = NotificationCompat.Builder(ctx, NOTIFICATION_CHANNEL_ID)
                         .setSmallIcon(R.drawable.ic_notification)
-                        .setContentTitle(intent.getStringExtra(EXTRA_COURSE_NAME).orEmpty())
+                        .setContentTitle(name)
                         .setContentText(ctx.getString(R.string.notification_time_range, startTime, endTime))
                         .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
+                        .setColor(NEXIO_PRIMARY_COLOR)
                         .setPriority(NotificationCompat.PRIORITY_HIGH)
                         .setOngoing(true)
                         .setOnlyAlertOnce(true)
@@ -238,6 +246,9 @@ class CourseAlarmReceiver : BroadcastReceiver(), KoinComponent {
             .setContentTitle(name)
             .setContentText(timeRange)
             .setStyle(bigTextStyle)
+            // 强调色统一为 NexioUI 主题主色（NexioLightColorScheme.primary）
+            .setColor(NEXIO_PRIMARY_COLOR)
+            .setColorized(false)
 
             // 非兼容模式应用
             .setOngoing(!isCompatMode)
@@ -297,16 +308,18 @@ class CourseAlarmReceiver : BroadcastReceiver(), KoinComponent {
                 now.isBefore(start) -> {
                     val minutes = java.time.Duration.between(now, start).toMinutes()
                     if (minutes <= 15) {
+                        // chip 空间有限，用最短表达：`12 分后`
                         context.getString(R.string.notification_chip_starts_in, minutes)
                     } else {
-                        context.getString(R.string.notification_chip_at_time, startTime)
+                        // 超过 15 分钟只显示开课时刻，避免占位过长
+                        startTime
                     }
                 }
                 now.isBefore(end) -> {
                     val remain = java.time.Duration.between(now, end).toMinutes()
                     context.getString(R.string.notification_chip_in_class, remain.toInt())
                 }
-                else -> context.getString(R.string.notification_chip_at_time, startTime)
+                else -> startTime
             }
         }.getOrDefault(
             context.getString(R.string.notification_chip_at_time, startTime)
