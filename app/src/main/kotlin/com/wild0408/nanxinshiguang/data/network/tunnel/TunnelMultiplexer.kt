@@ -62,6 +62,21 @@ internal class TunnelMultiplexer(val tunnel: TunnelConnection) {
         }
     }
 
+    /**
+     * 主动判定隧道死亡。
+     *
+     * 由代理在「隧道内 TCP 建连失败」时调用——这种情况几乎必然是底层连接已被
+     * 网关断开，继续复用只会让后续请求逐个等到超时。
+     */
+    fun markDead() {
+        if (closed) return
+        Log.w(TAG, "tunnel marked dead by caller")
+        closed = true
+        connections.values.forEach { it.onTransportClosed() }
+        runCatching { onDead?.invoke() }
+        runCatching { tunnel.close() }
+    }
+
     fun register(connection: TunnelTcpConnection) {
         connections[connection.localPort] = connection
     }
@@ -149,7 +164,12 @@ internal class TunnelMultiplexer(val tunnel: TunnelConnection) {
         /** 心跳间隔：网关空闲超时通常几十秒，10 秒足够稳妥。 */
         const val HEARTBEAT_INTERVAL_MS = 10_000L
 
-        /** 连续多少个心跳周期完全没有入站数据就判定隧道死亡（40 秒）。 */
-        const val DEAD_AFTER_IDLE_TICKS = 4
+        /**
+         * 连续多少个心跳周期完全没有入站数据就判定隧道死亡。
+         *
+         * 取 2（约 20 秒）：原来的 4 个周期（40 秒）太长，
+         * 期间所有请求都会卡在死隧道上等到超时。
+         */
+        const val DEAD_AFTER_IDLE_TICKS = 2
     }
 }

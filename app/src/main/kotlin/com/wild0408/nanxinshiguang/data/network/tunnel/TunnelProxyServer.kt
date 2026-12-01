@@ -4,6 +4,7 @@ import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.InetAddress
@@ -98,10 +99,20 @@ internal class TunnelProxyServer(
                 return
             }
 
-            // 复用共享隧道，仅新建一条 TCP 连接
+            // 复用共享隧道，仅新建一条 TCP 连接。
+            //
+            // 建连失败（SYN 无响应）几乎必然是隧道底层已被网关断开：
+            // 此时必须**立即**判定隧道死亡，否则后续请求会继续复用这条死隧道，
+            // 每个都卡到超时才失败（实测会连续 30 秒超时，体验极差）。
             val conn = TunnelTcpConnection(mux, target.host, target.port)
             tcp = conn
-            conn.connect()
+            try {
+                conn.connect()
+            } catch (e: IOException) {
+                Log.w(TAG, "tunnel tcp connect failed, marking tunnel dead: ${e.message}")
+                mux.markDead()
+                throw e
+            }
 
             writeResponse(output, 200, "Connection Established")
             client.soTimeout = 0

@@ -1029,12 +1029,27 @@ private class AndroidPortalSession(
 
     private fun follow(initial: HttpRequest, stopAtTicket: Boolean = false): HttpResponse {
         var response = request(initial)
+        // 去重键使用**完整 URL（含 query）**。
+        //
+        // 不能用「去掉 query 的路径」：实测双创换票就是靠 query 推进的——
+        //   UnifiedAuthenticationLogin?ticket=x → UnifiedAuthenticationLogin → ...Redirect → 200
+        // 三者路径前缀相同但含义不同，按路径去重会把正常流程误判成环，
+        // 导致触发多余的 force 重登（实测多花约 1 秒）。
+        //
+        // 而真正的死循环（URL 一字不差地重复）依然能被拦下。
+        val visited = HashSet<String>()
+        visited.add(response.url)
         repeat(10) {
             if (response.status !in 300..399) return response
             val location = response.headers["location"] ?: return response
             val nextUrl = URI(response.url).resolve(location).toString()
             if (stopAtTicket && containsTicket(nextUrl)) {
                 Log.d(LOG_TAG, "captured service ticket before final landing")
+                return response.copy(url = nextUrl)
+            }
+            if (!visited.add(nextUrl)) {
+                // 同一 URL 再次出现：继续跟随也不会改变结果，交给调用方判定登录态。
+                Log.d(LOG_TAG, "redirect loop detected at ${nextUrl.substringBefore('?')}, stop following")
                 return response.copy(url = nextUrl)
             }
             Log.d(LOG_TAG, "redirect location=" + nextUrl.substringBefore('?') + " queryKeys=" + queryKeys(nextUrl))

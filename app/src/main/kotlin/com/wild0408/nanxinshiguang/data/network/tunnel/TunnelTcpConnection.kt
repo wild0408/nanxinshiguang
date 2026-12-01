@@ -89,6 +89,8 @@ internal class TunnelTcpConnection(
         Log.i(TAG, "SYN -> $dstIp:$dstPort localPort=$localPort seq=$sendSeq")
 
         val deadline = System.currentTimeMillis() + connectTimeoutMs
+        var nextSynAt = System.currentTimeMillis() + SYN_RETRY_MS
+        var synRetries = 0
         synchronized(lock) {
             while (System.currentTimeMillis() < deadline) {
                 if (state == State.ESTABLISHED) {
@@ -97,6 +99,16 @@ internal class TunnelTcpConnection(
                     return
                 }
                 if (reset) throw IOException("连接被重置：$dstHost:$dstPort")
+                // SYM 无响应时重发几次：隧道刚建立时偶发丢包，
+                // 重发比直接判死更省事，且能显著降低首次请求失败率。
+                if (System.currentTimeMillis() >= nextSynAt && synRetries < MAX_SYN_RETRIES) {
+                    synRetries++
+                    Log.w(TAG, "SYN retry $synRetries -> $dstIp:$dstPort")
+                    runCatching {
+                        sendSegmentLocked(flags = FLAG_SYN, payload = ByteArray(0))
+                    }
+                    nextSynAt = System.currentTimeMillis() + SYN_RETRY_MS
+                }
                 lock.wait(50)
             }
         }
@@ -338,6 +350,12 @@ internal class TunnelTcpConnection(
         const val MAX_OUT_OF_ORDER = 32
         const val RECEIVE_WINDOW = 65535
         const val READ_WAIT_MS = 200L
+
+        /** 建连阶段 SYN 重发间隔。 */
+        const val SYN_RETRY_MS = 1_200L
+
+        /** SYN 最多重发次数，配合 10s 总超时可重发约 6 次。 */
+        const val MAX_SYN_RETRIES = 5
         const val RETRANSMIT_TICK_MS = 200L
         const val RETRANSMIT_TIMEOUT_MS = 1000L
         const val MAX_RETRANSMIT_BATCH = 4

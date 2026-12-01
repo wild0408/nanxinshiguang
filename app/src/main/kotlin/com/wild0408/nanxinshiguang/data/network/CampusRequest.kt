@@ -50,45 +50,10 @@ object CampusRequest {
         val route = decideRoute(url, gateway, detector)
         return when (route) {
             is Route.Direct -> newConnection(url, null, timeoutMs)
-            is Route.Tunnel -> {
-                // 隧道可能已被网关静默断开。先用**一条独立的临时连接**探测可达性，
-                // 绝不能复用返回给调用方的那条连接——HttpURLConnection 一旦 connect()
-                // 就再也不能设置请求头（会抛 "Cannot set request property after
-                // connection is made"）。
-                if (probeReachable(url, route.session)) {
-                    newConnection(url, route.session, timeoutMs)
-                } else {
-                    Log.w(TAG, "tunnel unreachable, invalidate and use direct")
-                    runCatching {
-                        kotlinx.coroutines.runBlocking {
-                            gateway.invalidate(route.session.engineId)
-                        }
-                    }
-                    newConnection(url, null, timeoutMs)
-                }
-            }
-        }
-    }
-
-    /**
-     * 用一次性连接探测隧道是否仍可用。
-     *
-     * 只做 TCP 建连，不读正文；用完立即断开，不影响调用方的连接。
-     */
-    private fun probeReachable(url: String, session: VpnSession): Boolean {
-        val probe = try {
-            newConnection(url, session, PROBE_TIMEOUT_MS)
-        } catch (e: IOException) {
-            return false
-        }
-        return try {
-            probe.connect()
-            true
-        } catch (e: IOException) {
-            Log.w(TAG, "probe failed: ${e::class.simpleName}: ${e.message}")
-            false
-        } finally {
-            runCatching { probe.disconnect() }
+            // 直接交给调用方发起。若隧道已死，代理侧会在建 TCP 失败时立即
+            // `markDead()`，网关随之失效该引擎，下次请求自动重建——
+            // 不需要在这里做「预探测」（实测连本地代理成功但隧道已死，预探测无效）。
+            is Route.Tunnel -> newConnection(url, route.session, timeoutMs)
         }
     }
 
