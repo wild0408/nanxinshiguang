@@ -103,10 +103,8 @@ object CampusRequest {
         detector: CampusNetworkDetector?,
     ): Route {
         val host = runCatching { URL(url).host }.getOrNull().orEmpty()
-        // 非校内域名直接直连，不触碰隧道状态机
-        if (!CampusHosts.requiresCampusNetwork(host)) return Route.Direct
-        // 控制器域必须直连（它是建立隧道的引导出口）
-        if (CampusHosts.isVpnBootstrapHost(host)) return Route.Direct
+        // 路由判定统一由 CampusRoutePolicy 决定：非白名单域直连，控制器域强制直连。
+        if (!CampusRoutePolicy.needsTunnel(host)) return Route.Direct
         if (!gateway.isAvailable) return Route.Direct
 
         // 探测器是 suspend，这里在 IO 线程上同步等待结果

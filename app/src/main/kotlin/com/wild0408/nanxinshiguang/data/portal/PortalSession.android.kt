@@ -61,14 +61,6 @@ private const val ORIGIN = AUTH_SERVER
 private const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:155.0) Gecko/20100101 Firefox/155.0"
 private const val LOG_TAG = "PortalSession"
 
-/**
- * 允许走校园 VPN 的主机白名单。
- *
- * 只含双创相关的内容域；`authserver`（CAS 登录）必须直连，
- * 否则会与「建立隧道需要先登录」形成死锁。
- */
-private val TUNNEL_HOSTS = setOf("cxxf.nuist.edu.cn", "cxcyjy.nuist.edu.cn")
-
 private class AndroidPortalSession(
     private val repository: PortalCredentialRepository,
 ) : PortalSession {
@@ -1140,8 +1132,9 @@ private class AndroidPortalSession(
      * 两者会互相等待形成死锁（实测表现为界面一直加载、日志里连一条 HTTP 记录都没有）。
      */
     private fun openCampusAware(url: String): HttpURLConnection {
-        val host = runCatching { URL(url).host }.getOrNull()?.lowercase().orEmpty()
-        if (host !in TUNNEL_HOSTS) {
+        val host = runCatching { URL(url).host }.getOrNull().orEmpty()
+        // 路由判定统一由 CampusRoutePolicy 决定，避免与公告/图书馆出现两套白名单。
+        if (!com.wild0408.nanxinshiguang.data.network.CampusRoutePolicy.needsTunnel(host)) {
             return URL(url).openConnection() as HttpURLConnection
         }
         // 防重入：建立隧道的过程中会回调 CAS 登录（经由本类发起请求）。

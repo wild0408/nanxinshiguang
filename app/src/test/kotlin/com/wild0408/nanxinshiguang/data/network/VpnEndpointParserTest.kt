@@ -56,21 +56,21 @@ class CampusHostsTest {
 
     @Test
     fun recognizesCampusSubdomains() {
-        assertTrue(CampusHosts.requiresCampusNetwork("jwxt.nuist.edu.cn"))
-        assertTrue(CampusHosts.requiresCampusNetwork("elib.nuist.edu.cn"))
-        assertTrue(CampusHosts.requiresCampusNetwork("Labor.nuist.edu.cn"))
-        assertTrue(CampusHosts.requiresCampusNetwork("client.vpn.nuist.edu.cn:443"))
-        assertTrue(CampusHosts.requiresCampusNetwork("nuist.edu.cn"))
+        assertTrue(CampusHosts.isCampusHost("jwxt.nuist.edu.cn"))
+        assertTrue(CampusHosts.isCampusHost("elib.nuist.edu.cn"))
+        assertTrue(CampusHosts.isCampusHost("Labor.nuist.edu.cn"))
+        assertTrue(CampusHosts.isCampusHost("client.vpn.nuist.edu.cn:443"))
+        assertTrue(CampusHosts.isCampusHost("nuist.edu.cn"))
     }
 
     @Test
     fun rejectsExternalHosts() {
-        assertFalse(CampusHosts.requiresCampusNetwork("img.hwlsp.cn"))
-        assertFalse(CampusHosts.requiresCampusNetwork("api.github.com"))
+        assertFalse(CampusHosts.isCampusHost("img.hwlsp.cn"))
+        assertFalse(CampusHosts.isCampusHost("api.github.com"))
         // 形似但不是子域，必须排除
-        assertFalse(CampusHosts.requiresCampusNetwork("notnuist.edu.cn"))
-        assertFalse(CampusHosts.requiresCampusNetwork("nuist.edu.cn.evil.com"))
-        assertFalse(CampusHosts.requiresCampusNetwork(""))
+        assertFalse(CampusHosts.isCampusHost("notnuist.edu.cn"))
+        assertFalse(CampusHosts.isCampusHost("nuist.edu.cn.evil.com"))
+        assertFalse(CampusHosts.isCampusHost(""))
     }
 
     @Test
