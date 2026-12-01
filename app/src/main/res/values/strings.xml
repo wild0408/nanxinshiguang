@@ -18,8 +18,9 @@
     <string name="notification_title_course_alert">上课提醒</string>
     <string name="notification_live_status_preparing">准备上课</string>
     <string name="notification_time_range">%1$s – %2$s</string>
-    <string name="notification_chip_starts_in">%1$d 分后</string>
-    <string name="notification_chip_in_class">上课中 %1$d 分</string>
+    <!-- chip 最大宽度 96dp，官方规则：<7 字符才完整显示，否则可能只显示图标 -->
+    <string name="notification_chip_starts_in">%1$d分后</string>
+    <string name="notification_chip_in_class">剩%1$d分</string>
     <string name="notification_chip_at_time">%1$s 上课</string>
     <string name="notification_section_range">第 %1$d-%2$d 节</string>
     <string name="notification_unknown_course">未知课程</string>

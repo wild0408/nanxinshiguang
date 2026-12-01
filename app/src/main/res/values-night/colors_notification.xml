@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 深色：NexioDarkColorScheme.primary 略降亮，保持可读 -->
+    <color name="notification_accent">#FF6FA6FF</color>
+    <color name="notification_badge_bg">#336FA6FF</color>
+    <color name="notification_text_primary">#FFF2F2F2</color>
+    <color name="notification_text_secondary">#FFB0B0B0</color>
+    <color name="notification_text_tertiary">#FF8A8A8A</color>
+</resources>

@@ -9,6 +9,7 @@ import android.content.Intent
 import android.media.AudioManager
 import android.os.Build
 import android.util.Log
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.content.edit
 import androidx.core.content.getSystemService
@@ -198,18 +199,6 @@ class CourseAlarmReceiver : BroadcastReceiver(), KoinComponent {
 
         val closeActionText = context.getString(R.string.action_close)
 
-        val formattedPosition = context.getString(R.string.course_position_prefix, position)
-        val formattedTeacher = if (teacher.isNotBlank()) {
-            context.getString(R.string.course_teacher_prefix, teacher)
-        } else null
-
-        // 展开态：地点 / 老师 分行，时间行放 contentText（信息优先级最高）
-        val bigTextContent = buildString {
-            append(formattedPosition)
-            if (formattedTeacher != null) {
-                append('\n').append(formattedTeacher)
-            }
-        }
         val timeRange = if (startTime.isNotBlank() && endTime.isNotBlank()) {
             context.getString(R.string.notification_time_range, startTime, endTime)
         } else {
@@ -237,15 +226,12 @@ class CourseAlarmReceiver : BroadcastReceiver(), KoinComponent {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val bigTextStyle = NotificationCompat.BigTextStyle()
-            .setBigContentTitle(name)
-            .bigText(bigTextContent)
-
         val builder = NotificationCompat.Builder(context, NOTIFICATION_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
+            // 保留标题/正文，作为自绘布局失效时的系统兜底
             .setContentTitle(name)
             .setContentText(timeRange)
-            .setStyle(bigTextStyle)
+            .setTicker(name)
             // 强调色统一为 NexioUI 主题主色（NexioLightColorScheme.primary）
             .setColor(NEXIO_PRIMARY_COLOR)
             .setColorized(false)
@@ -265,6 +251,16 @@ class CourseAlarmReceiver : BroadcastReceiver(), KoinComponent {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
             )
+
+        // NexioUI 风格自绘布局（折叠 + 展开）
+        applyCustomViews(
+            context = context,
+            builder = builder,
+            name = name,
+            position = position,
+            teacher = teacher,
+            timeRange = timeRange
+        )
 
         // 兜底：即使刷新/取消任务被系统杀掉，通知也会在课程结束后自然消失
         val endMillis = runCatching {
@@ -381,6 +377,48 @@ class CourseAlarmReceiver : BroadcastReceiver(), KoinComponent {
                 )
             }
         }.onFailure { Log.w(TAG, "排程 chip 刷新失败", it) }
+    }
+
+    /**
+     * 用 RemoteViews 自绘 NexioUI 风格的折叠态与展开态。
+     *
+     * 不设置 `DecoratedCustomViewStyle`，由我们完全接管内容区；
+     * 系统仍负责通知外框、圆角与背景，我们只控制内部排版与配色。
+     * 任一环节失败都静默降级到 builder 上的系统模板字段。
+     */
+    private fun applyCustomViews(
+        context: Context,
+        builder: NotificationCompat.Builder,
+        name: String,
+        position: String,
+        teacher: String,
+        timeRange: String
+    ) {
+        runCatching {
+            val collapsed = RemoteViews(context.packageName, R.layout.notification_course_collapsed).apply {
+                setTextViewText(R.id.notification_title, name)
+                setTextViewText(R.id.notification_time, timeRange)
+            }
+            val expanded = RemoteViews(context.packageName, R.layout.notification_course_expanded).apply {
+                setTextViewText(R.id.notification_title, name)
+                setTextViewText(R.id.notification_time, timeRange)
+                setTextViewText(
+                    R.id.notification_position,
+                    context.getString(R.string.course_position_prefix, position)
+                )
+                if (teacher.isBlank()) {
+                    setViewVisibility(R.id.notification_teacher, android.view.View.GONE)
+                } else {
+                    setViewVisibility(R.id.notification_teacher, android.view.View.VISIBLE)
+                    setTextViewText(
+                        R.id.notification_teacher,
+                        context.getString(R.string.course_teacher_prefix, teacher)
+                    )
+                }
+            }
+            builder.setCustomContentView(collapsed)
+            builder.setCustomBigContentView(expanded)
+        }.onFailure { Log.w(TAG, "自绘通知布局失败，降级到系统模板", it) }
     }
 
     private fun removeAlarmIdFromPrefs(context: Context, courseId: String) {
