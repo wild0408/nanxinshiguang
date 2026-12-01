@@ -36,8 +36,25 @@ class SharedModule {
         com.wild0408.nanxinshiguang.data.api.quote.createDailyQuoteApi()
 
     @Single
-    fun providePortalSession(repository: PortalCredentialRepository): PortalSession =
-        createPortalSession(repository)
+    fun providePortalSession(
+        repository: PortalCredentialRepository,
+    ): PortalSession {
+        // 用延迟提供者注入网关与探测器：VpnAuthClient 依赖 PortalSession，
+        // 若这里直接依赖 CampusVpnGateway 会形成循环。首次真正发请求时才解析。
+        val lazyGateway: () -> com.wild0408.nanxinshiguang.data.network.CampusVpnGateway = {
+            org.koin.core.context.GlobalContext.get()
+                .get<com.wild0408.nanxinshiguang.data.network.CampusVpnGateway>()
+        }
+        val lazyDetector: () -> com.wild0408.nanxinshiguang.data.network.CampusNetworkDetector = {
+            org.koin.core.context.GlobalContext.get()
+                .get<com.wild0408.nanxinshiguang.data.network.CampusNetworkDetector>()
+        }
+        return createPortalSession(
+            repository = repository,
+            campusVpnGatewayProvider = lazyGateway,
+            campusNetworkDetectorProvider = lazyDetector,
+        )
+    }
 
     @Single
     fun providePortalCredentialRepository(repository: DataStorePortalCredentialRepository): PortalCredentialRepository = repository

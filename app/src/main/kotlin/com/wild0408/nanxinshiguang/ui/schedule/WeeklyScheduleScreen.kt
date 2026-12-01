@@ -349,7 +349,6 @@ fun WeeklyScheduleScreen(
                         ContinuousRoundedRectangle(style.courseBlockCornerRadius)
                     }
                     val gridLineColor = NexioTheme.colorScheme.outline.copy(alpha = 0.18f)
-                    val todayColumnTint = NexioTheme.colorScheme.primary.copy(alpha = if (hasWallpaper) 0.06f else 0.045f)
                     val sectionHeightPx = with(density) { style.sectionHeight.toPx() }
                     val gridLineStrokePx = with(density) { 0.5.dp.toPx() }
                     val dayColIndexMap = remember(dayOrder) {
@@ -436,25 +435,12 @@ fun WeeklyScheduleScreen(
                                     }
                                 }
 
-                                // 右侧课程网格：今日列微高亮 + 网格线用单次 drawBehind 绘制，0 额外 Composable 节点
-                                val todayColIdx = if (isCurrentWeekPage) {
-                                    dayColIndexMap[today.dayOfWeek.isoDayNumber]
-                                } else {
-                                    null
-                                }
+                                // 右侧课程网格：网格线用单次 drawBehind 绘制，0 额外 Composable 节点
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
                                         .fillMaxHeight()
                                         .drawBehind {
-                                            if (todayColIdx != null) {
-                                                val colW = size.width / daysCount
-                                                drawRect(
-                                                    color = todayColumnTint,
-                                                    topLeft = Offset(colW * todayColIdx, 0f),
-                                                    size = androidx.compose.ui.geometry.Size(colW, size.height),
-                                                )
-                                            }
                                             if (!style.hideGridLines) {
                                                 for (row in 1 until slotCount) {
                                                     val y = sectionHeightPx * row

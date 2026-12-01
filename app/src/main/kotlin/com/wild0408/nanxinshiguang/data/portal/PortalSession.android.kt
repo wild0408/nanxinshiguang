@@ -61,9 +61,31 @@ private const val ORIGIN = AUTH_SERVER
 private const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:155.0) Gecko/20100101 Firefox/155.0"
 private const val LOG_TAG = "PortalSession"
 
+/**
+ * 允许走校园 VPN 的主机白名单。
+ *
+ * 只含双创相关的内容域；`authserver`（CAS 登录）必须直连，
+ * 否则会与「建立隧道需要先登录」形成死锁。
+ */
+private val TUNNEL_HOSTS = setOf("cxxf.nuist.edu.cn", "cxcyjy.nuist.edu.cn")
+
 private class AndroidPortalSession(
     private val repository: PortalCredentialRepository,
 ) : PortalSession {
+
+    /**
+     * 校园 VPN 网关与探测器提供者：由 DI 注入。
+     *
+     * 用**提供者函数**而非直接实例，是为了打破循环依赖：
+     * `VpnAuthClient` 依赖 `PortalSession`，而网关又依赖 `VpnAuthClient`。
+     * 未注入时行为与改造前完全一致（全直连）。
+     */
+    var campusVpnGatewayProvider: (() -> com.wild0408.nanxinshiguang.data.network.CampusVpnGateway)? = null
+    var campusNetworkDetectorProvider: (() -> com.wild0408.nanxinshiguang.data.network.CampusNetworkDetector)? = null
+
+    /** 正在建立隧道；期间的同域请求必须直连，避免自锁。 */
+    private val establishingTunnel = java.util.concurrent.atomic.AtomicBoolean(false)
+
     private val cookies = linkedMapOf<String, String>()
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -1056,7 +1078,7 @@ private class AndroidPortalSession(
             response.body.contains("统一身份认证登录")
 
     private fun request(request: HttpRequest): HttpResponse {
-        val connection = URL(request.url).openConnection() as HttpURLConnection
+        val connection = openCampusAware(request.url)
         connection.instanceFollowRedirects = false
         connection.connectTimeout = 30_000
         connection.readTimeout = 30_000
@@ -1100,6 +1122,47 @@ private class AndroidPortalSession(
         val headers = connection.headerFields.entries.mapNotNull { (key, values) -> key?.lowercase()?.let { it to values.firstOrNull().orEmpty() } }.toMap()
         Log.d(LOG_TAG, "http ${request.method} ${request.url.substringBefore('?')} -> $status location=${headers["location"] != null}")
         return HttpResponse(status, body, headers, connection.url.toString())
+    }
+
+    /**
+     * 按域名决定是否走校园 VPN。
+     *
+     * 只有双创相关域（`cxxf` / `cxcyjy`）需要校内网络；其余门户请求保持直连，
+     * 避免登录等环节被隧道拖慢或引入额外故障点。
+     */
+    /**
+     * 按域名决定是否走校园 VPN。
+     *
+     * **只放行双创的两个内容域**（`cxxf` 学分系统、`cxcyjy` 换票平台）。
+     *
+     * 绝不能像通用规则那样「凡是 *.nuist.edu.cn 都走隧道」：CAS 登录需要访问
+     * `authserver.nuist.edu.cn`，而建立隧道又必须先完成 CAS 登录，
+     * 两者会互相等待形成死锁（实测表现为界面一直加载、日志里连一条 HTTP 记录都没有）。
+     */
+    private fun openCampusAware(url: String): HttpURLConnection {
+        val host = runCatching { URL(url).host }.getOrNull()?.lowercase().orEmpty()
+        if (host !in TUNNEL_HOSTS) {
+            return URL(url).openConnection() as HttpURLConnection
+        }
+        // 防重入：建立隧道的过程中会回调 CAS 登录（经由本类发起请求）。
+        // 若此时再次走隧道就会自锁，因此同一线程内的隧道建立期一律直连。
+        if (!establishingTunnel.compareAndSet(false, true)) {
+            return URL(url).openConnection() as HttpURLConnection
+        }
+        try {
+            val gateway = campusVpnGatewayProvider?.invoke()
+                ?: return URL(url).openConnection() as HttpURLConnection
+            val detector = campusNetworkDetectorProvider?.invoke()
+                ?: return URL(url).openConnection() as HttpURLConnection
+            return com.wild0408.nanxinshiguang.data.network.CampusRequest.openConnection(
+                url = url,
+                gateway = gateway,
+                detector = detector,
+                timeoutMs = 30_000,
+            )
+        } finally {
+            establishingTunnel.set(false)
+        }
     }
 
     private fun classifyCredential(body: JsonObject): Nothing {
@@ -1213,4 +1276,11 @@ private class AndroidPortalSession(
     private fun unescapeHtml(value: String) = value.replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'").replace("&#x2F;", "/")
 }
 
-fun createPortalSession(repository: PortalCredentialRepository): PortalSession = AndroidPortalSession(repository)
+fun createPortalSession(
+    repository: PortalCredentialRepository,
+    campusVpnGatewayProvider: (() -> com.wild0408.nanxinshiguang.data.network.CampusVpnGateway)? = null,
+    campusNetworkDetectorProvider: (() -> com.wild0408.nanxinshiguang.data.network.CampusNetworkDetector)? = null,
+): PortalSession = AndroidPortalSession(repository).apply {
+    this.campusVpnGatewayProvider = campusVpnGatewayProvider
+    this.campusNetworkDetectorProvider = campusNetworkDetectorProvider
+}
