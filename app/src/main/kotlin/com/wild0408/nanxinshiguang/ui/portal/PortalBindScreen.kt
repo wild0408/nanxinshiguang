@@ -158,6 +158,53 @@ private const val PORTAL_MODAL_LAYOUT_FIX_SCRIPT = """
 })();
 """
 
+private const val PORTAL_RECHECK_CAPTURE_SCRIPT = """
+(function() {
+  if (window.__shiguangRecheckCaptureInstalled) return;
+  window.__shiguangRecheckCaptureInstalled = true;
+  var last = "";
+  function post(data) {
+    if (window.NuistPasskey && window.NuistPasskey.postMessage) {
+      window.NuistPasskey.postMessage(JSON.stringify(data));
+    }
+  }
+  function emit(dataUrl) {
+    if (!dataUrl || dataUrl === last) return;
+    last = dataUrl;
+    post({ type: "recheck_captcha", imageDataUrl: dataUrl });
+  }
+  function capture() {
+    var root = document.querySelector(".ivu-modal-wrap:not(.ivu-modal-hidden)") || document.body;
+    var images = Array.prototype.slice.call(root.querySelectorAll("img"));
+    for (var i = 0; i < images.length; i++) {
+      var image = images[i];
+      var rect = image.getBoundingClientRect();
+      if (rect.width < 24 || rect.height < 12) continue;
+      var src = image.currentSrc || image.src || "";
+      if (src.indexOf("data:image/") === 0) {
+        emit(src);
+        return;
+      }
+    }
+    var canvases = Array.prototype.slice.call(root.querySelectorAll("canvas"));
+    for (var j = 0; j < canvases.length; j++) {
+      var canvas = canvases[j];
+      if (canvas.width < 24 || canvas.height < 12) continue;
+      try {
+        emit(canvas.toDataURL("image/png"));
+        return;
+      } catch (_) {}
+    }
+  }
+  window.__nuistRefreshRecheckCaptcha = function() {
+    last = "";
+    capture();
+  };
+  capture();
+  window.__shiguangRecheckCaptureTimer = window.setInterval(capture, 300);
+})();
+"""
+
 private enum class BindMode {
     Native,
     NativeRecheck,
@@ -937,6 +984,9 @@ fun PortalBindScreen(
                                         Log.i("PortalBindScreen", "web page finished url=${url?.substringBefore('?')}")
                                         view?.evaluateJavascript(PORTAL_DESKTOP_VIEWPORT_FIX_SCRIPT, null)
                                         view?.evaluateJavascript(PORTAL_MODAL_LAYOUT_FIX_SCRIPT, null)
+                                        if (url?.contains("reAuthCheck", ignoreCase = true) == true) {
+                                            view?.evaluateJavascript(PORTAL_RECHECK_CAPTURE_SCRIPT, null)
+                                        }
                                         if (url?.contains("personCenter", ignoreCase = true) == true) {
                                             status = PortalStatus.Navigating
                                             val script = runCatching {
