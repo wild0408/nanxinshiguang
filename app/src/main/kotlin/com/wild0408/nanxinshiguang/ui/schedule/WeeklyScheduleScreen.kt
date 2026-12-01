@@ -203,12 +203,15 @@ fun WeeklyScheduleScreen(
     val initialWeekPage = 500
     val pagerState = rememberPagerState(initialPage = initialWeekPage, pageCount = { 1000 })
     var lastHapticPage by remember { mutableIntStateOf(initialWeekPage) }
-    // 整学期课程已全部常驻内存缓存，仅在落定后轻量同步 ViewModel 页码并给一次克制触感
-    LaunchedEffect(pagerState.settledPage, currentWeekMonday) {
-        if (pagerState.settledPage != lastHapticPage) {
-            lastHapticPage = pagerState.settledPage
+    // 翻页越过阈值即触发触感（currentPage 在 fling 动画前就会更新），避免等到落定后才反馈
+    LaunchedEffect(pagerState.currentPage) {
+        if (pagerState.currentPage != lastHapticPage) {
+            lastHapticPage = pagerState.currentPage
             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
         }
+    }
+    // 整学期课程已全部常驻内存缓存，仅在落定后轻量同步 ViewModel 页码
+    LaunchedEffect(pagerState.settledPage, currentWeekMonday) {
         val targetMonday = currentWeekMonday.plus((pagerState.settledPage - initialWeekPage) * 7, DateTimeUnit.DAY)
         if (targetMonday != uiState.pagerMondayDate) {
             viewModel.updatePagerDate(targetMonday)

@@ -61,6 +61,8 @@ fun DocumentPageScaffold(
     collapsedOnly: Boolean = false,
     endAction: (@Composable (backdropAlpha: Float, shadowAlpha: Float, backdrop: GlassBackdrop) -> Unit)? = null,
     floatingActionButton: (@Composable (GlassBackdrop) -> Unit)? = null,
+    fabAlignment: Alignment = Alignment.BottomEnd,
+    fabPadding: PaddingValues = PaddingValues(end = 24.dp, bottom = 88.dp),
     content: @Composable (
         paddingValues: PaddingValues,
         scrollBehavior: SharedScrollBehavior,
@@ -162,9 +164,8 @@ fun DocumentPageScaffold(
                     floatingActionButton?.let { fab ->
                         Box(
                             modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                // 比常规 FAB 略微上移、左移，避开列表底部与右侧边缘
-                                .padding(end = 24.dp, bottom = 88.dp),
+                                .align(fabAlignment)
+                                .padding(fabPadding),
                         ) {
                             fab(liquidGlassBackdrop)
                         }

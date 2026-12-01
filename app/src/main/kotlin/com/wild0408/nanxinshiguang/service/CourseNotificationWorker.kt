@@ -74,7 +74,9 @@ class CourseNotificationWorker(
                         triggerTime = remindTime.atZone(zoneId).toInstant().toEpochMilli(),
                         name = course.name,
                         position = course.position,
-                        teacher = course.teacher
+                        teacher = course.teacher,
+                        startTime = course.startTime,
+                        endTime = course.endTime
                     )
                 }
             }
@@ -92,7 +94,9 @@ class CourseNotificationWorker(
         triggerTime: Long,
         name: String,
         position: String,
-        teacher: String
+        teacher: String,
+        startTime: String,
+        endTime: String
     ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
             Log.w(TAG, "缺少精确闹钟权限，无法设置提醒")
@@ -106,6 +110,8 @@ class CourseNotificationWorker(
             putExtra(CourseAlarmReceiver.EXTRA_COURSE_NAME, name)
             putExtra(CourseAlarmReceiver.EXTRA_COURSE_POSITION, position)
             putExtra(CourseAlarmReceiver.EXTRA_COURSE_TEACHER, teacher)
+            putExtra(CourseAlarmReceiver.EXTRA_COURSE_START_TIME, startTime)
+            putExtra(CourseAlarmReceiver.EXTRA_COURSE_END_TIME, endTime)
         }
 
         val pendingIntent = PendingIntent.getBroadcast(

@@ -6,7 +6,6 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.graphics.BitmapFactory
 import android.media.AudioManager
 import android.os.Build
 import android.util.Log
@@ -43,15 +42,24 @@ class CourseAlarmReceiver : BroadcastReceiver(), KoinComponent {
         const val DND_ACTION_END = "dnd_action_end"
 
         const val EXTRA_ALARM_SLOT_ID = "EXTRA_ALARM_SLOT_ID"
+        const val EXTRA_COURSE_START_TIME = "extra_course_start_time"
+        const val EXTRA_COURSE_END_TIME = "extra_course_end_time"
+
+        /** 上课提醒通知的固定通知 id（下课后据此取消） */
+        const val REMINDER_NOTIFICATION_ID = 50001
         // 覆盖 50001 (DND) 到 50110 (Course Reminders)
         private const val SLOT_START = 50001
         private const val SLOT_END = 50110
 
         const val ACTION_DISMISS_NOTIFICATION = "com.wild0408.nanxinshiguang.ACTION_DISMISS_NOTIFICATION"
+        const val ACTION_REFRESH_LIVE_CHIP = "com.wild0408.nanxinshiguang.ACTION_REFRESH_LIVE_CHIP"
+        const val ACTION_CANCEL_NOTIFICATION = "com.wild0408.nanxinshiguang.ACTION_CANCEL_NOTIFICATION"
 
         private const val ALARM_IDS_PREFS = "alarm_ids_prefs"
         private const val KEY_ACTIVE_ALARM_IDS = "active_alarm_ids"
         private const val TAG = "CourseAlarmReceiver"
+        private const val CANCEL_REQUEST_CODE = 59001
+        private const val REFRESH_REQUEST_CODE = 59002
 
         fun toggleMode(context: Context, enableMode: Boolean, modeType: AutoControlMode) {
             val audioManager = context.getSystemService<AudioManager>()
@@ -81,6 +89,33 @@ class CourseAlarmReceiver : BroadcastReceiver(), KoinComponent {
                     val nm = ctx.getSystemService<NotificationManager>()
                     nm?.cancel(notifyId)
                 }
+                return
+            }
+
+            // chip 分钟级刷新：原地覆写同一通知，不重弹
+            if (intent?.action == ACTION_REFRESH_LIVE_CHIP) {
+                val startTime = intent.getStringExtra(EXTRA_COURSE_START_TIME).orEmpty()
+                val endTime = intent.getStringExtra(EXTRA_COURSE_END_TIME).orEmpty()
+                val nm = ctx.getSystemService<NotificationManager>()
+                if (nm != null && startTime.isNotBlank() && endTime.isNotBlank()) {
+                    val chip = buildLiveChipText(ctx, startTime, endTime)
+                    val refreshed = NotificationCompat.Builder(ctx, NOTIFICATION_CHANNEL_ID)
+                        .setSmallIcon(R.drawable.ic_notification)
+                        .setContentTitle(intent.getStringExtra(EXTRA_COURSE_NAME).orEmpty())
+                        .setContentText(ctx.getString(R.string.notification_time_range, startTime, endTime))
+                        .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
+                        .setPriority(NotificationCompat.PRIORITY_HIGH)
+                        .setOngoing(true)
+                        .setOnlyAlertOnce(true)
+                        .setShortCriticalText(chip)
+                    nm.notify(REMINDER_NOTIFICATION_ID, refreshed.build())
+                }
+                return
+            }
+
+            // 下课：取消常驻通知，避免最长 72 小时的残留
+            if (intent?.action == ACTION_CANCEL_NOTIFICATION) {
+                ctx.getSystemService<NotificationManager>()?.cancel(REMINDER_NOTIFICATION_ID)
                 return
             }
 
@@ -114,12 +149,22 @@ class CourseAlarmReceiver : BroadcastReceiver(), KoinComponent {
                         val position = intent?.getStringExtra(EXTRA_COURSE_POSITION).takeUnless { it.isNullOrEmpty() }
                             ?: ctx.getString(R.string.notification_unknown_position)
                         val teacher = intent?.getStringExtra(EXTRA_COURSE_TEACHER) ?: ""
+                        val startTime = intent?.getStringExtra(EXTRA_COURSE_START_TIME).orEmpty()
+                        val endTime = intent?.getStringExtra(EXTRA_COURSE_END_TIME).orEmpty()
                         val courseIdString = intent?.getStringExtra(EXTRA_COURSE_ID)
 
                         if (!courseIdString.isNullOrEmpty()) {
-                            showNotification(ctx, slotId, courseName, position, teacher, isCompatMode)
+                            showNotification(
+                                ctx, slotId, courseName, position, teacher, isCompatMode,
+                                startTime, endTime
+                            )
                             removeAlarmIdFromPrefs(ctx, courseIdString)
                             updateAllWidgets(ctx)
+
+                            // 下课时刻取消通知；上课期间每分钟刷新 chip
+                            if (!isCompatMode && startTime.isNotBlank() && endTime.isNotBlank()) {
+                                scheduleChipRefresh(ctx, courseName, startTime, endTime)
+                            }
                         }
                     }
                 } catch (e: Exception) {
@@ -137,23 +182,30 @@ class CourseAlarmReceiver : BroadcastReceiver(), KoinComponent {
         name: String,
         position: String,
         teacher: String,
-        isCompatMode: Boolean
+        isCompatMode: Boolean,
+        startTime: String,
+        endTime: String
     ) {
         val nm = context.getSystemService<NotificationManager>() ?: return
 
-        val alertTitle = context.getString(R.string.notification_title_course_alert)
         val closeActionText = context.getString(R.string.action_close)
-        val liveStatusText = context.getString(R.string.notification_live_status_preparing)
 
         val formattedPosition = context.getString(R.string.course_position_prefix, position)
         val formattedTeacher = if (teacher.isNotBlank()) {
             context.getString(R.string.course_teacher_prefix, teacher)
         } else null
 
-        val bigTextContent = if (formattedTeacher != null) {
-            "$formattedPosition\n$formattedTeacher"
+        // 展开态：地点 / 老师 分行，时间行放 contentText（信息优先级最高）
+        val bigTextContent = buildString {
+            append(formattedPosition)
+            if (formattedTeacher != null) {
+                append('\n').append(formattedTeacher)
+            }
+        }
+        val timeRange = if (startTime.isNotBlank() && endTime.isNotBlank()) {
+            context.getString(R.string.notification_time_range, startTime, endTime)
         } else {
-            formattedPosition
+            startTime
         }
 
         if (nm.getNotificationChannel(NOTIFICATION_CHANNEL_ID) == null) {
@@ -183,17 +235,16 @@ class CourseAlarmReceiver : BroadcastReceiver(), KoinComponent {
 
         val builder = NotificationCompat.Builder(context, NOTIFICATION_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setLargeIcon(BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher))
             .setContentTitle(name)
-            .setContentText(formattedPosition)
-            .setSubText(alertTitle)
+            .setContentText(timeRange)
             .setStyle(bigTextStyle)
 
             // 非兼容模式应用
             .setOngoing(!isCompatMode)
             .setAutoCancel(isCompatMode)
 
-            .setCategory(NotificationCompat.CATEGORY_EVENT)
+            // Live Update 语义（promote ongoing 要求）
+            .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setShowWhen(true)
             .addAction(0, closeActionText, dismissPI)
@@ -204,13 +255,119 @@ class CourseAlarmReceiver : BroadcastReceiver(), KoinComponent {
                 )
             )
 
-        // Android 16 实时更新特性
-        if (Build.VERSION.SDK_INT >= 36) {
+        // 兜底：即使刷新/取消任务被系统杀掉，通知也会在课程结束后自然消失
+        val endMillis = runCatching {
+            val endLocal = java.time.LocalDateTime.of(
+                java.time.LocalDate.now(),
+                java.time.LocalTime.parse(endTime)
+            )
+            val delta = java.time.Duration.between(java.time.LocalDateTime.now(), endLocal).toMillis()
+            // 留 30 秒余量，避免刚好下课瞬间还在
+            (delta + 30_000L).coerceAtLeast(60_000L)
+        }.getOrNull()
+        if (endMillis != null && !isCompatMode) {
+            builder.setTimeoutAfter(endMillis)
+        }
+
+        // Android 16+ 实时更新特性：chip 文案由 refreshLiveChip 每分钟覆写
+        if (Build.VERSION.SDK_INT >= 36 && !isCompatMode) {
             builder.setRequestPromotedOngoing(true)
-            builder.setShortCriticalText(liveStatusText)
+            builder.setShortCriticalText(
+                buildLiveChipText(context, startTime, endTime)
+            )
         }
 
         nm.notify(notificationId, builder.build())
+    }
+
+    /**
+     * 生成 Live Update 胶囊文案（控制在 7 个中文字内，避免系统截断）。
+     *
+     * - 开课前 15 分钟内：`12 分钟后`
+     * - 上课中：`上课中 剩 28 分`
+     * - 其他：`08:00 上课`
+     */
+    private fun buildLiveChipText(context: Context, startTime: String, endTime: String): String {
+        return runCatching {
+            val now = java.time.LocalTime.now()
+            val start = java.time.LocalTime.parse(startTime)
+            val end = java.time.LocalTime.parse(endTime)
+
+            when {
+                now.isBefore(start) -> {
+                    val minutes = java.time.Duration.between(now, start).toMinutes()
+                    if (minutes <= 15) {
+                        context.getString(R.string.notification_chip_starts_in, minutes)
+                    } else {
+                        context.getString(R.string.notification_chip_at_time, startTime)
+                    }
+                }
+                now.isBefore(end) -> {
+                    val remain = java.time.Duration.between(now, end).toMinutes()
+                    context.getString(R.string.notification_chip_in_class, remain.toInt())
+                }
+                else -> context.getString(R.string.notification_chip_at_time, startTime)
+            }
+        }.getOrDefault(
+            context.getString(R.string.notification_chip_at_time, startTime)
+        )
+    }
+
+    /**
+     * 上课期间每分钟刷新 chip 文案，并在下课时刻取消通知。
+     *
+     * 用 `AlarmManager.setExactAndAllowWhileIdle` 逐分钟自排，避免 WorkManager
+     * 最小 15 分钟周期限制；每分钟刷新完成后自行排下一分钟，直到下课。
+     */
+    private fun scheduleChipRefresh(
+        context: Context,
+        courseName: String,
+        startTime: String,
+        endTime: String
+    ) {
+        runCatching {
+            val alarmManager = context.getSystemService<android.app.AlarmManager>() ?: return
+            val zone = java.time.ZoneId.systemDefault()
+            val today = java.time.LocalDate.now()
+            val start = java.time.LocalDateTime.of(today, java.time.LocalTime.parse(startTime))
+            val end = java.time.LocalDateTime.of(today, java.time.LocalTime.parse(endTime))
+
+            // 1) 下课取消
+            val cancelIntent = Intent(context, CourseAlarmReceiver::class.java).apply {
+                action = ACTION_CANCEL_NOTIFICATION
+            }
+            val cancelPi = PendingIntent.getBroadcast(
+                context, CANCEL_REQUEST_CODE, cancelIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val endMillis = end.atZone(zone).toInstant().toEpochMilli()
+            if (endMillis > System.currentTimeMillis()) {
+                alarmManager.setExactAndAllowWhileIdle(
+                    android.app.AlarmManager.RTC_WAKEUP, endMillis, cancelPi
+                )
+            }
+
+            // 2) 每分钟刷新 chip（从当前或开课时刻开始）
+            val refreshFrom = maxOf(start, java.time.LocalDateTime.now())
+            val nextRefresh = refreshFrom.plusMinutes(1)
+            if (nextRefresh.isBefore(end)) {
+                val refreshIntent = Intent(context, CourseAlarmReceiver::class.java).apply {
+                    action = ACTION_REFRESH_LIVE_CHIP
+                    putExtra(EXTRA_COURSE_NAME, courseName)
+                    putExtra(EXTRA_COURSE_START_TIME, startTime)
+                    putExtra(EXTRA_COURSE_END_TIME, endTime)
+                }
+                val refreshPi = PendingIntent.getBroadcast(
+                    context, REFRESH_REQUEST_CODE, refreshIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                alarmManager.setExactAndAllowWhileIdle(
+                    android.app.AlarmManager.RTC_WAKEUP,
+                    nextRefresh.atZone(zone).toInstant().toEpochMilli(),
+                    refreshPi
+                )
+            }
+        }.onFailure { Log.w(TAG, "排程 chip 刷新失败", it) }
     }
 
     private fun removeAlarmIdFromPrefs(context: Context, courseId: String) {
