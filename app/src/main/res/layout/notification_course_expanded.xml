@@ -11,7 +11,7 @@
     <View
         android:id="@+id/notification_accent_bar"
         android:layout_width="3dp"
-        android:layout_height="match_parent"
+        android:layout_height="120dp"
         android:layout_marginEnd="12dp"
         android:background="@color/notification_accent" />
 

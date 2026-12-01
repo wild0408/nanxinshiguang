@@ -252,16 +252,6 @@ class CourseAlarmReceiver : BroadcastReceiver(), KoinComponent {
                 )
             )
 
-        // NexioUI 风格自绘布局（折叠 + 展开）
-        applyCustomViews(
-            context = context,
-            builder = builder,
-            name = name,
-            position = position,
-            teacher = teacher,
-            timeRange = timeRange
-        )
-
         // 兜底：即使刷新/取消任务被系统杀掉，通知也会在课程结束后自然消失
         val endMillis = runCatching {
             val endLocal = java.time.LocalDateTime.of(
@@ -276,11 +266,25 @@ class CourseAlarmReceiver : BroadcastReceiver(), KoinComponent {
             builder.setTimeoutAfter(endMillis)
         }
 
-        // Android 16+ 实时更新特性：chip 文案由 refreshLiveChip 每分钟覆写
-        if (Build.VERSION.SDK_INT >= 36 && !isCompatMode) {
+        // 官方规则：Live Update（promoted ongoing）必须使用系统模板且禁止自定义内容视图，
+        // 因此二者只能取其一：Android 16+ 走 Live Update 系统模板，其余版本用 NexioUI 自绘。
+        val useLiveUpdate = Build.VERSION.SDK_INT >= 36 && !isCompatMode
+        if (useLiveUpdate) {
+            builder.setStyle(
+                NotificationCompat.BigTextStyle()
+                    .setBigContentTitle(name)
+                    .bigText(buildExpandedText(context, position, teacher))
+            )
             builder.setRequestPromotedOngoing(true)
-            builder.setShortCriticalText(
-                buildLiveChipText(context, startTime, endTime)
+            builder.setShortCriticalText(buildLiveChipText(context, startTime, endTime))
+        } else {
+            applyCustomViews(
+                context = context,
+                builder = builder,
+                name = name,
+                position = position,
+                teacher = teacher,
+                timeRange = timeRange
             )
         }
 
@@ -379,6 +383,15 @@ class CourseAlarmReceiver : BroadcastReceiver(), KoinComponent {
         }.onFailure { Log.w(TAG, "排程 chip 刷新失败", it) }
     }
 
+    /** 展开态纯文本（Live Update 系统模板使用） */
+    private fun buildExpandedText(context: Context, position: String, teacher: String): String =
+        buildString {
+            append(context.getString(R.string.course_position_prefix, position))
+            if (teacher.isNotBlank()) {
+                append('\n').append(context.getString(R.string.course_teacher_prefix, teacher))
+            }
+        }
+
     /**
      * 用 RemoteViews 自绘 NexioUI 风格的折叠态与展开态。
      *
@@ -418,7 +431,14 @@ class CourseAlarmReceiver : BroadcastReceiver(), KoinComponent {
             }
             builder.setCustomContentView(collapsed)
             builder.setCustomBigContentView(expanded)
-        }.onFailure { Log.w(TAG, "自绘通知布局失败，降级到系统模板", it) }
+        }.onFailure {
+            Log.e(TAG, "自绘通知布局失败，降级到系统模板", it)
+            android.widget.Toast.makeText(
+                context,
+                "自绘布局失败：${it.javaClass.simpleName}: ${it.message}",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     private fun removeAlarmIdFromPrefs(context: Context, courseId: String) {
