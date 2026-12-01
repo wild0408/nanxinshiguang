@@ -67,18 +67,24 @@ object BulletinNotificationScheduler {
     internal fun showNewBulletinNotification(
         context: Context,
         newItems: List<BulletinItem>,
-    ) {
-        if (newItems.isEmpty()) return
+    ): Boolean {
+        if (newItems.isEmpty()) return false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.POST_NOTIFICATIONS,
             ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) return
+            if (!granted) return false
         }
 
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         ensureChannel(manager)
+        if (!manager.areNotificationsEnabled()) return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            manager.getNotificationChannel(CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE
+        ) {
+            return false
+        }
 
         val first = newItems.first()
         val intent = Intent(context, MainActivity::class.java).apply {
@@ -127,6 +133,7 @@ object BulletinNotificationScheduler {
             .build()
 
         manager.notify(NOTIFICATION_ID, notification)
+        return true
     }
 
     private fun ensureChannel(manager: NotificationManager) {
@@ -167,11 +174,13 @@ class BulletinSubscriptionWorker(
             val alreadyRead = repository.readIds.value
             val freshItems = matched.filter { it.id !in alreadyNotified && it.id !in alreadyRead }
             if (freshItems.isNotEmpty()) {
-                BulletinNotificationScheduler.showNewBulletinNotification(
+                val delivered = BulletinNotificationScheduler.showNewBulletinNotification(
                     context = applicationContext,
                     newItems = freshItems,
                 )
-                repository.recordNotifiedIds(freshItems.map { it.id })
+                if (delivered) {
+                    repository.recordNotifiedIds(freshItems.map { it.id })
+                }
             }
             Result.success()
         }.getOrElse {

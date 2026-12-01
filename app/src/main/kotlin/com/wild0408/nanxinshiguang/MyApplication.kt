@@ -5,6 +5,8 @@ import androidx.work.Configuration
 import com.wild0408.nanxinshiguang.data.di.DatabaseModule
 import com.wild0408.nanxinshiguang.data.di.DataStoreModule
 import com.wild0408.nanxinshiguang.data.di.SharedModule
+import com.wild0408.nanxinshiguang.data.bulletin.BulletinRepository
+import com.wild0408.nanxinshiguang.service.BulletinNotificationScheduler
 import com.wild0408.nanxinshiguang.tool.AppStartupPreloader
 import com.wild0408.nanxinshiguang.tool.AppStrings
 import org.koin.android.ext.android.get
@@ -40,6 +42,11 @@ class MyApplication : Application(), Configuration.Provider {
             androidLogger()
             androidContext(this@MyApplication)
             workManagerFactory()
+        }
+
+        // 恢复已保存的公告订阅任务，避免进程重启后仅依赖再次打开设置页
+        get<BulletinRepository>().subscription.value.let { config ->
+            BulletinNotificationScheduler.syncSchedule(this, config)
         }
 
         // 在首帧绘制前并发预热设置、课表、作息与壁纸，消除冷启动空白闪烁
