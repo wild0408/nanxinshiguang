@@ -92,6 +92,9 @@ class VpnAuthClient(
             is PortalLoginResult.CredentialInvalid -> throw VpnAuthException.LoginFailed(login.message)
             is PortalLoginResult.NetworkError -> throw VpnAuthException.LoginFailed(login.message)
             is PortalLoginResult.LoginError -> throw VpnAuthException.LoginFailed(login.message)
+            is PortalLoginResult.MultiFactorRequired -> throw VpnAuthException.LoginFailed(
+                "新设备登录需要短信验证，请先在门户账号页完成一次验证",
+            )
         }
 
         // 3. 重新读取并解析。

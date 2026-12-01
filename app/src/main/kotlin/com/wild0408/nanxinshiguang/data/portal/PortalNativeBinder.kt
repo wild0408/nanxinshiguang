@@ -1,7 +1,9 @@
 package com.wild0408.nanxinshiguang.data.portal
 
+import android.net.Uri
 import android.os.Build
 import android.util.Base64
+import android.util.Log
 import android.webkit.CookieManager
 import com.wild0408.nanxinshiguang.data.model.PortalPasskeyBundle
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +39,7 @@ private const val IDS_GET_CAPTCHA_URL = "$IDS_ORIGIN/authserver/getCaptcha.htl"
 private const val PERSON_CENTER_SECURITY_URL = "$IDS_ORIGIN/personalInfo/personCenter/index.html#/accountsecurity"
 private const val PERSONAL_API_BASE = "$IDS_ORIGIN/personalInfo"
 private const val NATIVE_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/128.0.0.0 Safari/537.36"
+private const val LOG_TAG = "PortalNativeBinder"
 
 /**
  * 金智 IDS 5.x 密码 AES-128-CBC 加密器（与 `encrypt.js` 保持一致）。
@@ -101,6 +104,25 @@ data class NativeLoginInitState(
     val captchaImageBytes: ByteArray?,
 )
 
+/** 多因素短信发送成功后的展示信息。 */
+data class NativeMultiFactorCodeSent(
+    val maskedMobile: String,
+    val cooldownSeconds: Int,
+    val message: String,
+)
+
+/** 多因素短信提交结果：通过后带回后续绑定流程的真实结局。 */
+sealed interface NativeMultiFactorSubmitResult {
+    /** 校验通过，并已继续执行 [NativeLoginOutcome] 描述的后续步骤 */
+    data class Completed(val outcome: NativeLoginOutcome) : NativeMultiFactorSubmitResult
+
+    /** 验证码错误/风控拒绝 */
+    data class Rejected(val message: String) : NativeMultiFactorSubmitResult
+
+    /** 网络异常，可原地重试 */
+    data class NetworkError(val message: String) : NativeMultiFactorSubmitResult
+}
+
 sealed interface NativeLoginOutcome {
     /** 全程原生完成登录与 Passkey 注册 */
     data class BoundNative(val bundle: PortalPasskeyBundle) : NativeLoginOutcome
@@ -110,6 +132,14 @@ sealed interface NativeLoginOutcome {
     data class Failed(val message: String, val captchaImageBytes: ByteArray?) : NativeLoginOutcome
     /** 遇到滑块/短信等网页风控挑战，建议切换 WebView 完成 */
     data class FallbackToWebView(val targetUrl: String, val message: String) : NativeLoginOutcome
+
+    /**
+     * 密码校验通过，但学校要求多因素校验（新设备/异常地点登录）。
+     *
+     * 命中 `/authserver/reAuthCheck/` 时返回；调用方应走原生短信校验后再重试绑定。
+     * 与 [NeedsWebRecheck] 的区别：后者是安全页内的图形码校验，本项是 CAS 短信校验。
+     */
+    data class NeedsMultiFactor(val message: String) : NativeLoginOutcome
 }
 
 /**
@@ -118,6 +148,12 @@ sealed interface NativeLoginOutcome {
 class PortalNativeBinder {
     private val json = Json { ignoreUnknownKeys = true }
     private val cookies = linkedMapOf<String, String>()
+
+    /** 多因素校验上下文：命中 reAuthCheck 后填充。 */
+    private var mfaUserId: String? = null
+    private var mfaReAuthType: String = "3"
+    private var mfaChallengeUrl: String = ""
+    private var mfaService: String = ""
     private var pwdEncryptSalt: String = ""
     private var execution: String = ""
     private var lt: String = ""
@@ -129,6 +165,7 @@ class PortalNativeBinder {
             if (page.status >= 400) error("统一门户登录页返回 HTTP ${page.status}")
             extractFormTokens(page.body)
             if (execution.isBlank()) error("未解析到登录表单参数，请改用网页登录")
+            importCookiesFromWebView()
 
             val needCaptcha = checkNeedCaptcha(usernameHint.ifBlank { "check" })
             val captchaBytes = if (needCaptcha) fetchCaptchaBytes() else null
@@ -170,6 +207,25 @@ class PortalNativeBinder {
             )
 
             val resp = followPostForm(IDS_LOGIN_URL, form, referer = IDS_LOGIN_URL)
+            Log.i(LOG_TAG, "login response url=${resp.url} status=${resp.status} location=${resp.location?.substringBefore('?')}")
+            if (isMultiFactorUrl(resp.url)) {
+                // 新设备/异常地点登录：必须先完成 CAS 短信校验，不能继续走注册
+                val challengeUrl = resp.url
+                val page = runCatching { followGet(challengeUrl) }.getOrNull()
+                Log.i(LOG_TAG, "mfa challenge url=${challengeUrl.substringBefore('?')} pageStatus=${page?.status} pageLength=${page?.body?.length}")
+                syncCookiesToWebView()
+                page?.let { captureMultiFactorContext(challengeUrl, it.body) }
+                if (mfaUserId == null) {
+                    // 解析不到挑战参数时退回网页兜底，避免卡死
+                    return@withContext NativeLoginOutcome.FallbackToWebView(
+                        challengeUrl,
+                        "需要在新设备上完成一次校验，请通过网页完成",
+                    )
+                }
+                return@withContext NativeLoginOutcome.NeedsMultiFactor(
+                    "新设备登录，需要短信验证",
+                )
+            }
             if (resp.url.contains("/authserver/login", ignoreCase = true)) {
                 extractFormTokens(resp.body)
                 val errMsg = extractLoginError(resp.body)
@@ -187,23 +243,7 @@ class PortalNativeBinder {
                 )
             }
 
-            // 登录成功！先访问个人中心首页确保 /personalInfo 子路径会话就绪
-            followGet("$IDS_ORIGIN/personalInfo/personCenter/index.html")
-
-            // 检查是否需要二次验证
-            val recheckResp = requestApiJson("$PERSONAL_API_BASE/common/isUserRecheckNecessary", "GET", null)
-            val recheckCode = recheckResp?.get("code")?.jsonPrimitive?.contentOrNull.orEmpty()
-            if (recheckCode != "0") {
-                syncCookiesToWebView()
-                return@withContext NativeLoginOutcome.NeedsWebRecheck(
-                    targetUrl = PERSON_CENTER_SECURITY_URL,
-                    message = "登录成功，学校要求在安全页完成一次二次身份校验后绑定本机密钥",
-                )
-            }
-
-            // 无需二次验证：直接原生完成 Passkey 注册
-            val bundle = registerPasskeyNatively()
-            NativeLoginOutcome.BoundNative(bundle)
+            finishAfterAuthentication()
         } catch (e: IOException) {
             NativeLoginOutcome.Failed("网络连接异常，请检查网络后重试", runCatching { fetchCaptchaBytes() }.getOrNull())
         } catch (e: Exception) {
@@ -213,6 +253,26 @@ class PortalNativeBinder {
                 e.message ?: "原生绑定未完成，已为你切换到网页继续",
             )
         }
+    }
+
+    /**
+     * 密码（或多因素校验）已通过后的公共收尾：
+     * 建立个人中心会话 → 判断是否还需安全页二次校验 → 直接原生注册 Passkey。
+     */
+    private fun finishAfterAuthentication(): NativeLoginOutcome {
+        // 先访问个人中心首页确保 /personalInfo 子路径会话就绪
+        followGet("$IDS_ORIGIN/personalInfo/personCenter/index.html")
+
+        val recheckResp = requestApiJson("$PERSONAL_API_BASE/common/isUserRecheckNecessary", "GET", null)
+        val recheckCode = recheckResp?.get("code")?.jsonPrimitive?.contentOrNull.orEmpty()
+        if (recheckCode != "0") {
+            syncCookiesToWebView()
+            return NativeLoginOutcome.NeedsWebRecheck(
+                targetUrl = PERSON_CENTER_SECURITY_URL,
+                message = "登录成功，学校要求在安全页完成一次二次身份校验后绑定本机密钥",
+            )
+        }
+        return NativeLoginOutcome.BoundNative(registerPasskeyNatively())
     }
 
     private fun registerPasskeyNatively(): PortalPasskeyBundle {
@@ -320,6 +380,24 @@ class PortalNativeBinder {
         )
     }
 
+    private fun importCookiesFromWebView() {
+        runCatching {
+            val raw = CookieManager.getInstance().getCookie(IDS_ORIGIN).orEmpty()
+            raw.split(';')
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .forEach { pair ->
+                    val parts = pair.split('=', limit = 2)
+                    if (parts.size == 2 && parts[0].isNotBlank()) {
+                        cookies[parts[0].trim()] = parts[1].trim()
+                    }
+                }
+            Log.i(LOG_TAG, "imported web cookies count=${cookies.size}")
+        }.onFailure { error ->
+            Log.w(LOG_TAG, "import web cookies failed: ${error.message}")
+        }
+    }
+
     private fun syncCookiesToWebView() {
         runCatching {
             val cm = CookieManager.getInstance()
@@ -389,6 +467,163 @@ class PortalNativeBinder {
         return runCatching { json.parseToJsonElement(resp.body).jsonObject }.getOrNull()
     }
 
+    /** 是否落在 CAS 多因素校验流程。 */
+    private fun isMultiFactorUrl(url: String): Boolean =
+        url.contains("/authserver/reAuthCheck/", ignoreCase = true)
+
+    /**
+     * 从多因素挑战页解析 `reAuthUserId` / `reAuthType`，缓存供后续发码与提交使用。
+     */
+    private fun captureMultiFactorContext(challengeUrl: String, html: String) {
+        val userId = Regex(""""reAuthUserId"\s*:\s*"([^"]*)"""")
+            .find(html)?.groupValues?.getOrNull(1)
+            ?.takeIf { it.isNotBlank() } ?: return
+        val reAuthType = Regex(""""reAuthType"\s*:\s*"([^"]*)"""")
+            .find(html)?.groupValues?.getOrNull(1)
+            ?.takeIf { it.isNotBlank() } ?: "3"
+        mfaUserId = userId
+        mfaReAuthType = reAuthType
+        mfaChallengeUrl = challengeUrl
+        mfaService = runCatching {
+            Uri.parse(challengeUrl).getQueryParameter("service").orEmpty()
+        }.getOrDefault("")
+        if (mfaService.isBlank()) {
+            mfaService = listOf(
+                Regex("""[\"']service[\"']\s*[:=]\s*[\"']([^\"']*)"""),
+                Regex("""service\\\"\s*:\s*\\\"([^\\\"]*)"""),
+            ).firstNotNullOfOrNull { pattern ->
+                pattern.find(html)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
+            }.orEmpty()
+        }
+        Log.i(LOG_TAG, "mfa context type=$mfaReAuthType userPresent=${mfaUserId != null} servicePresent=${mfaService.isNotBlank()} challenge=${challengeUrl.substringBefore('?')}")
+    }
+
+    /** 发送多因素短信，返回给 UI 的展示信息。 */
+    suspend fun sendMultiFactorCode(): NativeMultiFactorCodeSent = withContext(Dispatchers.IO) {
+        val userId = mfaUserId ?: throw IllegalStateException("缺少多因素用户标识，请重新登录")
+        val typeName = authCodeTypeNameOf(mfaReAuthType)
+        val resp = rawRequest(
+            method = "POST",
+            url = "$IDS_ORIGIN/authserver/dynamicCode/getDynamicCodeByReauth.do",
+            body = "userName=${URLEncoder.encode(userId, "UTF-8")}" +
+                "&authCodeTypeName=${URLEncoder.encode(typeName, "UTF-8")}",
+            contentType = "application/x-www-form-urlencoded; charset=UTF-8",
+            referer = IDS_LOGIN_URL,
+            accept = "application/json",
+            xhr = true,
+        )
+        val obj = runCatching { json.parseToJsonElement(resp.body).jsonObject }.getOrNull()
+            ?: throw IllegalStateException("验证码发送返回异常")
+        if (obj["res"]?.jsonPrimitive?.contentOrNull != "success") {
+            throw IllegalStateException(
+                obj["returnMessage"]?.jsonPrimitive?.contentOrNull ?: "验证码发送失败",
+            )
+        }
+        NativeMultiFactorCodeSent(
+            maskedMobile = obj["mobile"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            cooldownSeconds = obj["codeTime"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 120,
+            message = obj["returnMessage"]?.jsonPrimitive?.contentOrNull ?: "验证码已发送",
+        )
+    }
+
+    /** 已信任设备对应网页 reAuth.js 的 doNotice(true)。 */
+    private fun submitTrustedDeviceNotice(): Boolean {
+        val resp = rawRequest(
+            method = "POST",
+            url = "$IDS_ORIGIN/authserver/reAuthCheck/reAuthSubmit.do",
+            body = "isMultifactor=true" +
+                "&service=${URLEncoder.encode(mfaService, "UTF-8")}" +
+                "&reAuthType=19" +
+                "&password=&dynamicCode=&uuid=&answer1=&answer2=&otpCode=" +
+                "&skipTmpReAuth=true",
+            contentType = "application/x-www-form-urlencoded; charset=UTF-8",
+            referer = mfaChallengeUrl.ifBlank { IDS_LOGIN_URL },
+            accept = "application/json",
+            xhr = true,
+        )
+        val obj = runCatching { json.parseToJsonElement(resp.body).jsonObject }.getOrNull()
+        val code = obj?.get("code")?.jsonPrimitive?.contentOrNull.orEmpty()
+        Log.i(LOG_TAG, "trusted device submit status=${resp.status} code=$code")
+        if (code == "reAuth_success") {
+            mfaUserId = null
+            mfaReAuthType = "3"
+            mfaChallengeUrl = ""
+            mfaService = ""
+            return true
+        }
+        return false
+    }
+
+    /**
+     * 提交多因素短信验证码；通过后立即继续完成 Passkey 绑定。
+     */
+    suspend fun submitMultiFactorCode(
+        code: String,
+        trustDevice: Boolean,
+    ): NativeMultiFactorSubmitResult = withContext(Dispatchers.IO) {
+        val userId = mfaUserId
+            ?: return@withContext NativeMultiFactorSubmitResult.Rejected("当前不在多因素校验流程中，请重新登录")
+        try {
+            val resp = rawRequest(
+                method = "POST",
+                url = "$IDS_ORIGIN/authserver/reAuthCheck/reAuthSubmit.do",
+                body = buildString {
+                    append("isMultifactor=true")
+                    append("&service=").append(URLEncoder.encode(mfaService, "UTF-8"))
+                    append("&reAuthType=").append(URLEncoder.encode(mfaReAuthType, "UTF-8"))
+                    append("&userName=").append(URLEncoder.encode(userId, "UTF-8"))
+                    append("&dynamicCode=").append(URLEncoder.encode(code.trim(), "UTF-8"))
+                    append("&password=&uuid=&answer1=&answer2=&otpCode=")
+                    append("&skipTmpReAuth=").append(if (trustDevice) "true" else "false")
+                },
+                contentType = "application/x-www-form-urlencoded; charset=UTF-8",
+                referer = mfaChallengeUrl.ifBlank { IDS_LOGIN_URL },
+                accept = "application/json",
+                xhr = true,
+            )
+            val obj = runCatching { json.parseToJsonElement(resp.body).jsonObject }.getOrNull()
+                ?: return@withContext NativeMultiFactorSubmitResult.Rejected("校验返回异常，请重试")
+            val resultCode = obj["code"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            Log.i(LOG_TAG, "sms submit status=${resp.status} code=$resultCode servicePresent=${mfaService.isNotBlank()}")
+            if (resultCode != "reAuth_success") {
+                return@withContext NativeMultiFactorSubmitResult.Rejected(
+                    obj["msg"]?.jsonPrimitive?.contentOrNull ?: "验证码错误，请重新输入",
+                )
+            }
+
+            // 校验通过：CAS 已在当前会话中放行。不要再次调用 /authserver/login?service=：
+            // 该入口会重新触发新设备校验，导致短信验证循环；直接访问个人中心即可继续绑定。
+            mfaUserId = null
+            mfaReAuthType = "3"
+            mfaChallengeUrl = ""
+            mfaService = ""
+
+            val outcome = runCatching { finishAfterAuthentication() }.getOrElse { e ->
+                syncCookiesToWebView()
+                NativeLoginOutcome.FallbackToWebView(
+                    PERSON_CENTER_SECURITY_URL,
+                    e.message ?: "验证已通过，但绑定未完成，请切换到网页继续",
+                )
+            }
+            NativeMultiFactorSubmitResult.Completed(outcome)
+        } catch (e: IOException) {
+            NativeMultiFactorSubmitResult.NetworkError("网络连接异常，请检查网络后重试")
+        } catch (e: Exception) {
+            NativeMultiFactorSubmitResult.Rejected(e.message ?: "校验失败，请重试")
+        }
+    }
+
+    /** `reAuthType` → 短信接口的 `authCodeTypeName`（取自 reAuth.js）。 */
+    private fun authCodeTypeNameOf(reAuthType: String): String = when (reAuthType) {
+        "4" -> "reAuthWChatDynamicCodeType"
+        "5" -> "reAuthCpdailyDynamicCodeType"
+        "11" -> "reAuthEmailDynamicCodeType"
+        "12" -> "reAuthDingTalkDynamicCodeType"
+        "13" -> "reAuthWeLinkDynamicCodeType"
+        "15" -> "reAuthWeChatServiceDynamicCodeType"
+        else -> "reAuthDynamicCodeType"
+    }
+
     private fun followGet(url: String): SimpleResp {
         var resp = rawRequest("GET", url)
         repeat(8) {
@@ -413,7 +648,12 @@ class PortalNativeBinder {
         repeat(8) {
             if (resp.status !in 300..399) return resp
             val loc = resp.location ?: return resp
-            resp = rawRequest("GET", URI(resp.url).resolve(loc).toString(), referer = resp.url)
+            val nextUrl = URI(resp.url).resolve(loc).toString()
+            // 多因素校验页必须停下：继续跟随会落到 200 的挑战页，被误判为登录成功。
+            if (nextUrl.contains("/authserver/reAuthCheck/", ignoreCase = true)) {
+                return resp.copy(url = nextUrl)
+            }
+            resp = rawRequest("GET", nextUrl, referer = resp.url)
         }
         return resp
     }

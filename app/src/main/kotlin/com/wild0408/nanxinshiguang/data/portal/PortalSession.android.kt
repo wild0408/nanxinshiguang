@@ -22,6 +22,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -81,6 +82,20 @@ private class AndroidPortalSession(
     private val cookies = linkedMapOf<String, String>()
     private val json = Json { ignoreUnknownKeys = true }
 
+    /**
+     * 多因素校验上下文：命中 `/authserver/reAuthCheck/` 后填充，
+     * 供 [sendMultiFactorCode] / [submitMultiFactorCode] 使用。
+     */
+    private data class MultiFactorContext(
+        val challengeUrl: String,
+        val userId: String,
+        val reAuthType: String,
+        val authCodeTypeName: String,
+        val service: String,
+    )
+
+    private var multiFactorContext: MultiFactorContext? = null
+
     override fun cookieSnapshot(): Map<String, String> = cookies.toMap()
 
     override suspend fun verifyCredential(service: PortalService): PortalLoginResult = login(service, force = true)
@@ -99,6 +114,8 @@ private class AndroidPortalSession(
                     is PortalLoginResult.NetworkError -> PortalProfileResult.NetworkError(login.message)
                     is PortalLoginResult.CredentialInvalid -> PortalProfileResult.NotLoggedIn(login.message)
                     is PortalLoginResult.LoginError -> PortalProfileResult.Error(login.message)
+                is PortalLoginResult.MultiFactorRequired -> PortalProfileResult.NotLoggedIn("新设备登录需要短信验证")
+                    is PortalLoginResult.MultiFactorRequired -> PortalProfileResult.Error(login.message)
                     is PortalLoginResult.Success -> error("unreachable")
                 }
             }
@@ -173,6 +190,7 @@ private class AndroidPortalSession(
                     is PortalLoginResult.CredentialInvalid -> AcademicSummaryResult.NotLoggedIn(login.message)
                     is PortalLoginResult.NetworkError -> AcademicSummaryResult.NetworkError(login.message)
                     is PortalLoginResult.LoginError -> AcademicSummaryResult.Error(login.message)
+                is PortalLoginResult.MultiFactorRequired -> AcademicSummaryResult.NotLoggedIn("新设备登录需要短信验证")
                     is PortalLoginResult.Success -> error("unreachable")
                 }
             }
@@ -215,6 +233,7 @@ private class AndroidPortalSession(
                     is PortalLoginResult.CredentialInvalid -> GradeQueryResult.NotLoggedIn(login.message)
                     is PortalLoginResult.NetworkError -> GradeQueryResult.NetworkError(login.message)
                     is PortalLoginResult.LoginError -> GradeQueryResult.Error(login.message)
+                is PortalLoginResult.MultiFactorRequired -> GradeQueryResult.NotLoggedIn("新设备登录需要短信验证")
                     is PortalLoginResult.Success -> error("unreachable")
                 }
             }
@@ -285,6 +304,7 @@ private class AndroidPortalSession(
                 is PortalLoginResult.CredentialInvalid -> LaborScoreResult.NotLoggedIn(login.message)
                 is PortalLoginResult.NetworkError -> LaborScoreResult.NetworkError(login.message)
                 is PortalLoginResult.LoginError -> LaborScoreResult.Error(login.message)
+                is PortalLoginResult.MultiFactorRequired -> LaborScoreResult.NotLoggedIn("新设备登录需要短信验证")
                 is PortalLoginResult.Success -> error("unreachable")
             }
             try {
@@ -316,6 +336,7 @@ private class AndroidPortalSession(
                     is PortalLoginResult.CredentialInvalid -> CourseScheduleResult.NotLoggedIn(login.message)
                     is PortalLoginResult.NetworkError -> CourseScheduleResult.NetworkError(login.message)
                     is PortalLoginResult.LoginError -> CourseScheduleResult.Error(login.message)
+                is PortalLoginResult.MultiFactorRequired -> CourseScheduleResult.NotLoggedIn("新设备登录需要短信验证")
                     is PortalLoginResult.Success -> error("unreachable")
                 }
             }
@@ -448,6 +469,7 @@ private class AndroidPortalSession(
                     is PortalLoginResult.CredentialInvalid -> ExamScheduleResult.NotLoggedIn(login.message)
                     is PortalLoginResult.NetworkError -> ExamScheduleResult.NetworkError(login.message)
                     is PortalLoginResult.LoginError -> ExamScheduleResult.Error(login.message)
+                is PortalLoginResult.MultiFactorRequired -> ExamScheduleResult.NotLoggedIn("新设备登录需要短信验证")
                     is PortalLoginResult.Success -> error("unreachable")
                 }
             }
@@ -546,6 +568,7 @@ private class AndroidPortalSession(
                     is PortalLoginResult.CredentialInvalid -> FreeClassroomBuildingsResult.NotLoggedIn(login.message)
                     is PortalLoginResult.NetworkError -> FreeClassroomBuildingsResult.NetworkError(login.message)
                     is PortalLoginResult.LoginError -> FreeClassroomBuildingsResult.Error(login.message)
+                is PortalLoginResult.MultiFactorRequired -> FreeClassroomBuildingsResult.NotLoggedIn("新设备登录需要短信验证")
                     is PortalLoginResult.Success -> error("unreachable")
                 }
             }
@@ -596,6 +619,7 @@ private class AndroidPortalSession(
                     is PortalLoginResult.CredentialInvalid -> FreeClassroomQueryResult.NotLoggedIn(login.message)
                     is PortalLoginResult.NetworkError -> FreeClassroomQueryResult.NetworkError(login.message)
                     is PortalLoginResult.LoginError -> FreeClassroomQueryResult.Error(login.message)
+                is PortalLoginResult.MultiFactorRequired -> FreeClassroomQueryResult.NotLoggedIn("新设备登录需要短信验证")
                     is PortalLoginResult.Success -> error("unreachable")
                 }
             }
@@ -697,6 +721,7 @@ private class AndroidPortalSession(
                     is PortalLoginResult.CredentialInvalid -> InnovationCreditResult.NotLoggedIn(login.message)
                     is PortalLoginResult.NetworkError -> InnovationCreditResult.NetworkError(login.message)
                     is PortalLoginResult.LoginError -> InnovationCreditResult.Error(login.message)
+                is PortalLoginResult.MultiFactorRequired -> InnovationCreditResult.NotLoggedIn("新设备登录需要短信验证")
                     is PortalLoginResult.Success -> error("unreachable")
                 }
             }
@@ -785,6 +810,7 @@ private class AndroidPortalSession(
                 is PortalLoginResult.CredentialInvalid -> return@withContext LibraryLoansResult.NotLoggedIn(loginResult.message)
                 is PortalLoginResult.NetworkError -> return@withContext LibraryLoansResult.NetworkError(loginResult.message)
                 is PortalLoginResult.LoginError -> return@withContext LibraryLoansResult.Error(loginResult.message)
+                is PortalLoginResult.MultiFactorRequired -> return@withContext LibraryLoansResult.NotLoggedIn("新设备登录需要短信验证")
             }
             try {
                 val csrfToken = cookies["CSRF-TOKEN"]?.let {
@@ -842,6 +868,7 @@ private class AndroidPortalSession(
             is PortalLoginResult.CredentialInvalid -> PortalQrScanResult.NotLoggedIn(loginRes.message)
             is PortalLoginResult.NetworkError -> PortalQrScanResult.NetworkError(loginRes.message)
             is PortalLoginResult.LoginError -> PortalQrScanResult.Error(loginRes.message)
+                is PortalLoginResult.MultiFactorRequired -> PortalQrScanResult.NotLoggedIn("新设备登录需要短信验证")
         }
     }
 
@@ -865,6 +892,111 @@ private class AndroidPortalSession(
                 PortalQrConfirmResult.Error("确认登录失败，请重试")
             }
         }
+
+    override suspend fun sendMultiFactorCode(): PortalMultiFactorResult = withContext(Dispatchers.IO) {
+        val ctx = multiFactorContext
+            ?: return@withContext PortalMultiFactorResult.Error("当前不在多因素校验流程中，请重新登录")
+        try {
+            val resp = request(
+                HttpRequest.postForm(
+                    url = "$AUTH_SERVER/authserver/dynamicCode/getDynamicCodeByReauth.do",
+                    form = mapOf(
+                        "userName" to ctx.userId,
+                        "authCodeTypeName" to ctx.authCodeTypeName,
+                    ),
+                    referer = ctx.challengeUrl,
+                    origin = AUTH_SERVER,
+                ),
+            )
+            val obj = parseJsonObject(resp.body)
+                ?: return@withContext PortalMultiFactorResult.Error("验证码发送失败：返回内容异常")
+            if (obj["res"]?.jsonPrimitive?.contentOrNull != "success") {
+                val message = obj["returnMessage"]?.jsonPrimitive?.contentOrNull
+                    ?: obj["message"]?.jsonPrimitive?.contentOrNull
+                    ?: "验证码发送失败，请稍后重试"
+                return@withContext PortalMultiFactorResult.Rejected(message)
+            }
+            val mobile = obj["mobile"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val cooldown = obj["codeTime"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 120
+            val text = obj["returnMessage"]?.jsonPrimitive?.contentOrNull ?: "验证码已发送"
+            PortalMultiFactorResult.CodeSent(
+                maskedMobile = mobile,
+                cooldownSeconds = cooldown,
+                message = text,
+            )
+        } catch (e: IOException) {
+            Log.w(LOG_TAG, "sendMultiFactorCode network error", e)
+            PortalMultiFactorResult.NetworkError("网络连接异常，请检查网络后重试")
+        } catch (e: Exception) {
+            Log.e(LOG_TAG, "sendMultiFactorCode failed", e)
+            PortalMultiFactorResult.Error("验证码发送失败，请重试")
+        }
+    }
+
+    override suspend fun submitMultiFactorCode(
+        code: String,
+        trustDevice: Boolean,
+    ): PortalMultiFactorResult = withContext(Dispatchers.IO) {
+        val ctx = multiFactorContext
+            ?: return@withContext PortalMultiFactorResult.Error("当前不在多因素校验流程中，请重新登录")
+        if (code.isBlank()) {
+            return@withContext PortalMultiFactorResult.Rejected("请输入短信验证码")
+        }
+        try {
+            val resp = request(
+                HttpRequest.postForm(
+                    url = "$AUTH_SERVER/authserver/reAuthCheck/reAuthSubmit.do",
+                    form = mapOf(
+                        "isMultifactor" to "true",
+                        "reAuthType" to ctx.reAuthType,
+                        "userName" to ctx.userId,
+                        "dynamicCode" to code.trim(),
+                        "password" to "",
+                        "uuid" to "",
+                        "answer1" to "",
+                        "answer2" to "",
+                        "otpCode" to "",
+                        "skipTmpReAuth" to trustDevice.toString(),
+                    ),
+                    referer = ctx.challengeUrl,
+                    origin = AUTH_SERVER,
+                ),
+            )
+            val obj = parseJsonObject(resp.body)
+                ?: return@withContext PortalMultiFactorResult.Error("校验失败：返回内容异常")
+            val resultCode = obj["code"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            if (resultCode == "reAuth_success") {
+                // 校验通过：CASTGC 已下发，清空上下文避免重复提交
+                val service = ctx.service
+                multiFactorContext = null
+                // 带着 service 重走一次 login，换取该服务的 ST；失败也不阻断，
+                // 调用方会在后续业务请求中按未登录处理。
+                runCatching {
+                    if (service.isNotBlank()) {
+                        follow(
+                            HttpRequest.get(
+                                "$AUTH_SERVER$LOGIN_PATH?service=${encodeService(service)}",
+                            ),
+                            stopAtTicket = false,
+                        )
+                    }
+                }
+                PortalMultiFactorResult.Verified(
+                    obj["msg"]?.jsonPrimitive?.contentOrNull ?: "验证通过",
+                )
+            } else {
+                PortalMultiFactorResult.Rejected(
+                    obj["msg"]?.jsonPrimitive?.contentOrNull ?: "验证码错误，请重新输入",
+                )
+            }
+        } catch (e: IOException) {
+            Log.w(LOG_TAG, "submitMultiFactorCode network error", e)
+            PortalMultiFactorResult.NetworkError("网络连接异常，请检查网络后重试")
+        } catch (e: Exception) {
+            Log.e(LOG_TAG, "submitMultiFactorCode failed", e)
+            PortalMultiFactorResult.Error("校验失败，请重试")
+        }
+    }
 
     private fun syncCookiesToWebView() {
         runCatching {
@@ -932,6 +1064,13 @@ private class AndroidPortalSession(
                 }
                 val location = submitted.headers["location"]
                     ?: return@withContext PortalLoginResult.LoginError("登录重定向缺少 Location")
+                val redirectUrl = URI(loginUrl).resolve(location).toString()
+                if (isMultiFactorUrl(redirectUrl)) {
+                    return@withContext enterMultiFactor(
+                        challengeUrl = redirectUrl,
+                        service = service.landingUrl,
+                    )
+                }
                 if (service == PortalService.AUTH_SERVER) {
                     // 测试登录只需要确认 CAS 接受了断言；不再访问一个可能
                     // 暂停或仅校内可达的业务站点，避免把网络问题误报成凭据失效。
@@ -943,6 +1082,12 @@ private class AndroidPortalSession(
                     HttpRequest.get(URI(loginUrl).resolve(location).toString()),
                     stopAtTicket = service == PortalService.ICARD,
                 )
+                if (isMultiFactorUrl(landed.url)) {
+                    return@withContext enterMultiFactor(
+                        challengeUrl = landed.url,
+                        service = service.landingUrl,
+                    )
+                }
                 if (landed.url.contains(LOGIN_PATH)) {
                     PortalLoginResult.LoginError("登录后又跳回认证页，请检查服务地址")
                 } else {
@@ -1056,6 +1201,52 @@ private class AndroidPortalSession(
             response = request(HttpRequest.get(nextUrl))
         }
         return response
+    }
+
+    /** 是否落在了 CAS 多因素校验流程（新设备/异常地点登录）。 */
+    private fun isMultiFactorUrl(url: String): Boolean =
+        url.contains("/authserver/reAuthCheck/", ignoreCase = true) ||
+            url.contains("isMultifactor=true", ignoreCase = true)
+
+    /**
+     * 进入多因素校验：拉取挑战页解析 `reAuthUserId` / `reAuthType`，缓存上下文。
+     *
+     * 失败时降级为普通 [PortalLoginResult.LoginError]，不吞掉原始跳转地址。
+     */
+    private fun enterMultiFactor(challengeUrl: String, service: String): PortalLoginResult {
+        val page = runCatching { follow(HttpRequest.get(challengeUrl)) }.getOrNull()
+            ?: return PortalLoginResult.MultiFactorRequired(challengeUrl)
+        val html = page.body
+        val userId = Regex(""""reAuthUserId"\s*:\s*"([^"]*)"""")
+            .find(html)?.groupValues?.getOrNull(1)
+            ?.takeIf { it.isNotBlank() }
+        val reAuthType = Regex(""""reAuthType"\s*:\s*"([^"]*)"""")
+            .find(html)?.groupValues?.getOrNull(1)
+            ?.takeIf { it.isNotBlank() }
+            ?: "3"
+        if (userId == null) {
+            // 解析不到用户标识时仍然把地址交回上层，允许其走人工兜底。
+            return PortalLoginResult.MultiFactorRequired(challengeUrl)
+        }
+        multiFactorContext = MultiFactorContext(
+            challengeUrl = challengeUrl,
+            userId = userId,
+            reAuthType = reAuthType,
+            authCodeTypeName = authCodeTypeNameOf(reAuthType),
+            service = service,
+        )
+        return PortalLoginResult.MultiFactorRequired(challengeUrl)
+    }
+
+    /** `reAuthType` → 短信发送接口的 `authCodeTypeName` 映射（取自 reAuth.js）。 */
+    private fun authCodeTypeNameOf(reAuthType: String): String = when (reAuthType) {
+        "4" -> "reAuthWChatDynamicCodeType"
+        "5" -> "reAuthCpdailyDynamicCodeType"
+        "11" -> "reAuthEmailDynamicCodeType"
+        "12" -> "reAuthDingTalkDynamicCodeType"
+        "13" -> "reAuthWeLinkDynamicCodeType"
+        "15" -> "reAuthWeChatServiceDynamicCodeType"
+        else -> "reAuthDynamicCodeType"
     }
 
     private fun containsTicket(url: String): Boolean =

@@ -188,7 +188,12 @@ fun WeeklyScheduleScreen(
         else -> stringResource(R.string.title_vacation)
     }
 
-    val daysCount = if (uiState.showWeekends) 7 else 5
+    // 若学期内任意一周在周六/周日有课，即使关闭了「显示周末」也要展示周末列，避免隐藏已排课程
+    val hasWeekendCourses = remember(uiState.courseCache, uiState.currentMergedCourses) {
+        fun List<MergedCourseBlock>.hasWeekend() = any { it.day == 6 || it.day == 7 }
+        uiState.currentMergedCourses.hasWeekend() || uiState.courseCache.values.any { it.hasWeekend() }
+    }
+    val daysCount = if (uiState.showWeekends || hasWeekendCourses) 7 else 5
     val dayOrder = remember(uiState.firstDayOfWeek, daysCount) {
         (0 until daysCount).map { offset ->
             ((uiState.firstDayOfWeek - 1 + offset) % 7) + 1

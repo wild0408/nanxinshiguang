@@ -34,6 +34,17 @@ sealed interface PortalLoginResult {
     data class CredentialInvalid(val message: String) : PortalLoginResult
     data class NetworkError(val message: String) : PortalLoginResult
     data class LoginError(val message: String) : PortalLoginResult
+
+    /**
+     * 密码校验通过，但学校要求完成多因素校验（新设备/异常地点登录）。
+     *
+     * 命中 `/authserver/reAuthCheck/` 时返回；调用方应引导用户完成
+     * [PortalSession.sendMultiFactorCode] + [PortalSession.submitMultiFactorCode] 后重试。
+     */
+    data class MultiFactorRequired(
+        val challengeUrl: String,
+        val message: String = "新设备登录，需要短信验证",
+    ) : PortalLoginResult
 }
 
 sealed interface PortalProfileResult {
@@ -126,6 +137,31 @@ sealed interface PortalQrConfirmResult {
     data class Error(val message: String) : PortalQrConfirmResult
 }
 
+/**
+ * 多因素（新设备二次校验）状态。
+ *
+ * 学校 CAS 在非常用设备登录时，密码校验通过后不会直接下发 ticket，
+ * 而是 302 到 `/authserver/reAuthCheck/reAuthLoginView.do?isMultifactor=true`。
+ * 该流程与登录页内的「短信验证码登录」不同：它是独立页面，必须单独完成。
+ */
+sealed interface PortalMultiFactorResult {
+    /** 已请求发送验证码，`maskedMobile` 形如 `192****5985`，`cooldownSeconds` 为倒计时。 */
+    data class CodeSent(
+        val maskedMobile: String,
+        val cooldownSeconds: Int,
+        val message: String,
+    ) : PortalMultiFactorResult
+
+    /** 校验通过，会话已具备 CASTGC。 */
+    data class Verified(val message: String) : PortalMultiFactorResult
+
+    /** 校验未通过（验证码错误、过期等），可直接展示 `message`。 */
+    data class Rejected(val message: String) : PortalMultiFactorResult
+
+    data class NetworkError(val message: String) : PortalMultiFactorResult
+    data class Error(val message: String) : PortalMultiFactorResult
+}
+
 interface PortalSession {
     /**
      * 强制走一次完整的门户 Passkey 登录，用教务服务作为稳定的认证探针。
@@ -149,6 +185,25 @@ interface PortalSession {
     suspend fun authorizePortalQr(qrUrl: String): PortalQrScanResult = PortalQrScanResult.Error("未实现")
     suspend fun confirmPortalQr(spec: PortalQrConfirmSpec, referer: String): PortalQrConfirmResult =
         PortalQrConfirmResult.Error("未实现")
+
+    /**
+     * 发送多因素校验短信。
+     *
+     * 仅在 [PortalLoginResult.MultiFactorRequired] 之后调用有效：
+     * 该状态下服务端已完成密码校验，会话内带有待验证上下文。
+     */
+    suspend fun sendMultiFactorCode(): PortalMultiFactorResult =
+        PortalMultiFactorResult.Error("未实现")
+
+    /**
+     * 提交多因素校验短信验证码。
+     *
+     * @param code 手机收到的短信验证码
+     * @param trustDevice 是否勾选「信任此设备」；为 true 时本次不要求临时二次校验
+     */
+    suspend fun submitMultiFactorCode(code: String, trustDevice: Boolean = true): PortalMultiFactorResult =
+        PortalMultiFactorResult.Error("未实现")
+
     suspend fun clear(includeWebView: Boolean = false)
 
     /**

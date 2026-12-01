@@ -80,6 +80,7 @@ fun PortalAccountScreen(
     var verifyDetail by remember { mutableStateOf<String?>(null) }
     var showUnbindDialog by remember { mutableStateOf(false) }
     var showQrScanSheet by remember { mutableStateOf(false) }
+    var showPortalBindSheet by remember { mutableStateOf(false) }
     var showExportPasswordDialog by remember { mutableStateOf(false) }
     var showImportPasswordDialog by remember { mutableStateOf(false) }
     var pendingExportBytes by remember { mutableStateOf<ByteArray?>(null) }
@@ -287,6 +288,10 @@ fun PortalAccountScreen(
                                                             verifyBadge = VerifyBadgeState.INVALID
                                                             verifyDetail = result.message
                                                         }
+                                                        is PortalLoginResult.MultiFactorRequired -> {
+                                                            verifyBadge = VerifyBadgeState.INVALID
+                                                            verifyDetail = "新设备登录需要短信验证，请使用「重新绑定」完成一次验证"
+                                                        }
                                                     }
                                                 }
                                             },
@@ -296,7 +301,7 @@ fun PortalAccountScreen(
                                         )
                                         NexioTextButton(
                                             text = "重新绑定",
-                                            onClick = { onNavigate(Destination.PortalBind) },
+                                            onClick = { showPortalBindSheet = true },
                                             modifier = Modifier.weight(1f),
                                         )
                                     }
@@ -325,7 +330,7 @@ fun PortalAccountScreen(
                                     ) {
                                         NexioTextButton(
                                             text = "绑定统一门户",
-                                            onClick = { onNavigate(Destination.PortalBind) },
+                                            onClick = { showPortalBindSheet = true },
                                             primary = true,
                                             modifier = Modifier.weight(1f),
                                         )
@@ -455,6 +460,13 @@ fun PortalAccountScreen(
             pendingImportBytes = null
             showImportPasswordDialog = false
         },
+    )
+
+    PortalBindScreen(
+        onBack = { showPortalBindSheet = false },
+        onCompleted = { showPortalBindSheet = false },
+        presentation = PortalBindPresentation.Sheet,
+        show = showPortalBindSheet,
     )
 
     PortalQrScanBottomSheet(

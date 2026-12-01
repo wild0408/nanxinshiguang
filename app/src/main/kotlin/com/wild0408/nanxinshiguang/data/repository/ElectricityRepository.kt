@@ -119,6 +119,7 @@ class ElectricityRepository(
                 is PortalLoginResult.CredentialInvalid -> error(result.message)
                 is PortalLoginResult.NetworkError -> error(result.message)
                 is PortalLoginResult.LoginError -> error(result.message)
+                is PortalLoginResult.MultiFactorRequired -> error("新设备登录需要短信验证，请先在门户账号页完成一次验证")
             }
         }
         error(lastMessage)

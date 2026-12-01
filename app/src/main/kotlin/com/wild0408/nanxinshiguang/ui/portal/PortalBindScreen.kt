@@ -10,7 +10,18 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.util.Log
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -20,11 +31,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,13 +50,16 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -48,19 +68,31 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.ui.viewinterop.AndroidView
+import com.haooz.nexioui.blurbottomsheet.BlurBottomSheet
+import com.haooz.nexioui.blurbottomsheet.LocalBlurBottomSheetContentExpanded
+import com.haooz.nexioui.blurbottomsheet.LocalSheetContentBackdrop
+import com.haooz.nexioui.blurbottomsheet.LocalSheetTopBarMaterial
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.icon.extended.Refresh
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.smalltitle.SmallTitle
+import com.haooz.nexioui.switch.Switch
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
 import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.data.model.PortalPasskeyBundle
 import com.wild0408.nanxinshiguang.data.portal.NativeLoginOutcome
+import com.wild0408.nanxinshiguang.data.portal.NativeMultiFactorCodeSent
+import com.wild0408.nanxinshiguang.data.portal.NativeMultiFactorSubmitResult
 import com.wild0408.nanxinshiguang.data.portal.PortalNativeBinder
 import com.wild0408.nanxinshiguang.data.portal.PortalProfileResult
 import com.wild0408.nanxinshiguang.data.portal.PortalSession
@@ -132,11 +164,18 @@ private enum class BindMode {
     WebView,
 }
 
+enum class PortalBindPresentation {
+    Page,
+    Sheet,
+}
+
 @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
 @Composable
 fun PortalBindScreen(
     onBack: () -> Unit,
     onCompleted: () -> Unit,
+    presentation: PortalBindPresentation = PortalBindPresentation.Page,
+    show: Boolean = true,
 ) {
     val repository: PortalCredentialRepository = koinInject()
     val portalSession: PortalSession = koinInject()
@@ -150,11 +189,13 @@ fun PortalBindScreen(
     // 原生登录表单状态
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var pendingRecheckPassword by remember { mutableStateOf("") }
     var captcha by remember { mutableStateOf("") }
     var needCaptcha by remember { mutableStateOf(true) }
     var captchaBytes by remember { mutableStateOf<ByteArray?>(null) }
     var isPreparing by remember { mutableStateOf(true) }
     var isSubmitting by remember { mutableStateOf(false) }
+    var showSuccess by remember { mutableStateOf(false) }
     var nativeStatus by remember { mutableStateOf<String?>("正在连接南信大统一身份认证…") }
     var nativeError by remember { mutableStateOf<String?>(null) }
 
@@ -164,6 +205,17 @@ fun PortalBindScreen(
     var isSubmittingRecheck by remember { mutableStateOf(false) }
     var recheckStatus by remember { mutableStateOf<String?>("正在加载二次验证图形动态码…") }
     var recheckError by remember { mutableStateOf<String?>(null) }
+
+    // 新设备多因素（短信）校验状态
+    var mfaVisible by remember { mutableStateOf(false) }
+    var mfaCode by remember { mutableStateOf("") }
+    var mfaMaskedMobile by remember { mutableStateOf("") }
+    var mfaCountdown by remember { mutableIntStateOf(0) }
+    var mfaSending by remember { mutableStateOf(false) }
+    var mfaVerifying by remember { mutableStateOf(false) }
+    var mfaError by remember { mutableStateOf<String?>(null) }
+    var mfaStatus by remember { mutableStateOf<String?>(null) }
+    var mfaTrustDevice by remember { mutableStateOf(true) }
 
     // WebView 状态（用于 NativeRecheck 底层桥接或 WebView 手动兜底）
     var webStartUrl by remember { mutableStateOf(PORTAL_URL) }
@@ -204,6 +256,34 @@ fun PortalBindScreen(
         }
     }
 
+    /** 进入新设备短信校验：自动发一条验证码并开启倒计时。 */
+    fun enterMultiFactor() {
+        mfaVisible = true
+        mfaCode = ""
+        mfaError = null
+        mfaStatus = "正在发送短信验证码…"
+        scope.launch {
+            mfaSending = true
+            val r = runCatching { nativeBinder.sendMultiFactorCode() }
+            mfaSending = false
+            r.onSuccess { sent: NativeMultiFactorCodeSent ->
+                mfaMaskedMobile = sent.maskedMobile
+                mfaCountdown = sent.cooldownSeconds.coerceIn(1, 300)
+                mfaStatus = sent.message
+            }.onFailure { err ->
+                mfaStatus = null
+                mfaError = err.message ?: "验证码发送失败，请点击重新获取"
+            }
+        }
+    }
+
+    fun resendMultiFactorCode() {
+        if (mfaCountdown > 0 || mfaSending) return
+        mfaCode = ""
+        mfaError = null
+        enterMultiFactor()
+    }
+
     fun openNativeRecheck(targetUrl: String) {
         recheckCaptcha = ""
         recheckCaptchaBytes = null
@@ -238,11 +318,66 @@ fun PortalBindScreen(
         webView?.loadUrl(webStartUrl)
     }
 
-    LaunchedEffect(Unit) {
-        prepareNativeForm()
+    /** 多因素通过后统一收尾：写入凭据、拉取身份、结束绑定。 */
+    fun finishWithOutcome(outcome: NativeLoginOutcome) {
+        when (outcome) {
+            is NativeLoginOutcome.BoundNative -> scope.launch {
+                mfaVisible = false
+                nativeStatus = "通行密钥注册成功，正在同步身份信息…"
+                repository.save(outcome.bundle)
+                val profileResult = portalSession.fetchUserProfile(force = true)
+                if (profileResult is PortalProfileResult.Success) {
+                    repository.saveProfile(profileResult.profile)
+                }
+                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                showSuccess = true
+                scope.launch {
+                    kotlinx.coroutines.delay(720)
+                    onCompleted()
+                }
+            }
+            is NativeLoginOutcome.NeedsWebRecheck -> {
+                if (password.isNotBlank()) {
+                    pendingRecheckPassword = password
+                    password = ""
+                }
+                mfaVisible = false
+                openNativeRecheck(targetUrl = outcome.targetUrl)
+            }
+            is NativeLoginOutcome.FallbackToWebView -> {
+                mfaVisible = false
+                openWebViewFallback(
+                    targetUrl = outcome.targetUrl,
+                    notice = outcome.message,
+                    clearCookies = false,
+                )
+            }
+            is NativeLoginOutcome.NeedsMultiFactor -> {
+                mfaVisible = false
+                nativeError = outcome.message
+            }
+            is NativeLoginOutcome.Failed -> {
+                mfaVisible = false
+                nativeError = outcome.message
+            }
+        }
     }
 
-    BackHandler {
+    LaunchedEffect(presentation, show) {
+        if (presentation == PortalBindPresentation.Page || show) {
+            prepareNativeForm()
+        }
+    }
+
+    // 多因素验证码倒计时
+    LaunchedEffect(mfaCountdown) {
+        if (mfaCountdown > 0) {
+            kotlinx.coroutines.delay(1_000)
+            mfaCountdown -= 1
+        }
+    }
+
+    BackHandler(enabled = presentation == PortalBindPresentation.Page || show) {
         when {
             bindMode == BindMode.WebView && webView?.canGoBack() == true -> webView?.goBack()
             bindMode == BindMode.WebView || bindMode == BindMode.NativeRecheck -> {
@@ -254,35 +389,35 @@ fun PortalBindScreen(
         }
     }
 
-    DocumentPageScaffold(
-        title = stringResource(R.string.portal_bind_title),
-        onBack = {
-            password = ""
-            onBack()
-        },
-        collapsedOnly = true,
-        endAction = { backdropAlpha, shadowAlpha, backdrop ->
-            IconButton(
-                onClick = {
-                    when (bindMode) {
-                        BindMode.Native -> prepareNativeForm()
-                        BindMode.NativeRecheck -> {
-                            recheckError = null
-                            recheckStatus = "正在刷新图形动态码…"
-                            webView?.evaluateJavascript("window.__nuistRefreshRecheckCaptcha && window.__nuistRefreshRecheckCaptcha();", null)
-                        }
-                        BindMode.WebView -> loadPortal(clearCookies = error == null)
-                    }
-                },
-                backdrop = backdrop,
-                icon = NexioIcons.Refresh,
-                contentDescription = stringResource(R.string.portal_retry),
-                backdropAlpha = backdropAlpha,
-                shadowAlpha = shadowAlpha,
-            )
-        },
-    ) { paddingValues, _, _ ->
-        if (bindMode == BindMode.Native) {
+    val bindStage = when {
+        showSuccess -> "success"
+        bindMode == BindMode.NativeRecheck -> "recheck"
+        bindMode == BindMode.WebView -> "web"
+        mfaVisible -> "mfa"
+        else -> "login"
+    }
+
+    val bindContent: @Composable (PaddingValues) -> Unit = { paddingValues ->
+        AnimatedContent(
+            targetState = bindStage,
+            transitionSpec = {
+                (fadeIn(tween(240)) +
+                    scaleIn(initialScale = 0.96f, animationSpec = tween(240)) +
+                    slideInHorizontally(
+                        animationSpec = tween(280),
+                        initialOffsetX = { it / 5 },
+                    )) togetherWith (
+                    fadeOut(tween(180)) +
+                        scaleOut(targetScale = 0.98f, animationSpec = tween(180)) +
+                        slideOutHorizontally(
+                            animationSpec = tween(180),
+                            targetOffsetX = { -it / 5 },
+                        )
+                )
+            },
+            label = "portalBindStage",
+        ) { _ ->
+            if (bindMode == BindMode.Native) {
             val captchaBitmap = remember(captchaBytes) {
                 captchaBytes?.let { bytes ->
                     runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull()
@@ -293,7 +428,8 @@ fun PortalBindScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .overScrollVertical()
-                    .imePadding(),
+                    .imePadding()
+                    .navigationBarsPadding(),
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
@@ -303,6 +439,21 @@ fun PortalBindScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item(key = "native_login_form") {
+                    AnimatedVisibility(
+                        visible = !mfaVisible,
+                        enter = fadeIn(animationSpec = tween(240)) +
+                            scaleIn(initialScale = 0.96f, animationSpec = tween(240)) +
+                            slideInHorizontally(
+                                animationSpec = tween(280),
+                                initialOffsetX = { it / 5 },
+                            ),
+                        exit = fadeOut(animationSpec = tween(180)) +
+                            scaleOut(targetScale = 0.98f, animationSpec = tween(180)) +
+                            slideOutHorizontally(
+                                animationSpec = tween(180),
+                                targetOffsetX = { -it / 5 },
+                            ),
+                    ) {
                     SmallTitle(text = "统一身份认证")
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(
@@ -409,11 +560,25 @@ fun PortalBindScreen(
                                                     repository.saveProfile(profileResult.profile)
                                                 }
                                                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                                onCompleted()
+                                                showSuccess = true
+                                                scope.launch {
+                                                    kotlinx.coroutines.delay(720)
+                                                    onCompleted()
+                                                }
                                             }
                                             is NativeLoginOutcome.NeedsWebRecheck -> {
-                                                openNativeRecheck(targetUrl = outcome.targetUrl)
+                                                 if (password.isNotBlank()) {
+                                                     pendingRecheckPassword = password
+                                                     password = ""
+                                                 }
+                                                 openNativeRecheck(targetUrl = outcome.targetUrl)
                                             }
+                                            is NativeLoginOutcome.NeedsMultiFactor -> {
+                                                    pendingRecheckPassword = password
+                                                    password = ""
+                                                    nativeStatus = null
+                                                    enterMultiFactor()
+                                                }
                                             is NativeLoginOutcome.FallbackToWebView -> {
                                                 openWebViewFallback(
                                                     targetUrl = outcome.targetUrl,
@@ -453,6 +618,151 @@ fun PortalBindScreen(
                                 primary = false,
                                 modifier = Modifier.fillMaxWidth(),
                             )
+                        }
+                    }
+                    }
+                }
+
+                item(key = "native_multi_factor_card") {
+                    AnimatedVisibility(
+                        visible = mfaVisible,
+                        enter = fadeIn(animationSpec = tween(240)) +
+                            scaleIn(initialScale = 0.96f, animationSpec = tween(240)) +
+                            slideInHorizontally(
+                                animationSpec = tween(280),
+                                initialOffsetX = { it / 5 },
+                            ),
+                        exit = fadeOut(animationSpec = tween(180)) +
+                            scaleOut(targetScale = 0.98f, animationSpec = tween(180)) +
+                            slideOutHorizontally(
+                                animationSpec = tween(180),
+                                targetOffsetX = { -it / 5 },
+                            ),
+                    ) {
+                        SmallTitle(text = "新设备验证")
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                NexioText(
+                                    text = "检测到本机为首次登录的设备，学校要求先完成一次短信验证。" +
+                                        if (mfaMaskedMobile.isNotBlank()) "验证码已发送至 $mfaMaskedMobile。" else "",
+                                    style = NexioTheme.textStyles.footnote1,
+                                    color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                                )
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    TextField(
+                                        value = mfaCode,
+                                        onValueChange = { mfaCode = it },
+                                        label = "短信验证码",
+                                        useLabelAsPlaceholder = true,
+                                        singleLine = true,
+                                        enabled = !mfaVerifying,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    val resendLabel = when {
+                                        mfaSending -> "发送中…"
+                                        mfaCountdown > 0 -> "${mfaCountdown}s 后重发"
+                                        else -> "获取验证码"
+                                    }
+                                    NexioTextButton(
+                                        text = resendLabel,
+                                        onClick = { resendMultiFactorCode() },
+                                        enabled = !mfaSending && mfaCountdown == 0 && !mfaVerifying,
+                                        primary = false,
+                                    )
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    NexioText(
+                                        text = "信任此设备，下次无需验证",
+                                        style = NexioTheme.textStyles.footnote1,
+                                        color = NexioTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Switch(
+                                        checked = mfaTrustDevice,
+                                        onCheckedChange = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                            mfaTrustDevice = it
+                                        },
+                                    )
+                                }
+
+                                if (!mfaError.isNullOrBlank()) {
+                                    NexioText(
+                                        text = mfaError.orEmpty(),
+                                        style = NexioTheme.textStyles.footnote1,
+                                        color = NexioTheme.colorScheme.error,
+                                    )
+                                } else if (!mfaStatus.isNullOrBlank()) {
+                                    NexioText(
+                                        text = mfaStatus.orEmpty(),
+                                        style = NexioTheme.textStyles.footnote1,
+                                        color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                                    )
+                                }
+
+                                NexioTextButton(
+                                    text = if (mfaVerifying) "正在验证并绑定…" else "验证并继续",
+                                    onClick = {
+                                        scope.launch {
+                                            mfaVerifying = true
+                                            mfaError = null
+                                            mfaStatus = "正在校验短信验证码…"
+                                            val result = nativeBinder.submitMultiFactorCode(
+                                                code = mfaCode,
+                                                trustDevice = mfaTrustDevice,
+                                            )
+                                            mfaVerifying = false
+                                            when (result) {
+                                                is NativeMultiFactorSubmitResult.Completed -> {
+                                                    mfaStatus = null
+                                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                                    finishWithOutcome(result.outcome)
+                                                }
+                                                is NativeMultiFactorSubmitResult.Rejected -> {
+                                                    mfaStatus = null
+                                                    mfaError = result.message
+                                                }
+                                                is NativeMultiFactorSubmitResult.NetworkError -> {
+                                                    mfaStatus = null
+                                                    mfaError = result.message
+                                                }
+                                            }
+                                        }
+                                    },
+                                    enabled = !mfaVerifying && !mfaSending && mfaCode.isNotBlank(),
+                                    primary = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+
+                                NexioTextButton(
+                                    text = "改用网页完成验证",
+                                    onClick = {
+                                        mfaVisible = false
+                                        openWebViewFallback(
+                                            targetUrl = PORTAL_URL,
+                                            notice = "请在新设备校验页面完成短信验证",
+                                            clearCookies = false,
+                                        )
+                                    },
+                                    enabled = !mfaVerifying,
+                                    primary = false,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
                         }
                     }
                 }
@@ -505,15 +815,19 @@ fun PortalBindScreen(
                             )
                         }
                     }
-                    val bannerText = error ?: webNotice ?: if (
-                        status == PortalStatus.Navigating ||
-                        status == PortalStatus.WaitingPage ||
-                        status == PortalStatus.Verifying ||
-                        status == PortalStatus.Registering
-                    ) {
-                        stringResource(status.labelRes)
-                    } else {
+                    val bannerText = if (bindMode == BindMode.NativeRecheck) {
                         null
+                    } else {
+                        error ?: webNotice ?: if (
+                            status == PortalStatus.Navigating ||
+                            status == PortalStatus.WaitingPage ||
+                            status == PortalStatus.Verifying ||
+                            status == PortalStatus.Registering
+                        ) {
+                            stringResource(status.labelRes)
+                        } else {
+                            null
+                        }
                     }
                     if (bannerText != null) {
                         NexioText(
@@ -526,12 +840,20 @@ fun PortalBindScreen(
                         )
                     }
                     AndroidView(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .imePadding(),
+                        modifier = if (bindMode == BindMode.NativeRecheck) {
+                            Modifier
+                                .size(0.dp)
+                                .alpha(0f)
+                        } else {
+                            Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .imePadding()
+                                .navigationBarsPadding()
+                        },
                         factory = {
                             WebView(context).apply {
+                                setBackgroundColor(android.graphics.Color.TRANSPARENT)
                                 settings.javaScriptEnabled = true
                                 settings.domStorageEnabled = true
                                 settings.userAgentString = DESKTOP_USER_AGENT
@@ -552,9 +874,14 @@ fun PortalBindScreen(
                                             onCompleted = {
                                                 password = ""
                                                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                                onCompleted()
+                                                showSuccess = true
+                                                scope.launch {
+                                                    kotlinx.coroutines.delay(720)
+                                                    onCompleted()
+                                                }
                                             },
                                             onRecheckCaptcha = { dataUrl ->
+                                                Log.i("PortalBindScreen", "recheck captcha callback dataUrlPresent=${dataUrl.isNotBlank()} length=${dataUrl.length}")
                                                 decodeDataUrlBytes(dataUrl)?.let { bytes ->
                                                     recheckCaptchaBytes = bytes
                                                     recheckStatus = null
@@ -562,6 +889,7 @@ fun PortalBindScreen(
                                                 }
                                             },
                                             onRecheckError = { msg, freshDataUrl ->
+                                                Log.i("PortalBindScreen", "recheck error message=${msg.take(120)} freshImage=${!freshDataUrl.isNullOrBlank()}")
                                                 isSubmittingRecheck = false
                                                 recheckStatus = null
                                                 recheckError = msg
@@ -601,10 +929,12 @@ fun PortalBindScreen(
                                     }
 
                                     override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                                        Log.i("PortalBindScreen", "web page started url=${url?.substringBefore('?')}")
                                         status = PortalStatus.WaitingPage
                                     }
 
                                     override fun onPageFinished(view: WebView?, url: String?) {
+                                        Log.i("PortalBindScreen", "web page finished url=${url?.substringBefore('?')}")
                                         view?.evaluateJavascript(PORTAL_DESKTOP_VIEWPORT_FIX_SCRIPT, null)
                                         view?.evaluateJavascript(PORTAL_MODAL_LAYOUT_FIX_SCRIPT, null)
                                         if (url?.contains("personCenter", ignoreCase = true) == true) {
@@ -646,21 +976,25 @@ fun PortalBindScreen(
                         }
                     }
 
-                    LazyColumn(
+                    Column(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .background(NexioTheme.colorScheme.background)
+                            .fillMaxWidth()
+                            .then(
+                                if (LocalBlurBottomSheetContentExpanded.current) Modifier.fillMaxHeight()
+                                else Modifier,
+                            )
                             .overScrollVertical()
-                            .imePadding(),
-                        contentPadding = PaddingValues(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = paddingValues.calculateTopPadding() + 8.dp,
-                            bottom = paddingValues.calculateBottomPadding() + 24.dp,
-                        ),
+                            .verticalScroll(rememberScrollState())
+                            .imePadding()
+                            .navigationBarsPadding()
+                            .padding(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = paddingValues.calculateTopPadding() + 8.dp,
+                                bottom = paddingValues.calculateBottomPadding() + 24.dp,
+                            ),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        item(key = "native_recheck_card") {
                             SmallTitle(text = "二次身份验证")
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Column(
@@ -669,12 +1003,6 @@ fun PortalBindScreen(
                                         .padding(16.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    NexioText(
-                                        text = "账号登录成功！注册本机通行密钥前，学校要求输入一次图形动态码确认（已自动复用你的登录密码，无需重复填写）。",
-                                        style = NexioTheme.textStyles.footnote1,
-                                        color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                                    )
-
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -744,7 +1072,7 @@ fun PortalBindScreen(
                                             recheckError = null
                                             recheckStatus = "正在提交二次验证…"
                                             val js = "window.__nuistSubmitRecheck && window.__nuistSubmitRecheck(" +
-                                                "${JSONObject.quote(password)}, ${JSONObject.quote(recheckCaptcha.trim())});"
+                                                "${JSONObject.quote(pendingRecheckPassword)}, ${JSONObject.quote(recheckCaptcha.trim())});"
                                             webView?.evaluateJavascript(js, null)
                                         },
                                         enabled = !isSubmittingRecheck && recheckBitmap != null && recheckCaptcha.isNotBlank(),
@@ -756,7 +1084,7 @@ fun PortalBindScreen(
                                         text = "切到网页手动完成",
                                         onClick = {
                                             password = ""
-                                            webNotice = "请在下方弹窗中完成身份验证，通过后将自动注册本机密钥"
+                                            webNotice = null
                                             bindMode = BindMode.WebView
                                         },
                                         enabled = !isSubmittingRecheck,
@@ -766,12 +1094,109 @@ fun PortalBindScreen(
                                 }
                             }
                         }
-                    }
                 }
             }
         }
+        }
     }
 
+    if (presentation == PortalBindPresentation.Page) {
+    DocumentPageScaffold(
+        title = stringResource(R.string.portal_bind_title),
+        onBack = {
+            password = ""
+            onBack()
+        },
+        collapsedOnly = true,
+        endAction = { backdropAlpha, shadowAlpha, backdrop ->
+            IconButton(
+                onClick = {
+                    when (bindMode) {
+                        BindMode.Native -> prepareNativeForm()
+                        BindMode.NativeRecheck -> {
+                            recheckError = null
+                            recheckStatus = "正在刷新图形动态码…"
+                            webView?.evaluateJavascript("window.__nuistRefreshRecheckCaptcha && window.__nuistRefreshRecheckCaptcha();", null)
+                        }
+                        BindMode.WebView -> loadPortal(clearCookies = error == null)
+                    }
+                },
+                backdrop = backdrop,
+                icon = NexioIcons.Refresh,
+                contentDescription = stringResource(R.string.portal_retry),
+                backdropAlpha = backdropAlpha,
+                shadowAlpha = shadowAlpha,
+            )
+        },
+    ) { paddingValues, _, _ -> bindContent(paddingValues) }
+    } else {
+        BlurBottomSheet(
+            show = show,
+            title = "绑定统一门户",
+            dimBackground = true,
+            onDismissRequest = onBack,
+            startAction = {
+                val backdrop = LocalSheetContentBackdrop.current
+                val material = LocalSheetTopBarMaterial.current
+                if (backdrop != null) {
+                    IconButton(
+                        onClick = onBack,
+                        backdrop = backdrop,
+                        icon = NexioIcons.Close,
+                        contentDescription = "关闭",
+                        backdropAlpha = material.backdropAlpha,
+                        shadowAlpha = material.shadowAlpha,
+                        modifier = Modifier.padding(start = 16.dp),
+                    )
+                }
+            },
+        ) {
+            val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+            val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val expanded = LocalBlurBottomSheetContentExpanded.current
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (expanded) Modifier.fillMaxHeight() else Modifier.height(620.dp)),
+            ) {
+            if (showSuccess) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 24.dp)
+                        .padding(top = 80.dp, bottom = statusBarTop + navBarBottom + 36.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    AnimatedVisibility(
+                        visible = true,
+                        enter = fadeIn(animationSpec = tween(240)) +
+                            scaleIn(initialScale = 0.82f, animationSpec = tween(420)),
+                    ) {
+                        AnimatedCheckmarkBadge(
+                            color = Color(0xFF2E9E5B),
+                            modifier = Modifier.size(76.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(18.dp))
+                    NexioText(
+                        text = "绑定成功",
+                        style = NexioTheme.textStyles.title3,
+                        fontWeight = FontWeight.SemiBold,
+                        color = NexioTheme.colorScheme.onSurface,
+                    )
+                }
+            } else {
+            bindContent(
+                PaddingValues(
+                    top = 80.dp,
+                    bottom = statusBarTop + navBarBottom + 36.dp,
+                ),
+            )
+        }
+            }
+        }
+    }
     DisposableEffect(Unit) {
         onDispose {
             password = ""
@@ -794,7 +1219,10 @@ private fun decodeDataUrlBytes(dataUrl: String): ByteArray? {
 
 private class PortalPasskeyBridge(private val onMessage: (String) -> Unit) {
     @JavascriptInterface
-    fun postMessage(message: String) = onMessage(message)
+    fun postMessage(message: String) {
+        Log.i("PortalBindScreen", "bridge message received length=${message.length}")
+        onMessage(message)
+    }
 }
 
 private enum class PortalStatus(@StringRes val labelRes: Int) {

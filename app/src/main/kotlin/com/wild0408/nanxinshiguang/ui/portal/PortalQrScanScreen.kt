@@ -768,7 +768,7 @@ private fun FloatingScannerActionButton(
  * 动态绘制的绿色圆环 + 顺滑路径描边「√」动效。
  */
 @Composable
-private fun AnimatedCheckmarkBadge(
+internal fun AnimatedCheckmarkBadge(
     color: Color,
     modifier: Modifier = Modifier,
 ) {
