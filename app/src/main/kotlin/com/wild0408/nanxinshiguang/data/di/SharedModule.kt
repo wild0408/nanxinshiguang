@@ -90,13 +90,6 @@ class SharedModule {
         return gateway
     }
 
-    @Single
-    fun provideCampusHttpClient(
-        gateway: com.wild0408.nanxinshiguang.data.network.CampusVpnGateway,
-        detector: com.wild0408.nanxinshiguang.data.network.CampusNetworkDetector,
-    ): com.wild0408.nanxinshiguang.data.network.CampusHttpClient =
-        com.wild0408.nanxinshiguang.data.network.CampusHttpClient(gateway, detector)
-
     /** VPN 凭据客户端：复用门户会话走控制器 CAS，换取隧道 token。 */
     @Single
     fun provideVpnAuthClient(
