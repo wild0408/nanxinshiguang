@@ -33,26 +33,17 @@ private val DANGDANG_COVER_HOST = Regex("""^img3m[0-9]\.ddimg\.cn$""")
 
 /**
  * 南信大图书馆公开馆藏检索与书目详情客户端（无需登录）。
+ *
+ * 依赖通过构造函数注入，由 Koin 提供单例。
+ * 这样「校外走隧道」的能力明确写在类型签名上，
+ * 而不是靠一个可被遗漏的全局 `var` 隐式配置。
  */
-object LibraryPublicClient {
+@org.koin.core.annotation.Single
+class LibraryPublicClient(
+    private val vpnGateway: com.wild0408.nanxinshiguang.data.network.CampusVpnGateway,
+    private val campusDetector: com.wild0408.nanxinshiguang.data.network.CampusNetworkDetector,
+) {
     private val json = Json { ignoreUnknownKeys = true }
-
-    /**
-     * 隧道网关提供者，由 DI 在启动时注入。
-     *
-     * 之所以用函数而不是构造参数：本客户端是无状态 object，
-     * 且书籍检索/封面下载都不该因缺少网关而失败。
-     */
-    var vpnGatewayProvider: (() -> com.wild0408.nanxinshiguang.data.network.CampusVpnGateway)? = null
-
-    /** 校园网探测器提供者；已在校园网内时直连，不建隧道。 */
-    var campusDetectorProvider: (() -> com.wild0408.nanxinshiguang.data.network.CampusNetworkDetector)? = null
-
-    private fun vpnGateway(): com.wild0408.nanxinshiguang.data.network.CampusVpnGateway =
-        vpnGatewayProvider?.invoke()
-            ?: com.wild0408.nanxinshiguang.data.network.CampusVpnGateway(
-                tunnel = com.wild0408.nanxinshiguang.data.network.UnavailableVpnTunnel,
-            )
 
     suspend fun search(
         keyword: String,
@@ -176,8 +167,8 @@ object LibraryPublicClient {
             // 图书馆站点在校外需要走校园 VPN；隧道不可用时自动回退直连。
             val conn = com.wild0408.nanxinshiguang.data.network.CampusRequest.openConnection(
                 url = url,
-                gateway = vpnGateway(),
-                detector = campusDetectorProvider?.invoke(),
+                gateway = vpnGateway,
+                detector = campusDetector,
                 timeoutMs = 8_000,
             )
             try {

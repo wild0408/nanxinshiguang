@@ -62,6 +62,7 @@ data class LibraryUiState(
 class LibraryViewModel(
     private val session: PortalSession,
     private val credentials: PortalCredentialRepository,
+    private val publicClient: LibraryPublicClient,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(LibraryUiState())
     val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
@@ -107,7 +108,7 @@ class LibraryViewModel(
                     searchPage = 1,
                 )
             }
-            LibraryPublicClient.search(keyword = keyword, field = state.field, page = 1)
+            publicClient.search(keyword = keyword, field = state.field, page = 1)
                 .onSuccess { page ->
                     _uiState.update {
                         it.copy(
@@ -137,7 +138,7 @@ class LibraryViewModel(
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
             _uiState.update { it.copy(loadingMoreSearch = true, searchError = null) }
-            LibraryPublicClient.search(keyword = state.query.trim(), field = state.field, page = nextPage)
+            publicClient.search(keyword = state.query.trim(), field = state.field, page = nextPage)
                 .onSuccess { page ->
                     _uiState.update {
                         it.copy(
@@ -249,8 +250,8 @@ class LibraryViewModel(
             )
         }
         detailJob = viewModelScope.launch {
-            val detailDeferred = async { LibraryPublicClient.fetchBookDetail(bibId) }
-            val holdingsDeferred = async { LibraryPublicClient.fetchHoldings(bibId) }
+            val detailDeferred = async { publicClient.fetchBookDetail(bibId) }
+            val holdingsDeferred = async { publicClient.fetchHoldings(bibId) }
             val detailRes = detailDeferred.await()
             val holdingsRes = holdingsDeferred.await()
             val errorMsg = when {
@@ -274,7 +275,7 @@ class LibraryViewModel(
                 )
             }
             if (detail != null && detail.isbns.isNotEmpty()) {
-                val cover = LibraryPublicClient.fetchCover(bibId, detail.isbns)
+                val cover = publicClient.fetchCover(bibId, detail.isbns)
                 _uiState.update { state ->
                     val sheet = state.detailSheet ?: return@update state
                     if (sheet.bibId != bibId) return@update state
