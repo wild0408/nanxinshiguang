@@ -1,5 +1,8 @@
 package com.wild0408.nanxinshiguang.data.network
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
 /**
  * 当前所处的校园网络环境。
  *
@@ -22,7 +25,16 @@ enum class CampusNetworkState {
  */
 fun interface CampusNetworkDetector {
     suspend fun detect(): CampusNetworkState
+
+    /** 默认出网路由变化版本号，每次网络切换时递增，供 UI 监听重探。 */
+    val networkChangeVersion: StateFlow<Long>
+        get() = DefaultNetworkChangeVersion
+
+    /** 忽略缓存强制重新探测一次。 */
+    suspend fun refresh(): CampusNetworkState = detect()
 }
+
+private val DefaultNetworkChangeVersion: StateFlow<Long> = MutableStateFlow(0L)
 
 /** 默认探测器：一律返回 [CampusNetworkState.Unknown]。 */
 object UnknownCampusNetworkDetector : CampusNetworkDetector {

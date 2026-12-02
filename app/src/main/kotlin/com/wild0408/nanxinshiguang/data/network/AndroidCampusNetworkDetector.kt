@@ -6,6 +6,9 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 
 /**
@@ -14,12 +17,13 @@ import kotlinx.coroutines.withContext
  * 判据：**公告详情页是否被重定向到认证页**（校外会跳 auth.htm）。
  * 这与业务真实体验完全一致——它回答的正是「我能不能拿到校内内容」。
  *
- * 两个关键设计：
- * 1. **网络变化立即失效缓存**：注册 `NetworkCallback`，一旦切换网络就把缓存清空。
- *    否则从校内切到校外后、缓存未过期时仍会按「校内」直连，表现为访问失败。
- * 2. **探测失败不臆断为校内**：以前用网段兜底把超时判成 `OnCampus`，
- *    结果断网或校园网关不可达时既不直连成功、也不去建隧道。
- *    现在探测失败一律返回 [CampusNetworkState.Unknown]，交由上层尝试隧道。
+ * 三个关键设计：
+ * 1. **监听默认出网路由切换**：优先使用 `registerDefaultNetworkCallback`，
+ *    仅在默认网络句柄或传输类型（Wi-Fi / 蜂窝 / VPN）实际变化时失效缓存并递增版本号，
+ *    避免 Wi-Fi 信号强度波动刷屏触发无效重探。
+ * 2. **向外暴露 [networkChangeVersion]**：UI 可订阅网络变化事件并按需防抖重探，
+ *    实时切换「校内直连 / 校外通道」展示。
+ * 3. **探测失败不臆断为校内**：断网或超时一律返回 [CampusNetworkState.Unknown]，交由上层处理。
  */
 class AndroidCampusNetworkDetector(
     private val context: Context,
@@ -31,30 +35,73 @@ class AndroidCampusNetworkDetector(
     @Volatile
     private var cachedAt: Long = 0L
 
+    @Volatile
+    private var lastNetworkKey: String? = null
+
+    private val _networkChangeVersion = MutableStateFlow(0L)
+    override val networkChangeVersion: StateFlow<Long> = _networkChangeVersion.asStateFlow()
+
     /** 记录注册时使用的回调，便于注销。 */
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) = invalidateCache()
-        override fun onLost(network: Network) = invalidateCache()
+        override fun onAvailable(network: Network) {
+            notifyNetworkChanged(network, null)
+        }
+
+        override fun onLost(network: Network) {
+            lastNetworkKey = null
+            invalidateCache()
+            _networkChangeVersion.value += 1L
+        }
+
         override fun onCapabilitiesChanged(
             network: Network,
             networkCapabilities: NetworkCapabilities,
-        ) = invalidateCache()
+        ) {
+            notifyNetworkChanged(network, networkCapabilities)
+        }
+    }
+
+    private fun notifyNetworkChanged(network: Network, caps: NetworkCapabilities?) {
+        val transportMask = if (caps != null) {
+            var mask = 0
+            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) mask = mask or 1
+            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) mask = mask or 2
+            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) mask = mask or 4
+            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) mask = mask or 8
+            mask
+        } else {
+            -1
+        }
+        val key = "${network.networkHandle}:$transportMask"
+        if (key == lastNetworkKey) return
+        // 首次拿到有效网络且此前为 null 时，若尚未探测过也递增一次确保 UI 刷新
+        val prev = lastNetworkKey
+        lastNetworkKey = key
+        invalidateCache()
+        if (prev != null || cached == CampusNetworkState.Unknown) {
+            _networkChangeVersion.value += 1L
+        }
     }
 
     @Volatile
     private var observing = false
 
-    /** 开始监听网络变化；重复调用安全。 */
+    /** 开始监听默认网络变化；重复调用安全。 */
     fun startObserving() {
         if (observing) return
         val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE)
             as? ConnectivityManager ?: return
-        val request = NetworkRequest.Builder()
-            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            .build()
         runCatching {
-            manager.registerNetworkCallback(request, networkCallback)
+            manager.registerDefaultNetworkCallback(networkCallback)
             observing = true
+        }.onFailure {
+            runCatching {
+                val request = NetworkRequest.Builder()
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    .build()
+                manager.registerNetworkCallback(request, networkCallback)
+                observing = true
+            }
         }
     }
 
@@ -73,7 +120,6 @@ class AndroidCampusNetworkDetector(
         if (hit != CampusNetworkState.Unknown && now - cachedAt < CACHE_TTL_MS) {
             return@withContext hit
         }
-        // 有网络才能真正探测；完全无网时直接返回 Unknown，由上层决定是否建隧道。
         if (!hasNetwork()) {
             cached = CampusNetworkState.Unknown
             cachedAt = now
@@ -83,6 +129,11 @@ class AndroidCampusNetworkDetector(
         cached = probed
         cachedAt = now
         probed
+    }
+
+    override suspend fun refresh(): CampusNetworkState {
+        invalidateCache()
+        return detect()
     }
 
     /** 网络环境变化时调用，下次探测重新执行。 */
