@@ -1,8 +1,17 @@
 package com.wild0408.nanxinshiguang.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -13,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haooz.nexioui.bottombar.BottomBarItem
@@ -32,8 +42,10 @@ import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.wild0408.nanxinshiguang.Destination
 import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.data.model.StartScreen
+import com.wild0408.nanxinshiguang.tool.UpdateDownloadState
 import com.wild0408.nanxinshiguang.ui.components.AppBottomBar
 import com.wild0408.nanxinshiguang.ui.components.HorizontalPageSwitch
+import com.wild0408.nanxinshiguang.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.ui.components.rememberPageSwitchState
 import com.wild0408.nanxinshiguang.ui.navigation.AppNavHost
 import com.wild0408.nanxinshiguang.ui.navigation.AppRouter
@@ -46,6 +58,8 @@ import com.wild0408.nanxinshiguang.ui.schedule.WeeklyScheduleScreen
 import com.wild0408.nanxinshiguang.ui.service.ServiceScreen
 import com.wild0408.nanxinshiguang.ui.settings.AddEditCourseSheet
 import com.wild0408.nanxinshiguang.ui.settings.SettingsScreen
+import com.wild0408.nanxinshiguang.ui.settings.UpdateFoundBottomSheet
+import com.wild0408.nanxinshiguang.ui.settings.rememberApkInstallerTrigger
 import com.wild0408.nanxinshiguang.ui.theme.NanxinTheme
 import com.wild0408.nanxinshiguang.ui.viewmodel.settings.main.SettingsViewModel
 import kotlinx.coroutines.delay
@@ -59,6 +73,23 @@ fun NanxinApp(
     settingsViewModel: SettingsViewModel = koinViewModel(),
 ) {
     val uiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+    val autoPromptUpdate by settingsViewModel.autoPromptUpdate.collectAsStateWithLifecycle()
+    val badgeUpdate by settingsViewModel.badgeUpdate.collectAsStateWithLifecycle()
+    val updateDownloadState by settingsViewModel.updateDownloadState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val triggerApkInstall = rememberApkInstallerTrigger()
+    var autoInstallOnReady by remember { mutableStateOf(false) }
+
+    LaunchedEffect(updateDownloadState) {
+        val ready = updateDownloadState as? UpdateDownloadState.ReadyToInstall
+        if (ready != null && autoInstallOnReady) {
+            autoInstallOnReady = false
+            triggerApkInstall(ready.apkFilePath)
+        } else if (updateDownloadState is UpdateDownloadState.Failed) {
+            autoInstallOnReady = false
+        }
+    }
+
     val initialTab = remember(uiState.isReady) {
         when (uiState.appSettings.startScreen) {
             StartScreen.TODAY_SCHEDULE -> Destination.TodaySchedule
@@ -111,6 +142,7 @@ fun NanxinApp(
                             router = router,
                             onNavigate = navigateWithSheet,
                             settingsViewModel = settingsViewModel,
+                            hasUpdateBadge = badgeUpdate != null,
                         )
                     }
 
@@ -133,6 +165,45 @@ fun NanxinApp(
                         requestToken = courseSheetToken,
                         onDismiss = { showCourseSheet = false },
                     )
+
+                    // 启动静默检查发现新版本时的全局悬浮更新面板
+                    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+                    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                    UpdateFoundBottomSheet(
+                        show = autoPromptUpdate != null,
+                        update = autoPromptUpdate,
+                        downloadState = updateDownloadState,
+                        statusBarTop = statusBarTop,
+                        navBarBottom = navBarBottom,
+                        onDismiss = { settingsViewModel.dismissAutoPromptUpdate() },
+                        onStartDownload = { forceRedownload ->
+                            autoPromptUpdate?.let { found ->
+                                autoInstallOnReady = true
+                                settingsViewModel.startUpdateDownload(found, forceRedownload = forceRedownload)
+                            }
+                        },
+                        onCancelDownload = {
+                            autoInstallOnReady = false
+                            settingsViewModel.cancelUpdateDownload()
+                        },
+                        onInstallApk = { triggerApkInstall(it) },
+                        onOpenUrl = { url ->
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                            }.onFailure {
+                                ToastManager.show("无法打开链接")
+                            }
+                        },
+                        onCopyText = { label, text, toast ->
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            clipboard?.setPrimaryClip(ClipData.newPlainText(label, text))
+                            ToastManager.show(toast)
+                        },
+                        onIgnoreVersion = { version ->
+                            settingsViewModel.ignoreUpdateVersion(version)
+                            ToastManager.show("已忽略 $version")
+                        },
+                    )
                 }
             }
         }
@@ -144,6 +215,7 @@ private fun MainShell(
     router: AppRouter,
     onNavigate: (Destination) -> Unit,
     settingsViewModel: SettingsViewModel,
+    hasUpdateBadge: Boolean,
 ) {
     val tabs = remember {
         listOf<Destination.MainDestination>(
@@ -216,6 +288,7 @@ private fun MainShell(
                             scope.launch { pageSwitchState.animateTo(target) }
                         },
                         liquidGlassBackdrop = mainContentBackdrop,
+                        badgeIndices = if (hasUpdateBadge) setOf(3) else emptySet(),
                     )
                 }
             },

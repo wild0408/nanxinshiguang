@@ -2,6 +2,7 @@ package com.wild0408.nanxinshiguang.tool
 
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.wild0408.nanxinshiguang.data.model.UpdateSource
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertNotNull
 import org.junit.Test
@@ -21,16 +22,19 @@ class UpdateCheckInstrumentedTest {
 
     @Test
     fun checkUpdateReachesServerAndReportsStatus() = runBlocking {
-        val status: UpdateStatus = UpdateChecker().checkUpdate(currentVersionName = "1.0.0")
-        Log.i(TAG, "RESULT=$status")
-        println("RESULT=$status")
+        for (source in UpdateSource.entries) {
+            val status: UpdateStatus = UpdateChecker().checkUpdate(
+                currentVersionName = "1.0.0",
+                source = source,
+            )
+            Log.i(TAG, "SOURCE=$source RESULT=$status")
+            println("SOURCE=$source RESULT=$status")
 
-        // 唯一硬性要求：不许是"两个通道都失败"的错误态。
-        // 具体是 Latest 还是 Found 取决于当前发布版本，不做断言。
-        if (status is UpdateStatus.Error) {
-            throw AssertionError("检查更新失败：${status.message}")
+            if (status is UpdateStatus.Error) {
+                throw AssertionError("检查更新失败（$source）：${status.message}")
+            }
+            assertNotNull(status)
         }
-        assertNotNull(status)
     }
 
     private companion object {

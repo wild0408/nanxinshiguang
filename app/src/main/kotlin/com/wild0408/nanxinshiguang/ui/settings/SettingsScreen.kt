@@ -1,15 +1,26 @@
 package com.wild0408.nanxinshiguang.ui.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haooz.nexioui.arrowpreference.ArrowPreference
@@ -19,6 +30,8 @@ import com.haooz.nexioui.dropdown.DropdownItem
 import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.switchpreference.SwitchPreference
+import com.haooz.nexioui.text.NexioText
+import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.backdrops.LayerBackdrop
 import com.wild0408.nanxinshiguang.Destination
 import com.wild0408.nanxinshiguang.R
@@ -34,6 +47,7 @@ fun SettingsScreen(
     viewModel: SettingsViewModel,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val badgeUpdate by viewModel.badgeUpdate.collectAsStateWithLifecycle()
     val settings = uiState.appSettings
     val config = uiState.courseConfig
 
@@ -127,6 +141,36 @@ fun SettingsScreen(
                     )
                     ArrowPreference(
                         title = stringResource(R.string.item_more_options),
+                        summary = badgeUpdate?.let { "发现新版本 ${it.versionName}" },
+                        endActions = {
+                            badgeUpdate?.let { found ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.padding(end = 6.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFFFF3B30)),
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(NexioTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                                    ) {
+                                        NexioText(
+                                            text = found.versionName,
+                                            style = NexioTheme.textStyles.footnote2,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = NexioTheme.colorScheme.primary,
+                                        )
+                                    }
+                                }
+                            }
+                        },
                         onClick = { onNavigate(Destination.MoreOptions) },
                     )
                 }

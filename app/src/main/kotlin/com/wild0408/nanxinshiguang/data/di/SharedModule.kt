@@ -105,6 +105,18 @@ class SharedModule {
     }
 
     @Single
+    fun provideUpdateCoordinator(
+        appSettingsRepository: com.wild0408.nanxinshiguang.data.repository.AppSettingsRepository,
+        updateChecker: com.wild0408.nanxinshiguang.tool.UpdateChecker,
+        updateDownloader: com.wild0408.nanxinshiguang.tool.UpdateDownloader,
+    ): com.wild0408.nanxinshiguang.tool.UpdateCoordinator =
+        com.wild0408.nanxinshiguang.tool.UpdateCoordinator.create(
+            appSettingsRepository = appSettingsRepository,
+            updateChecker = updateChecker,
+            updateDownloader = updateDownloader,
+        )
+
+    @Single
     @Named("FilesDir")
     fun provideFilesDir(appStorage: AppStorage): Path {
         return appStorage.filesDir

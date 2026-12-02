@@ -178,19 +178,37 @@ jobs:
         env:
           ARTIFACT_ID: ${{ needs.prepare_review.outputs.artifact_id_out }}
 
-      - name: 解压 Artifact 并设置所有 APK 路径
+      - name: 解压 Artifact、校验版本号并生成 SHA256SUMS.txt
         id: unzip_and_set_path
         run: |
-          ARTIFACT_ZIP_FILE=${{ steps.download_artifact.outputs.zip_file }}          
-          
+          ARTIFACT_ZIP_FILE=${{ steps.download_artifact.outputs.zip_file }}
+          RELEASE_TAG="${{ steps.compute_names.outputs.release_tag }}"
+          EXPECTED_VER="${RELEASE_TAG#v}"
+
           echo "开始解压文件：$ARTIFACT_ZIP_FILE"
           mkdir -p artifacts/
-          unzip -o $ARTIFACT_ZIP_FILE -d ./artifacts/
-          
-          ALL_APKS_PATH='./artifacts/*.apk'
-          
-          echo "设置文件上传路径（通配符）：$ALL_APKS_PATH"
-          echo "artifact_path=$ALL_APKS_PATH" >> $GITHUB_OUTPUT
+          unzip -o "$ARTIFACT_ZIP_FILE" -d ./artifacts/
+
+          # 校验构建产物的 APK 文件名与发布版本号一致，避免回退直链 404 或更新死循环
+          if ! ls ./artifacts/nanxinshiguang-v"${EXPECTED_VER}"-*-release.apk >/dev/null 2>&1; then
+            echo "严重错误：构建产物中未找到匹配版本 v${EXPECTED_VER} 的 Release APK！"
+            ls -la ./artifacts/
+            exit 1
+          fi
+
+          # 生成 SHA256SUMS.txt 随 Release 一起发布（同时兼容 GitHub 与 Gitee 客户端校验）
+          (
+            cd ./artifacts
+            sha256sum *.apk > SHA256SUMS.txt
+            cat SHA256SUMS.txt
+          )
+
+          {
+            echo "artifact_path<<EOF"
+            echo "./artifacts/*.apk"
+            echo "./artifacts/SHA256SUMS.txt"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
 
       - name: 创建 GitHub Release (默认 Draft)
         uses: softprops/action-gh-release@v2

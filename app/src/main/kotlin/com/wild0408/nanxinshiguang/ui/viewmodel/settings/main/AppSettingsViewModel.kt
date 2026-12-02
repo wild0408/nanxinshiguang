@@ -9,8 +9,12 @@ import com.wild0408.nanxinshiguang.data.db.main.CourseTableConfig
 import com.wild0408.nanxinshiguang.data.model.AppSettingsModel
 import com.wild0408.nanxinshiguang.data.model.AppThemeMode
 import com.wild0408.nanxinshiguang.data.model.StartScreen
+import com.wild0408.nanxinshiguang.data.model.UpdateSource
 import com.wild0408.nanxinshiguang.data.repository.AppSettingsRepository
 import com.wild0408.nanxinshiguang.tool.AppStartupPreloader
+import com.wild0408.nanxinshiguang.tool.UpdateCoordinator
+import com.wild0408.nanxinshiguang.tool.UpdateDownloadState
+import com.wild0408.nanxinshiguang.tool.UpdateStatus
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -41,7 +45,13 @@ data class SettingsUiState(
 class SettingsViewModel(
     private val appSettingsRepository: AppSettingsRepository,
     private val startupPreloader: AppStartupPreloader,
+    private val updateCoordinator: UpdateCoordinator,
 ) : ViewModel() {
+
+    val updateStatus: StateFlow<UpdateStatus> = updateCoordinator.updateStatus
+    val updateDownloadState: StateFlow<UpdateDownloadState> = updateCoordinator.downloadState
+    val autoPromptUpdate: StateFlow<UpdateStatus.Found?> = updateCoordinator.autoPromptUpdate
+    val badgeUpdate: StateFlow<UpdateStatus.Found?> = updateCoordinator.badgeUpdate
 
     // 1. 基础配置流 (DataStore)
     private val appSettingsFlow = appSettingsRepository.getAppSettings()
@@ -257,5 +267,53 @@ class SettingsViewModel(
             val updatedSettings = currentSettings.copy(developerModeEnabled = enabled)
             appSettingsRepository.insertOrUpdateAppSettings(updatedSettings)
         }
+    }
+
+    /**
+     * 切换软件检查更新渠道（Gitee / GitHub）
+     */
+    fun onUpdateSourceChanged(source: UpdateSource) {
+        updateCoordinator.onUpdateSourceChanged(source)
+    }
+
+    /**
+     * 切换启动时自动检查更新开关
+     */
+    fun onAutoCheckUpdateEnabledChanged(enabled: Boolean) {
+        updateCoordinator.onAutoCheckEnabledChanged(enabled)
+    }
+
+    /**
+     * 手动检查软件更新
+     */
+    fun checkForUpdate(currentVersionName: String) {
+        updateCoordinator.checkManually(currentVersionName)
+    }
+
+    /**
+     * 应用内流式下载安装包并执行 SHA-256 与 APK 包体完整性校验。
+     */
+    fun startUpdateDownload(found: UpdateStatus.Found, forceRedownload: Boolean = false) {
+        updateCoordinator.startDownload(found = found, forceRedownload = forceRedownload)
+    }
+
+    /** 取消当前进行中的下载（保留断点临时文件便于下次续传）。 */
+    fun cancelUpdateDownload() {
+        updateCoordinator.cancelDownload()
+    }
+
+    /** 关闭启动自动弹窗（保留红点提醒）。 */
+    fun dismissAutoPromptUpdate() {
+        updateCoordinator.dismissAutoPrompt()
+    }
+
+    /** 忽略指定版本（关闭弹窗并清除红点，直到有更新的版本发布）。 */
+    fun ignoreUpdateVersion(versionName: String) {
+        updateCoordinator.ignoreVersion(versionName)
+    }
+
+    /** 重置一次性提示态（例如消费 Latest 提示后） */
+    fun acknowledgeLatestUpdate() {
+        updateCoordinator.acknowledgeLatest()
     }
 }

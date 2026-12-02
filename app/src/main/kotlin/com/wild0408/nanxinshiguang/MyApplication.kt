@@ -13,6 +13,7 @@ import com.wild0408.nanxinshiguang.service.notification.NotificationChannels
 import com.wild0408.nanxinshiguang.service.notification.ScheduleMaintenanceWorker
 import com.wild0408.nanxinshiguang.tool.AppStartupPreloader
 import com.wild0408.nanxinshiguang.tool.AppStrings
+import com.wild0408.nanxinshiguang.tool.UpdateApkInstaller
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -66,6 +67,7 @@ class MyApplication : Application(), Configuration.Provider {
 
         // 在后台协程恢复周期维护与公告订阅任务，避免主线程同步读 bulletin_state_v1.json 拖慢冷启动
         appScope.launch {
+            UpdateApkInstaller.cleanupStaleApks(this@MyApplication, BuildConfig.VERSION_NAME)
             ScheduleMaintenanceWorker.ensurePeriodic(this@MyApplication)
             val bulletinConfig = get<BulletinRepository>().subscription.value
             BulletinNotificationScheduler.syncSchedule(

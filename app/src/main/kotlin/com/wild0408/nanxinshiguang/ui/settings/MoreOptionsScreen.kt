@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -34,15 +33,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,24 +47,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
-import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haooz.nexioui.arrowpreference.ArrowPreference
-import androidx.compose.foundation.layout.fillMaxHeight
-import com.haooz.nexioui.blurbottomsheet.BlurBottomSheet
-import com.haooz.nexioui.blurbottomsheet.LocalBlurBottomSheetContentExpanded
-import com.haooz.nexioui.blurbottomsheet.LocalSheetContentBackdrop
-import com.haooz.nexioui.blurbottomsheet.LocalSheetTopBarMaterial
 import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.extended.Close
-import com.haooz.nexioui.iconbutton.IconButton
+import com.haooz.nexioui.dropdown.DropdownEntry
+import com.haooz.nexioui.dropdown.DropdownItem
 import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.switchpreference.SwitchPreference
@@ -76,17 +67,18 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.wild0408.nanxinshiguang.BuildConfig
 import com.wild0408.nanxinshiguang.Destination
 import com.wild0408.nanxinshiguang.R
-import com.wild0408.nanxinshiguang.tool.UpdateChecker
+import com.wild0408.nanxinshiguang.data.model.UpdateSource
+import com.wild0408.nanxinshiguang.tool.UpdateChannelSpec
+import com.wild0408.nanxinshiguang.tool.UpdateDownloadState
 import com.wild0408.nanxinshiguang.tool.UpdateStatus
 import com.wild0408.nanxinshiguang.ui.components.DocumentPageScaffold
-import com.wild0408.nanxinshiguang.ui.components.NexioTextButton
+import com.wild0408.nanxinshiguang.ui.components.OverlayDropdownMenu
 import com.wild0408.nanxinshiguang.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.ui.components.pressSpringClickable
 import com.wild0408.nanxinshiguang.ui.viewmodel.settings.main.SettingsViewModel
-import kotlinx.coroutines.launch
-import org.koin.compose.koinInject
 
 private const val REPO_URL = "https://github.com/wild0408/nanxinshiguang"
+private const val GITEE_REPO_URL = "https://gitee.com/anonymous-001/nanxinshiguang"
 private const val ISSUES_URL = "https://github.com/wild0408/nanxinshiguang/issues"
 private const val UPSTREAM_URL = "https://github.com/ShiGuangSchedule/shiguangschedule"
 private const val NEXIOUI_URL = "https://github.com/HaoZai000/NexioUI"
@@ -99,12 +91,48 @@ fun MoreOptionsScreen(
     viewModel: SettingsViewModel,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val updateChecker: UpdateChecker = koinInject()
+    val updateStatus by viewModel.updateStatus.collectAsStateWithLifecycle()
+    val downloadState by viewModel.updateDownloadState.collectAsStateWithLifecycle()
+    val updateSource = uiState.appSettings.updateSource
+    val channelSpec = remember(updateSource) { UpdateChannelSpec.forSource(updateSource) }
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val triggerApkInstall = rememberApkInstallerTrigger()
     var tapCount by remember { mutableIntStateOf(0) }
-    var checkingUpdate by remember { mutableStateOf(false) }
-    var foundUpdate by remember { mutableStateOf<UpdateStatus.Found?>(null) }
+    var showUpdateSheet by remember { mutableStateOf(false) }
+    var pendingManualOpen by remember { mutableStateOf(false) }
+    var autoInstallOnReady by remember { mutableStateOf(false) }
+
+    LaunchedEffect(updateStatus) {
+        when (val status = updateStatus) {
+            is UpdateStatus.Found -> {
+                if (pendingManualOpen) {
+                    pendingManualOpen = false
+                    showUpdateSheet = true
+                }
+            }
+            is UpdateStatus.Latest -> {
+                pendingManualOpen = false
+                val spec = UpdateChannelSpec.forSource(status.source)
+                ToastManager.show("当前已是最新版本（v${BuildConfig.VERSION_NAME} · ${spec.displayName}）")
+                viewModel.acknowledgeLatestUpdate()
+            }
+            is UpdateStatus.Error -> {
+                pendingManualOpen = false
+                ToastManager.show("${UpdateChannelSpec.forSource(status.source).displayName} 检查更新失败")
+            }
+            else -> Unit
+        }
+    }
+
+    LaunchedEffect(downloadState) {
+        val ready = downloadState as? UpdateDownloadState.ReadyToInstall
+        if (ready != null && autoInstallOnReady) {
+            autoInstallOnReady = false
+            triggerApkInstall(ready.apkFilePath)
+        } else if (downloadState is UpdateDownloadState.Failed) {
+            autoInstallOnReady = false
+        }
+    }
 
     fun openExternalUrl(url: String) {
         runCatching {
@@ -146,7 +174,7 @@ fun MoreOptionsScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 26.dp),
+                            .padding(horizontal = 20.dp, vertical = 24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         val appIconBitmap = remember(context) {
@@ -158,7 +186,7 @@ fun MoreOptionsScreen(
                         }
                         Box(
                             modifier = Modifier
-                                .size(78.dp)
+                                .size(76.dp)
                                 .clip(RoundedCornerShape(22.dp))
                                 .background(NexioTheme.colorScheme.surfaceContainer)
                                 .pressSpringClickable(
@@ -207,7 +235,7 @@ fun MoreOptionsScreen(
                             color = NexioTheme.colorScheme.onSurface,
                         )
 
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(5.dp))
 
                         NexioText(
                             text = "面向南京信息工程大学（NUIST）的课表与校园信息工具",
@@ -224,7 +252,7 @@ fun MoreOptionsScreen(
                         ) {
                             AboutMetaPill(
                                 text = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                                highlight = true,
+                                highlight = updateStatus !is UpdateStatus.Found,
                                 onClick = {
                                     copyText(
                                         label = "version",
@@ -233,6 +261,13 @@ fun MoreOptionsScreen(
                                     )
                                 },
                             )
+                            (updateStatus as? UpdateStatus.Found)?.let { found ->
+                                AboutMetaPill(
+                                    text = "新版本 ${found.versionName} ↑",
+                                    highlight = true,
+                                    onClick = { showUpdateSheet = true },
+                                )
+                            }
                             AboutMetaPill(text = "Apache-2.0")
                             AboutMetaPill(text = "Android ${Build.VERSION.RELEASE}")
                         }
@@ -240,31 +275,96 @@ fun MoreOptionsScreen(
                 }
             }
 
-            // 2. 版本与社区反馈
-            item(key = "version_and_community") {
-                SmallTitle(text = "版本与反馈")
+            // 2. 软件更新（独立分组，内嵌实时状态横幅）
+            item(key = "software_update") {
+                val isDownloadBusy = downloadState is UpdateDownloadState.Downloading ||
+                    downloadState is UpdateDownloadState.Verifying
+                val hasBanner = updateStatus is UpdateStatus.Found ||
+                    updateStatus is UpdateStatus.Error ||
+                    downloadState is UpdateDownloadState.Downloading ||
+                    downloadState is UpdateDownloadState.ReadyToInstall
+
+                SmallTitle(text = "软件更新")
                 Card(modifier = Modifier.fillMaxWidth()) {
+                    AnimatedVisibility(
+                        visible = hasBanner,
+                        enter = fadeIn(tween(180)) + expandVertically(),
+                        exit = fadeOut(tween(120)) + shrinkVertically(),
+                    ) {
+                        Column {
+                            UpdateInlineStatusBanner(
+                                updateStatus = updateStatus,
+                                downloadState = downloadState,
+                                onOpenSheet = { showUpdateSheet = true },
+                                onInstallApk = { triggerApkInstall(it) },
+                                onOpenFallbackUrl = { openExternalUrl(it) },
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                                    .height(0.5.dp)
+                                    .background(NexioTheme.colorScheme.outline.copy(alpha = 0.16f)),
+                            )
+                        }
+                    }
+
+                    SwitchPreference(
+                        checked = uiState.appSettings.autoCheckUpdateEnabled,
+                        onCheckedChange = viewModel::onAutoCheckUpdateEnabledChanged,
+                        title = stringResource(R.string.item_auto_check_update),
+                        summary = "启动时每 24 小时静默检查新版本并提示",
+                    )
+                    OverlayDropdownMenu(
+                        title = stringResource(R.string.item_update_source),
+                        summary = when (updateSource) {
+                            UpdateSource.GITEE -> "国内直连稳定（推荐）"
+                            UpdateSource.GITHUB -> "GitHub 官方发布源"
+                        },
+                        enabled = updateStatus !is UpdateStatus.Checking && !isDownloadBusy,
+                        entry = DropdownEntry(
+                            items = UpdateSource.entries.map { source ->
+                                DropdownItem(
+                                    text = stringResource(source.labelRes),
+                                    selected = updateSource == source,
+                                    onClick = { viewModel.onUpdateSourceChanged(source) },
+                                )
+                            },
+                        ),
+                    )
                     ArrowPreference(
                         title = stringResource(R.string.action_check_update),
-                        summary = if (checkingUpdate) stringResource(R.string.status_loading) else "检查 GitHub Releases 最新版本",
-                        enabled = !checkingUpdate,
+                        summary = when {
+                            updateStatus is UpdateStatus.Checking -> "正在通过 ${channelSpec.displayName} 检查更新…"
+                            downloadState is UpdateDownloadState.Verifying -> "正在校验安装包 SHA-256…"
+                            updateStatus is UpdateStatus.Found -> "已发现 ${(updateStatus as UpdateStatus.Found).versionName} · 轻触打开更新面板"
+                            else -> "当前 v${BuildConfig.VERSION_NAME} · 通过 ${channelSpec.displayName} 检查"
+                        },
+                        enabled = updateStatus !is UpdateStatus.Checking,
                         onClick = {
-                            checkingUpdate = true
-                            scope.launch {
-                                val result = updateChecker.checkUpdate(currentVersionName = BuildConfig.VERSION_NAME)
-                                checkingUpdate = false
-                                when (result) {
-                                    is UpdateStatus.Found -> foundUpdate = result
-                                    is UpdateStatus.Latest -> ToastManager.show("当前已是最新版本（v${BuildConfig.VERSION_NAME}）")
-                                    is UpdateStatus.Error -> ToastManager.show(result.message)
-                                    else -> Unit
-                                }
+                            if (updateStatus is UpdateStatus.Found) {
+                                showUpdateSheet = true
+                            } else {
+                                pendingManualOpen = true
+                                viewModel.checkForUpdate(currentVersionName = BuildConfig.VERSION_NAME)
                             }
                         },
                     )
+                }
+            }
+
+            // 3. 仓库与反馈
+            item(key = "community_and_feedback") {
+                SmallTitle(text = "仓库与反馈")
+                Card(modifier = Modifier.fillMaxWidth()) {
                     ArrowPreference(
-                        title = "GitHub 仓库",
-                        summary = "wild0408/nanxinshiguang",
+                        title = "Gitee 镜像仓库",
+                        summary = UpdateChannelSpec.GITEE.repoPath,
+                        onClick = { openExternalUrl(GITEE_REPO_URL) },
+                    )
+                    ArrowPreference(
+                        title = "GitHub 开源仓库",
+                        summary = UpdateChannelSpec.GITHUB.repoPath,
                         onClick = { openExternalUrl(REPO_URL) },
                     )
                     ArrowPreference(
@@ -289,7 +389,7 @@ fun MoreOptionsScreen(
                 }
             }
 
-            // 3. 开源与致谢（Apache-2.0 NOTICE）
+            // 4. 开源与致谢（Apache-2.0 NOTICE）
             item(key = "open_source_credits") {
                 SmallTitle(text = "开源与致谢")
                 Card(modifier = Modifier.fillMaxWidth()) {
@@ -311,7 +411,7 @@ fun MoreOptionsScreen(
                 }
             }
 
-            // 4. 隐私与免责声明
+            // 5. 隐私与免责声明
             item(key = "privacy_and_disclaimer") {
                 SmallTitle(text = "隐私与声明")
                 Card(modifier = Modifier.fillMaxWidth()) {
@@ -339,7 +439,7 @@ fun MoreOptionsScreen(
                 }
             }
 
-            // 5. 开发者选项（渐进披露）
+            // 6. 开发者选项（渐进披露）
             item(key = "dev_mode") {
                 AnimatedVisibility(
                     visible = uiState.appSettings.developerModeEnabled,
@@ -381,92 +481,34 @@ fun MoreOptionsScreen(
         }
     }
 
-    // 发现新版本底部弹窗
-    val update = foundUpdate
-    BlurBottomSheet(
-        show = update != null,
-        title = if (update != null) "发现新版本 ${update.versionName}" else "版本更新",
-        dimBackground = true,
-        onDismissRequest = { foundUpdate = null },
-        startAction = {
-            val backdrop = LocalSheetContentBackdrop.current
-            val material = LocalSheetTopBarMaterial.current
-            if (backdrop != null) {
-                IconButton(
-                    onClick = { foundUpdate = null },
-                    backdrop = backdrop,
-                    icon = NexioIcons.Close,
-                    contentDescription = stringResource(R.string.action_close),
-                    backdropAlpha = material.backdropAlpha,
-                    shadowAlpha = material.shadowAlpha,
-                    modifier = Modifier.padding(start = 16.dp),
-                )
+    // 发现新版本底部弹窗（固定底部操作坞 + 结构化更新日志）
+    val update = updateStatus as? UpdateStatus.Found
+    UpdateFoundBottomSheet(
+        show = showUpdateSheet,
+        update = update,
+        downloadState = downloadState,
+        statusBarTop = statusBarTop,
+        navBarBottom = navBarBottom,
+        onDismiss = { showUpdateSheet = false },
+        onStartDownload = { forceRedownload ->
+            if (update != null) {
+                autoInstallOnReady = true
+                viewModel.startUpdateDownload(update, forceRedownload = forceRedownload)
             }
         },
-    ) {
-        if (update != null) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(
-                        if (LocalBlurBottomSheetContentExpanded.current) Modifier.fillMaxHeight()
-                        else Modifier,
-                    )
-                    .overScrollVertical()
-                    .verticalScroll(rememberScrollState())
-                    .padding(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = 80.dp,
-                        bottom = statusBarTop + navBarBottom + 36.dp,
-                    ),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            NexioText(
-                                text = "更新日志",
-                                style = NexioTheme.textStyles.body1,
-                                fontWeight = FontWeight.SemiBold,
-                                color = NexioTheme.colorScheme.onSurface,
-                            )
-                            NexioText(
-                                text = "v${BuildConfig.VERSION_NAME} → ${update.versionName}",
-                                style = NexioTheme.textStyles.footnote1,
-                                fontWeight = FontWeight.Medium,
-                                color = NexioTheme.colorScheme.primary,
-                            )
-                        }
-                        NexioText(
-                            text = update.changelog.ifBlank { "包含体验优化与问题修复。" },
-                            style = NexioTheme.textStyles.body2,
-                            color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
-                }
-                NexioTextButton(
-                    text = if (update.isDirectDownload) "前往下载安装包" else "前往 GitHub Releases",
-                    primary = true,
-                    onClick = {
-                        val url = update.targetUrl
-                        foundUpdate = null
-                        if (url.isNotBlank()) openExternalUrl(url)
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-    }
+        onCancelDownload = {
+            autoInstallOnReady = false
+            viewModel.cancelUpdateDownload()
+        },
+        onInstallApk = { triggerApkInstall(it) },
+        onOpenUrl = { openExternalUrl(it) },
+        onCopyText = { label, text, toast -> copyText(label, text, toast) },
+        onIgnoreVersion = { version ->
+            showUpdateSheet = false
+            viewModel.ignoreUpdateVersion(version)
+            ToastManager.show("已忽略 $version")
+        },
+    )
 }
 
 @Composable

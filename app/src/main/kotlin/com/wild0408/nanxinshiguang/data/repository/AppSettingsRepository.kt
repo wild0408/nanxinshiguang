@@ -106,6 +106,54 @@ class AppSettingsRepository(
             prefs[AppSettingsModel.KEY_LAST_SCHEDULE_AUTO_SYNC_DATE] = newSettings.lastScheduleAutoSyncDate
             prefs[AppSettingsModel.KEY_WALLPAPER_DIM_ALPHA] = newSettings.wallpaperDimAlpha.coerceIn(0f, 0.75f)
             prefs[AppSettingsModel.KEY_WALLPAPER_BLUR_DP] = newSettings.wallpaperBlurDp.coerceIn(0f, 24f)
+            prefs[AppSettingsModel.KEY_UPDATE_SOURCE] = newSettings.updateSource.value
+            prefs[AppSettingsModel.KEY_AUTO_CHECK_UPDATE_ENABLED] = newSettings.autoCheckUpdateEnabled
+            prefs[AppSettingsModel.KEY_LAST_AUTO_UPDATE_CHECK_AT_MS] = newSettings.lastAutoUpdateCheckAtMs
+            prefs[AppSettingsModel.KEY_IGNORED_UPDATE_VERSION] = newSettings.ignoredUpdateVersion
+            prefs[AppSettingsModel.KEY_LAST_PROMPTED_UPDATE_VERSION] = newSettings.lastPromptedUpdateVersion
+            prefs[AppSettingsModel.KEY_CACHED_FOUND_UPDATE_JSON] = newSettings.cachedFoundUpdateJson
+        }
+    }
+
+    /** 原子更新软件检查更新渠道（Gitee / GitHub）。 */
+    suspend fun setUpdateSource(source: com.wild0408.nanxinshiguang.data.model.UpdateSource) {
+        dataStore.edit { prefs ->
+            prefs[AppSettingsModel.KEY_UPDATE_SOURCE] = source.value
+        }
+    }
+
+    /** 原子更新启动自动检查更新开关。 */
+    suspend fun setAutoCheckUpdateEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[AppSettingsModel.KEY_AUTO_CHECK_UPDATE_ENABLED] = enabled
+        }
+    }
+
+    /** 原子记录最近一次自动检查更新成功时间戳（毫秒）。 */
+    suspend fun updateLastAutoUpdateCheckAtMs(timestampMs: Long) {
+        dataStore.edit { prefs ->
+            prefs[AppSettingsModel.KEY_LAST_AUTO_UPDATE_CHECK_AT_MS] = timestampMs
+        }
+    }
+
+    /** 原子记录用户忽略的远端版本号。 */
+    suspend fun setIgnoredUpdateVersion(versionName: String) {
+        dataStore.edit { prefs ->
+            prefs[AppSettingsModel.KEY_IGNORED_UPDATE_VERSION] = versionName
+        }
+    }
+
+    /** 原子记录已自动弹出提示过的远端版本号。 */
+    suspend fun setLastPromptedUpdateVersion(versionName: String) {
+        dataStore.edit { prefs ->
+            prefs[AppSettingsModel.KEY_LAST_PROMPTED_UPDATE_VERSION] = versionName
+        }
+    }
+
+    /** 原子持久化已发现的新版本缓存 JSON（为空表示清除）。 */
+    suspend fun setCachedFoundUpdateJson(json: String) {
+        dataStore.edit { prefs ->
+            prefs[AppSettingsModel.KEY_CACHED_FOUND_UPDATE_JSON] = json
         }
     }
 

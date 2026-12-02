@@ -2,4 +2,5 @@
 <paths>
     <cache-path name="share_temp_files" path="share_temp/" />
     <cache-path name="bulletin_attachments" path="bulletin_attachments/" />
+    <cache-path name="apk_updates" path="apk_updates/" />
 </paths>

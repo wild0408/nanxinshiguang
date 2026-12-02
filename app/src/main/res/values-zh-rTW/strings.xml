@@ -723,6 +723,10 @@
     <string name="action_more">更多</string>
     <string name="action_back_to_current_week">返回本週</string>
     <string name="action_check_update">檢查更新</string>
+    <string name="item_update_source">更新管道</string>
+    <string name="item_auto_check_update">自動檢查更新</string>
+    <string name="update_source_gitee">Gitee</string>
+    <string name="update_source_github">GitHub</string>
     <string name="nexio_material_section">液態玻璃材質（SoftGlass）</string>
     <string name="nexio_material_level">材質檔位</string>
     <string name="nexio_material_level_summary">控制頂欄、底欄、卡片與彈層的模糊與折射效果</string>

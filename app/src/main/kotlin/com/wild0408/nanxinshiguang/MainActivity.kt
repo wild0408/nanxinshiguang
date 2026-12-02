@@ -7,6 +7,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import com.wild0408.nanxinshiguang.data.portal.DailyScheduleAutoSync
 import com.wild0408.nanxinshiguang.service.BulletinNotificationScheduler
+import com.wild0408.nanxinshiguang.tool.UpdateCoordinator
 import com.wild0408.nanxinshiguang.ui.NanxinApp
 import com.wild0408.nanxinshiguang.widget.electricity.ElectricityWidgetRenderer
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,6 +17,7 @@ class MainActivity : AppCompatActivity() {
 
     private val targetDestinationFlow = MutableStateFlow<Destination?>(null)
     private val dailyScheduleAutoSync: DailyScheduleAutoSync by inject()
+    private val updateCoordinator: UpdateCoordinator by inject()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -34,6 +36,7 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         dailyScheduleAutoSync.triggerIfDue()
+        updateCoordinator.triggerAutoCheckIfDue(BuildConfig.VERSION_NAME)
     }
 
     override fun onNewIntent(intent: Intent) {

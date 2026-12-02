@@ -68,6 +68,23 @@ enum class AppThemeMode(val value: String, @StringRes val labelRes: Int) {
 }
 
 /**
+ * 软件更新检查渠道枚举
+ */
+enum class UpdateSource(val value: String, @StringRes val labelRes: Int) {
+    /** Gitee 渠道（国内直连稳定） */
+    GITEE("GITEE", R.string.update_source_gitee),
+
+    /** GitHub 渠道 */
+    GITHUB("GITHUB", R.string.update_source_github);
+
+    companion object {
+        fun fromString(value: String?): UpdateSource {
+            return entries.find { it.value == value } ?: GITEE
+        }
+    }
+}
+
+/**
  * 应用全局设置业务模型（DataStore 专用）
  */
 data class AppSettingsModel(
@@ -101,6 +118,18 @@ data class AppSettingsModel(
     val wallpaperDimAlpha: Float = 0.22f,
     /** 课表壁纸高斯模糊半径（0f..24f dp） */
     val wallpaperBlurDp: Float = 0f,
+    /** 软件检查更新渠道（Gitee / GitHub） */
+    val updateSource: UpdateSource = UpdateSource.GITEE,
+    /** 是否在启动应用时低频自动检查更新 */
+    val autoCheckUpdateEnabled: Boolean = true,
+    /** 上次自动检查更新成功的时间戳（毫秒） */
+    val lastAutoUpdateCheckAtMs: Long = 0L,
+    /** 用户选择忽略的远端版本号（不弹窗且不显示红点） */
+    val ignoredUpdateVersion: String = "",
+    /** 已自动弹出过更新面板的远端版本号（避免同版本重复打断，但保留红点） */
+    val lastPromptedUpdateVersion: String = "",
+    /** 持久化缓存的已发现新版本 JSON（用于冷重启后立即恢复红点与更新详情） */
+    val cachedFoundUpdateJson: String = "",
 ) {
     companion object {
         val KEY_CURRENT_COURSE_TABLE_ID = stringPreferencesKey("current_course_table_id")
@@ -125,6 +154,12 @@ data class AppSettingsModel(
         val KEY_LAST_SCHEDULE_AUTO_SYNC_DATE = stringPreferencesKey("last_schedule_auto_sync_date")
         val KEY_WALLPAPER_DIM_ALPHA = floatPreferencesKey("wallpaper_dim_alpha")
         val KEY_WALLPAPER_BLUR_DP = floatPreferencesKey("wallpaper_blur_dp")
+        val KEY_UPDATE_SOURCE = stringPreferencesKey("update_source")
+        val KEY_AUTO_CHECK_UPDATE_ENABLED = booleanPreferencesKey("auto_check_update_enabled")
+        val KEY_LAST_AUTO_UPDATE_CHECK_AT_MS = longPreferencesKey("last_auto_update_check_at_ms")
+        val KEY_IGNORED_UPDATE_VERSION = stringPreferencesKey("ignored_update_version")
+        val KEY_LAST_PROMPTED_UPDATE_VERSION = stringPreferencesKey("last_prompted_update_version")
+        val KEY_CACHED_FOUND_UPDATE_JSON = stringPreferencesKey("cached_found_update_json")
 
         fun fromPreferences(prefs: Preferences, fallbackTableId: String): AppSettingsModel {
             val d = AppSettingsModel()
@@ -153,6 +188,12 @@ data class AppSettingsModel(
                 lastScheduleAutoSyncDate = prefs[KEY_LAST_SCHEDULE_AUTO_SYNC_DATE] ?: d.lastScheduleAutoSyncDate,
                 wallpaperDimAlpha = (prefs[KEY_WALLPAPER_DIM_ALPHA] ?: d.wallpaperDimAlpha).coerceIn(0f, 0.75f),
                 wallpaperBlurDp = (prefs[KEY_WALLPAPER_BLUR_DP] ?: d.wallpaperBlurDp).coerceIn(0f, 24f),
+                updateSource = prefs[KEY_UPDATE_SOURCE]?.let { UpdateSource.fromString(it) } ?: d.updateSource,
+                autoCheckUpdateEnabled = prefs[KEY_AUTO_CHECK_UPDATE_ENABLED] ?: d.autoCheckUpdateEnabled,
+                lastAutoUpdateCheckAtMs = prefs[KEY_LAST_AUTO_UPDATE_CHECK_AT_MS] ?: d.lastAutoUpdateCheckAtMs,
+                ignoredUpdateVersion = prefs[KEY_IGNORED_UPDATE_VERSION] ?: d.ignoredUpdateVersion,
+                lastPromptedUpdateVersion = prefs[KEY_LAST_PROMPTED_UPDATE_VERSION] ?: d.lastPromptedUpdateVersion,
+                cachedFoundUpdateJson = prefs[KEY_CACHED_FOUND_UPDATE_JSON] ?: d.cachedFoundUpdateJson,
             )
         }
     }
