@@ -105,7 +105,7 @@ fun OnboardingHost(
     onMaterialLevelChanged: (NexioMaterialLevel) -> Unit,
     onThemeModeChanged: (AppThemeMode) -> Unit,
     onEnableReminder: () -> Unit,
-    onRequestEnterHome: () -> Unit,
+    onRequestEnterHome: (playFinale: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val syncer: OnboardingBackgroundSyncer = koinInject()
@@ -278,7 +278,7 @@ fun OnboardingHost(
                             hapticOnClick = true,
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                onRequestEnterHome()
+                                onRequestEnterHome(false)
                             },
                         )
                         .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -385,7 +385,7 @@ fun OnboardingHost(
                                                     )
                                                 }
                                             } else {
-                                                onRequestEnterHome()
+                                                onRequestEnterHome(true)
                                             }
                                         }
                                     }

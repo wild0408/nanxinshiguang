@@ -48,6 +48,8 @@ import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.wild0408.nanxinshiguang.Destination
 import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.data.model.StartScreen
+import com.wild0408.nanxinshiguang.data.portal.OnboardingBackgroundSyncer
+import com.wild0408.nanxinshiguang.data.repository.PortalCredentialRepository
 import com.wild0408.nanxinshiguang.tool.UpdateDownloadState
 import com.wild0408.nanxinshiguang.ui.components.AppBottomBar
 import com.wild0408.nanxinshiguang.ui.components.HorizontalPageSwitch
@@ -59,8 +61,10 @@ import com.wild0408.nanxinshiguang.ui.navigation.LocalAppRouter
 import com.wild0408.nanxinshiguang.ui.navigation.MainLayerTransition
 import com.wild0408.nanxinshiguang.ui.navigation.rememberAppRouter
 import com.wild0408.nanxinshiguang.ui.navigation.rememberNavTransitionState
+import com.wild0408.nanxinshiguang.ui.onboarding.OnboardingFinaleOverlay
 import com.wild0408.nanxinshiguang.ui.onboarding.OnboardingHost
 import com.wild0408.nanxinshiguang.ui.onboarding.OnboardingMotion
+import org.koin.compose.koinInject
 import com.wild0408.nanxinshiguang.ui.schedule.TodayScheduleScreen
 import com.wild0408.nanxinshiguang.ui.schedule.WeeklyScheduleScreen
 import com.wild0408.nanxinshiguang.ui.service.ServiceScreen
@@ -93,17 +97,41 @@ fun NanxinApp(
     val needsOnboarding = uiState.isReady && (!uiState.appSettings.hasCompletedOnboarding || replayOnboarding)
     var showOnboardingOverlay by remember { mutableStateOf(false) }
     var onboardingExiting by remember { mutableStateOf(false) }
-    // 三段式首页立体进场动画进度：常态恒为 1f（零开销），引导退场时按节拍依次展开
+    var showFinaleOverlay by remember { mutableStateOf(false) }
+    // 三段式首页立体进场动画进度：常态恒为 1f（零开销），引导退场/传送门展开时按节拍依次展开
     val homeContentReveal = remember { Animatable(1f) }
     val bottomBarReveal = remember { Animatable(1f) }
     val haptic = LocalHapticFeedback.current
+    val onboardingSyncer: OnboardingBackgroundSyncer = koinInject()
+    val portalCredentialRepo: PortalCredentialRepository = koinInject()
+    val onboardingSyncSnap by onboardingSyncer.snapshot.collectAsStateWithLifecycle()
+    val portalProfile by portalCredentialRepo.profile.collectAsStateWithLifecycle()
 
     LaunchedEffect(needsOnboarding) {
-        if (needsOnboarding && !showOnboardingOverlay) {
+        if (needsOnboarding && !showOnboardingOverlay && !showFinaleOverlay) {
             onboardingExiting = false
             homeContentReveal.snapTo(0f)
             bottomBarReveal.snapTo(0f)
             showOnboardingOverlay = true
+        }
+    }
+
+    fun triggerHomeThreeBeatArrival() {
+        appScope.launch {
+            launch {
+                homeContentReveal.animateTo(
+                    targetValue = 1f,
+                    animationSpec = OnboardingMotion.HomeArrivalSpring,
+                )
+            }
+            launch {
+                delay(150L)
+                bottomBarReveal.animateTo(
+                    targetValue = 1f,
+                    animationSpec = OnboardingMotion.BottomBarPopSpring,
+                )
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
         }
     }
 
@@ -170,7 +198,7 @@ fun NanxinApp(
                             .fillMaxSize()
                             .graphicsLayer {
                                 val p = homeContentReveal.value
-                                if (showOnboardingOverlay || p < 0.999f) {
+                                if (showOnboardingOverlay || showFinaleOverlay || p < 0.999f) {
                                     val s = 0.92f + 0.08f * p
                                     scaleX = s
                                     scaleY = s
@@ -221,7 +249,7 @@ fun NanxinApp(
                     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                     UpdateFoundBottomSheet(
-                        show = autoPromptUpdate != null && !showOnboardingOverlay,
+                        show = autoPromptUpdate != null && !showOnboardingOverlay && !showFinaleOverlay,
                         update = autoPromptUpdate,
                         downloadState = updateDownloadState,
                         statusBarTop = statusBarTop,
@@ -256,7 +284,7 @@ fun NanxinApp(
                         },
                     )
 
-                    // 一镜到底初次启动引导舞台（位于顶层，完成时执行揭幕转场进入满血主页）
+                    // 一镜到底初次启动引导舞台
                     if (showOnboardingOverlay) {
                         OnboardingHost(
                             settings = uiState.appSettings,
@@ -265,40 +293,48 @@ fun NanxinApp(
                             onMaterialLevelChanged = settingsViewModel::onMaterialLevelChanged,
                             onThemeModeChanged = settingsViewModel::onThemeModeChanged,
                             onEnableReminder = { settingsViewModel.onReminderEnabledChanged(true) },
-                            onRequestEnterHome = {
-                                if (onboardingExiting) return@OnboardingHost
+                            onRequestEnterHome = { playFinale ->
+                                if (onboardingExiting || showFinaleOverlay) return@OnboardingHost
                                 val targetTab = when (uiState.appSettings.startScreen) {
                                     StartScreen.TODAY_SCHEDULE -> Destination.TodaySchedule
                                     StartScreen.COURSE_SCHEDULE -> Destination.CourseSchedule
                                 }
                                 router.selectTab(targetTab)
                                 onboardingExiting = true
-                                appScope.launch {
-                                    // 第 1 拍（0ms）：引导层分层上掀消融
-                                    // 第 2 拍（70ms）：首页内容以圆角景深卡片舒展铺满
-                                    launch {
+                                if (playFinale) {
+                                    // 点「进入南信拾光」：衔接四核归心 + 徽标涟漪 + G2 透明传送门扩幕
+                                    showFinaleOverlay = true
+                                } else {
+                                    // 点「跳过」：保持利落直接进入三段式立体进场
+                                    appScope.launch {
                                         delay(70L)
-                                        homeContentReveal.animateTo(
-                                            targetValue = 1f,
-                                            animationSpec = OnboardingMotion.HomeArrivalSpring,
-                                        )
+                                        triggerHomeThreeBeatArrival()
+                                        delay(300L)
+                                        showOnboardingOverlay = false
+                                        onboardingExiting = false
+                                        settingsViewModel.completeOnboarding()
                                     }
-                                    // 第 3 拍（220ms）：悬浮液态玻璃底栏压轴弹性升起并轻触定格
-                                    val barJob = launch {
-                                        delay(220L)
-                                        bottomBarReveal.animateTo(
-                                            targetValue = 1f,
-                                            animationSpec = OnboardingMotion.BottomBarPopSpring,
-                                        )
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    }
-                                    // 引导帷幕完全消融后即可卸载引导层，不影响底层收尾弹簧
-                                    delay(360L)
-                                    showOnboardingOverlay = false
-                                    onboardingExiting = false
-                                    settingsViewModel.completeOnboarding()
-                                    barJob.join()
                                 }
+                            },
+                        )
+                    }
+
+                    // 终章启幕过场：四核归心 -> 徽标破光双环涟漪 -> G2 真透明传送门扩幕 -> 接力首页立体进场
+                    if (showFinaleOverlay) {
+                        OnboardingFinaleOverlay(
+                            userName = onboardingSyncSnap.userName ?: portalProfile?.name,
+                            courseCount = onboardingSyncSnap.courseCount,
+                            onCurtainOpaque = {
+                                // 终章幕布已完全盖稳，安全卸载静态引导层，为透明传送门直露底层主页让道
+                                showOnboardingOverlay = false
+                                onboardingExiting = false
+                            },
+                            onTriggerHomeArrival = {
+                                triggerHomeThreeBeatArrival()
+                            },
+                            onFinaleComplete = {
+                                showFinaleOverlay = false
+                                settingsViewModel.completeOnboarding()
                             },
                         )
                     }
