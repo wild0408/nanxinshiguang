@@ -94,4 +94,14 @@ class DataStoreModule {
             produceFile = { filesDir / "datastore" / "academic_summary.preferences_pb" }
         )
     }
+
+    @Single
+    @Named("PocketUniAuth")
+    fun providePocketUniAuthDataStore(
+        @Named("FilesDir") filesDir: Path
+    ): DataStore<Preferences> {
+        return PreferenceDataStoreFactory.createWithPath(
+            produceFile = { filesDir / "datastore" / "pocketuni_auth.preferences_pb" }
+        )
+    }
 }

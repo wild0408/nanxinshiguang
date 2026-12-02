@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,13 +50,17 @@ import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.wild0408.nanxinshiguang.Destination
 import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.data.bulletin.BulletinItem
+import com.wild0408.nanxinshiguang.data.pocketuni.PocketUniAuthState
+import com.wild0408.nanxinshiguang.data.pocketuni.PocketUniRepository
 import com.wild0408.nanxinshiguang.data.repository.PortalBindingState
 import com.wild0408.nanxinshiguang.ui.components.MainTabScaffold
 import com.wild0408.nanxinshiguang.ui.components.pressSpringClickable
 import com.wild0408.nanxinshiguang.ui.portal.PortalQrScanBottomSheet
 import com.wild0408.nanxinshiguang.ui.viewmodel.portal.PortalAccountViewModel
 import com.wild0408.nanxinshiguang.ui.viewmodel.service.BulletinViewModel
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
+import java.util.Locale
 
 private val BoundGreen = Color(0xFF2E9E5B)
 
@@ -72,12 +77,19 @@ fun ServiceScreen(
     onNavigate: (Destination) -> Unit,
     portalViewModel: PortalAccountViewModel = koinViewModel(),
     bulletinViewModel: BulletinViewModel = koinViewModel(),
+    pocketUniRepository: PocketUniRepository = koinInject(),
 ) {
     val portalState by portalViewModel.state.collectAsStateWithLifecycle()
     val profile by portalViewModel.profile.collectAsStateWithLifecycle()
     val bulletinPreview by bulletinViewModel.previewState.collectAsStateWithLifecycle()
+    val puAuthState by pocketUniRepository.authState.collectAsStateWithLifecycle()
+    val puCreditSummary by pocketUniRepository.creditSummary.collectAsStateWithLifecycle()
     val primary = NexioTheme.colorScheme.primary
     var showQrScanSheet by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        pocketUniRepository.ensureLoaded()
+    }
 
     val serviceTiles = listOf(
         ServiceTileItem(
@@ -326,6 +338,99 @@ fun ServiceScreen(
                             }
                             NexioText(
                                 text = "羽毛球、网球、乒乓球、台球与功能室在线预约",
+                                fontSize = 12.sp,
+                                color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Icon(
+                            imageVector = NexioIcons.ChevronForward,
+                            contentDescription = null,
+                            tint = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+
+            // 2.4 PU 第二课堂全宽入口卡片（已登录时直接预览二课总分与分类学分）
+            item(key = "pocketuni_banner") {
+                val iconShape = remember { ContinuousRoundedRectangle(12.dp) }
+                val puLoggedIn = puAuthState is PocketUniAuthState.LoggedIn
+                val puBadgeText = when {
+                    puLoggedIn && puCreditSummary != null ->
+                        "${String.format(Locale.US, "%.2f", puCreditSummary!!.totalCredit)} 学分"
+                    puLoggedIn -> "已登录"
+                    else -> "口袋校园"
+                }
+                val puSubtitle = when {
+                    puLoggedIn && puCreditSummary != null ->
+                        "活动 ${String.format(Locale.US, "%.2f", puCreditSummary!!.activityCredit)} · 成果认定 ${String.format(Locale.US, "%.2f", puCreditSummary!!.applyCredit)} · 校园活动报名"
+                    puLoggedIn -> "点击查看二课学分明细与校园活动"
+                    else -> "独立账号登录，查二课学分、逛校园活动与报名"
+                }
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .pressSpringClickable(pressedScale = 0.975f) {
+                            onNavigate(Destination.PocketUni)
+                        },
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(iconShape)
+                                .background(primary.copy(alpha = 0.12f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.favorite_24px),
+                                contentDescription = "PU 第二课堂",
+                                tint = primary,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                NexioText(
+                                    text = "PU 第二课堂",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = NexioTheme.colorScheme.onSurface,
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(
+                                            if (puLoggedIn) BoundGreen.copy(alpha = 0.14f)
+                                            else primary.copy(alpha = 0.11f),
+                                        )
+                                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                                ) {
+                                    NexioText(
+                                        text = puBadgeText,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = if (puLoggedIn) BoundGreen else primary,
+                                    )
+                                }
+                            }
+                            NexioText(
+                                text = puSubtitle,
                                 fontSize = 12.sp,
                                 color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                                 maxLines = 1,
