@@ -118,6 +118,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
@@ -131,6 +132,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -157,6 +159,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp as lerpDp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
@@ -888,24 +891,33 @@ fun CampusMapScreen(
                     modifier = Modifier.weight(1f),
                     contentAlignment = Alignment.CenterEnd,
                 ) {
-                    val pillWidth by animateDpAsState(
-                        targetValue = if (searchExpanded) maxWidth else 44.dp,
+                    val pillHeight = IconButtonDefaults.ButtonHeight
+                    val expandProgress by animateFloatAsState(
+                        targetValue = if (searchExpanded) 1f else 0f,
                         animationSpec = spring(
                             dampingRatio = 0.86f,
                             stiffness = Spring.StiffnessMediumLow,
                         ),
-                        label = "search_pill_width",
+                        label = "search_pill_expand_progress",
                     )
-                    val inputAlpha by animateFloatAsState(
-                        targetValue = if (searchExpanded) 1f else 0f,
-                        animationSpec = tween(durationMillis = if (searchExpanded) 200 else 120),
-                        label = "search_input_alpha",
+                    val p = expandProgress.coerceIn(0f, 1f)
+                    val pillWidth = lerpDp(pillHeight, maxWidth, p)
+                    // 图标与叉号都绑定同一条弹簧进度：收起时输入框/叉号在前半程就原地淡出，绝不硬截断或跳位。
+                    val innerAlpha = ((p - 0.35f) / 0.65f).coerceIn(0f, 1f)
+                    val closeScale = 0.72f + 0.28f * innerAlpha
+                    // 42dp 正圆中 20dp 图标居中恰好距左 11dp，展开后平滑微调至 14dp，全程紧贴左缘跟随。
+                    val iconStartPadding = lerpDp(11.dp, 14.dp, p)
+                    val searchIconTint = lerpColor(
+                        NexioTheme.colorScheme.onSurface,
+                        NexioTheme.colorScheme.onSurfaceVariantSummary,
+                        p,
                     )
 
                     // 官方 SearchBar 同款玻璃参数：胶囊形状 + 模糊 + 软玻璃着色
-                    // drawBackdrop 按引用比较 shape / effects / onDrawSurface，lambda 必须 remember 以防展开动画每帧重录。
+                    // drawBackdrop 按引用比较 shape / effects / layerBlock / onDrawSurface，全部 remember 缓存避免动画帧重录。
                     val searchPillShape = remember { ContinuousCapsule() }
                     val searchPillShapeBlock: () -> Shape = remember(searchPillShape) { { searchPillShape } }
+                    val searchPillLayerBlock: GraphicsLayerScope.() -> Unit = remember { { alpha = 1f } }
                     val searchPillNoSurface: DrawScope.() -> Unit = remember { {} }
                     val searchGlassBlur = NexioMaterial.glassBlurDp()
                     val searchGlassEffectsOn = NexioMaterial.glassEffectsEnabled()
@@ -936,10 +948,10 @@ fun CampusMapScreen(
                         }
                     }
 
-                    Row(
+                    Box(
                         modifier = Modifier
                             .width(pillWidth)
-                            .height(44.dp)
+                            .height(pillHeight)
                             .clip(searchPillShape)
                             .then(
                                 if (NexioMaterial.isNone()) {
@@ -957,7 +969,7 @@ fun CampusMapScreen(
                                             shadow = null,
                                             shape = searchPillShapeBlock,
                                             effects = searchPillEffects,
-                                            layerBlock = { alpha = 1f },
+                                            layerBlock = searchPillLayerBlock,
                                             onDrawSurface = searchPillNoSurface,
                                         )
                                         .background(NexioTheme.colorScheme.surfaceContainer.copy(alpha = 0.10f))
@@ -972,27 +984,26 @@ fun CampusMapScreen(
                                 } else {
                                     Modifier
                                 },
-                            )
-                            .padding(horizontal = if (searchExpanded) 14.dp else 0.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = if (searchExpanded) Arrangement.Start else Arrangement.Center,
+                            ),
                     ) {
+                        // 左侧搜索图标：永久锚定在 CenterStart，随胶囊左缘同步平滑移动，收起时恰好落回正圆中心。
                         Icon(
                             imageVector = ImageVector.vectorResource(R.drawable.search_24px),
                             contentDescription = "搜索校园地点",
-                            tint = if (searchExpanded) {
-                                NexioTheme.colorScheme.onSurfaceVariantSummary
-                            } else {
-                                NexioTheme.colorScheme.onSurface
-                            },
-                            modifier = Modifier.size(20.dp),
+                            tint = searchIconTint,
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .padding(start = iconStartPadding)
+                                .size(20.dp),
                         )
-                        if (pillWidth > 96.dp) {
-                            Spacer(modifier = Modifier.width(8.dp))
+
+                        // 中间输入区与右侧叉号：透明归零后才移出组合树，且叉号固定锚定右缘 8dp，收起时原地缩放淡出不右跳。
+                        if (searchExpanded || innerAlpha > 0.01f) {
                             Box(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .alpha(inputAlpha),
+                                    .fillMaxSize()
+                                    .padding(start = 42.dp, end = 42.dp)
+                                    .graphicsLayer { alpha = innerAlpha },
                                 contentAlignment = Alignment.CenterStart,
                             ) {
                                 if (uiState.searchQuery.isEmpty()) {
@@ -1001,12 +1012,14 @@ fun CampusMapScreen(
                                         fontSize = 14.sp,
                                         color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                                         maxLines = 1,
+                                        overflow = TextOverflow.Clip,
                                     )
                                 }
                                 BasicTextField(
                                     value = uiState.searchQuery,
                                     onValueChange = viewModel::updateSearchQuery,
                                     singleLine = true,
+                                    enabled = searchExpanded,
                                     textStyle = NexioTheme.textStyles.body1.copy(
                                         fontSize = 14.sp,
                                         color = NexioTheme.colorScheme.onSurface,
@@ -1019,10 +1032,17 @@ fun CampusMapScreen(
                             }
                             Box(
                                 modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .padding(end = 8.dp)
                                     .size(28.dp)
+                                    .graphicsLayer {
+                                        alpha = innerAlpha
+                                        scaleX = closeScale
+                                        scaleY = closeScale
+                                    }
                                     .clip(CircleShape)
-                                    .alpha(inputAlpha)
-                                    .clickable {
+                                    .clickable(enabled = searchExpanded) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         keyboardController?.hide()
                                         viewModel.clearSearch()
                                         searchExpanded = false
