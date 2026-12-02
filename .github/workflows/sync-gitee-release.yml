@@ -131,7 +131,7 @@ jobs:
               })
               if not (200 <= p_status < 300):
                   raise RuntimeError(f"PATCH 失败 HTTP {p_status}: {p_resp}")
-          elif status == 404:
+          elif status == 404 or (status == 200 and not (isinstance(existing, dict) and existing.get("id"))):
               print(f"[{TAG}] 创建 Gitee Release '{name}'...")
               c_status, c_resp = api_request("POST", "/releases", {
                   "tag_name": TAG,
