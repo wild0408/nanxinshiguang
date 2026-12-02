@@ -5,7 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -24,7 +24,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.dp
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haooz.nexioui.bottombar.BottomBarItem
@@ -89,10 +93,16 @@ fun NanxinApp(
     val needsOnboarding = uiState.isReady && (!uiState.appSettings.hasCompletedOnboarding || replayOnboarding)
     var showOnboardingOverlay by remember { mutableStateOf(false) }
     var onboardingExiting by remember { mutableStateOf(false) }
+    // 三段式首页立体进场动画进度：常态恒为 1f（零开销），引导退场时按节拍依次展开
+    val homeContentReveal = remember { Animatable(1f) }
+    val bottomBarReveal = remember { Animatable(1f) }
+    val haptic = LocalHapticFeedback.current
 
     LaunchedEffect(needsOnboarding) {
         if (needsOnboarding && !showOnboardingOverlay) {
             onboardingExiting = false
+            homeContentReveal.snapTo(0f)
+            bottomBarReveal.snapTo(0f)
             showOnboardingOverlay = true
         }
     }
@@ -149,27 +159,30 @@ fun NanxinApp(
                 containerColor = NexioTheme.colorScheme.surface,
                 popupHost = { NexioPopupHost() },
             ) { _ ->
-                // 揭幕转场进度：引导进行时主页隐于帷幕后，点击进入时从 1.045x 弹性沉稳落位至 1.0x
-                val homeRevealProgress by animateFloatAsState(
-                    targetValue = if (!showOnboardingOverlay || onboardingExiting) 1f else 0f,
-                    animationSpec = OnboardingMotion.RevealHomeSpring,
-                    label = "homeRevealProgress",
-                )
-
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(NexioTheme.colorScheme.surface),
                 ) {
+                    // 第 2 拍：首页内容区以圆角景深卡片形态从下方 +44dp、0.92x 舒展铺满全屏
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                if (showOnboardingOverlay) {
-                                    val s = 1.045f - 0.045f * homeRevealProgress
+                                val p = homeContentReveal.value
+                                if (showOnboardingOverlay || p < 0.999f) {
+                                    val s = 0.92f + 0.08f * p
                                     scaleX = s
                                     scaleY = s
-                                    alpha = homeRevealProgress.coerceIn(0f, 1f)
+                                    translationY = 44.dp.toPx() * (1f - p)
+                                    alpha = (p * 1.25f).coerceIn(0f, 1f)
+                                    val radius = (34f * (1f - p)).coerceAtLeast(0f)
+                                    if (radius > 0.5f) {
+                                        shape = ContinuousRoundedRectangle(radius.dp)
+                                        clip = true
+                                    } else {
+                                        clip = false
+                                    }
                                 }
                             },
                     ) {
@@ -179,6 +192,7 @@ fun NanxinApp(
                                 onNavigate = navigateWithSheet,
                                 settingsViewModel = settingsViewModel,
                                 hasUpdateBadge = badgeUpdate != null,
+                                bottomBarEntranceProgress = { bottomBarReveal.value },
                             )
                         }
 
@@ -260,10 +274,30 @@ fun NanxinApp(
                                 router.selectTab(targetTab)
                                 onboardingExiting = true
                                 appScope.launch {
-                                    delay(430L)
+                                    // 第 1 拍（0ms）：引导层分层上掀消融
+                                    // 第 2 拍（70ms）：首页内容以圆角景深卡片舒展铺满
+                                    launch {
+                                        delay(70L)
+                                        homeContentReveal.animateTo(
+                                            targetValue = 1f,
+                                            animationSpec = OnboardingMotion.HomeArrivalSpring,
+                                        )
+                                    }
+                                    // 第 3 拍（220ms）：悬浮液态玻璃底栏压轴弹性升起并轻触定格
+                                    val barJob = launch {
+                                        delay(220L)
+                                        bottomBarReveal.animateTo(
+                                            targetValue = 1f,
+                                            animationSpec = OnboardingMotion.BottomBarPopSpring,
+                                        )
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    // 引导帷幕完全消融后即可卸载引导层，不影响底层收尾弹簧
+                                    delay(360L)
                                     showOnboardingOverlay = false
                                     onboardingExiting = false
                                     settingsViewModel.completeOnboarding()
+                                    barJob.join()
                                 }
                             },
                         )
@@ -280,6 +314,7 @@ private fun MainShell(
     onNavigate: (Destination) -> Unit,
     settingsViewModel: SettingsViewModel,
     hasUpdateBadge: Boolean,
+    bottomBarEntranceProgress: () -> Float = { 1f },
 ) {
     val tabs = remember {
         listOf<Destination.MainDestination>(
@@ -335,13 +370,24 @@ private fun MainShell(
             popupHost = { NexioPopupHost() },
             bottomBar = {
                 Box(
-                    modifier = Modifier.then(
-                        if (NexioMaterial.isNone()) {
-                            Modifier
-                        } else {
-                            Modifier.layerBackdrop(backdrop = bottomBarSampleBackdrop)
-                        },
-                    ),
+                    modifier = Modifier
+                        .graphicsLayer {
+                            val p = bottomBarEntranceProgress()
+                            if (p < 0.999f) {
+                                translationY = 64.dp.toPx() * (1f - p)
+                                val s = 0.88f + 0.12f * p
+                                scaleX = s
+                                scaleY = s
+                                alpha = (p * 1.4f).coerceIn(0f, 1f)
+                            }
+                        }
+                        .then(
+                            if (NexioMaterial.isNone()) {
+                                Modifier
+                            } else {
+                                Modifier.layerBackdrop(backdrop = bottomBarSampleBackdrop)
+                            },
+                        ),
                 ) {
                     AppBottomBar(
                         items = navItems,

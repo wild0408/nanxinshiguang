@@ -60,7 +60,6 @@ import com.haooz.nexioui.icon.extended.Ok
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.material.NexioMaterial
 import com.haooz.nexioui.text.NexioText
-import com.haooz.nexioui.textbutton.TextButton
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
@@ -155,7 +154,7 @@ fun OnboardingHost(
         handleBackNavigation()
     }
 
-    // 统一退场帷幕动画进度（驱动整层上浮微缩消融）
+    // 第 1 拍退场进度：分层上掀消融（内容层上推微缩、顶底栏反向优雅滑出）
     val exitProgress by animateFloatAsState(
         targetValue = if (isExiting) 1f else 0f,
         animationSpec = OnboardingMotion.RevealHomeSpring,
@@ -169,16 +168,16 @@ fun OnboardingHost(
 
     val isAlreadyBound = portalState is PortalBindingState.Bound
     val displayUserName = syncSnapshot.userName ?: portalProfile?.name
+    val isLastShowcasePage = stage == OnboardingStage.SHOWCASE &&
+        showcasePagerState.currentPage == SHOWCASE_PAGE_COUNT - 1
+    // 迎宾页（底部已有“暂不登录”）与介绍最后一页（底部已是“进入南信拾光”）均隐藏跳过，保持顶部极致干净
+    val showSubtleSkip = stage != OnboardingStage.WELCOME && !isLastShowcasePage && !isExiting
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .graphicsLayer {
-                translationY = -exitProgress * 72f
-                val s = 1f - exitProgress * 0.06f
-                scaleX = s
-                scaleY = s
-                alpha = (1f - exitProgress * 1.15f).coerceIn(0f, 1f)
+                alpha = (1f - exitProgress * 1.25f).coerceIn(0f, 1f)
             },
     ) {
         // 1. 底层被采样舞台：严格遵循 NexioUI 规范，background 在 layerBackdrop 之后
@@ -193,7 +192,13 @@ fun OnboardingHost(
                     ),
                 )
                 .background(surfaceColor)
-                .padding(top = statusBarTop + 58.dp, bottom = navBarBottom),
+                .graphicsLayer {
+                    translationY = -exitProgress * 96f
+                    val s = 1f - exitProgress * 0.08f
+                    scaleX = s
+                    scaleY = s
+                }
+                .padding(top = statusBarTop + 54.dp, bottom = navBarBottom),
         ) {
             AnimatedContent(
                 targetState = stage,
@@ -233,16 +238,20 @@ fun OnboardingHost(
             }
         }
 
-        // 2. 顶部悬浮玻璃栏（兄弟层消费 stageBackdrop，绝无采样自环）
+        // 2. 顶部轻盈状态栏（迎宾页零按钮保持极致纯粹；中间页右侧仅放无框极轻文字「跳过」）
         Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .padding(top = statusBarTop + 10.dp, start = 16.dp, end = 16.dp),
+                .graphicsLayer {
+                    translationY = -exitProgress * 56f
+                    alpha = (1f - exitProgress * 1.4f).coerceIn(0f, 1f)
+                }
+                .padding(top = statusBarTop + 12.dp, start = 18.dp, end = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            // 左侧占位或同步状态实时胶囊
+            // 左侧同步状态实时胶囊（仅登录同步时出现）
             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 androidx.compose.animation.AnimatedVisibility(
                     visible = syncSnapshot.started && stage != OnboardingStage.WELCOME,
@@ -255,18 +264,37 @@ fun OnboardingHost(
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            // 右上角 SoftGlass「跳过」胶囊（始终可直达首页）
-            TextButton(
-                text = "跳过",
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                    onRequestEnterHome()
-                },
-                backdrop = stageBackdrop,
-            )
+            // 极轻无框次要文字「跳过」，无阴影无厚重外壳，不打断呼吸感
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showSubtleSkip,
+                enter = fadeIn(tween(220)),
+                exit = fadeOut(tween(160)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(ContinuousRoundedRectangle(10.dp))
+                        .pressSpringClickable(
+                            pressedScale = 0.92f,
+                            hapticOnClick = true,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                onRequestEnterHome()
+                            },
+                        )
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    NexioText(
+                        text = "跳过",
+                        style = NexioTheme.textStyles.footnote1,
+                        fontWeight = FontWeight.Medium,
+                        color = NexioTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.78f),
+                    )
+                }
+            }
         }
 
-        // 3. 底部悬浮玻璃操作栏（阶段 2 & 阶段 3 常驻并连续形变，阶段 1 隐藏由迎宾主钮承担）
+        // 3. 底部悬浮玻璃操作栏（退场时向下轻盈撤出，为首页底栏弹性升起让出舞台）
         AnimatedVisibility(
             visible = stage != OnboardingStage.WELCOME,
             enter = fadeIn(tween(260)) + slideInVertically(
@@ -280,15 +308,16 @@ fun OnboardingHost(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                .graphicsLayer {
+                    translationY = exitProgress * 84f
+                    alpha = (1f - exitProgress * 1.5f).coerceIn(0f, 1f)
+                }
                 .padding(
                     start = 20.dp,
                     end = 20.dp,
                     bottom = maxOf(navBarBottom + 16.dp, 24.dp),
                 ),
         ) {
-            val isLastShowcasePage = stage == OnboardingStage.SHOWCASE &&
-                showcasePagerState.currentPage == SHOWCASE_PAGE_COUNT - 1
-
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
