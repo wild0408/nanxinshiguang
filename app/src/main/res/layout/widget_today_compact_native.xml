@@ -14,8 +14,11 @@
         android:padding="14dp">
 
         <LinearLayout
+            android:id="@+id/header_bar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:clickable="true"
+            android:focusable="true"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -58,14 +61,26 @@
                 tools:text="第14周" />
         </LinearLayout>
 
+        <ListView
+            android:id="@+id/lv_courses"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="6dp"
+            android:layout_weight="1"
+            android:divider="@color/widget_divider"
+            android:dividerHeight="1dp"
+            android:listSelector="@android:color/transparent"
+            android:scrollbars="none"
+            android:visibility="gone" />
+
         <LinearLayout
             android:id="@+id/container_courses"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="6dp"
             android:layout_weight="1"
             android:orientation="vertical"
-            tools:visibility="visible" />
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/tv_more_hint"
@@ -77,14 +92,15 @@
             android:textColor="@color/widget_text_hint"
             android:textSize="10dp"
             android:visibility="gone"
-            tools:text="另有 2 节课程"
-            tools:visibility="visible" />
+            tools:text="另有 2 节课程" />
 
         <LinearLayout
             android:id="@+id/container_status"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
+            android:clickable="true"
+            android:focusable="true"
             android:gravity="center"
             android:orientation="vertical"
             android:visibility="gone"
@@ -118,6 +134,8 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:background="@drawable/widget_bg_rounded"
+        android:clickable="true"
+        android:focusable="true"
         android:gravity="center"
         android:orientation="vertical"
         android:padding="14dp"
