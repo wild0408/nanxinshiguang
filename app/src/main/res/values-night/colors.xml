@@ -1,13 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="loading_text_color">#FFFFFFFF</color>
-    <color name="widget_bg">#242424</color> # 深色背景：使用深灰色，避免纯黑拖影
-    <color name="widget_text_primary">#F2F2F2</color> # 主文字：在深色背景下改为接近纯白的亮灰色
-    <color name="widget_text_secondary">#A9A9A9</color> # 次要文字：中灰色，保持视觉层级
-    <color name="widget_text_hint">#8A8A8A</color> # 提示文字：深灰色，起到弱化作用
-    <color name="widget_divider">#3A3A3A</color> # 深色分割线：比背景略亮的灰色
-    <color name="widget_course_fallback">#3C3C3C</color> # 深色模式下的课程指示条兜底色
-    <color name="electricity_status_normal">#81C784</color>
-    <color name="electricity_status_warning">#FFB74D</color>
-    <color name="electricity_status_danger">#E57373</color>
+    <!-- NexioUI 桌面小组件统一视觉 Token（深色） -->
+    <color name="widget_bg">#FF1E1E1E</color>
+    <color name="widget_surface_subtle">#FF2B2B2E</color>
+    <color name="widget_surface_subtle_pressed">#FF38383C</color>
+    <color name="widget_stroke">#1FFFFFFF</color>
+    <color name="widget_divider">#1AFFFFFF</color>
+
+    <color name="widget_text_primary">#FFF2F2F2</color>
+    <color name="widget_text_secondary">#FFA8A8AE</color>
+    <color name="widget_text_hint">#FF7E7E85</color>
+    <color name="widget_course_fallback">#FF44444A</color>
+
+    <color name="widget_accent_blue">#FF277AF7</color>
+    <color name="widget_accent_blue_bg">#29277AF7</color>
+
+    <color name="widget_status_ok">#FF4CD980</color>
+    <color name="widget_status_ok_bg">#244CD980</color>
+    <color name="widget_status_warn">#FFF5A642</color>
+    <color name="widget_status_warn_bg">#24F5A642</color>
+    <color name="widget_status_danger">#FFFF5252</color>
+    <color name="widget_status_danger_bg">#24FF5252</color>
+    <color name="widget_status_neutral_bg">#FF2E2E32</color>
+
+    <!-- 兼容别名（映射到 NexioUI 语义色） -->
+    <color name="electricity_status_normal">@color/widget_status_ok</color>
+    <color name="electricity_status_warning">@color/widget_status_warn</color>
+    <color name="electricity_status_danger">@color/widget_status_danger</color>
 </resources>

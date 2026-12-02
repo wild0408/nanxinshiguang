@@ -9,6 +9,7 @@ import com.wild0408.nanxinshiguang.data.portal.DailyScheduleAutoSync
 import com.wild0408.nanxinshiguang.service.BulletinNotificationScheduler
 import com.wild0408.nanxinshiguang.tool.UpdateCoordinator
 import com.wild0408.nanxinshiguang.ui.NanxinApp
+import com.wild0408.nanxinshiguang.widget.WidgetCourseHelper
 import com.wild0408.nanxinshiguang.widget.electricity.ElectricityWidgetRenderer
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.koin.android.ext.android.inject
@@ -53,6 +54,8 @@ class MainActivity : AppCompatActivity() {
             ?: safeIntent.getStringExtra(ElectricityWidgetRenderer.EXTRA_DESTINATION)
             ?: return null
         return when (extra) {
+            WidgetCourseHelper.DESTINATION_TODAY_SCHEDULE -> Destination.TodaySchedule
+            WidgetCourseHelper.DESTINATION_COURSE_SCHEDULE -> Destination.CourseSchedule
             ElectricityWidgetRenderer.DESTINATION_ELECTRICITY -> Destination.ElectricityCenter
             BulletinNotificationScheduler.DESTINATION_BULLETIN -> Destination.Bulletin(initialSubscribedTab = true)
             BulletinNotificationScheduler.DESTINATION_BULLETIN_DETAIL -> {

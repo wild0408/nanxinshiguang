@@ -5,13 +5,16 @@ import android.content.Context
 import android.content.Intent
 import android.view.View
 import android.widget.RemoteViews
-import androidx.core.content.ContextCompat
+import androidx.annotation.ColorRes
+import androidx.annotation.DrawableRes
 import com.wild0408.nanxinshiguang.MainActivity
 import com.wild0408.nanxinshiguang.R
+import com.wild0408.nanxinshiguang.widget.WidgetCourseHelper
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 object ElectricityWidgetRenderer {
 
@@ -19,10 +22,17 @@ object ElectricityWidgetRenderer {
     const val EXTRA_DESTINATION = "extra_destination"
     const val DESTINATION_ELECTRICITY = "electricity_center"
 
+    // 与 App 内 ElectricityCenterScreen 保持完全一致的告警阈值
+    private const val THRESHOLD_NORMAL = 25.0
+    private const val THRESHOLD_WARNING = 10.0
+
+    private enum class HealthLevel { NORMAL, WARNING, DANGER, NEUTRAL }
+
     private data class StatusInfo(
         val text: String,
-        val textColorRes: Int,
-        val pillBgRes: Int
+        @ColorRes val colorRes: Int,
+        @DrawableRes val pillBgRes: Int,
+        val level: HealthLevel,
     )
 
     /**
@@ -31,31 +41,17 @@ object ElectricityWidgetRenderer {
     fun renderCompact(context: Context, snapshot: ElectricityWidgetSnapshot): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.widget_electricity_compact)
 
-        // 设置卡片整体点击事件：跳转 App 电费中心
-        val pendingIntent = createLaunchPendingIntent(context)
-        rv.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
-
-        // 刷新按钮点击事件
-        val refreshIntent = Intent(context, ElectricityWidgetProvider.Compact::class.java).apply {
-            action = ACTION_REFRESH_ELECTRICITY
-        }
-        val refreshPendingIntent = PendingIntent.getBroadcast(
-            context,
-            102,
-            refreshIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        rv.setOnClickPendingIntent(R.id.widget_root, createLaunchPendingIntent(context, requestCode = 100))
+        rv.setOnClickPendingIntent(
+            R.id.btn_refresh,
+            createRefreshPendingIntent(context, ElectricityWidgetProvider.Compact::class.java, requestCode = 102),
         )
-        rv.setOnClickPendingIntent(R.id.btn_refresh, refreshPendingIntent)
 
         if (!snapshot.isConfigured) {
             rv.setViewVisibility(R.id.container_balance, View.GONE)
             rv.setViewVisibility(R.id.container_unconfigured, View.VISIBLE)
-            rv.setTextViewText(
-                R.id.tv_unconfigured_tip,
-                context.getString(R.string.widget_electricity_unconfigured)
-            )
+            rv.setTextViewText(R.id.tv_unconfigured_tip, context.getString(R.string.widget_electricity_unconfigured))
             rv.setTextViewText(R.id.tv_room_name, context.getString(R.string.widget_electricity_title))
-            rv.setTextViewText(R.id.tv_updated_time, "")
             return rv
         }
 
@@ -70,39 +66,18 @@ object ElectricityWidgetRenderer {
         if (balance != null) {
             rv.setTextViewText(R.id.tv_balance, String.format("%.2f", balance))
             val statusInfo = getStatusInfo(context, snapshot, balance)
-            rv.setTextViewText(R.id.tv_status_tag, statusInfo.text)
-            rv.setTextColor(
-                R.id.tv_status_tag,
-                ContextCompat.getColor(context, statusInfo.textColorRes)
-            )
-            rv.setInt(R.id.tv_status_tag, "setBackgroundResource", statusInfo.pillBgRes)
+            applyStatusPill(context, rv, statusInfo)
 
-            // 计算较昨日变化量
-            val yBalance = snapshot.yesterdayBalance
-            if (yBalance != null) {
-                val diff = balance - yBalance
-                val diffStr = if (abs(diff) < 0.01) {
-                    "较昨日持平"
-                } else {
-                    val sign = if (diff > 0) "+" else ""
-                    context.getString(R.string.widget_electricity_change_format, String.format("%s%.2f", sign, diff))
-                }
-                rv.setTextViewText(R.id.tv_yesterday_change, diffStr)
+            val changeText = formatYesterdayChange(context, balance, snapshot.yesterdayBalance)
+            if (changeText != null) {
+                rv.setTextViewText(R.id.tv_yesterday_change, changeText)
                 rv.setViewVisibility(R.id.tv_yesterday_change, View.VISIBLE)
             } else {
                 rv.setViewVisibility(R.id.tv_yesterday_change, View.GONE)
             }
-
         } else {
             rv.setTextViewText(R.id.tv_balance, "--")
-            rv.setTextViewText(
-                R.id.tv_status_tag,
-                snapshot.errorMessage ?: context.getString(R.string.widget_electricity_unconfigured)
-            )
-            rv.setTextColor(
-                R.id.tv_status_tag,
-                ContextCompat.getColor(context, R.color.widget_text_secondary)
-            )
+            applyStatusPill(context, rv, buildErrorStatus(context, snapshot))
             rv.setViewVisibility(R.id.tv_yesterday_change, View.GONE)
         }
 
@@ -115,29 +90,16 @@ object ElectricityWidgetRenderer {
     fun renderDetailed(context: Context, snapshot: ElectricityWidgetSnapshot): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.widget_electricity_detailed)
 
-        // 主卡片点击跳转
-        val launchIntent = createLaunchPendingIntent(context)
-        rv.setOnClickPendingIntent(R.id.widget_root, launchIntent)
-
-        // 手动刷新按钮点击 Intent
-        val refreshIntent = Intent(context, ElectricityWidgetProvider.Detailed::class.java).apply {
-            action = ACTION_REFRESH_ELECTRICITY
-        }
-        val refreshPendingIntent = PendingIntent.getBroadcast(
-            context,
-            101,
-            refreshIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        rv.setOnClickPendingIntent(R.id.widget_root, createLaunchPendingIntent(context, requestCode = 103))
+        rv.setOnClickPendingIntent(
+            R.id.btn_refresh,
+            createRefreshPendingIntent(context, ElectricityWidgetProvider.Detailed::class.java, requestCode = 101),
         )
-        rv.setOnClickPendingIntent(R.id.btn_refresh, refreshPendingIntent)
 
         if (!snapshot.isConfigured) {
             rv.setViewVisibility(R.id.container_balance, View.GONE)
             rv.setViewVisibility(R.id.container_unconfigured, View.VISIBLE)
-            rv.setTextViewText(
-                R.id.tv_unconfigured_tip,
-                context.getString(R.string.widget_electricity_unconfigured)
-            )
+            rv.setTextViewText(R.id.tv_unconfigured_tip, context.getString(R.string.widget_electricity_unconfigured))
             rv.setTextViewText(R.id.tv_room_name, context.getString(R.string.widget_electricity_title))
             rv.setTextViewText(R.id.tv_updated_time, "")
             return rv
@@ -152,103 +114,183 @@ object ElectricityWidgetRenderer {
         val updatedStr = formatRelativeTime(context, snapshot.lastUpdated)
         rv.setTextViewText(
             R.id.tv_updated_time,
-            if (updatedStr.isNotBlank()) context.getString(R.string.widget_electricity_updated_format, updatedStr) else ""
+            if (updatedStr.isNotBlank()) context.getString(R.string.widget_electricity_updated_format, updatedStr) else "",
         )
 
         val balance = snapshot.balance
         if (balance != null) {
             rv.setTextViewText(R.id.tv_balance, String.format("%.2f", balance))
             val statusInfo = getStatusInfo(context, snapshot, balance)
-            rv.setTextViewText(R.id.tv_status_tag, statusInfo.text)
-            rv.setTextColor(
-                R.id.tv_status_tag,
-                ContextCompat.getColor(context, statusInfo.textColorRes)
-            )
-            rv.setInt(R.id.tv_status_tag, "setBackgroundResource", statusInfo.pillBgRes)
+            applyStatusPill(context, rv, statusInfo)
 
-            // 计算较昨日变化量
-            val yBalance = snapshot.yesterdayBalance
-            if (yBalance != null) {
-                val diff = balance - yBalance
-                val diffStr = if (abs(diff) < 0.01) {
-                    "较昨日持平"
-                } else {
-                    val sign = if (diff > 0) "+" else ""
-                    context.getString(R.string.widget_electricity_change_format, String.format("%s%.2f", sign, diff))
-                }
-                rv.setTextViewText(R.id.tv_yesterday_change, diffStr)
-                rv.setViewVisibility(R.id.container_trend, View.VISIBLE)
+            val percent = balance.coerceIn(0.0, 100.0).roundToInt()
+            rv.setTextViewText(R.id.tv_health_percent, "$percent%")
+            WidgetCourseHelper.setRemoteTextColorRes(context, rv, R.id.tv_health_percent, statusInfo.colorRes)
+            applyHealthProgress(rv, percent, statusInfo.level)
+
+            val changeText = formatYesterdayChange(context, balance, snapshot.yesterdayBalance)
+            if (changeText != null) {
+                rv.setTextViewText(R.id.tv_yesterday_change, changeText)
+                rv.setViewVisibility(R.id.tv_yesterday_change, View.VISIBLE)
             } else {
-                rv.setViewVisibility(R.id.container_trend, View.GONE)
+                rv.setViewVisibility(R.id.tv_yesterday_change, View.GONE)
+            }
+
+            val days = snapshot.estimatedDaysLeft
+            if (days != null) {
+                rv.setTextViewText(
+                    R.id.tv_estimated_days,
+                    context.getString(R.string.widget_electricity_estimated_days_format, days),
+                )
+                rv.setViewVisibility(R.id.tv_estimated_days, View.VISIBLE)
+            } else {
+                rv.setViewVisibility(R.id.tv_estimated_days, View.GONE)
             }
         } else {
             rv.setTextViewText(R.id.tv_balance, "--")
-            rv.setTextViewText(
-                R.id.tv_status_tag,
-                snapshot.errorMessage ?: context.getString(R.string.widget_electricity_unconfigured)
-            )
-            rv.setTextColor(
-                R.id.tv_status_tag,
-                ContextCompat.getColor(context, R.color.widget_text_secondary)
-            )
-            rv.setViewVisibility(R.id.container_trend, View.GONE)
+            val errorStatus = buildErrorStatus(context, snapshot)
+            applyStatusPill(context, rv, errorStatus)
+            rv.setTextViewText(R.id.tv_health_percent, "--")
+            WidgetCourseHelper.setRemoteTextColorRes(context, rv, R.id.tv_health_percent, R.color.widget_text_hint)
+            applyHealthProgress(rv, 0, HealthLevel.NORMAL)
+            rv.setViewVisibility(R.id.tv_yesterday_change, View.GONE)
+            rv.setViewVisibility(R.id.tv_estimated_days, View.GONE)
         }
 
         return rv
     }
 
+    private fun applyStatusPill(context: Context, rv: RemoteViews, info: StatusInfo) {
+        rv.setInt(R.id.pill_status, "setBackgroundResource", info.pillBgRes)
+        rv.setTextViewText(R.id.tv_status_tag, info.text)
+        WidgetCourseHelper.setRemoteTextColorRes(context, rv, R.id.tv_status_tag, info.colorRes)
+        WidgetCourseHelper.setRemoteImageTintRes(context, rv, R.id.iv_status_dot, info.colorRes)
+    }
+
+    private fun applyHealthProgress(rv: RemoteViews, progress: Int, level: HealthLevel) {
+        val showNormal = level == HealthLevel.NORMAL || level == HealthLevel.NEUTRAL
+        val showWarning = level == HealthLevel.WARNING
+        val showDanger = level == HealthLevel.DANGER
+
+        rv.setViewVisibility(R.id.pb_health_normal, if (showNormal) View.VISIBLE else View.GONE)
+        rv.setViewVisibility(R.id.pb_health_warning, if (showWarning) View.VISIBLE else View.GONE)
+        rv.setViewVisibility(R.id.pb_health_danger, if (showDanger) View.VISIBLE else View.GONE)
+
+        val activeId = when {
+            showWarning -> R.id.pb_health_warning
+            showDanger -> R.id.pb_health_danger
+            else -> R.id.pb_health_normal
+        }
+        rv.setProgressBar(activeId, 100, progress.coerceIn(0, 100), false)
+    }
+
     private fun getStatusInfo(
         context: Context,
         snapshot: ElectricityWidgetSnapshot,
-        balance: Double
+        balance: Double,
     ): StatusInfo {
         if (snapshot.isTokenExpired) {
             return StatusInfo(
                 text = context.getString(R.string.widget_electricity_token_expired),
-                textColorRes = R.color.electricity_status_warning,
-                pillBgRes = R.drawable.widget_status_pill_warning
+                colorRes = R.color.widget_status_warn,
+                pillBgRes = R.drawable.widget_status_pill_warning,
+                level = HealthLevel.WARNING,
             )
         }
         return when {
-            balance >= 30.0 -> StatusInfo(
+            balance >= THRESHOLD_NORMAL -> StatusInfo(
                 text = context.getString(R.string.widget_electricity_normal),
-                textColorRes = R.color.electricity_status_normal,
-                pillBgRes = R.drawable.widget_status_pill_normal
+                colorRes = R.color.widget_status_ok,
+                pillBgRes = R.drawable.widget_status_pill_normal,
+                level = HealthLevel.NORMAL,
             )
-            balance >= 10.0 -> StatusInfo(
+            balance >= THRESHOLD_WARNING -> StatusInfo(
                 text = context.getString(R.string.widget_electricity_warning),
-                textColorRes = R.color.electricity_status_warning,
-                pillBgRes = R.drawable.widget_status_pill_warning
+                colorRes = R.color.widget_status_warn,
+                pillBgRes = R.drawable.widget_status_pill_warning,
+                level = HealthLevel.WARNING,
             )
             else -> StatusInfo(
                 text = context.getString(R.string.widget_electricity_danger),
-                textColorRes = R.color.electricity_status_danger,
-                pillBgRes = R.drawable.widget_status_pill_danger
+                colorRes = R.color.widget_status_danger,
+                pillBgRes = R.drawable.widget_status_pill_danger,
+                level = HealthLevel.DANGER,
             )
         }
     }
 
-    private fun createLaunchPendingIntent(context: Context): PendingIntent {
+    private fun buildErrorStatus(
+        context: Context,
+        snapshot: ElectricityWidgetSnapshot,
+    ): StatusInfo {
+        if (snapshot.isTokenExpired) {
+            return StatusInfo(
+                text = context.getString(R.string.widget_electricity_token_expired),
+                colorRes = R.color.widget_status_warn,
+                pillBgRes = R.drawable.widget_status_pill_warning,
+                level = HealthLevel.WARNING,
+            )
+        }
+        return StatusInfo(
+            text = context.getString(R.string.widget_electricity_error_short),
+            colorRes = R.color.widget_text_secondary,
+            pillBgRes = R.drawable.widget_pill_neutral,
+            level = HealthLevel.NEUTRAL,
+        )
+    }
+
+    private fun formatYesterdayChange(
+        context: Context,
+        balance: Double,
+        yesterdayBalance: Double?,
+    ): String? {
+        if (yesterdayBalance == null) return null
+        val diff = balance - yesterdayBalance
+        return if (abs(diff) < 0.01) {
+            "较昨日持平"
+        } else {
+            val sign = if (diff > 0) "+" else ""
+            context.getString(R.string.widget_electricity_change_format, String.format("%s%.2f", sign, diff))
+        }
+    }
+
+    private fun createLaunchPendingIntent(context: Context, requestCode: Int): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(EXTRA_DESTINATION, DESTINATION_ELECTRICITY)
         }
         return PendingIntent.getActivity(
             context,
-            100,
+            requestCode,
             intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun createRefreshPendingIntent(
+        context: Context,
+        providerClass: Class<*>,
+        requestCode: Int,
+    ): PendingIntent {
+        val intent = Intent(context, providerClass).apply {
+            action = ACTION_REFRESH_ELECTRICITY
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }
 
     private fun formatRelativeTime(context: Context, timestampMs: Long?): String {
-        if (timestampMs == null || timestampMs <= 0) return ""
+        if (timestampMs == null || timestampMs <= 0L) return ""
         val now = System.currentTimeMillis()
-        val diffSeconds = (now - timestampMs) / 1000
+        val diffSeconds = ((now - timestampMs) / 1000L).coerceAtLeast(0L)
         return when {
-            diffSeconds < 60 -> context.getString(R.string.widget_electricity_updated_just_now)
-            diffSeconds < 3600 -> "${diffSeconds / 60}m前"
-            diffSeconds < 86400 -> "${diffSeconds / 3600}h前"
+            diffSeconds < 60L -> context.getString(R.string.widget_electricity_updated_just_now)
+            diffSeconds < 3600L -> "${diffSeconds / 60L}m前"
+            diffSeconds < 86400L -> "${diffSeconds / 3600L}h前"
             else -> {
                 val instant = Instant.ofEpochMilli(timestampMs)
                 instant.atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("MM-dd HH:mm"))

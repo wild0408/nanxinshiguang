@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
@@ -11,9 +11,9 @@
         android:layout_height="match_parent"
         android:background="@drawable/widget_bg_rounded"
         android:orientation="vertical"
-        android:padding="12dp">
+        android:padding="14dp">
 
-        <!-- 顶部信息栏：闪电图标 + 宿舍名称 + 刷新按钮 + 更新时间 -->
+        <!-- 顶部：图标 + 宿舍名 + 无水波纹圆形刷新按钮 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -22,43 +22,43 @@
 
             <ImageView
                 android:id="@+id/iv_electricity_icon"
-                android:layout_width="16dp"
-                android:layout_height="16dp"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
                 android:src="@drawable/ic_electricity"
-                android:tint="@color/widget_text_primary"
+                android:tint="@color/widget_accent_blue"
                 tools:ignore="UseAppTint" />
 
             <TextView
                 android:id="@+id/tv_room_name"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
+                android:layout_marginStart="5dp"
+                android:layout_marginEnd="6dp"
                 android:layout_weight="1"
                 android:ellipsize="end"
+                android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="@color/widget_text_primary"
-                android:textSize="13sp"
+                android:textSize="12.5dp"
                 android:textStyle="bold"
                 tools:text="3#502" />
 
-            <TextView
-                android:id="@+id/tv_updated_time"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textColor="@color/widget_text_hint"
-                android:textSize="10sp"
-                tools:text="10m前" />
-
-            <ImageView
+            <FrameLayout
                 android:id="@+id/btn_refresh"
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:layout_marginStart="4dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:padding="2dp"
-                android:src="@drawable/ic_refresh"
-                android:tint="@color/widget_text_secondary"
-                tools:ignore="UseAppTint" />
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:background="@drawable/widget_icon_btn_bg"
+                android:clickable="true"
+                android:focusable="true">
+
+                <ImageView
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_refresh"
+                    android:tint="@color/widget_text_secondary"
+                    tools:ignore="UseAppTint" />
+            </FrameLayout>
         </LinearLayout>
 
         <FrameLayout
@@ -66,12 +66,12 @@
             android:layout_height="0dp"
             android:layout_weight="1">
 
-            <!-- 正常电量展示卡片 -->
+            <!-- 正常电量展示 -->
             <LinearLayout
                 android:id="@+id/container_balance"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:gravity="center"
+                android:gravity="center_vertical"
                 android:orientation="vertical">
 
                 <LinearLayout
@@ -84,9 +84,10 @@
                         android:id="@+id/tv_balance"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:fontFeatureSettings="tnum"
                         android:includeFontPadding="false"
                         android:textColor="@color/widget_text_primary"
-                        android:textSize="30sp"
+                        android:textSize="30dp"
                         android:textStyle="bold"
                         tools:text="32.50" />
 
@@ -96,33 +97,79 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="3dp"
                         android:layout_marginBottom="4dp"
+                        android:includeFontPadding="false"
                         android:text="@string/widget_electricity_unit"
                         android:textColor="@color/widget_text_secondary"
-                        android:textSize="11sp" />
+                        android:textSize="11dp" />
                 </LinearLayout>
 
                 <TextView
                     android:id="@+id/tv_yesterday_change"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="-2dp"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
                     android:textColor="@color/widget_text_hint"
-                    android:textSize="10sp"
+                    android:textSize="10dp"
                     tools:text="较昨日 -2.40度" />
 
-                <!-- 胶囊样式状态标签 -->
-                <TextView
-                    android:id="@+id/tv_status_tag"
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:background="@drawable/widget_status_pill_normal"
-                    android:paddingHorizontal="10dp"
-                    android:paddingVertical="3dp"
-                    android:textColor="@color/electricity_status_normal"
-                    android:textSize="11sp"
-                    android:textStyle="bold"
-                    tools:text="电量充足" />
+                    android:layout_marginTop="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:id="@+id/pill_status"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/widget_status_pill_normal"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="7dp"
+                        android:paddingVertical="3dp">
+
+                        <ImageView
+                            android:id="@+id/iv_status_dot"
+                            android:layout_width="5.5dp"
+                            android:layout_height="5.5dp"
+                            android:layout_marginEnd="4dp"
+                            android:src="@drawable/widget_dot_shape"
+                            android:tint="@color/widget_status_ok"
+                            tools:ignore="UseAppTint" />
+
+                        <TextView
+                            android:id="@+id/tv_status_tag"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:includeFontPadding="false"
+                            android:maxLines="1"
+                            android:textColor="@color/widget_status_ok"
+                            android:textSize="10dp"
+                            android:textStyle="bold"
+                            tools:text="电量充足" />
+                    </LinearLayout>
+
+                    <FrameLayout
+                        android:layout_width="0dp"
+                        android:layout_height="0dp"
+                        android:layout_weight="1" />
+
+                    <TextView
+                        android:id="@+id/tv_updated_time"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:textColor="@color/widget_text_hint"
+                        android:textSize="9.5dp"
+                        tools:text="10m前" />
+                </LinearLayout>
             </LinearLayout>
 
             <!-- 未绑定提示 -->
@@ -142,10 +189,8 @@
                     android:gravity="center"
                     android:text="@string/widget_electricity_unconfigured"
                     android:textColor="@color/widget_text_secondary"
-                    android:textSize="12sp" />
+                    android:textSize="11.5dp" />
             </LinearLayout>
-
         </FrameLayout>
-
     </LinearLayout>
-</RelativeLayout>
+</FrameLayout>

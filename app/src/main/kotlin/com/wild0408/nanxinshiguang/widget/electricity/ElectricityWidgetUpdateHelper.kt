@@ -5,16 +5,19 @@ import android.content.ComponentName
 import android.content.Context
 import android.util.Log
 import android.widget.Toast
+import com.wild0408.nanxinshiguang.data.db.main.ElectricityHistory
 import com.wild0408.nanxinshiguang.data.db.main.ElectricityHistoryDao
+import com.wild0408.nanxinshiguang.data.repository.ElectricityConfig
 import com.wild0408.nanxinshiguang.data.repository.ElectricityRepository
 import com.wild0408.nanxinshiguang.tool.AppLog
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import kotlin.math.ceil
 import kotlin.time.Duration.Companion.seconds
-
-private const val TAG = "ElectricityWidgetUpdateHelper"
 
 private object ElectricityDependencyContainer : KoinComponent {
     val electricityRepository: ElectricityRepository by inject()
@@ -24,6 +27,7 @@ private object ElectricityDependencyContainer : KoinComponent {
 object ElectricityWidgetUpdateHelper {
 
     private const val TAG = "ElectricityWidgetUpdate"
+    private const val ONE_DAY_MS = 24L * 3600L * 1000L
 
     suspend fun updateWidgets(context: Context) {
         try {
@@ -37,42 +41,22 @@ object ElectricityWidgetUpdateHelper {
             val snapshot = if (config == null) {
                 ElectricityWidgetSnapshot(isConfigured = false)
             } else {
-                val historyList = try {
-                    withTimeoutOrNull(2.seconds) {
-                        historyDao.observe(config.studentId, config.room.value).first()
-                    } ?: emptyList()
-                } catch (_: Exception) {
-                    emptyList()
-                }
-
-                val now = System.currentTimeMillis()
-                val oneDayAgo = now - 24 * 3600 * 1000
-                val yesterdayBalance = historyList.firstOrNull { it.recordedAt <= oneDayAgo }?.balance
-                    ?: historyList.getOrNull(1)?.balance
-
-                ElectricityWidgetSnapshot(
-                    isConfigured = true,
-                    roomName = config.room.name.ifBlank { "${config.building.name} ${config.room.value}" },
-                    balance = config.cachedBalance,
-                    lastUpdated = config.lastUpdated,
-                    yesterdayBalance = yesterdayBalance,
-                    isTokenExpired = false
-                )
+                buildSnapshotFromLocal(config, historyDao)
             }
 
             renderAllWidgets(context, snapshot)
-
         } catch (e: Exception) {
-            Log.e(TAG, "更新电费小组件异常: ${e.stackTraceToString()}")
+            Log.e(TAG, "更新电费小组件异常", e)
         }
     }
 
     suspend fun forceRefreshElectricity(context: Context) {
+        val repository = ElectricityDependencyContainer.electricityRepository
+        val historyDao = ElectricityDependencyContainer.electricityHistoryDao
         try {
-            val repository = ElectricityDependencyContainer.electricityRepository
             val config = repository.configFlow.first()
             if (config == null) {
-                Toast.makeText(context, "未配置宿舍，请先在应用内设置", Toast.LENGTH_SHORT).show()
+                showToast(context, "未配置宿舍，请先在应用内设置")
                 updateWidgets(context)
                 return
             }
@@ -80,59 +64,118 @@ object ElectricityWidgetUpdateHelper {
             val auth = repository.authenticateWithPortal(force = false)
             val result = repository.query(config, auth.token)
 
-            Toast.makeText(
+            showToast(
                 context,
                 "刷新成功：最新电量 ${String.format("%.2f", result.balance)} 度",
-                Toast.LENGTH_SHORT
-            ).show()
-
+            )
+            // repository.query 已触发一次 updateWidgets，此处保持幂等兜底
             updateWidgets(context)
-
         } catch (e: Exception) {
             Log.e(TAG, "手动刷新电费异常", e)
             val msg = e.message ?: "刷新失败"
-            Toast.makeText(context, "刷新失败: $msg", Toast.LENGTH_SHORT).show()
+            showToast(context, "刷新失败: $msg")
 
-            // 更新带有错误标识的快照
             try {
-                val repository = ElectricityDependencyContainer.electricityRepository
                 val config = repository.configFlow.first()
                 if (config != null) {
-                    val snapshot = ElectricityWidgetSnapshot(
-                        isConfigured = true,
-                        roomName = config.room.name,
-                        balance = config.cachedBalance,
-                        lastUpdated = config.lastUpdated,
-                        isTokenExpired = msg.contains("凭据") || msg.contains("登录"),
-                        errorMessage = msg
+                    val base = buildSnapshotFromLocal(config, historyDao)
+                    val isExpired = msg.contains("凭据") || msg.contains("登录") || msg.contains("认证")
+                    renderAllWidgets(
+                        context,
+                        base.copy(
+                            isTokenExpired = isExpired,
+                            errorMessage = msg,
+                        ),
                     )
-                    renderAllWidgets(context, snapshot)
                 }
-            } catch (e: Exception) {
-                // 之前是完全静默的空 catch：电费小组件刷新失败时既不写日志也不提示，
-                // 线上只能看到小组件"停在旧数据"。这里至少留下可检索的记录。
-                AppLog.e(TAG, "刷新电费小组件失败", e)
+            } catch (inner: Exception) {
+                AppLog.e(TAG, "刷新电费小组件错误态渲染失败", inner)
             }
+        }
+    }
+
+    private suspend fun buildSnapshotFromLocal(
+        config: ElectricityConfig,
+        historyDao: ElectricityHistoryDao,
+    ): ElectricityWidgetSnapshot {
+        val historyList = try {
+            withTimeoutOrNull(2.seconds) {
+                historyDao.observe(config.studentId, config.room.value).first()
+            } ?: emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
+
+        val now = System.currentTimeMillis()
+        val yesterdayBalance = historyList.firstOrNull { it.recordedAt <= now - ONE_DAY_MS }?.balance
+            ?: historyList.getOrNull(1)?.balance
+
+        val estimatedDaysLeft = estimateDaysLeft(config.cachedBalance, historyList)
+        val roomDisplay = config.room.name.ifBlank { "${config.building.name} ${config.room.value}".trim() }
+
+        return ElectricityWidgetSnapshot(
+            isConfigured = true,
+            roomName = roomDisplay,
+            balance = config.cachedBalance,
+            lastUpdated = config.lastUpdated,
+            yesterdayBalance = yesterdayBalance,
+            estimatedDaysLeft = estimatedDaysLeft,
+            isTokenExpired = false,
+            errorMessage = null,
+        )
+    }
+
+    /**
+     * 基于近 7 天历史记录估算可用天数（仅统计净消耗区间，忽略充值跳涨）。
+     */
+    private fun estimateDaysLeft(
+        currentBalance: Double?,
+        historyDesc: List<ElectricityHistory>,
+    ): Int? {
+        if (currentBalance == null || currentBalance <= 0.0 || historyDesc.size < 2) return null
+        val sortedAsc = historyDesc.sortedBy { it.recordedAt }
+        val cutoff = System.currentTimeMillis() - 7L * ONE_DAY_MS
+        val recent = sortedAsc.filter { it.recordedAt >= cutoff }.takeIf { it.size >= 2 } ?: sortedAsc
+
+        var totalConsumed = 0.0
+        var totalDurationMs = 0L
+        for (i in 1 until recent.size) {
+            val prev = recent[i - 1]
+            val curr = recent[i]
+            val dt = curr.recordedAt - prev.recordedAt
+            val drop = prev.balance - curr.balance
+            if (dt > 0L && drop > 0.0) {
+                totalConsumed += drop
+                totalDurationMs += dt
+            }
+        }
+        if (totalConsumed <= 0.05 || totalDurationMs < 6L * 3600L * 1000L) return null
+        val dailyAvg = totalConsumed / (totalDurationMs.toDouble() / ONE_DAY_MS.toDouble())
+        if (dailyAvg <= 0.05) return null
+        return ceil(currentBalance / dailyAvg).toInt().coerceIn(1, 999)
+    }
+
+    private suspend fun showToast(context: Context, text: String) {
+        withContext(Dispatchers.Main) {
+            Toast.makeText(context.applicationContext, text, Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun renderAllWidgets(context: Context, snapshot: ElectricityWidgetSnapshot) {
         val appWidgetManager = AppWidgetManager.getInstance(context)
 
-        // 精简版 (2x2)
         val compactComponent = ComponentName(context, ElectricityWidgetProvider.Compact::class.java)
         val compactIds = appWidgetManager.getAppWidgetIds(compactComponent)
         if (compactIds.isNotEmpty()) {
             val compactViews = ElectricityWidgetRenderer.renderCompact(context, snapshot)
-            appWidgetManager.updateAppWidget(compactComponent, compactViews)
+            appWidgetManager.updateAppWidget(compactIds, compactViews)
         }
 
-        // 详细版 (4x2)
         val detailedComponent = ComponentName(context, ElectricityWidgetProvider.Detailed::class.java)
         val detailedIds = appWidgetManager.getAppWidgetIds(detailedComponent)
         if (detailedIds.isNotEmpty()) {
             val detailedViews = ElectricityWidgetRenderer.renderDetailed(context, snapshot)
-            appWidgetManager.updateAppWidget(detailedComponent, detailedViews)
+            appWidgetManager.updateAppWidget(detailedIds, detailedViews)
         }
     }
 }

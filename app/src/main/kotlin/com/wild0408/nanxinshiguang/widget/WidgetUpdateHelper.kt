@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.util.Log
 import androidx.datastore.core.DataStore
+import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.data.model.ScheduleGridStyle
 import com.wild0408.nanxinshiguang.data.model.schedule_style.ScheduleGridStyleProto
 import com.wild0408.nanxinshiguang.data.model.toProto
@@ -17,104 +18,154 @@ import com.wild0408.nanxinshiguang.widget.list_vertical.ListVerticalNativeProvid
 import com.wild0408.nanxinshiguang.widget.list_vertical.ListVerticalNativeRenderer
 import com.wild0408.nanxinshiguang.widget.tiny.TinyNativeProvider
 import com.wild0408.nanxinshiguang.widget.tiny.TinyNativeRenderer
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import java.time.LocalDate
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
-// 创建一个局部的注入代理中心，用于在全局顶层方法中安全提取注入实例
 private object WidgetDependencyContainer : KoinComponent {
     val repository: WidgetRepository by inject()
     val styleDataStore: DataStore<ScheduleGridStyleProto> by inject()
 }
 
+private const val TAG = "WidgetUpdateHelper"
+
 /**
- * 小组件统一分发中心
- * 负责从 Repository 提取数据并分发给所有 4 种规格的原生 Renderer
+ * 构建当前课程小组件数据快照（同时供 4 个课表小组件与 ListVerticalRemoteViewsService 复用）。
+ */
+suspend fun buildWidgetSnapshot(): WidgetSnapshot {
+    val repository = WidgetDependencyContainer.repository
+    val styleDataStore = WidgetDependencyContainer.styleDataStore
+
+    val today = LocalDate.now()
+    val tomorrow = today.plusDays(1)
+
+    val dbCourses = withTimeoutOrNull(3.seconds) {
+        repository.getWidgetCoursesByDateRange(today.toString(), tomorrow.toString()).first()
+    } ?: emptyList()
+
+    val currentWeek = withTimeoutOrNull(2.seconds) {
+        repository.getCurrentWeekFlow().first()
+    } ?: 0
+
+    val currentStyle = withTimeoutOrNull(2.seconds) {
+        styleDataStore.data.first()
+    }
+
+    val finalStyle = if (currentStyle == null || currentStyle.course_color_maps.isEmpty()) {
+        ScheduleGridStyle.DEFAULT.toProto()
+    } else {
+        currentStyle
+    }
+
+    val courseProtoList = dbCourses.map { course ->
+        WidgetCourseProto(
+            id = course.id,
+            name = course.name,
+            teacher = course.teacher,
+            position = course.position,
+            start_time = course.startTime,
+            end_time = course.endTime,
+            color_int = course.colorInt,
+            is_skipped = course.isSkipped,
+            date = course.date,
+        )
+    }
+
+    return WidgetSnapshot(
+        current_week = currentWeek,
+        style = finalStyle,
+        courses = courseProtoList,
+    )
+}
+
+/**
+ * 刷新全部已添加到桌面的课表小组件（移除旧版 300ms 人为串行延迟）。
  */
 suspend fun updateAllWidgets(context: Context) {
     try {
-        // 1. 从 Koin 容器中动态获取单例化的仓库与 DataStore
-        val repository = WidgetDependencyContainer.repository
-        val styleDataStore = WidgetDependencyContainer.styleDataStore
-
-        // 2. 准备基础数据
-        val today = LocalDate.now()
-        val tomorrow = today.plusDays(1)
-
-        val dbCourses = withTimeoutOrNull(3.seconds) {
-            repository.getWidgetCoursesByDateRange(today.toString(), tomorrow.toString()).first()
-        } ?: emptyList()
-
-        val currentWeek = withTimeoutOrNull(2.seconds) {
-            repository.getCurrentWeekFlow().first()
-        } ?: 0
-
-        val currentStyle = withTimeoutOrNull(2.seconds) {
-            styleDataStore.data.first()
-        }
-
-        val finalStyleToSync = if (currentStyle == null || currentStyle.course_color_maps.isEmpty()) {
-            ScheduleGridStyle.DEFAULT.toProto()
-        } else {
-            currentStyle
-        }
-
-        // 3. 构造数据快照 (Protobuf)
-        val courseProtoList = dbCourses.map { course ->
-            WidgetCourseProto(
-                id = course.id,
-                name = course.name,
-                teacher = course.teacher,
-                position = course.position,
-                start_time = course.startTime,
-                end_time = course.endTime,
-                color_int = course.colorInt,
-                is_skipped = course.isSkipped,
-                date = course.date
-            )
-        }
-
-        val snapshot = WidgetSnapshot(
-            current_week = currentWeek,
-            style = finalStyleToSync,
-            courses = courseProtoList
-        )
-
-        // 4. 定义所有原生尺寸的映射列表
+        val snapshot = buildWidgetSnapshot()
         val appWidgetManager = AppWidgetManager.getInstance(context)
-        val nativeConfigs = listOf(
-            TinyNativeProvider::class.java to TinyNativeRenderer::render,
-            CompactNativeProvider::class.java to CompactNativeRenderer::render,
-            DoubleDaysNativeProvider::class.java to DoubleDaysNativeRenderer::render,
-            ListVerticalNativeProvider::class.java to ListVerticalNativeRenderer::render
-        )
 
-        // 5. 统一分发更新
-        nativeConfigs.forEachIndexed { index, (providerClass, renderFunc) ->
-            val componentName = ComponentName(context, providerClass)
-            val ids = appWidgetManager.getAppWidgetIds(componentName)
+        updateSingleType(context, appWidgetManager, TinyNativeProvider::class.java, snapshot)
+        updateSingleType(context, appWidgetManager, CompactNativeProvider::class.java, snapshot)
+        updateSingleType(context, appWidgetManager, DoubleDaysNativeProvider::class.java, snapshot)
+        updateSingleType(context, appWidgetManager, ListVerticalNativeProvider::class.java, snapshot)
+    } catch (e: Exception) {
+        Log.e(TAG, "课表小组件统一更新异常", e)
+    }
+}
 
-            if (ids.isNotEmpty()) {
-                if (index > 0) {
-                    delay(300.milliseconds)
-                }
+/**
+ * 仅刷新指定类型的课表小组件（用于单组件 onUpdate / onAppWidgetOptionsChanged）。
+ */
+suspend fun updateCourseWidgetType(
+    context: Context,
+    providerClass: Class<*>,
+    explicitIds: IntArray? = null,
+) {
+    try {
+        val snapshot = buildWidgetSnapshot()
+        val appWidgetManager = AppWidgetManager.getInstance(context)
+        updateSingleType(context, appWidgetManager, providerClass, snapshot, explicitIds)
+    } catch (e: Exception) {
+        Log.e(TAG, "刷新 ${providerClass.simpleName} 异常", e)
+    }
+}
 
-                try {
-                    val remoteViews = renderFunc(context, snapshot)
-                    appWidgetManager.updateAppWidget(componentName, remoteViews)
-                    Log.d("WidgetUpdateHelper", "成功刷新规格 ${providerClass.simpleName}")
-                } catch (e: Exception) {
-                    Log.e("WidgetUpdateHelper", "规格 ${providerClass.simpleName} 渲染失败", e)
+private fun updateSingleType(
+    context: Context,
+    appWidgetManager: AppWidgetManager,
+    providerClass: Class<*>,
+    snapshot: WidgetSnapshot,
+    explicitIds: IntArray? = null,
+) {
+    val componentName = ComponentName(context, providerClass)
+    val ids = explicitIds?.takeIf { it.isNotEmpty() } ?: appWidgetManager.getAppWidgetIds(componentName)
+    if (ids.isEmpty()) return
+
+    try {
+        when (providerClass) {
+            TinyNativeProvider::class.java -> {
+                val rv = TinyNativeRenderer.render(context, snapshot)
+                appWidgetManager.updateAppWidget(ids, rv)
+            }
+            CompactNativeProvider::class.java -> {
+                ids.forEach { widgetId ->
+                    val minHeight = appWidgetManager.getAppWidgetOptions(widgetId)
+                        .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
+                    val rv = CompactNativeRenderer.render(context, snapshot, computeMaxCourseItems(minHeight))
+                    appWidgetManager.updateAppWidget(widgetId, rv)
                 }
             }
+            DoubleDaysNativeProvider::class.java -> {
+                ids.forEach { widgetId ->
+                    val minHeight = appWidgetManager.getAppWidgetOptions(widgetId)
+                        .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
+                    val rv = DoubleDaysNativeRenderer.render(context, snapshot, computeMaxCourseItems(minHeight))
+                    appWidgetManager.updateAppWidget(widgetId, rv)
+                }
+            }
+            ListVerticalNativeProvider::class.java -> {
+                ids.forEach { widgetId ->
+                    val rv = ListVerticalNativeRenderer.render(context, snapshot, widgetId)
+                    appWidgetManager.updateAppWidget(widgetId, rv)
+                }
+                @Suppress("DEPRECATION")
+                appWidgetManager.notifyAppWidgetViewDataChanged(ids, R.id.lv_courses)
+            }
         }
-
+        Log.d(TAG, "成功刷新 ${providerClass.simpleName} (${ids.size} 个实例)")
     } catch (e: Exception) {
-        Log.e("WidgetUpdateHelper", "更新流程异常: ${e.stackTraceToString()}")
+        Log.e(TAG, "${providerClass.simpleName} 渲染失败", e)
     }
+}
+
+private fun computeMaxCourseItems(minHeightDp: Int): Int = when {
+    minHeightDp < 155 -> 2
+    minHeightDp < 215 -> 3
+    minHeightDp < 275 -> 4
+    else -> 6
 }

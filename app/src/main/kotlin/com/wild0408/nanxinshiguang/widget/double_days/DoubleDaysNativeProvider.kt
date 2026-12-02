@@ -1,34 +1,19 @@
 package com.wild0408.nanxinshiguang.widget.double_days
 
 import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
 import android.content.Context
-import com.wild0408.nanxinshiguang.widget.WorkManagerHelper
-import com.wild0408.nanxinshiguang.widget.updateAllWidgets
-import kotlinx.coroutines.MainScope
-import kotlinx.coroutines.launch
+import com.wild0408.nanxinshiguang.widget.BaseWidgetProvider
+import com.wild0408.nanxinshiguang.widget.updateCourseWidgetType
 
-class DoubleDaysNativeProvider : AppWidgetProvider() {
-    // 使用 MainScope 处理异步任务
-    private val scope = MainScope()
-
-    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        scope.launch {
-            // 当系统请求更新（或数据变化手动触发）时渲染 UI
-            updateAllWidgets(context)
-        }
-    }
-
-    override fun onEnabled(context: Context) {
-        super.onEnabled(context)
-        // 启用更新计划任务表
-        WorkManagerHelper.schedulePeriodicWork(context)
-
-    }
-
-    // 移除最后一个小组件时清除任务表
-    override fun onDisabled(context: Context) {
-        super.onDisabled(context)
-        WorkManagerHelper.cancelAllWork(context)
+/**
+ * 今明双日课程（4x2）原生小组件接收器
+ */
+class DoubleDaysNativeProvider : BaseWidgetProvider() {
+    override suspend fun onWidgetUpdate(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetIds: IntArray,
+    ) {
+        updateCourseWidgetType(context, DoubleDaysNativeProvider::class.java, appWidgetIds)
     }
 }

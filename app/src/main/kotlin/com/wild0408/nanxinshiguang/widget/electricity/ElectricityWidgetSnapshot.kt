@@ -9,6 +9,7 @@ data class ElectricityWidgetSnapshot(
     val balance: Double? = null,
     val lastUpdated: Long? = null,
     val yesterdayBalance: Double? = null,
+    val estimatedDaysLeft: Int? = null,
     val isTokenExpired: Boolean = false,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
 )

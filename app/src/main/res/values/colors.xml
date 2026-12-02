@@ -1,20 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="purple_200">#FFBB86FC</color>
-    <color name="purple_500">#FF6200EE</color>
-    <color name="purple_700">#FF3700B3</color>
-    <color name="teal_200">#FF03DAC5</color>
-    <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
-    <color name="loading_text_color">#FF000000</color>
-    <color name="widget_bg">#F4F4F4</color> # 小组件最底层的圆角卡片背景色
-    <color name="widget_text_primary">#1A1A1A</color> # 主文字颜色：用于课程名、日期标题、假期大标题
-    <color name="widget_text_secondary">#6B6B6B</color> # 次要文字颜色：用于周次、教师名、上课地点
-    <color name="widget_text_hint">#8F8F8F</color> # 提示文字颜色：用于无课提示、底部的统计页脚
-    <color name="widget_divider">#E4E4E4</color> # 分割线颜色：用于垂直分割线和课程间的水平线
-    <color name="widget_course_fallback">#E8E8E8</color> # 课程指示条兜底色：数据异常时的默认灰色
-    <color name="electricity_status_normal">#2E7D32</color>
-    <color name="electricity_status_warning">#E65100</color>
-    <color name="electricity_status_danger">#C62828</color>
+
+    <!-- NexioUI 桌面小组件统一视觉 Token（浅色） -->
+    <color name="widget_bg">#FFFFFFFF</color>
+    <color name="widget_surface_subtle">#FFF3F5F8</color>
+    <color name="widget_surface_subtle_pressed">#FFE5EAF1</color>
+    <color name="widget_stroke">#14000000</color>
+    <color name="widget_divider">#12000000</color>
+
+    <color name="widget_text_primary">#FF1A1A1A</color>
+    <color name="widget_text_secondary">#FF666666</color>
+    <color name="widget_text_hint">#FF9499A0</color>
+    <color name="widget_course_fallback">#FFD8DDE6</color>
+
+    <color name="widget_accent_blue">#FF3482FF</color>
+    <color name="widget_accent_blue_bg">#1A3482FF</color>
+
+    <color name="widget_status_ok">#FF2E9E5B</color>
+    <color name="widget_status_ok_bg">#1A2E9E5B</color>
+    <color name="widget_status_warn">#FFE08A1E</color>
+    <color name="widget_status_warn_bg">#1AE08A1E</color>
+    <color name="widget_status_danger">#FFE53935</color>
+    <color name="widget_status_danger_bg">#1AE53935</color>
+    <color name="widget_status_neutral_bg">#FFF0F2F5</color>
+
+    <!-- 兼容别名（映射到 NexioUI 语义色） -->
+    <color name="electricity_status_normal">@color/widget_status_ok</color>
+    <color name="electricity_status_warning">@color/widget_status_warn</color>
+    <color name="electricity_status_danger">@color/widget_status_danger</color>
 </resources>

@@ -118,12 +118,18 @@
                 android:resource="@xml/nanxinshiguang_list_vertical_widget" />
         </receiver>
 
+        <service
+            android:name=".widget.list_vertical.ListVerticalRemoteViewsService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
         <receiver
             android:name=".widget.electricity.ElectricityWidgetProvider$Compact"
             android:exported="false"
             android:label="@string/widget_name_electricity_compact">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.wild0408.nanxinshiguang.ACTION_REFRESH_ELECTRICITY_WIDGET" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

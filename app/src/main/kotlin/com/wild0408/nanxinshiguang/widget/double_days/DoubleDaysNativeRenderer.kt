@@ -1,39 +1,33 @@
 package com.wild0408.nanxinshiguang.widget.double_days
 
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.view.View
 import android.widget.RemoteViews
-import com.wild0408.nanxinshiguang.MainActivity
 import com.wild0408.nanxinshiguang.R
+import com.wild0408.nanxinshiguang.widget.WidgetCourseHelper
 import com.wild0408.nanxinshiguang.widget.WidgetCourseProto
 import com.wild0408.nanxinshiguang.widget.WidgetSnapshot
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.format.DateTimeFormatter
 
 object DoubleDaysNativeRenderer {
 
-    fun render(context: Context, snapshot: WidgetSnapshot): RemoteViews {
+    fun render(
+        context: Context,
+        snapshot: WidgetSnapshot,
+        maxItemsPerColumn: Int = 2,
+    ): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.widget_double_days_native)
-
-        // 状态彻底重置
         resetWidgetState(rv)
 
-        // 点击跳转逻辑
-        val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            context, 0, intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val pendingIntent = WidgetCourseHelper.createCourseLaunchPendingIntent(
+            context = context,
+            requestCode = WidgetCourseHelper.REQ_CODE_DOUBLE_DAYS,
+            destination = WidgetCourseHelper.DESTINATION_COURSE_SCHEDULE,
         )
         rv.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
 
-        // 全局状态判断
-        val currentWeek = if (snapshot.current_week <= 0) null else snapshot.current_week
-
+        val currentWeek = snapshot.current_week.takeIf { it > 0 }
         if (currentWeek == null) {
             rv.setViewVisibility(R.id.inner_content_card, View.GONE)
             rv.setViewVisibility(R.id.container_vacation, View.VISIBLE)
@@ -42,39 +36,54 @@ object DoubleDaysNativeRenderer {
             return rv
         }
 
-        rv.setViewVisibility(R.id.inner_content_card, View.VISIBLE)
-        rv.setViewVisibility(R.id.container_vacation, View.GONE)
-        rv.setTextViewText(R.id.tv_current_week, context.getString(R.string.status_current_week_format, currentWeek))
-
         val now = LocalTime.now()
         val today = LocalDate.now()
         val tomorrow = today.plusDays(1)
-        val allCourses = snapshot.courses
+        val todayStr = today.toString()
+        val tomorrowStr = tomorrow.toString()
 
-        // 渲染左侧：今日
-        val todayCourses = allCourses.filter { it.date == today.toString() || it.date.isBlank() }
-        val remainingToday = todayCourses.filter {
-            !it.is_skipped && try { LocalTime.parse(it.end_time) > now } catch (_: Exception) { true }
-        }.sortedBy { it.start_time }
+        val hasAnyToday = WidgetCourseHelper.hasAnyTodayCourses(snapshot.courses, todayStr)
+        val remainingToday = WidgetCourseHelper.filterTodayRemaining(snapshot.courses, todayStr, now)
+        val effectiveTomorrow = WidgetCourseHelper.filterTomorrowCourses(snapshot.courses, tomorrowStr)
 
         renderColumn(
-            context, rv,
-            R.id.container_today, R.id.tv_today_date, R.id.tv_today_footer,
-            R.id.empty_today_container,
-            today, remainingToday, remainingToday.size,
-            true, snapshot
+            context = context,
+            rootRv = rv,
+            containerId = R.id.container_today,
+            dateId = R.id.tv_today_date,
+            footerId = R.id.tv_today_footer,
+            moreId = R.id.tv_today_more,
+            emptyContainerId = R.id.empty_today_container,
+            emptyTextId = R.id.empty_today,
+            date = today,
+            courses = remainingToday,
+            emptyTip = if (hasAnyToday) {
+                context.getString(R.string.widget_today_courses_finished)
+            } else {
+                context.getString(R.string.text_no_courses_today)
+            },
+            isToday = true,
+            now = now,
+            maxItems = maxItemsPerColumn,
+            snapshot = snapshot,
         )
 
-        // 渲染右侧：明日
-        val tomorrowCourses = allCourses.filter { it.date == tomorrow.toString() }
-        val effectiveTomorrow = tomorrowCourses.filter { (!it.is_skipped) }.sortedBy { it.start_time }
-
         renderColumn(
-            context, rv,
-            R.id.container_tomorrow, R.id.tv_tomorrow_date, R.id.tv_tomorrow_footer,
-            R.id.empty_tomorrow_container,
-            tomorrow, effectiveTomorrow, effectiveTomorrow.size,
-            false, snapshot
+            context = context,
+            rootRv = rv,
+            containerId = R.id.container_tomorrow,
+            dateId = R.id.tv_tomorrow_date,
+            footerId = R.id.tv_tomorrow_footer,
+            moreId = R.id.tv_tomorrow_more,
+            emptyContainerId = R.id.empty_tomorrow_container,
+            emptyTextId = R.id.empty_tomorrow,
+            date = tomorrow,
+            courses = effectiveTomorrow,
+            emptyTip = context.getString(R.string.text_no_course),
+            isToday = false,
+            now = now,
+            maxItems = maxItemsPerColumn,
+            snapshot = snapshot,
         )
 
         return rv
@@ -87,6 +96,8 @@ object DoubleDaysNativeRenderer {
         rv.removeAllViews(R.id.container_tomorrow)
         rv.setViewVisibility(R.id.empty_today_container, View.GONE)
         rv.setViewVisibility(R.id.empty_tomorrow_container, View.GONE)
+        rv.setViewVisibility(R.id.tv_today_more, View.GONE)
+        rv.setViewVisibility(R.id.tv_tomorrow_more, View.GONE)
     }
 
     private fun renderColumn(
@@ -95,14 +106,17 @@ object DoubleDaysNativeRenderer {
         containerId: Int,
         dateId: Int,
         footerId: Int,
+        moreId: Int,
         emptyContainerId: Int,
+        emptyTextId: Int,
         date: LocalDate,
-        displayCourses: List<WidgetCourseProto>,
-        totalCount: Int,
+        courses: List<WidgetCourseProto>,
+        emptyTip: String,
         isToday: Boolean,
-        snapshot: WidgetSnapshot
+        now: LocalTime,
+        maxItems: Int,
+        snapshot: WidgetSnapshot,
     ) {
-        // 设置日期标题
         val prefix = if (isToday) {
             context.getString(R.string.widget_title_today)
         } else {
@@ -110,60 +124,58 @@ object DoubleDaysNativeRenderer {
         }
         val weekDaysArray = context.resources.getStringArray(R.array.week_days_names)
         val dayOfWeekStr = weekDaysArray[date.dayOfWeek.value - 1]
-        val monthDayStr = date.format(DateTimeFormatter.ofPattern("M.dd"))
+        rootRv.setTextViewText(dateId, "$prefix · $dayOfWeekStr")
 
-        rootRv.setTextViewText(dateId, "$prefix $monthDayStr $dayOfWeekStr")
-
-        if (totalCount == 0) {
+        if (courses.isEmpty()) {
             rootRv.setViewVisibility(containerId, View.GONE)
+            rootRv.setViewVisibility(moreId, View.GONE)
             rootRv.setViewVisibility(emptyContainerId, View.VISIBLE)
             rootRv.setViewVisibility(footerId, View.GONE)
-            val emptyTextViewId = if (isToday) R.id.empty_today else R.id.empty_tomorrow
-            rootRv.setTextViewText(emptyTextViewId, context.getString(R.string.text_no_course))
-        } else {
-            rootRv.setViewVisibility(containerId, View.VISIBLE)
-            rootRv.setViewVisibility(emptyContainerId, View.GONE)
-            rootRv.setViewVisibility(footerId, View.VISIBLE)
+            rootRv.setTextViewText(emptyTextId, emptyTip)
+            return
+        }
 
-            // 设置统计文案：今日显示“剩余”，其他显示“共有”
-            val countRes = if (isToday) R.string.widget_course_remaining_count else R.string.widget_course_total_count
-            rootRv.setTextViewText(footerId, context.getString(countRes, totalCount))
+        rootRv.setViewVisibility(containerId, View.VISIBLE)
+        rootRv.setViewVisibility(emptyContainerId, View.GONE)
+        rootRv.setViewVisibility(footerId, View.VISIBLE)
 
-            // 循环渲染所有课程
-            displayCourses.forEachIndexed { index, course ->
-                val itemRv = RemoteViews(context.packageName, R.layout.widget_item_course_common)
-                itemRv.setTextViewText(R.id.tv_course_name, course.name)
-                itemRv.setTextViewText(R.id.tv_course_position, course.position)
+        val countRes = if (isToday) R.string.widget_course_short_remaining else R.string.widget_course_short_total
+        rootRv.setTextViewText(footerId, context.getString(countRes, courses.size))
 
-                val timeRange = "${course.start_time.take(5)}-${course.end_time.take(5)}"
-                itemRv.setTextViewText(R.id.tv_course_time, timeRange)
+        val visibleCourses = courses.take(maxItems.coerceAtLeast(1))
+        visibleCourses.forEachIndexed { index, course ->
+            val itemRv = RemoteViews(context.packageName, R.layout.widget_item_course_common)
+            val isOngoing = isToday && WidgetCourseHelper.isCourseOngoing(course, now)
 
-                if (course.teacher.isNotBlank()) {
-                    itemRv.setViewVisibility(R.id.tv_course_teacher, View.VISIBLE)
-                    itemRv.setTextViewText(R.id.tv_course_teacher, course.teacher)
-                } else {
-                    itemRv.setViewVisibility(R.id.tv_course_teacher, View.GONE)
-                }
+            itemRv.setTextViewText(R.id.tv_course_name, course.name)
+            itemRv.setTextViewText(
+                R.id.tv_course_time,
+                "${WidgetCourseHelper.formatShortTime(course.start_time)}-${WidgetCourseHelper.formatShortTime(course.end_time)}",
+            )
+            itemRv.setTextViewText(R.id.tv_course_position, course.position)
+            itemRv.setViewVisibility(R.id.tv_ongoing_badge, if (isOngoing) View.VISIBLE else View.GONE)
 
-                val style = snapshot.style
-                val colorInt = course.color_int
-                if (style != null && colorInt < style.course_color_maps.size) {
-                    val colorPair = style.course_color_maps[colorInt]
-                    itemRv.setInt(R.id.course_indicator, "setColorFilter",
-                        colorPair.light_color.toInt()
-                    )
-                    itemRv.setInt(R.id.course_indicator_dark, "setColorFilter",
-                        colorPair.dark_color.toInt()
-                    )
-                }
+            WidgetCourseHelper.applyCourseIndicatorColor(
+                context = context,
+                rv = itemRv,
+                viewId = R.id.course_indicator,
+                snapshot = snapshot,
+                course = course,
+                isOngoing = isOngoing,
+            )
 
-                rootRv.addView(containerId, itemRv)
-
-                // 无限显示逻辑：只要不是最后一项，就添加横向分割线
-                if (index < displayCourses.size - 1) {
-                    rootRv.addView(containerId, RemoteViews(context.packageName, R.layout.widget_divider_horizontal))
-                }
+            rootRv.addView(containerId, itemRv)
+            if (index < visibleCourses.size - 1) {
+                rootRv.addView(containerId, RemoteViews(context.packageName, R.layout.widget_divider_horizontal))
             }
+        }
+
+        val overflowCount = courses.size - visibleCourses.size
+        if (overflowCount > 0) {
+            rootRv.setTextViewText(moreId, context.getString(R.string.widget_course_more_format, overflowCount))
+            rootRv.setViewVisibility(moreId, View.VISIBLE)
+        } else {
+            rootRv.setViewVisibility(moreId, View.GONE)
         }
     }
 }

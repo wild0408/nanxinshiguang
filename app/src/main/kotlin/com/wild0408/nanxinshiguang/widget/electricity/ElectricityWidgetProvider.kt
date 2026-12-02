@@ -1,29 +1,28 @@
 package com.wild0408.nanxinshiguang.widget.electricity
 
 import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import com.wild0408.nanxinshiguang.widget.BaseWidgetProvider
 
-abstract class ElectricityWidgetProvider : AppWidgetProvider() {
+abstract class ElectricityWidgetProvider : BaseWidgetProvider() {
 
-    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        super.onUpdate(context, appWidgetManager, appWidgetIds)
-        CoroutineScope(Dispatchers.Main).launch {
-            ElectricityWidgetUpdateHelper.updateWidgets(context)
-        }
+    override suspend fun onWidgetUpdate(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetIds: IntArray,
+    ) {
+        ElectricityWidgetUpdateHelper.updateWidgets(context)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (intent.action == ElectricityWidgetRenderer.ACTION_REFRESH_ELECTRICITY) {
-            Toast.makeText(context, "正在更新电费数据...", Toast.LENGTH_SHORT).show()
-            CoroutineScope(Dispatchers.Main).launch {
-                ElectricityWidgetUpdateHelper.forceRefreshElectricity(context)
+            val appContext = context.applicationContext
+            Toast.makeText(appContext, "正在更新电费数据...", Toast.LENGTH_SHORT).show()
+            runAsyncBroadcast(timeoutMs = 15_000L) {
+                ElectricityWidgetUpdateHelper.forceRefreshElectricity(appContext)
             }
         }
     }

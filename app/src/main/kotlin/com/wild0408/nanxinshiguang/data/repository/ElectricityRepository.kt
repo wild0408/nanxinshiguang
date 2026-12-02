@@ -1,5 +1,6 @@
 package com.wild0408.nanxinshiguang.data.repository
 
+import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
@@ -12,6 +13,7 @@ import com.wild0408.nanxinshiguang.data.db.main.ElectricityHistoryDao
 import com.wild0408.nanxinshiguang.data.portal.PortalLoginResult
 import com.wild0408.nanxinshiguang.data.portal.PortalService
 import com.wild0408.nanxinshiguang.data.portal.PortalSession
+import com.wild0408.nanxinshiguang.widget.electricity.ElectricityWidgetUpdateHelper
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -43,6 +45,7 @@ data class ElectricityQueryResult(
 
 @Single
 class ElectricityRepository(
+    private val context: Context,
     @Named("ApiConfig") private val store: DataStore<Preferences>,
     private val historyDao: ElectricityHistoryDao,
     private val api: ElectricityApi,
@@ -139,6 +142,7 @@ class ElectricityRepository(
             preferences.remove(K.password)
             preferences.remove(K.passwordIv)
         }
+        runCatching { ElectricityWidgetUpdateHelper.updateWidgets(context) }
     }
 
     private suspend fun clearLegacyPassword() {
@@ -171,6 +175,7 @@ class ElectricityRepository(
             ).forEach(preferences::remove)
         }
         config?.let { historyDao.delete(it.studentId, it.room.value) }
+        runCatching { ElectricityWidgetUpdateHelper.updateWidgets(context) }
     }
 
     private fun encode(items: List<ElectricityLocation>): String =
@@ -235,6 +240,7 @@ class ElectricityRepository(
             )
         }
         historyDao.trim(config.studentId, config.room.value)
+        runCatching { ElectricityWidgetUpdateHelper.updateWidgets(context) }
         return ElectricityQueryResult(balance, token, queriedAt)
     }
 
