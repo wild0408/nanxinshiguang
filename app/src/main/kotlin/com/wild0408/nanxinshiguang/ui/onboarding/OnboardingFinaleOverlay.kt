@@ -27,6 +27,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -75,9 +77,15 @@ fun OnboardingFinaleOverlay(
     val converge = remember { Animatable(0f) }
     val emblemScale = remember { Animatable(0.28f) }
     val emblemAlpha = remember { Animatable(0f) }
-    val pulseRing = remember { Animatable(0f) }
+    val primaryRipple = remember { Animatable(0f) }
+    val secondaryRipple = remember { Animatable(0f) }
     val greetingAlpha = remember { Animatable(0f) }
     val portalExpand = remember { Animatable(0f) }
+
+    // 复用 Path 避免 120Hz 绘制期频繁分配对象
+    val wavePath1 = remember { Path() }
+    val wavePath2 = remember { Path() }
+    val glintArcPath = remember { Path() }
 
     val appIconBitmap = remember(context) {
         runCatching {
@@ -103,7 +111,7 @@ fun OnboardingFinaleOverlay(
             )
         }
 
-        // 380ms：光核柔合瞬间，徽标如丝绸般浮现 + 双环光学涟漪缓缓荡开（760ms）
+        // 380ms：光核柔合瞬间，徽标如丝绸般浮现 + 双层有机液态曲线涟漪错峰缓缓舒展（1150ms）
         delay(380L)
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         launch {
@@ -116,27 +124,37 @@ fun OnboardingFinaleOverlay(
             )
         }
         launch {
-            pulseRing.animateTo(
+            primaryRipple.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(
-                    durationMillis = 760,
-                    easing = CubicBezierEasing(0.16f, 1f, 0.30f, 1f),
+                    durationMillis = 1150,
+                    easing = CubicBezierEasing(0.14f, 0.88f, 0.24f, 1.0f),
+                ),
+            )
+        }
+        launch {
+            delay(230L)
+            secondaryRipple.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = 1080,
+                    easing = CubicBezierEasing(0.16f, 0.86f, 0.26f, 1.0f),
                 ),
             )
         }
         launch {
             delay(110L)
-            greetingAlpha.animateTo(1f, tween(durationMillis = 340, easing = FastOutSlowInEasing))
+            greetingAlpha.animateTo(1f, tween(durationMillis = 360, easing = FastOutSlowInEasing))
         }
 
-        // 1020ms：留足优雅呼吸停顿后，问候轻隐、徽标温柔蓄力回缩（140ms）
-        delay(640L)
+        // 1200ms：让两道有机液态曲线从容荡开大部分弧度后，问候轻隐、徽标温柔蓄力回缩（150ms）
+        delay(820L)
         launch {
-            greetingAlpha.animateTo(0f, tween(durationMillis = 210, easing = FastOutSlowInEasing))
+            greetingAlpha.animateTo(0f, tween(durationMillis = 230, easing = FastOutSlowInEasing))
         }
         emblemScale.animateTo(
             targetValue = 0.90f,
-            animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
+            animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
         )
 
         // 1160ms：G2 透明传送门丝滑扩幕（560ms），视线慢镜头般优雅穿越至底层主页
@@ -236,34 +254,85 @@ fun OnboardingFinaleOverlay(
                 }
             }
 
-            // 拍 2：两圈纤细锋利的 #3482FF 液态光学折射环
-            val ringP = pulseRing.value
-            if (ringP > 0.001f && ringP < 0.999f) {
-                val baseR = 46.dp.toPx()
-                val maxR = minOf(size.width, size.height) * 0.48f
+            // 拍 2：双层有机液态谐波曲线涟漪（平滑贝塞尔闭合波纹 + 反向旋流 + 游走高光流弧）
+            val r1Prog = primaryRipple.value
+            val r2Prog = secondaryRipple.value
+            val baseR = 46.dp.toPx()
+            val maxR = minOf(size.width, size.height) * 0.49f
 
-                // 主光学环
-                val r1 = baseR + (maxR - baseR) * ringP
-                val a1 = ((1f - ringP) * (1f - ringP) * 0.55f).coerceIn(0f, 1f)
-                drawCircle(
-                    color = primary.copy(alpha = a1),
-                    radius = r1,
-                    center = Offset(centerX, centerY),
-                    style = Stroke(width = (2.2.dp.toPx() * (1f - ringP * 0.5f)).coerceAtLeast(0.8.dp.toPx())),
+            if (r1Prog > 0.001f && r1Prog < 0.999f) {
+                val radius1 = baseR + (maxR - baseR) * r1Prog
+                // 波幅随扩散先舒展后渐归平静，宛如液面柔波
+                val waveEnvelope = sin(r1Prog * PI).toFloat()
+                val amp1 = 6.5.dp.toPx() * waveEnvelope
+                val phase1 = r1Prog * (PI * 1.15)
+                val alpha1 = ((1f - r1Prog) * (1f - r1Prog) * 0.62f).coerceIn(0f, 1f)
+
+                buildOrganicWavePath(
+                    path = wavePath1,
+                    cx = centerX,
+                    cy = centerY,
+                    baseRadius = radius1,
+                    primaryAmp = amp1,
+                    secondaryAmp = amp1 * 0.45f,
+                    phase = phase1,
+                )
+                drawPath(
+                    path = wavePath1,
+                    color = primary.copy(alpha = alpha1),
+                    style = Stroke(
+                        width = (2.1.dp.toPx() * (1f - r1Prog * 0.45f)).coerceAtLeast(0.9.dp.toPx()),
+                        cap = StrokeCap.Round,
+                    ),
                 )
 
-                // 次光学环（滞后 0.22，如水滴荡开的双层波纹）
-                val ring2 = ((ringP - 0.22f) / 0.78f).coerceIn(0f, 1f)
-                if (ring2 > 0.001f) {
-                    val r2 = baseR + (maxR * 0.78f - baseR) * ring2
-                    val a2 = ((1f - ring2) * (1f - ring2) * 0.34f).coerceIn(0f, 1f)
-                    drawCircle(
-                        color = primary.copy(alpha = a2),
-                        radius = r2,
-                        center = Offset(centerX, centerY),
-                        style = Stroke(width = 1.2.dp.toPx()),
-                    )
-                }
+                // 沿主波纹外缘缓慢游走的一段纤细高光流弧，增添光学灵动感
+                buildOrganicGlintArcPath(
+                    path = glintArcPath,
+                    cx = centerX,
+                    cy = centerY,
+                    baseRadius = radius1,
+                    primaryAmp = amp1,
+                    secondaryAmp = amp1 * 0.45f,
+                    phase = phase1,
+                    startAngle = -PI * 0.35 + r1Prog * (PI * 0.85),
+                    sweepAngle = PI * 0.48,
+                )
+                drawPath(
+                    path = glintArcPath,
+                    color = Color.White.copy(alpha = alpha1 * 0.85f),
+                    style = Stroke(
+                        width = 1.6.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    ),
+                )
+            }
+
+            if (r2Prog > 0.001f && r2Prog < 0.999f) {
+                val radius2 = baseR + (maxR * 0.84f - baseR) * r2Prog
+                val waveEnvelope2 = sin(r2Prog * PI).toFloat()
+                val amp2 = 5.2.dp.toPx() * waveEnvelope2
+                // 次波纹反向缓慢旋流，与主曲线形成交错柔波层次
+                val phase2 = -r2Prog * (PI * 0.95) + PI * 0.4
+                val alpha2 = ((1f - r2Prog) * (1f - r2Prog) * 0.40f).coerceIn(0f, 1f)
+
+                buildOrganicWavePath(
+                    path = wavePath2,
+                    cx = centerX,
+                    cy = centerY,
+                    baseRadius = radius2,
+                    primaryAmp = amp2,
+                    secondaryAmp = amp2 * 0.42f,
+                    phase = phase2,
+                )
+                drawPath(
+                    path = wavePath2,
+                    color = primary.copy(alpha = alpha2),
+                    style = Stroke(
+                        width = (1.5.dp.toPx() * (1f - r2Prog * 0.35f)).coerceAtLeast(0.8.dp.toPx()),
+                        cap = StrokeCap.Round,
+                    ),
+                )
             }
 
             // 拍 3：G2 连续圆角透明视窗从徽标中心径向撑满屏幕，直露底层首页
@@ -370,5 +439,70 @@ fun OnboardingFinaleOverlay(
                 }
             }
         }
+    }
+}
+
+/**
+ * 构建平滑的有机液态闭合谐波曲线：通过 3 瓣 + 5 瓣谐波微幅扰动与中点二次贝塞尔拟合，
+ * 在 120Hz 下呈现丝绸般流动的水波涟漪而非生硬正圆。
+ */
+private fun buildOrganicWavePath(
+    path: Path,
+    cx: Float,
+    cy: Float,
+    baseRadius: Float,
+    primaryAmp: Float,
+    secondaryAmp: Float,
+    phase: Double,
+    samples: Int = 48,
+) {
+    path.reset()
+    val xs = FloatArray(samples)
+    val ys = FloatArray(samples)
+    for (i in 0 until samples) {
+        val theta = (i.toDouble() / samples) * (2.0 * PI)
+        val r = baseRadius +
+            primaryAmp * sin(3.0 * theta + phase).toFloat() +
+            secondaryAmp * cos(5.0 * theta - 1.35 * phase).toFloat()
+        xs[i] = cx + (cos(theta) * r).toFloat()
+        ys[i] = cy + (sin(theta) * r).toFloat()
+    }
+    val startMidX = (xs[samples - 1] + xs[0]) * 0.5f
+    val startMidY = (ys[samples - 1] + ys[0]) * 0.5f
+    path.moveTo(startMidX, startMidY)
+    for (i in 0 until samples) {
+        val next = (i + 1) % samples
+        val midX = (xs[i] + xs[next]) * 0.5f
+        val midY = (ys[i] + ys[next]) * 0.5f
+        path.quadraticTo(xs[i], ys[i], midX, midY)
+    }
+    path.close()
+}
+
+/**
+ * 构建贴合在主波纹曲线上的局部高光流弧。
+ */
+private fun buildOrganicGlintArcPath(
+    path: Path,
+    cx: Float,
+    cy: Float,
+    baseRadius: Float,
+    primaryAmp: Float,
+    secondaryAmp: Float,
+    phase: Double,
+    startAngle: Double,
+    sweepAngle: Double,
+    segments: Int = 20,
+) {
+    path.reset()
+    for (i in 0..segments) {
+        val t = i.toDouble() / segments
+        val theta = startAngle + sweepAngle * t
+        val r = baseRadius +
+            primaryAmp * sin(3.0 * theta + phase).toFloat() +
+            secondaryAmp * cos(5.0 * theta - 1.35 * phase).toFloat()
+        val x = cx + (cos(theta) * r).toFloat()
+        val y = cy + (sin(theta) * r).toFloat()
+        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
     }
 }
