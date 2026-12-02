@@ -68,7 +68,9 @@ import com.wild0408.nanxinshiguang.BuildConfig
 import com.wild0408.nanxinshiguang.Destination
 import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.data.model.UpdateSource
+import com.wild0408.nanxinshiguang.data.portal.OnboardingBackgroundSyncer
 import com.wild0408.nanxinshiguang.tool.UpdateChannelSpec
+import org.koin.compose.koinInject
 import com.wild0408.nanxinshiguang.tool.UpdateDownloadState
 import com.wild0408.nanxinshiguang.tool.UpdateStatus
 import com.wild0408.nanxinshiguang.ui.components.DocumentPageScaffold
@@ -96,6 +98,7 @@ fun MoreOptionsScreen(
     val updateSource = uiState.appSettings.updateSource
     val channelSpec = remember(updateSource) { UpdateChannelSpec.forSource(updateSource) }
     val context = LocalContext.current
+    val onboardingSyncer: OnboardingBackgroundSyncer = koinInject()
     val triggerApkInstall = rememberApkInstallerTrigger()
     var tapCount by remember { mutableIntStateOf(0) }
     var showUpdateSheet by remember { mutableStateOf(false) }
@@ -371,6 +374,15 @@ fun MoreOptionsScreen(
                         title = "问题反馈与建议",
                         summary = "前往 GitHub Issues 提交 Bug 或功能建议",
                         onClick = { openExternalUrl(ISSUES_URL) },
+                    )
+                    ArrowPreference(
+                        title = "重温欢迎引导",
+                        summary = "体验初次启动的液态玻璃引导流、快捷权限与材质预览",
+                        onClick = {
+                            onboardingSyncer.resetForReplay()
+                            onBack()
+                            viewModel.requestReplayOnboarding()
+                        },
                     )
                     ArrowPreference(
                         title = "复制诊断信息",

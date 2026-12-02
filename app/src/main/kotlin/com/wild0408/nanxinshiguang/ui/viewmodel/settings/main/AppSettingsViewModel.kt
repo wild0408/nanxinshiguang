@@ -53,6 +53,9 @@ class SettingsViewModel(
     val autoPromptUpdate: StateFlow<UpdateStatus.Found?> = updateCoordinator.autoPromptUpdate
     val badgeUpdate: StateFlow<UpdateStatus.Found?> = updateCoordinator.badgeUpdate
 
+    private val _replayOnboarding = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val replayOnboarding: StateFlow<Boolean> = _replayOnboarding
+
     // 1. 基础配置流 (DataStore)
     private val appSettingsFlow = appSettingsRepository.getAppSettings()
 
@@ -315,5 +318,25 @@ class SettingsViewModel(
     /** 重置一次性提示态（例如消费 Latest 提示后） */
     fun acknowledgeLatestUpdate() {
         updateCoordinator.acknowledgeLatest()
+    }
+
+    /** 标记初次启动引导已完成 */
+    fun completeOnboarding() {
+        _replayOnboarding.value = false
+        viewModelScope.launch {
+            appSettingsRepository.setHasCompletedOnboarding(true)
+        }
+    }
+
+    /** 从“设置 -> 更多选项”触发重温欢迎引导（不修改既有持久化课表与偏好） */
+    fun requestReplayOnboarding() {
+        _replayOnboarding.value = true
+    }
+
+    /** 在引导页内直接开关上课提醒 */
+    fun onReminderEnabledChanged(enabled: Boolean) {
+        viewModelScope.launch {
+            appSettingsRepository.setReminderEnabled(enabled)
+        }
     }
 }

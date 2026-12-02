@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -22,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -53,6 +55,8 @@ import com.wild0408.nanxinshiguang.ui.navigation.LocalAppRouter
 import com.wild0408.nanxinshiguang.ui.navigation.MainLayerTransition
 import com.wild0408.nanxinshiguang.ui.navigation.rememberAppRouter
 import com.wild0408.nanxinshiguang.ui.navigation.rememberNavTransitionState
+import com.wild0408.nanxinshiguang.ui.onboarding.OnboardingHost
+import com.wild0408.nanxinshiguang.ui.onboarding.OnboardingMotion
 import com.wild0408.nanxinshiguang.ui.schedule.TodayScheduleScreen
 import com.wild0408.nanxinshiguang.ui.schedule.WeeklyScheduleScreen
 import com.wild0408.nanxinshiguang.ui.service.ServiceScreen
@@ -73,12 +77,25 @@ fun NanxinApp(
     settingsViewModel: SettingsViewModel = koinViewModel(),
 ) {
     val uiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+    val replayOnboarding by settingsViewModel.replayOnboarding.collectAsStateWithLifecycle()
     val autoPromptUpdate by settingsViewModel.autoPromptUpdate.collectAsStateWithLifecycle()
     val badgeUpdate by settingsViewModel.badgeUpdate.collectAsStateWithLifecycle()
     val updateDownloadState by settingsViewModel.updateDownloadState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val triggerApkInstall = rememberApkInstallerTrigger()
+    val appScope = rememberCoroutineScope()
     var autoInstallOnReady by remember { mutableStateOf(false) }
+
+    val needsOnboarding = uiState.isReady && (!uiState.appSettings.hasCompletedOnboarding || replayOnboarding)
+    var showOnboardingOverlay by remember { mutableStateOf(false) }
+    var onboardingExiting by remember { mutableStateOf(false) }
+
+    LaunchedEffect(needsOnboarding) {
+        if (needsOnboarding && !showOnboardingOverlay) {
+            onboardingExiting = false
+            showOnboardingOverlay = true
+        }
+    }
 
     LaunchedEffect(updateDownloadState) {
         val ready = updateDownloadState as? UpdateDownloadState.ReadyToInstall
@@ -132,30 +149,50 @@ fun NanxinApp(
                 containerColor = NexioTheme.colorScheme.surface,
                 popupHost = { NexioPopupHost() },
             ) { _ ->
+                // 揭幕转场进度：引导进行时主页隐于帷幕后，点击进入时从 1.045x 弹性沉稳落位至 1.0x
+                val homeRevealProgress by animateFloatAsState(
+                    targetValue = if (!showOnboardingOverlay || onboardingExiting) 1f else 0f,
+                    animationSpec = OnboardingMotion.RevealHomeSpring,
+                    label = "homeRevealProgress",
+                )
+
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(NexioTheme.colorScheme.surface),
                 ) {
-                    MainLayerTransition(state = mainTransition) {
-                        MainShell(
-                            router = router,
-                            onNavigate = navigateWithSheet,
-                            settingsViewModel = settingsViewModel,
-                            hasUpdateBadge = badgeUpdate != null,
-                        )
-                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                if (showOnboardingOverlay) {
+                                    val s = 1.045f - 0.045f * homeRevealProgress
+                                    scaleX = s
+                                    scaleY = s
+                                    alpha = homeRevealProgress.coerceIn(0f, 1f)
+                                }
+                            },
+                    ) {
+                        MainLayerTransition(state = mainTransition) {
+                            MainShell(
+                                router = router,
+                                onNavigate = navigateWithSheet,
+                                settingsViewModel = settingsViewModel,
+                                hasUpdateBadge = badgeUpdate != null,
+                            )
+                        }
 
-                    AppNavHost(
-                        router = router,
-                        mainTransition = mainTransition,
-                    ) { _, destination ->
-                        SecondaryScreenHost(
-                            destination = destination,
-                            onNavigate = navigateWithSheet,
-                            onBack = { router.popBack() },
-                            settingsViewModel = settingsViewModel,
-                        )
+                        AppNavHost(
+                            router = router,
+                            mainTransition = mainTransition,
+                        ) { _, destination ->
+                            SecondaryScreenHost(
+                                destination = destination,
+                                onNavigate = navigateWithSheet,
+                                onBack = { router.popBack() },
+                                settingsViewModel = settingsViewModel,
+                            )
+                        }
                     }
 
                     // 全局添加/编辑课程底部弹窗（在当前页上方平滑弹出）
@@ -166,11 +203,11 @@ fun NanxinApp(
                         onDismiss = { showCourseSheet = false },
                     )
 
-                    // 启动静默检查发现新版本时的全局悬浮更新面板
+                    // 启动静默检查发现新版本时的全局悬浮更新面板（初次引导期间暂缓弹出，避免打断沉浸感）
                     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                     UpdateFoundBottomSheet(
-                        show = autoPromptUpdate != null,
+                        show = autoPromptUpdate != null && !showOnboardingOverlay,
                         update = autoPromptUpdate,
                         downloadState = updateDownloadState,
                         statusBarTop = statusBarTop,
@@ -204,6 +241,33 @@ fun NanxinApp(
                             ToastManager.show("已忽略 $version")
                         },
                     )
+
+                    // 一镜到底初次启动引导舞台（位于顶层，完成时执行揭幕转场进入满血主页）
+                    if (showOnboardingOverlay) {
+                        OnboardingHost(
+                            settings = uiState.appSettings,
+                            isExiting = onboardingExiting,
+                            onStartScreenChanged = settingsViewModel::onStartScreenChanged,
+                            onMaterialLevelChanged = settingsViewModel::onMaterialLevelChanged,
+                            onThemeModeChanged = settingsViewModel::onThemeModeChanged,
+                            onEnableReminder = { settingsViewModel.onReminderEnabledChanged(true) },
+                            onRequestEnterHome = {
+                                if (onboardingExiting) return@OnboardingHost
+                                val targetTab = when (uiState.appSettings.startScreen) {
+                                    StartScreen.TODAY_SCHEDULE -> Destination.TodaySchedule
+                                    StartScreen.COURSE_SCHEDULE -> Destination.CourseSchedule
+                                }
+                                router.selectTab(targetTab)
+                                onboardingExiting = true
+                                appScope.launch {
+                                    delay(430L)
+                                    showOnboardingOverlay = false
+                                    onboardingExiting = false
+                                    settingsViewModel.completeOnboarding()
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }

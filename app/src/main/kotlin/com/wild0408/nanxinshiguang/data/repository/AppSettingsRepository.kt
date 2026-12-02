@@ -112,6 +112,21 @@ class AppSettingsRepository(
             prefs[AppSettingsModel.KEY_IGNORED_UPDATE_VERSION] = newSettings.ignoredUpdateVersion
             prefs[AppSettingsModel.KEY_LAST_PROMPTED_UPDATE_VERSION] = newSettings.lastPromptedUpdateVersion
             prefs[AppSettingsModel.KEY_CACHED_FOUND_UPDATE_JSON] = newSettings.cachedFoundUpdateJson
+            prefs[AppSettingsModel.KEY_HAS_COMPLETED_ONBOARDING] = newSettings.hasCompletedOnboarding
+        }
+    }
+
+    /** 原子标记是否已完成初次启动引导。 */
+    suspend fun setHasCompletedOnboarding(completed: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[AppSettingsModel.KEY_HAS_COMPLETED_ONBOARDING] = completed
+        }
+    }
+
+    /** 原子更新上课提醒总开关。 */
+    suspend fun setReminderEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[AppSettingsModel.KEY_REMINDER_ENABLED] = enabled
         }
     }
 

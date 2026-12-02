@@ -130,6 +130,8 @@ data class AppSettingsModel(
     val lastPromptedUpdateVersion: String = "",
     /** 持久化缓存的已发现新版本 JSON（用于冷重启后立即恢复红点与更新详情） */
     val cachedFoundUpdateJson: String = "",
+    /** 是否已完成初次启动引导流 */
+    val hasCompletedOnboarding: Boolean = false,
 ) {
     companion object {
         val KEY_CURRENT_COURSE_TABLE_ID = stringPreferencesKey("current_course_table_id")
@@ -160,9 +162,12 @@ data class AppSettingsModel(
         val KEY_IGNORED_UPDATE_VERSION = stringPreferencesKey("ignored_update_version")
         val KEY_LAST_PROMPTED_UPDATE_VERSION = stringPreferencesKey("last_prompted_update_version")
         val KEY_CACHED_FOUND_UPDATE_JSON = stringPreferencesKey("cached_found_update_json")
+        val KEY_HAS_COMPLETED_ONBOARDING = booleanPreferencesKey("has_completed_onboarding")
 
         fun fromPreferences(prefs: Preferences, fallbackTableId: String): AppSettingsModel {
             val d = AppSettingsModel()
+            // 老用户无感升级保护：若未显式记录引导标记但 DataStore 已有历史偏好，则视为已完成引导
+            val onboardingDone = prefs[KEY_HAS_COMPLETED_ONBOARDING] ?: prefs.asMap().isNotEmpty()
             return AppSettingsModel(
                 currentCourseTableId = prefs[KEY_CURRENT_COURSE_TABLE_ID] ?: fallbackTableId.ifEmpty { d.currentCourseTableId },
                 reminderEnabled = prefs[KEY_REMINDER_ENABLED] ?: d.reminderEnabled,
@@ -194,6 +199,7 @@ data class AppSettingsModel(
                 ignoredUpdateVersion = prefs[KEY_IGNORED_UPDATE_VERSION] ?: d.ignoredUpdateVersion,
                 lastPromptedUpdateVersion = prefs[KEY_LAST_PROMPTED_UPDATE_VERSION] ?: d.lastPromptedUpdateVersion,
                 cachedFoundUpdateJson = prefs[KEY_CACHED_FOUND_UPDATE_JSON] ?: d.cachedFoundUpdateJson,
+                hasCompletedOnboarding = onboardingDone,
             )
         }
     }
