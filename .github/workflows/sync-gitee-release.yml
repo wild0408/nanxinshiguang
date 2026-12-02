@@ -1,0 +1,180 @@
+name: 同步 Release 到 Gitee
+
+on:
+  release:
+    types: [published, edited]
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: '需要同步的 Release Tag（例如 v2.2.1）'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  sync_gitee:
+    name: 同步代码标签与 Release 资产至 Gitee
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 检查 Gitee 令牌配置
+        id: check_token
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        run: |
+          if [[ -z "$GITEE_TOKEN" ]]; then
+            echo "::warning::未配置 GITEE_TOKEN Secret，跳过 Gitee 同步。"
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 检出完整历史与标签
+        if: steps.check_token.outputs.enabled == 'true'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 确定目标 Release Tag
+        if: steps.check_token.outputs.enabled == 'true'
+        id: target
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            TAG="${{ github.event.inputs.tag_name }}"
+          else
+            TAG="${{ github.event.release.tag_name }}"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "目标同步 Tag: $TAG"
+
+      - name: 同步 main 分支与 Tag 到 Gitee
+        if: steps.check_token.outputs.enabled == 'true'
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          TARGET_TAG: ${{ steps.target.outputs.tag }}
+        run: |
+          git fetch origin --tags
+          git remote add gitee "https://oauth2:${GITEE_TOKEN}@gitee.com/anonymous-001/nanxinshiguang.git"
+          git push gitee HEAD:refs/heads/main || true
+          git push gitee "refs/tags/${TARGET_TAG}:refs/tags/${TARGET_TAG}"
+
+      - name: 从 GitHub 下载 Release 元数据与附件
+        if: steps.check_token.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_TAG: ${{ steps.target.outputs.tag }}
+        run: |
+          mkdir -p ./release_assets
+          gh release view "$TARGET_TAG" --json tagName,name,body,isPrerelease,isDraft > ./release_meta.json
+          gh release download "$TARGET_TAG" --dir ./release_assets --clobber
+          ls -lh ./release_assets
+
+      - name: 创建或更新 Gitee Release 并上传附件
+        if: steps.check_token.outputs.enabled == 'true'
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          TARGET_TAG: ${{ steps.target.outputs.tag }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+          from pathlib import Path
+
+          OWNER = "anonymous-001"
+          REPO = "nanxinshiguang"
+          API_BASE = f"https://gitee.com/api/v5/repos/{OWNER}/{REPO}"
+          TOKEN = os.environ["GITEE_TOKEN"].strip()
+          TAG = os.environ["TARGET_TAG"].strip()
+
+          meta = json.loads(Path("release_meta.json").read_text(encoding="utf-8"))
+          if meta.get("isDraft"):
+              print(f"[{TAG}] Release 仍为 Draft，跳过同步。")
+              sys.exit(0)
+
+          name = (meta.get("name") or TAG).strip()
+          body = (meta.get("body") or "").strip() or f"Release {TAG}"
+          prerelease = bool(meta.get("isPrerelease", False))
+
+          def api_request(method: str, path: str, data=None):
+              url = f"{API_BASE}{path}"
+              sep = "&" if "?" in url else "?"
+              full_url = f"{url}{sep}access_token={urllib.parse.quote(TOKEN)}"
+              body_bytes = None
+              headers = {"Accept": "application/json"}
+              if data is not None:
+                  body_bytes = json.dumps(data, ensure_ascii=False).encode("utf-8")
+                  headers["Content-Type"] = "application/json; charset=utf-8"
+              req = urllib.request.Request(full_url, data=body_bytes, headers=headers, method=method)
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as resp:
+                      raw = resp.read().decode("utf-8")
+                      return resp.status, (json.loads(raw) if raw else None)
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read().decode("utf-8", errors="replace")
+
+          status, existing = api_request("GET", f"/releases/tags/{urllib.parse.quote(TAG)}")
+          if status == 200 and isinstance(existing, dict) and existing.get("id"):
+              rel_id = existing["id"]
+              print(f"[{TAG}] Gitee Release 已存在 (id={rel_id})，更新说明...")
+              p_status, p_resp = api_request("PATCH", f"/releases/{rel_id}", {
+                  "tag_name": TAG,
+                  "name": name,
+                  "body": body,
+                  "prerelease": prerelease,
+              })
+              if not (200 <= p_status < 300):
+                  raise RuntimeError(f"PATCH 失败 HTTP {p_status}: {p_resp}")
+          elif status == 404:
+              print(f"[{TAG}] 创建 Gitee Release '{name}'...")
+              c_status, c_resp = api_request("POST", "/releases", {
+                  "tag_name": TAG,
+                  "name": name,
+                  "body": body,
+                  "prerelease": prerelease,
+                  "target_commitish": TAG,
+              })
+              if not (200 <= c_status < 300) or not isinstance(c_resp, dict):
+                  raise RuntimeError(f"POST 失败 HTTP {c_status}: {c_resp}")
+              rel_id = c_resp["id"]
+          else:
+              raise RuntimeError(f"查询失败 HTTP {status}: {existing}")
+
+          a_status, existing_files = api_request("GET", f"/releases/{rel_id}/attach_files")
+          existing_names = {
+              item["name"] for item in (existing_files or [])
+              if isinstance(item, dict) and item.get("name")
+          } if a_status == 200 else set()
+
+          for asset in sorted(Path("release_assets").iterdir()):
+              if not asset.is_file():
+                  continue
+              if asset.name in existing_names:
+                  print(f"[{TAG}] 附件已存在，跳过: {asset.name}")
+                  continue
+              print(f"[{TAG}] 上传附件: {asset.name} ({asset.stat().st_size / 1048576:.1f} MB)")
+              res = subprocess.run(
+                  [
+                      "curl", "-sS", "-w", "\n%{http_code}",
+                      "-X", "POST", f"{API_BASE}/releases/{rel_id}/attach_files",
+                      "-F", f"access_token={TOKEN}",
+                      "-F", f"file=@{asset}",
+                  ],
+                  capture_output=True, text=True,
+              )
+              if res.returncode != 0:
+                  raise RuntimeError(f"curl 上传失败: {res.stderr}")
+              lines = res.stdout.strip().splitlines()
+              code = int(lines[-1]) if lines else 0
+              if not (200 <= code < 300):
+                  raise RuntimeError(f"上传失败 HTTP {code}: {' '.join(lines[:-1])}")
+              print(f"[{TAG}] 上传成功: {asset.name}")
+
+          print(f"[{TAG}] Gitee 同步完成 (release_id={rel_id})")
+          PY
