@@ -86,12 +86,6 @@
   <img src="docs/images/icon-preview.png" width="420" alt="图标在遮罩下的效果">
 </p>
 
-<p>
-  <img src="docs/images/all_widget.png" width="240" alt="课表小组件形态">
-  <br>
-  <sub>小组件形态示意（素材取自上游项目）</sub>
-</p>
-
 图标设计稿为 [`docs/images/icon.svg`](docs/images/icon.svg)，全套启动图标由 [`tools/generate_launcher_icons.py`](tools/generate_launcher_icons.py) 生成。
 
 ---

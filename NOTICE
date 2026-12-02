@@ -32,9 +32,16 @@ been modified and/or adapted for the NUIST edition. Modifications have been
 made by the maintainers of this repository since 2025 and include, among
 others: package and application identity changes
 (com.wild0408.nanxinshiguang), the single-module Android-only `app/` project
-layout, the unified NexioUI + SoftGlass UI layer, and the NUIST-specific service
-integrations (academic affairs import, grade center, academic overview,
-unified portal binding, dormitory electricity, labor score, campus bus map).
+layout, the unified NexioUI + SoftGlass UI layer, the SoftGlass onboarding flow
+and background pre-sync, unified Live Update / bulletin notification &
+reschedule pipeline, redesigned NexioUI home-screen widgets (including the
+scrollable bulletin widget), dual-channel (Gitee / GitHub) in-app updater with
+SHA-256 verification, and the NUIST-specific service integrations (academic
+affairs import, grade center, academic overview, exam schedule, free classroom,
+innovation credit, library catalogue/loans, unified portal native binding with
+multi-factor / QR login, campus VPN tunnel, campus map, campus bulletin with
+in-app attachment preview, dormitory electricity, labor score, campus bus map,
+campus card hub, PocketUni second-classroom, and venue/space booking).
 
 Unless a file states otherwise, the statements in this NOTICE apply to all
 such files repository-wide, and they must be retained in redistributions.
