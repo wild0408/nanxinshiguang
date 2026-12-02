@@ -16,7 +16,15 @@
         <item>週日</item>
     </string-array>
     <string name="notification_title_course_alert">上課提醒</string>
+    <string name="notification_channel_course_desc">課前提醒、上課中實況進度與下課自動清除</string>
+    <string name="notification_channel_bulletin_name">校園公告訂閱</string>
+    <string name="notification_channel_bulletin_desc">訂閱分類或關鍵詞命中新校園公告時推播提醒</string>
     <string name="notification_live_status_preparing">準備上課</string>
+    <string name="notification_time_range">%1$s – %2$s</string>
+    <string name="notification_chip_starts_in">%1$d分後</string>
+    <string name="notification_chip_in_class">剩%1$d分</string>
+    <string name="notification_chip_at_time">%1$s</string>
+    <string name="notification_section_range">第 %1$d-%2$d 節</string>
     <string name="notification_unknown_course">未知課程</string>
     <string name="notification_unknown_position">地點未知</string>
     <string name="widget_name_tiny">超小課程2x1</string>

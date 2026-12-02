@@ -402,6 +402,10 @@ class BulletinViewModel(
         }
     }
 
+    fun triggerImmediateBulletinCheck() {
+        BulletinNotificationScheduler.enqueueImmediateCheck(context)
+    }
+
     fun markRead(articleId: String) {
         viewModelScope.launch {
             repository.markAsRead(articleId)

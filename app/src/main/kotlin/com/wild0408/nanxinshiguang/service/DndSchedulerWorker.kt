@@ -17,6 +17,7 @@ import androidx.work.WorkerParameters
 import androidx.core.content.getSystemService
 import com.wild0408.nanxinshiguang.data.repository.AppSettingsRepository
 import com.wild0408.nanxinshiguang.data.repository.WidgetRepository
+import com.wild0408.nanxinshiguang.service.notification.NotificationIds
 import kotlinx.coroutines.flow.first
 import org.koin.android.annotation.KoinWorker
 import java.time.LocalDate
@@ -80,6 +81,9 @@ class DndSchedulerWorker(
 
         val shouldBeModeOn = isCurrentlyInDndTime()
         Log.d(TAG, "当前模式状态校准：$shouldBeModeOn")
+        if (shouldBeModeOn && notificationManager.isNotificationPolicyAccessGranted) {
+            CourseAlarmReceiver.toggleMode(applicationContext, true, appSettings.autoControlMode)
+        }
 
         // 调度前先清理旧闹钟
         cancelDndAlarms()
@@ -142,12 +146,12 @@ class DndSchedulerWorker(
     private fun scheduleDndAlarm(dateTime: LocalDateTime, isStartAction: Boolean) {
         val triggerTimeMillis = dateTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
-        // 50001 为开启，50002 为关闭
+        // 50001 为开启，50002 为关闭（使用专用 ACTION_DND_TOGGLE 与课程提醒隔离）
         val dndActionValue = if (isStartAction) CourseAlarmReceiver.DND_ACTION_START else CourseAlarmReceiver.DND_ACTION_END
-        val requestCode = DND_ALARM_ID_BASE + if (isStartAction) 1 else 2
+        val requestCode = if (isStartAction) NotificationIds.ALARM_DND_START else NotificationIds.ALARM_DND_END
 
         val intent = Intent(applicationContext, CourseAlarmReceiver::class.java).apply {
-            this.action = "com.wild0408.nanxinshiguang.ACTION_COURSE_REMIND"
+            this.action = CourseAlarmReceiver.ACTION_DND_TOGGLE
             putExtra(CourseAlarmReceiver.EXTRA_DND_ACTION, dndActionValue)
             putExtra(CourseAlarmReceiver.EXTRA_ALARM_SLOT_ID, requestCode)
         }
@@ -171,26 +175,30 @@ class DndSchedulerWorker(
     }
 
     /**
-     * 取消所有由模式 Scheduler 设置的闹钟。
+     * 取消所有由模式 Scheduler 设置的闹钟（同时兼容清理旧版 ACTION_COURSE_REMIND 槽位）。
      */
     private fun cancelDndAlarms() {
-        // 循环注销 50001 (开启) 和 50002 (关闭)
-        listOf(1, 2).forEach { offset ->
-            val requestCode = DND_ALARM_ID_BASE + offset
-            val intent = Intent(applicationContext, CourseAlarmReceiver::class.java).apply {
-                this.action = "com.wild0408.nanxinshiguang.ACTION_COURSE_REMIND"
-            }
-            val pendingIntent = PendingIntent.getBroadcast(
-                applicationContext,
-                requestCode,
-                intent,
-                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
-            )
-            pendingIntent?.let {
-                alarmManager.cancel(it)
-                it.cancel()
-                val label = if (offset == 1) "开启" else "关闭"
-                Log.d(TAG, "已从系统注销模式[$label]闹钟，ID: $requestCode")
+        val actions = listOf(CourseAlarmReceiver.ACTION_DND_TOGGLE, CourseAlarmReceiver.ACTION_COURSE_REMIND)
+        val slots = listOf(
+            NotificationIds.ALARM_DND_START to "开启",
+            NotificationIds.ALARM_DND_END to "关闭",
+        )
+        for (action in actions) {
+            for ((requestCode, label) in slots) {
+                val intent = Intent(applicationContext, CourseAlarmReceiver::class.java).apply {
+                    this.action = action
+                }
+                val pendingIntent = PendingIntent.getBroadcast(
+                    applicationContext,
+                    requestCode,
+                    intent,
+                    PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+                )
+                pendingIntent?.let {
+                    alarmManager.cancel(it)
+                    it.cancel()
+                    Log.d(TAG, "已从系统注销模式[$label]闹钟，ID: $requestCode, action: $action")
+                }
             }
         }
     }

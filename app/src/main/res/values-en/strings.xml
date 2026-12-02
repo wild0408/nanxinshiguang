@@ -16,7 +16,15 @@
         <item>SUN</item>
     </string-array>
     <string name="notification_title_course_alert">Class reminder</string>
+    <string name="notification_channel_course_desc">Pre-class alerts, live class progress, and auto-clear after class</string>
+    <string name="notification_channel_bulletin_name">Campus Bulletins</string>
+    <string name="notification_channel_bulletin_desc">Alerts when subscribed categories or keywords match new campus notices</string>
     <string name="notification_live_status_preparing">Pre-class</string>
+    <string name="notification_time_range">%1$s – %2$s</string>
+    <string name="notification_chip_starts_in">In %1$dm</string>
+    <string name="notification_chip_in_class">%1$dm left</string>
+    <string name="notification_chip_at_time">%1$s</string>
+    <string name="notification_section_range">Period %1$d-%2$d</string>
     <string name="notification_unknown_course">Unknown Course</string>
     <string name="notification_unknown_position">Unknown Location</string>
     <string name="widget_name_tiny">Tiny 2x1</string>

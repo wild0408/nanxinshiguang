@@ -3,6 +3,7 @@ package com.wild0408.nanxinshiguang.ui.viewmodel.settings.notification
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.data.api.date.ApiDateImporter
+import com.wild0408.nanxinshiguang.data.bulletin.BulletinRepository
 import com.wild0408.nanxinshiguang.data.model.AutoControlMode
 import com.wild0408.nanxinshiguang.data.repository.AppSettingsRepository
 import kotlinx.coroutines.Dispatchers
@@ -48,9 +49,12 @@ data class NotificationSettingsUiState(
     val exactAlarmStatus: Boolean = false,
     val dndPermissionStatus: Boolean = false,
     val notificationStatus: Boolean = false,
+    val promotedNotificationStatus: Boolean = false,
     val autoModeEnabled: Boolean = false,
     val autoControlMode: AutoControlMode = AutoControlMode.DND,
     val compatWearableSync: Boolean = false,
+    val bulletinNotifyEnabled: Boolean = false,
+    val bulletinRuleCount: Int = 0,
     val activeDialog: NotificationDialogType = NotificationDialogType.None
 )
 
@@ -61,7 +65,8 @@ data class NotificationSettingsUiState(
  */
 @KoinViewModel
 class NotificationSettingsViewModel(
-    private val appSettingsRepository: AppSettingsRepository
+    private val appSettingsRepository: AppSettingsRepository,
+    private val bulletinRepository: BulletinRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(NotificationSettingsUiState())
@@ -69,6 +74,7 @@ class NotificationSettingsViewModel(
 
     init {
         loadSettings()
+        observeBulletinSubscription()
     }
 
     /**
@@ -84,6 +90,17 @@ class NotificationSettingsViewModel(
                     autoModeEnabled = settings.autoModeEnabled,
                     autoControlMode = settings.autoControlMode,
                     compatWearableSync = settings.compatWearableSync
+                )
+            }
+        }
+    }
+
+    private fun observeBulletinSubscription() {
+        viewModelScope.launch {
+            bulletinRepository.subscription.collect { config ->
+                _uiState.value = _uiState.value.copy(
+                    bulletinNotifyEnabled = config.notifyEnabled && config.hasRules,
+                    bulletinRuleCount = config.categoryIds.size + config.keywords.size,
                 )
             }
         }
@@ -122,6 +139,13 @@ class NotificationSettingsViewModel(
      */
     fun updateNotificationStatus(hasPermission: Boolean) {
         _uiState.value = _uiState.value.copy(notificationStatus = hasPermission)
+    }
+
+    /**
+     * 更新 Android 16+ 实况/实时通知权限允许状态
+     */
+    fun updatePromotedNotificationStatus(hasPermission: Boolean) {
+        _uiState.value = _uiState.value.copy(promotedNotificationStatus = hasPermission)
     }
 
     /**

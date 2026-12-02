@@ -23,6 +23,17 @@ private data class BulletinPersistedState(
     val readIds: Set<String> = emptySet(),
     val notifiedIds: Set<String> = emptySet(),
     val cachedPages: Map<String, BulletinPage> = emptyMap(),
+    /** 新增订阅规则时尚未拉取过远端列表的规则 key，首次后台巡检仅建立基线不弹窗 */
+    val pendingBaselineRuleKeys: Set<String> = emptySet(),
+)
+
+/**
+ * 后台巡检拉取结果，区分成功分类、失败分类与最终命中列表，便于准确做基线消费与日志诊断。
+ */
+data class SubscribedFeedFetchResult(
+    val items: List<BulletinItem>,
+    val fetchedCategoryIds: Set<String>,
+    val failedCategoryIds: Set<String>,
 )
 
 /**
@@ -85,9 +96,18 @@ class BulletinRepository(
         return page
     }
 
-    suspend fun fetchSubscribedFeed(): List<BulletinItem> = coroutineScope {
+    suspend fun fetchSubscribedFeed(): List<BulletinItem> =
+        fetchSubscribedFeedWithReport().items
+
+    suspend fun fetchSubscribedFeedWithReport(): SubscribedFeedFetchResult = coroutineScope {
         val cfg = state.subscription
-        if (!cfg.hasRules) return@coroutineScope emptyList()
+        if (!cfg.hasRules) {
+            return@coroutineScope SubscribedFeedFetchResult(
+                items = emptyList(),
+                fetchedCategoryIds = emptySet(),
+                failedCategoryIds = emptySet(),
+            )
+        }
 
         val categoriesToFetch = buildList {
             if (cfg.keywords.isNotEmpty() || cfg.categoryIds.isEmpty()) {
@@ -100,21 +120,34 @@ class BulletinRepository(
                 .forEach { add(it) }
         }.distinct()
 
-        val pages = categoriesToFetch.map { cat ->
+        val fetchedPairs = categoriesToFetch.map { cat ->
             async {
-                runCatching { fetchCategoryPage(cat, null) }.getOrNull()
+                cat.id to runCatching { fetchCategoryPage(cat, null) }.getOrNull()
             }
-        }.awaitAll().filterNotNull()
+        }.awaitAll()
 
+        val fetchedIds = mutableSetOf<String>()
+        val failedIds = mutableSetOf<String>()
         val merged = linkedMapOf<String, BulletinItem>()
-        pages.forEach { page ->
-            page.items.forEach { item ->
-                if (cfg.matches(item)) {
-                    merged.putIfAbsent(item.id, item)
+
+        fetchedPairs.forEach { (catId, page) ->
+            if (page == null) {
+                failedIds += catId
+            } else {
+                fetchedIds += catId
+                page.items.forEach { item ->
+                    if (cfg.matches(item)) {
+                        merged.putIfAbsent(item.id, item)
+                    }
                 }
             }
         }
-        merged.values.sortedByDescending { it.publishDate }
+
+        SubscribedFeedFetchResult(
+            items = merged.values.sortedByDescending { it.publishDate },
+            fetchedCategoryIds = fetchedIds,
+            failedCategoryIds = failedIds,
+        )
     }
 
     suspend fun search(
@@ -145,26 +178,108 @@ class BulletinRepository(
     suspend fun updateSubscription(
         transform: (BulletinSubscriptionConfig) -> BulletinSubscriptionConfig,
     ): BulletinSubscriptionConfig {
-        val oldNotify = state.subscription.notifyEnabled
         var updated = state.subscription
         updateState { current ->
-            updated = transform(current.subscription)
-            // 首次打开通知提醒时，把当前已缓存匹配的公告记入基线，避免瞬间弹出历史通知
-            val seededNotified = if (!oldNotify && updated.notifyEnabled) {
-                val baseline = current.cachedPages.values
+            val oldCfg = current.subscription
+            updated = transform(oldCfg)
+
+            val activeRuleKeys = buildRuleKeys(updated)
+            // 仅保留仍然有效的待建基线规则
+            val retainedPending = current.pendingBaselineRuleKeys.intersect(activeRuleKeys)
+
+            val newRuleKeys = if (!updated.notifyEnabled) {
+                emptySet()
+            } else if (!oldCfg.notifyEnabled) {
+                // 首次打开通知提醒：当前所有规则均需建立基线，防止历史旧公告刷屏
+                activeRuleKeys
+            } else {
+                // 已开启提醒后新增的分类或关键词：仅对新增规则建基线
+                activeRuleKeys - buildRuleKeys(oldCfg)
+            }
+
+            val seededIds = if (newRuleKeys.isNotEmpty()) {
+                val newOnlyConfig = configForRuleKeys(updated, newRuleKeys)
+                current.cachedPages.values
                     .flatMap { it.items }
-                    .filter { updated.matches(it) }
+                    .filter { newOnlyConfig.matches(it) }
                     .map { it.id }
-                (current.notifiedIds + baseline).toList().takeLast(600).toSet()
+            } else {
+                emptyList()
+            }
+
+            // 若新增规则对应的分类页尚未缓存，记入 pendingBaselineRuleKeys，交由首次巡检静默建基线
+            val uncachedNewRuleKeys = newRuleKeys.filterTo(mutableSetOf()) { key ->
+                when {
+                    key.startsWith(RULE_KEY_CAT_PREFIX) -> {
+                        val catId = key.removePrefix(RULE_KEY_CAT_PREFIX)
+                        current.cachedPages[catId]?.items.isNullOrEmpty()
+                    }
+                    key.startsWith(RULE_KEY_KW_PREFIX) -> {
+                        current.cachedPages[BulletinCategory.ALL.id]?.items.isNullOrEmpty()
+                    }
+                    else -> false
+                }
+            }
+
+            val nextNotified = if (seededIds.isNotEmpty()) {
+                (current.notifiedIds + seededIds).toList().takeLast(600).toSet()
+            } else {
+                current.notifiedIds
+            }
+
+            current.copy(
+                subscription = updated,
+                notifiedIds = nextNotified,
+                pendingBaselineRuleKeys = retainedPending + uncachedNewRuleKeys,
+            )
+        }
+        return updated
+    }
+
+    /**
+     * 消费本次后台巡检中已完成首次拉取的新增规则基线：
+     * - 仅命中新规则（未命中稳定老规则）的历史公告静默记入 `notifiedIds`，不弹提醒；
+     * - 返回本次被基线吸收的公告 ID 集合，供 Worker 从待推送列表中过滤。
+     */
+    suspend fun consumePendingBaselines(
+        matchedItems: List<BulletinItem>,
+        fetchedCategoryIds: Set<String>,
+    ): Set<String> {
+        val pending = state.pendingBaselineRuleKeys
+        if (pending.isEmpty() || fetchedCategoryIds.isEmpty()) return emptySet()
+
+        val completedKeys = pending.filterTo(mutableSetOf()) { key ->
+            when {
+                key.startsWith(RULE_KEY_CAT_PREFIX) ->
+                    key.removePrefix(RULE_KEY_CAT_PREFIX) in fetchedCategoryIds
+                key.startsWith(RULE_KEY_KW_PREFIX) ->
+                    BulletinCategory.ALL.id in fetchedCategoryIds
+                else -> true
+            }
+        }
+        if (completedKeys.isEmpty()) return emptySet()
+
+        val cfg = state.subscription
+        val stableRuleKeys = buildRuleKeys(cfg) - pending
+        val stableConfig = configForRuleKeys(cfg, stableRuleKeys)
+
+        val baselineOnlyIds = matchedItems
+            .filter { item -> !stableConfig.matches(item) }
+            .map { it.id }
+            .toSet()
+
+        updateState { current ->
+            val nextNotified = if (baselineOnlyIds.isNotEmpty()) {
+                (current.notifiedIds + baselineOnlyIds).toList().takeLast(600).toSet()
             } else {
                 current.notifiedIds
             }
             current.copy(
-                subscription = updated,
-                notifiedIds = seededNotified,
+                notifiedIds = nextNotified,
+                pendingBaselineRuleKeys = current.pendingBaselineRuleKeys - completedKeys,
             )
         }
-        return updated
+        return baselineOnlyIds
     }
 
     fun getNotifiedIds(): Set<String> = state.notifiedIds
@@ -174,6 +289,33 @@ class BulletinRepository(
         updateState { current ->
             val trimmed = (current.notifiedIds + ids).toList().takeLast(600).toSet()
             current.copy(notifiedIds = trimmed)
+        }
+    }
+
+    companion object {
+        private const val RULE_KEY_CAT_PREFIX = "cat:"
+        private const val RULE_KEY_KW_PREFIX = "kw:"
+
+        internal fun buildRuleKeys(config: BulletinSubscriptionConfig): Set<String> = buildSet {
+            config.categoryIds.forEach { add("$RULE_KEY_CAT_PREFIX$it") }
+            config.keywords
+                .map { it.trim().lowercase() }
+                .filter { it.isNotEmpty() }
+                .forEach { add("$RULE_KEY_KW_PREFIX$it") }
+        }
+
+        internal fun configForRuleKeys(
+            source: BulletinSubscriptionConfig,
+            ruleKeys: Set<String>,
+        ): BulletinSubscriptionConfig {
+            val cats = ruleKeys
+                .filter { it.startsWith(RULE_KEY_CAT_PREFIX) }
+                .mapTo(mutableSetOf()) { it.removePrefix(RULE_KEY_CAT_PREFIX) }
+            val kwSet = ruleKeys
+                .filter { it.startsWith(RULE_KEY_KW_PREFIX) }
+                .mapTo(mutableSetOf()) { it.removePrefix(RULE_KEY_KW_PREFIX) }
+            val kws = source.keywords.filter { it.trim().lowercase() in kwSet }
+            return source.copy(categoryIds = cats, keywords = kws)
         }
     }
 

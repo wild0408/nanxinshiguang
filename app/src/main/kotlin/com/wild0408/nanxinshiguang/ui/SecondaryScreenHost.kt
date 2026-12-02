@@ -97,7 +97,10 @@ internal fun SecondaryScreenHost(
         Destination.QuickActions -> QuickActionsScreen(onNavigate, onBack)
         Destination.TweakSchedule -> TweakScheduleScreen(onBack)
         Destination.QuickDelete -> QuickDeleteScreen(onBack)
-        Destination.NotificationSettings -> NotificationSettingsScreen(onBack)
+        Destination.NotificationSettings -> NotificationSettingsScreen(
+            onNavigate = onNavigate,
+            onBack = onBack,
+        )
         Destination.CourseTableConversion -> CourseTableConversionScreen(onNavigate, onBack)
         Destination.LanguageSettings -> LanguageSettingsScreen(onBack)
         Destination.ThemeSettings -> ThemeSettingsScreen(onBack, settingsViewModel)

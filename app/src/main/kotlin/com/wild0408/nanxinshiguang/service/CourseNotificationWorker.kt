@@ -10,6 +10,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.wild0408.nanxinshiguang.data.repository.AppSettingsRepository
 import com.wild0408.nanxinshiguang.data.repository.WidgetRepository
+import com.wild0408.nanxinshiguang.service.notification.NotificationIds
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -36,8 +37,8 @@ class CourseNotificationWorker(
         private const val TAG = "CourseNotificationWorker"
         private const val WIDGET_SYNC_DAYS = 7L
 
-        private const val ALARM_SLOT_START_ID = 50010
-        private const val ALARM_SLOT_COUNT = 101
+        private const val ALARM_SLOT_START_ID = NotificationIds.ALARM_COURSE_SLOT_START
+        private const val ALARM_SLOT_COUNT = NotificationIds.ALARM_COURSE_SLOT_COUNT
     }
 
     override suspend fun doWork(): Result {
@@ -65,6 +66,10 @@ class CourseNotificationWorker(
             coursesToRemind.take(ALARM_SLOT_COUNT).forEachIndexed { index, course ->
                 val courseDate = LocalDate.parse(course.date)
                 val startDT = LocalDateTime.of(courseDate, LocalTime.parse(course.startTime))
+                var endDT = LocalDateTime.of(courseDate, LocalTime.parse(course.endTime))
+                if (!endDT.isAfter(startDT)) {
+                    endDT = endDT.plusDays(1)
+                }
                 val remindTime = startDT.minusMinutes(remindBeforeMinutes.toLong())
 
                 if (remindTime.isAfter(now)) {
@@ -76,7 +81,9 @@ class CourseNotificationWorker(
                         position = course.position,
                         teacher = course.teacher,
                         startTime = course.startTime,
-                        endTime = course.endTime
+                        endTime = course.endTime,
+                        startEpochMillis = startDT.atZone(zoneId).toInstant().toEpochMilli(),
+                        endEpochMillis = endDT.atZone(zoneId).toInstant().toEpochMilli(),
                     )
                 }
             }
@@ -96,7 +103,9 @@ class CourseNotificationWorker(
         position: String,
         teacher: String,
         startTime: String,
-        endTime: String
+        endTime: String,
+        startEpochMillis: Long,
+        endEpochMillis: Long,
     ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
             Log.w(TAG, "缺少精确闹钟权限，无法设置提醒")
@@ -104,7 +113,7 @@ class CourseNotificationWorker(
         }
 
         val intent = Intent(applicationContext, CourseAlarmReceiver::class.java).apply {
-            this.action = "com.wild0408.nanxinshiguang.ACTION_COURSE_REMIND"
+            this.action = CourseAlarmReceiver.ACTION_COURSE_REMIND
             putExtra(CourseAlarmReceiver.EXTRA_ALARM_SLOT_ID, requestCode)
             putExtra(CourseAlarmReceiver.EXTRA_COURSE_ID, courseId)
             putExtra(CourseAlarmReceiver.EXTRA_COURSE_NAME, name)
@@ -112,6 +121,8 @@ class CourseNotificationWorker(
             putExtra(CourseAlarmReceiver.EXTRA_COURSE_TEACHER, teacher)
             putExtra(CourseAlarmReceiver.EXTRA_COURSE_START_TIME, startTime)
             putExtra(CourseAlarmReceiver.EXTRA_COURSE_END_TIME, endTime)
+            putExtra(CourseAlarmReceiver.EXTRA_COURSE_START_EPOCH, startEpochMillis)
+            putExtra(CourseAlarmReceiver.EXTRA_COURSE_END_EPOCH, endEpochMillis)
         }
 
         val pendingIntent = PendingIntent.getBroadcast(

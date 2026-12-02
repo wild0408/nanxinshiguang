@@ -1,11 +1,14 @@
 package com.wild0408.nanxinshiguang.ui.service
 
 import android.Manifest
-import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -57,7 +60,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haooz.nexioui.blurbottomsheet.BlurBottomSheet
 import com.haooz.nexioui.blurbottomsheet.LocalBlurBottomSheetContentExpanded
@@ -81,8 +83,13 @@ import com.wild0408.nanxinshiguang.data.bulletin.BulletinCategory
 import com.wild0408.nanxinshiguang.data.bulletin.BulletinItem
 import com.wild0408.nanxinshiguang.data.bulletin.BulletinSearchScope
 import com.wild0408.nanxinshiguang.data.bulletin.BulletinSubscriptionConfig
+import com.wild0408.nanxinshiguang.service.notification.BulletinNotificationRenderer
+import com.wild0408.nanxinshiguang.service.notification.NotificationChannels
+import com.wild0408.nanxinshiguang.service.notification.NotificationDeliveryGuard
+import com.wild0408.nanxinshiguang.service.notification.NotificationDeliveryStatus
 import com.wild0408.nanxinshiguang.ui.components.DocumentPageScaffold
 import com.wild0408.nanxinshiguang.ui.components.NexioTextButton
+import com.wild0408.nanxinshiguang.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.ui.components.pressSpringClickable
 import com.wild0408.nanxinshiguang.ui.viewmodel.service.BULLETIN_TAB_SUBSCRIBED
 import com.wild0408.nanxinshiguang.ui.viewmodel.service.BulletinViewModel
@@ -518,6 +525,7 @@ fun BulletinScreen(
         onRemoveKeyword = viewModel::removeKeyword,
         onSetNotifyEnabled = viewModel::setNotifyEnabled,
         onSetIntervalMinutes = viewModel::setCheckIntervalMinutes,
+        onTriggerImmediateCheck = viewModel::triggerImmediateBulletinCheck,
     )
 }
 
@@ -681,16 +689,78 @@ private fun BulletinSubscriptionSheet(
     onRemoveKeyword: (String) -> Unit,
     onSetNotifyEnabled: (Boolean) -> Unit,
     onSetIntervalMinutes: (Int) -> Unit,
+    onTriggerImmediateCheck: () -> Unit,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var keywordInput by remember { mutableStateOf("") }
+    var rationaleBeforeRequest by remember { mutableStateOf(false) }
+    var deliveryStatus by remember {
+        mutableStateOf(
+            NotificationDeliveryGuard.checkChannelDelivery(
+                context,
+                NotificationChannels.BULLETIN_SUBSCRIPTION,
+            ),
+        )
+    }
+
+    fun refreshDeliveryStatus() {
+        deliveryStatus = NotificationDeliveryGuard.checkChannelDelivery(
+            context,
+            NotificationChannels.BULLETIN_SUBSCRIPTION,
+        )
+    }
+
+    DisposableEffect(lifecycleOwner, visible) {
+        if (visible) refreshDeliveryStatus()
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                refreshDeliveryStatus()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
+        refreshDeliveryStatus()
         if (granted) {
             onSetNotifyEnabled(true)
+        } else {
+            val permanentlyDenied = !rationaleBeforeRequest &&
+                !NotificationDeliveryGuard.shouldShowNotificationRationale(context)
+            if (permanentlyDenied) {
+                ToastManager.show("通知权限已被永久拒绝，请在系统设置中开启")
+                NotificationDeliveryGuard.openAppNotificationSettings(context)
+            } else {
+                ToastManager.show("需要通知权限才能接收公告提醒")
+            }
+        }
+    }
+
+    fun handleNotificationGuardRedirect(status: NotificationDeliveryStatus) {
+        when (status) {
+            NotificationDeliveryStatus.READY -> Unit
+            NotificationDeliveryStatus.MISSING_PERMISSION -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    rationaleBeforeRequest = NotificationDeliveryGuard.shouldShowNotificationRationale(context)
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+            NotificationDeliveryStatus.APP_NOTIFICATIONS_DISABLED -> {
+                ToastManager.show("应用通知总开关已关闭，请前往系统设置开启")
+                NotificationDeliveryGuard.openAppNotificationSettings(context)
+            }
+            NotificationDeliveryStatus.CHANNEL_DISABLED -> {
+                ToastManager.show("校园公告订阅渠道已关闭，请在通知类别中重新开启")
+                NotificationDeliveryGuard.openChannelNotificationSettings(
+                    context,
+                    NotificationChannels.BULLETIN_SUBSCRIPTION,
+                )
+            }
         }
     }
 
@@ -775,19 +845,55 @@ private fun BulletinSubscriptionSheet(
                             checked = config.notifyEnabled,
                             onCheckedChange = { checked ->
                                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                if (checked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    val granted = ContextCompat.checkSelfPermission(
-                                        context,
-                                        Manifest.permission.POST_NOTIFICATIONS,
-                                    ) == PackageManager.PERMISSION_GRANTED
-                                    if (!granted) {
-                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                if (checked) {
+                                    refreshDeliveryStatus()
+                                    if (deliveryStatus != NotificationDeliveryStatus.READY) {
+                                        handleNotificationGuardRedirect(deliveryStatus)
                                         return@Switch
                                     }
                                 }
                                 onSetNotifyEnabled(checked)
                             },
                         )
+                    }
+
+                    if (config.notifyEnabled && deliveryStatus != NotificationDeliveryStatus.READY) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(NexioTheme.colorScheme.error.copy(alpha = 0.10f))
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            NexioText(
+                                text = when (deliveryStatus) {
+                                    NotificationDeliveryStatus.MISSING_PERMISSION -> "通知权限未授予，无法弹出提醒"
+                                    NotificationDeliveryStatus.APP_NOTIFICATIONS_DISABLED -> "系统应用通知已关闭"
+                                    NotificationDeliveryStatus.CHANNEL_DISABLED -> "「校园公告订阅」通知渠道已关闭"
+                                    NotificationDeliveryStatus.READY -> ""
+                                },
+                                fontSize = 12.sp,
+                                color = NexioTheme.colorScheme.error,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(NexioTheme.colorScheme.error.copy(alpha = 0.14f))
+                                    .clickable { handleNotificationGuardRedirect(deliveryStatus) }
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                            ) {
+                                NexioText(
+                                    text = "去开启",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = NexioTheme.colorScheme.error,
+                                )
+                            }
+                        }
                     }
 
                     if (config.notifyEnabled) {
@@ -823,6 +929,61 @@ private fun BulletinSubscriptionSheet(
                                         },
                                     )
                                 }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(NexioTheme.colorScheme.secondaryContainer)
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                        if (!config.hasRules) {
+                                            ToastManager.show("请先选择至少一个分类或关键词")
+                                        } else {
+                                            onTriggerImmediateCheck()
+                                            ToastManager.show("已触发后台公告巡检")
+                                        }
+                                    }
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                NexioText(
+                                    text = "立即巡检",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = NexioTheme.colorScheme.onSurface,
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(NexioTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                        val res = BulletinNotificationRenderer.showTestNotification(context)
+                                        refreshDeliveryStatus()
+                                        if (res == NotificationDeliveryStatus.READY) {
+                                            ToastManager.show("测试公告通知已发送")
+                                        } else {
+                                            handleNotificationGuardRedirect(res)
+                                        }
+                                    }
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                NexioText(
+                                    text = "测试公告通知",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = NexioTheme.colorScheme.primary,
+                                )
                             }
                         }
                     }
