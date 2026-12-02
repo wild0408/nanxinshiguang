@@ -52,6 +52,7 @@ import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.data.bulletin.BulletinItem
 import com.wild0408.nanxinshiguang.data.pocketuni.PocketUniAuthState
 import com.wild0408.nanxinshiguang.data.pocketuni.PocketUniRepository
+import com.wild0408.nanxinshiguang.data.repository.CampusCardRepository
 import com.wild0408.nanxinshiguang.data.repository.PortalBindingState
 import com.wild0408.nanxinshiguang.ui.components.MainTabScaffold
 import com.wild0408.nanxinshiguang.ui.components.pressSpringClickable
@@ -78,12 +79,14 @@ fun ServiceScreen(
     portalViewModel: PortalAccountViewModel = koinViewModel(),
     bulletinViewModel: BulletinViewModel = koinViewModel(),
     pocketUniRepository: PocketUniRepository = koinInject(),
+    campusCardRepository: CampusCardRepository = koinInject(),
 ) {
     val portalState by portalViewModel.state.collectAsStateWithLifecycle()
     val profile by portalViewModel.profile.collectAsStateWithLifecycle()
     val bulletinPreview by bulletinViewModel.previewState.collectAsStateWithLifecycle()
     val puAuthState by pocketUniRepository.authState.collectAsStateWithLifecycle()
     val puCreditSummary by pocketUniRepository.creditSummary.collectAsStateWithLifecycle()
+    val cardSummary by campusCardRepository.summaryCacheFlow.collectAsStateWithLifecycle(initialValue = null)
     val primary = NexioTheme.colorScheme.primary
     var showQrScanSheet by remember { mutableStateOf(false) }
 
@@ -273,6 +276,105 @@ fun ServiceScreen(
                                 Spacer(modifier = Modifier.weight(1f))
                             }
                         }
+                    }
+                }
+            }
+
+            // 2.25 校园一卡通全宽入口卡片（余额预览 + 账单统计 + 挂失解挂 + 原生充值）
+            item(key = "campus_card_banner") {
+                val iconShape = remember { ContinuousRoundedRectangle(12.dp) }
+                val cardBadgeText = when {
+                    cardSummary?.isLost == true -> "已挂失"
+                    cardSummary != null -> "¥${String.format(Locale.US, "%.2f", cardSummary!!.elecBalanceYuan)}"
+                    else -> "一卡通"
+                }
+                val cardSubtitle = when {
+                    cardSummary != null -> listOfNotNull(
+                        cardSummary!!.maskedBankAcc?.let { "农行卡 $it" },
+                        "账单统计、挂失解挂与银行卡/扫码充值",
+                    ).joinToString(" · ")
+                    else -> "查校园卡余额、账单流水、挂失解挂与原生充值"
+                }
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .pressSpringClickable(pressedScale = 0.975f) {
+                            onNavigate(Destination.CampusCard)
+                        },
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(iconShape)
+                                .background(primary.copy(alpha = 0.12f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.credit_card_24px),
+                                contentDescription = "校园一卡通",
+                                tint = primary,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                NexioText(
+                                    text = "校园一卡通",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = NexioTheme.colorScheme.onSurface,
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(
+                                            when {
+                                                cardSummary?.isLost == true -> Color(0xFFD93F3C).copy(alpha = 0.14f)
+                                                cardSummary != null -> BoundGreen.copy(alpha = 0.14f)
+                                                else -> primary.copy(alpha = 0.11f)
+                                            },
+                                        )
+                                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                                ) {
+                                    NexioText(
+                                        text = cardBadgeText,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = when {
+                                            cardSummary?.isLost == true -> Color(0xFFD93F3C)
+                                            cardSummary != null -> BoundGreen
+                                            else -> primary
+                                        },
+                                    )
+                                }
+                            }
+                            NexioText(
+                                text = cardSubtitle,
+                                fontSize = 12.sp,
+                                color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Icon(
+                            imageVector = NexioIcons.ChevronForward,
+                            contentDescription = null,
+                            tint = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
                 }
             }

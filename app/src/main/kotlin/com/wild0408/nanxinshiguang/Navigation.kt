@@ -43,6 +43,7 @@ sealed interface Destination {
     @Serializable data object FreeClassroom : Destination
     @Serializable data object Library : Destination
     @Serializable data object ElectricityCenter : Destination
+    @Serializable data object CampusCard : Destination
     @Serializable data object BusMap : Destination
     @Serializable data object CampusMap : Destination
     @Serializable data object CampusBooking : Destination

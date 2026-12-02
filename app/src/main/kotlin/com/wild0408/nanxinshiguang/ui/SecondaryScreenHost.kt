@@ -18,6 +18,7 @@ import com.wild0408.nanxinshiguang.ui.service.BulletinDetailScreen
 import com.wild0408.nanxinshiguang.ui.service.BulletinScreen
 import com.wild0408.nanxinshiguang.ui.service.BusMapScreen
 import com.wild0408.nanxinshiguang.ui.service.CampusBookingScreen
+import com.wild0408.nanxinshiguang.ui.service.CampusCardScreen
 import com.wild0408.nanxinshiguang.ui.service.CampusMapScreen
 import com.wild0408.nanxinshiguang.ui.service.ElectricityCenterScreen
 import com.wild0408.nanxinshiguang.ui.service.ExamScheduleScreen
@@ -91,6 +92,7 @@ internal fun SecondaryScreenHost(
             onBack = onBack,
         )
         Destination.ElectricityCenter -> ElectricityCenterScreen(onBack)
+        Destination.CampusCard -> CampusCardScreen(onNavigate = onNavigate, onBack = onBack)
         Destination.BusMap -> BusMapScreen(onBack)
         Destination.CampusMap -> CampusMapScreen(onNavigate = onNavigate, onBack = onBack)
         Destination.CampusBooking -> CampusBookingScreen(onNavigate = onNavigate, onBack = onBack)

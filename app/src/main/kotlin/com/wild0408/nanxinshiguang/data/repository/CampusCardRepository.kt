@@ -1,0 +1,325 @@
+package com.wild0408.nanxinshiguang.data.repository
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.wild0408.nanxinshiguang.data.api.icard.CampusCardAccount
+import com.wild0408.nanxinshiguang.data.api.icard.CampusCardApi
+import com.wild0408.nanxinshiguang.data.api.icard.CampusCardBillPage
+import com.wild0408.nanxinshiguang.data.api.icard.CampusCardCategoryStat
+import com.wild0408.nanxinshiguang.data.api.icard.CampusCardSummaryCache
+import com.wild0408.nanxinshiguang.data.api.icard.CampusCardTrendPoint
+import com.wild0408.nanxinshiguang.data.api.icard.CampusCardTurnoverCount
+import com.wild0408.nanxinshiguang.data.api.icard.CampusCardTurnoverType
+import com.wild0408.nanxinshiguang.data.api.icard.CashierOrderInfo
+import com.wild0408.nanxinshiguang.data.api.icard.CashierOrderStatus
+import com.wild0408.nanxinshiguang.data.api.icard.CashierPayMethod
+import com.wild0408.nanxinshiguang.data.api.icard.CashierPayResult
+import com.wild0408.nanxinshiguang.data.api.icard.ElecLocationOption
+import com.wild0408.nanxinshiguang.data.api.icard.ElecRoomThirdData
+import com.wild0408.nanxinshiguang.data.api.icard.IcardUnauthorizedException
+import com.wild0408.nanxinshiguang.data.api.icard.RechargeFeeConfig
+import com.wild0408.nanxinshiguang.data.api.icard.SecureNumberKeyboard
+import com.wild0408.nanxinshiguang.data.portal.PortalLoginResult
+import com.wild0408.nanxinshiguang.data.portal.PortalService
+import com.wild0408.nanxinshiguang.data.portal.PortalSession
+import io.ktor.http.Url
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import org.koin.core.annotation.Named
+import org.koin.core.annotation.Single
+import kotlin.time.Clock
+
+/**
+ * 校园一卡通数据仓库。
+ *
+ * 与现有 [ElectricityRepository] 完全解耦：
+ * - 使用独立的 DataStore key（`icard_campus_*`），绝不读写电费模块的 `electricity_*` 键；
+ * - 复用 [PortalService.ICARD] 统一身份认证换取 `synjones-auth` JWT，401 自动静默刷新重试一次；
+ * - 缓存最近一次校园卡余额摘要，便于页面秒开与服务页卡片展示。
+ */
+@Single
+class CampusCardRepository(
+    @Named("ApiConfig") private val store: DataStore<Preferences>,
+    private val api: CampusCardApi,
+    private val portalCredentialRepository: PortalCredentialRepository,
+    private val portalSession: PortalSession,
+) {
+    private object Keys {
+        val token = stringPreferencesKey("icard_campus_token")
+        val tokenStudent = stringPreferencesKey("icard_campus_token_student")
+        val summaryCache = stringPreferencesKey("icard_campus_summary_cache")
+    }
+
+    private val json = Json { ignoreUnknownKeys = true }
+    private val authMutex = Mutex()
+
+    val summaryCacheFlow: Flow<CampusCardSummaryCache?> = store.data.map { prefs ->
+        prefs[Keys.summaryCache]?.let { raw ->
+            runCatching { json.decodeFromString<CampusCardSummaryCache>(raw) }.getOrNull()
+        }
+    }
+
+    suspend fun currentPortalStudentId(): String? {
+        portalCredentialRepository.load()
+        return (portalCredentialRepository.state.value as? PortalBindingState.Bound)?.bundle?.studentId
+    }
+
+    private suspend fun ensureToken(forceRefresh: Boolean = false): Pair<String, String> = authMutex.withLock {
+        portalCredentialRepository.load()
+        val bound = portalCredentialRepository.state.value as? PortalBindingState.Bound
+            ?: error("请先绑定统一身份认证")
+        val studentId = bound.bundle.studentId?.takeIf { it.isNotBlank() }
+            ?: error("统一认证凭据中缺少学号，请重新绑定")
+
+        if (!forceRefresh) {
+            val prefs = store.data.first()
+            val cachedToken = prefs[Keys.token]
+            val cachedStudent = prefs[Keys.tokenStudent]
+            if (!cachedToken.isNullOrBlank() && cachedStudent == studentId) {
+                return@withLock studentId to cachedToken
+            }
+        }
+
+        var lastMessage = "一卡通统一认证未返回登录票据"
+        for (shouldForce in listOf(forceRefresh, true).distinct()) {
+            when (val result = if (shouldForce) {
+                portalSession.verifyCredential(PortalService.ICARD)
+            } else {
+                portalSession.ensureLoggedIn(PortalService.ICARD)
+            }) {
+                is PortalLoginResult.Success -> {
+                    val ticket = extractCampusCardJwt(result.landingUrl)
+                    if (ticket != null) {
+                        store.edit { prefs ->
+                            prefs[Keys.token] = ticket
+                            prefs[Keys.tokenStudent] = studentId
+                        }
+                        return@withLock studentId to ticket
+                    }
+                    lastMessage = "一卡通统一认证未返回登录票据"
+                }
+                is PortalLoginResult.CredentialInvalid -> error(result.message)
+                is PortalLoginResult.NetworkError -> error(result.message)
+                is PortalLoginResult.LoginError -> error(result.message)
+                is PortalLoginResult.MultiFactorRequired ->
+                    error("新设备登录需要短信验证，请先在门户账号页完成一次验证")
+            }
+        }
+        error(lastMessage)
+    }
+
+    private suspend fun <T> withValidToken(block: suspend (studentId: String, token: String) -> T): T {
+        val (studentId, token) = ensureToken(forceRefresh = false)
+        return try {
+            block(studentId, token)
+        } catch (_: IcardUnauthorizedException) {
+            val (refreshedStudent, refreshedToken) = ensureToken(forceRefresh = true)
+            block(refreshedStudent, refreshedToken)
+        }
+    }
+
+    suspend fun loadCardOverview(): CampusCardAccount = withValidToken { studentId, token ->
+        val cards = api.getCampusCards(token)
+        val primary = cards.firstOrNull { it.accStatus == 0 }
+            ?: cards.firstOrNull()
+            ?: error("未查询到校园卡信息")
+        val detail = runCatching { api.queryCardDetail(token, primary.account) }.getOrNull() ?: primary
+        saveSummaryCache(studentId, detail)
+        detail
+    }
+
+    suspend fun getTurnoverTypes(): List<CampusCardTurnoverType> = withValidToken { _, token ->
+        api.getTurnoverTypes(token)
+    }
+
+    suspend fun getBillPage(
+        current: Int,
+        size: Int = 20,
+        account: String? = null,
+        timeFrom: String? = null,
+        timeTo: String? = null,
+        turnoverType: String? = null,
+        searchKeyword: String? = null,
+    ): CampusCardBillPage = withValidToken { _, token ->
+        api.getBillList(
+            token = token,
+            current = current,
+            size = size,
+            account = account,
+            timeFrom = timeFrom,
+            timeTo = timeTo,
+            turnoverType = turnoverType,
+            searchKeyword = searchKeyword,
+        )
+    }
+
+    suspend fun getTurnoverCount(
+        timeFrom: String? = null,
+        timeTo: String? = null,
+        turnoverType: String? = null,
+    ): CampusCardTurnoverCount = withValidToken { _, token ->
+        api.getTurnoverCount(token, timeFrom, timeTo, turnoverType)
+    }
+
+    suspend fun getTurnoverTrend(dateStr: String, isYearly: Boolean): List<CampusCardTrendPoint> =
+        withValidToken { _, token ->
+            api.getTurnoverTrend(token, dateStr, isYearly)
+        }
+
+    suspend fun getTurnoverCategoryStats(
+        timeFrom: String,
+        timeTo: String,
+        type: Int = 2,
+    ): List<CampusCardCategoryStat> = withValidToken { _, token ->
+        api.getTurnoverCategoryStats(token, timeFrom, timeTo, type)
+    }
+
+    suspend fun getSecureNumberKeyboard(): SecureNumberKeyboard = withValidToken { _, token ->
+        api.getSecureNumberKeyboard(token)
+    }
+
+    suspend fun lostCard(account: String): String = withValidToken { _, token ->
+        api.lostCard(token, account)
+    }
+
+    suspend fun unlostCard(account: String, encodedPassword: String?): String = withValidToken { _, token ->
+        api.unlostCard(token, account, encodedPassword)
+    }
+
+    suspend fun modifyPayLimit(
+        account: String,
+        accType: String,
+        dayCostLimitYuan: Double,
+        singleLimitYuan: Double,
+        nonPwdLimitYuan: Double,
+    ): String = withValidToken { _, token ->
+        api.modifyPayLimit(
+            token = token,
+            account = account,
+            accType = accType,
+            dayCostLimitYuan = dayCostLimitYuan,
+            singleLimitYuan = singleLimitYuan,
+            nonPwdLimitYuan = nonPwdLimitYuan,
+        )
+    }
+
+    suspend fun getRechargeFeeConfig(
+        feeItemId: String = CampusCardApi.RECHARGE_FEE_ITEM_ID,
+    ): RechargeFeeConfig = withValidToken { _, token ->
+        api.getRechargeFeeConfig(token, feeItemId)
+    }
+
+    suspend fun getElectricityLocations(
+        level: Int,
+        campusId: String? = null,
+        buildingId: String? = null,
+    ): List<ElecLocationOption> = withValidToken { _, token ->
+        api.getElectricityLocations(token, level, campusId, buildingId)
+    }
+
+    suspend fun getElectricityRoomThirdData(
+        campusId: String,
+        buildingId: String,
+        roomId: String,
+        customInfo: String,
+    ): ElecRoomThirdData = withValidToken { _, token ->
+        api.getElectricityRoomThirdData(token, campusId, buildingId, roomId, customInfo)
+    }
+
+    suspend fun createElectricityOrderAndFetchCashier(
+        campusId: String,
+        buildingId: String,
+        roomId: String,
+        customInfo: String,
+        amountYuan: Double,
+        viewFlag: String,
+    ): CashierOrderInfo = withValidToken { _, token ->
+        val roomData = api.getElectricityRoomThirdData(token, campusId, buildingId, roomId, customInfo)
+        val orderId = api.createElectricityOrder(
+            token = token,
+            amountYuan = amountYuan,
+            thirdPartyJson = roomData.thirdPartyJson,
+            viewFlag = viewFlag,
+        )
+        api.getCashierPayInfo(token, orderId)
+    }
+
+    suspend fun createOrderAndFetchCashier(
+        targetAccountId: String,
+        amountYuan: Double,
+    ): CashierOrderInfo = withValidToken { _, token ->
+        val orderId = api.createRechargeOrder(
+            token = token,
+            targetAccountId = targetAccountId,
+            amountYuan = amountYuan,
+        )
+        api.getCashierPayInfo(token, orderId)
+    }
+
+    suspend fun submitPay(
+        orderId: String,
+        method: CashierPayMethod,
+        encodedPassword: String? = null,
+        fallbackAccountNo: String? = null,
+        fallbackCccType: String? = null,
+    ): CashierPayResult = withValidToken { _, token ->
+        var resolvedAcc = fallbackAccountNo
+        var resolvedCcc = fallbackCccType
+        if (method.isCardOrAccount) {
+            val (acc, ccc) = runCatching {
+                api.fetchCashierDeductAccount(token, orderId, method)
+            }.getOrDefault(null to null)
+            if (!acc.isNullOrBlank()) resolvedAcc = acc
+            if (!ccc.isNullOrBlank()) resolvedCcc = ccc
+        }
+        api.submitCashierPay(
+            token = token,
+            orderId = orderId,
+            method = method,
+            encodedPassword = encodedPassword,
+            accountNo = resolvedAcc,
+            cccType = resolvedCcc,
+        )
+    }
+
+    suspend fun queryOrderStatus(orderId: String, payId: String? = null): CashierOrderStatus? =
+        withValidToken { _, token ->
+            api.queryOrderStatus(token, orderId, payId)
+        }
+
+    suspend fun cancelOrder(orderId: String) {
+        runCatching {
+            withValidToken { _, token -> api.deleteOrder(token, orderId) }
+        }
+    }
+
+    private suspend fun saveSummaryCache(studentId: String, card: CampusCardAccount) {
+        val summary = CampusCardSummaryCache(
+            studentId = studentId,
+            account = card.account,
+            cardName = card.cardName,
+            totalCardBalanceYuan = card.primaryDisplayBalanceYuan,
+            elecBalanceYuan = card.elecBalanceYuan,
+            isLost = card.isLost,
+            isFrozen = card.isFrozen,
+            maskedBankAcc = card.maskedBankAcc,
+            updatedAt = Clock.System.now().toEpochMilliseconds(),
+        )
+        store.edit { prefs ->
+            prefs[Keys.summaryCache] = json.encodeToString(summary)
+        }
+    }
+
+    private fun extractCampusCardJwt(landingUrl: String): String? = runCatching {
+        val url = Url(landingUrl)
+        url.parameters["synjones-auth"]?.trim()?.takeIf(String::isNotEmpty)
+            ?: url.parameters["ticket"]?.trim()?.takeIf(String::isNotEmpty)
+    }.getOrNull()
+}
