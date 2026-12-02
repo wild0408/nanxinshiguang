@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.BlurMaskFilter
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -22,6 +23,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -37,9 +40,13 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -48,6 +55,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -57,11 +65,16 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -77,6 +90,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -90,28 +104,43 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -119,13 +148,17 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
@@ -133,15 +166,17 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.Close
-import com.haooz.nexioui.icon.extended.ExpandLess
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.iconbutton.IconButtonDefaults
+import com.haooz.nexioui.interaction.InteractiveHighlight
+import com.haooz.nexioui.material.NexioGlassStyle
 import com.haooz.nexioui.material.NexioMaterial
 import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.switch.Switch
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.GlassEffectScope
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberCanvasBackdrop
@@ -149,9 +184,13 @@ import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.backdrop.drawBackdrop
 import com.haooz.softglass.backdrop.effects.blur
 import com.haooz.softglass.backdrop.effects.runtimeShaderEffect
+import com.haooz.softglass.glass.BrightTone
 import com.haooz.softglass.glass.SOFT_GLASS_LIVE_SHADER
 import com.haooz.softglass.glass.ThemeFill
 import com.haooz.softglass.glass.applySoftGlass
+import com.haooz.softglass.platform.asComposeShader
+import com.haooz.softglass.platform.createGlassRuntimeShader
+import com.haooz.softglass.platform.isRuntimeShaderSupported
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.wild0408.nanxinshiguang.Destination
@@ -864,7 +903,10 @@ fun CampusMapScreen(
                     )
 
                     // 官方 SearchBar 同款玻璃参数：胶囊形状 + 模糊 + 软玻璃着色
+                    // drawBackdrop 按引用比较 shape / effects / onDrawSurface，lambda 必须 remember 以防展开动画每帧重录。
                     val searchPillShape = remember { ContinuousCapsule() }
+                    val searchPillShapeBlock: () -> Shape = remember(searchPillShape) { { searchPillShape } }
+                    val searchPillNoSurface: DrawScope.() -> Unit = remember { {} }
                     val searchGlassBlur = NexioMaterial.glassBlurDp()
                     val searchGlassEffectsOn = NexioMaterial.glassEffectsEnabled()
                     val searchGlassStyle = NexioMaterial.chromeGlassStyle(
@@ -901,24 +943,25 @@ fun CampusMapScreen(
                             .clip(searchPillShape)
                             .then(
                                 if (NexioMaterial.isNone()) {
-                                    Modifier.background(NexioTheme.colorScheme.surfaceContainer.copy(alpha = 0.95f))
+                                    Modifier
+                                        .background(NexioTheme.colorScheme.surfaceContainer.copy(alpha = 0.95f))
+                                        .border(
+                                            width = 0.5.dp,
+                                            color = NexioTheme.colorScheme.outline.copy(alpha = 0.16f),
+                                            shape = searchPillShape,
+                                        )
                                 } else {
                                     Modifier
                                         .drawBackdrop(
                                             backdrop = mapGlassBackdrop,
                                             shadow = null,
-                                            shape = { searchPillShape },
+                                            shape = searchPillShapeBlock,
                                             effects = searchPillEffects,
                                             layerBlock = { alpha = 1f },
-                                            onDrawSurface = {},
+                                            onDrawSurface = searchPillNoSurface,
                                         )
                                         .background(NexioTheme.colorScheme.surfaceContainer.copy(alpha = 0.10f))
                                 },
-                            )
-                            .border(
-                                width = 0.5.dp,
-                                color = NexioTheme.colorScheme.outline.copy(alpha = 0.16f),
-                                shape = searchPillShape,
                             )
                             .then(
                                 if (!searchExpanded) {
@@ -1478,6 +1521,411 @@ fun CampusMapScreen(
     }
 }
 
+private val MAP_SHEET_HEADER_HEIGHT = 76.dp
+private val MAP_SHEET_CONTENT_TOP_PADDING = 80.dp
+private val MAP_SHEET_CORNER_RADIUS = 36.dp
+private val MAP_SHEET_TABLET_MAX_WIDTH = 560.dp
+private val MapSheetEnterEasing = CubicBezierEasing(0.34f, 1.12f, 0.3f, 1f)
+private val MapSheetExitEasing = CubicBezierEasing(0.34f, 1f, 0.3f, 1f)
+
+/** 官方 BlurBottomSheet 同款边缘高光着色器（仅沿 2.2dp 边缘与圆角走光）。 */
+private const val MAP_SHEET_RIM_SHADER = """
+uniform float2 uSize;
+uniform float uRadius;
+uniform float uEdgePx;
+uniform float uTopAlpha;
+uniform float uBottomAlpha;
+uniform float2 uLight;
+uniform float uFlat;
+uniform float uCornerScale;
+
+float sdRoundRect(float2 p, float2 b, float r) {
+    float2 q = abs(p) - b + r;
+    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
+}
+
+float2 normalAt(float2 p, float2 b, float r) {
+    float e = 0.75;
+    float dx = sdRoundRect(p + float2(e, 0.0), b, r) - sdRoundRect(p - float2(e, 0.0), b, r);
+    float dy = sdRoundRect(p + float2(0.0, e), b, r) - sdRoundRect(p - float2(0.0, e), b, r);
+    float2 g = float2(dx, dy);
+    float len = length(g);
+    return len > 1e-5 ? g / len : float2(0.0, -1.0);
+}
+
+half4 main(float2 fragCoord) {
+    float2 hs = uSize * 0.5;
+    float2 p = fragCoord - hs;
+    float sd = sdRoundRect(p, hs, uRadius);
+    if (sd > 0.0) {
+        return half4(0.0);
+    }
+    float d = -sd;
+    float2 n = normalAt(p, hs, uRadius);
+    float ndl = dot(n, normalize(uLight));
+    float2 qc = abs(p) - (hs - uRadius);
+    float cornerness = smoothstep(0.0, uRadius * 0.55, min(qc.x, qc.y));
+    float edge = uEdgePx * mix(1.0, uCornerScale, cornerness);
+    float t = clamp(d / max(edge, 0.001), 0.0, 1.0);
+    float f = 1.0 - smoothstep(uFlat, 1.0, t);
+    float fromTop = p.y + hs.y;
+    float fromBottom = hs.y - p.y;
+    float topAmt = 1.0 - smoothstep(uRadius * 0.35, uRadius * 1.55, fromTop);
+    float bottomAmt = clamp(-ndl, 0.0, 1.0) * (1.0 - smoothstep(0.0, uRadius * 1.3, fromBottom));
+    float amount = topAmt * uTopAlpha + bottomAmt * uBottomAlpha;
+    float a = clamp(f * amount, 0.0, 1.0);
+    return half4(half3(1.0) * half(a), half(a));
+}
+"""
+
+/** 弹窗上下方向的高光描边，复刻官方 BlurBottomSheet 边缘光效。 */
+@Composable
+private fun Modifier.mapSheetRimHighlight(
+    isDark: Boolean,
+    cornerRadius: Dp,
+    fallbackShape: Shape,
+): Modifier {
+    if (!isRuntimeShaderSupported()) {
+        return this.drawWithCache {
+            val outline = fallbackShape.createOutline(size, layoutDirection, this)
+            val stroke = Stroke(width = 1.dp.toPx())
+            val strokeColor = Color.White.copy(alpha = if (isDark) 0.14f else 0.55f)
+            onDrawWithContent {
+                drawContent()
+                drawOutline(outline = outline, color = strokeColor, style = stroke)
+            }
+        }
+    }
+    val density = LocalDensity.current
+    val radiusPx = with(density) { cornerRadius.toPx() }
+    val edgePx = with(density) { 2.2.dp.toPx() }
+    val flat = if (isDark) 0f else 0.45f
+    val topAlpha = if (isDark) 0.28f else 1f
+    val bottomAlpha = if (isDark) 0.09f else 0.55f
+    val shader = remember(radiusPx, edgePx, topAlpha, bottomAlpha, flat) {
+        createGlassRuntimeShader(MAP_SHEET_RIM_SHADER).apply {
+            setFloatUniform("uRadius", radiusPx)
+            setFloatUniform("uEdgePx", edgePx)
+            setFloatUniform("uTopAlpha", topAlpha)
+            setFloatUniform("uBottomAlpha", bottomAlpha)
+            setFloatUniform("uLight", 0f, -1f)
+            setFloatUniform("uFlat", flat)
+            setFloatUniform("uCornerScale", 1f)
+        }
+    }
+    val brush = remember(shader) { ShaderBrush(shader.asComposeShader()) }
+    return this.drawWithContent {
+        drawContent()
+        shader.setFloatUniform("uSize", size.width, size.height)
+        drawRect(brush = brush)
+    }
+}
+
+/** 内容顶部随滚动渐隐的离屏遮罩（与官方 sheetTopOpacityMask 同款 BlendMode.DstOut）。 */
+private fun Modifier.mapSheetTopOpacityMask(
+    height: Dp,
+    strength: () -> Float,
+): Modifier = graphicsLayer {
+    compositingStrategy = CompositingStrategy.Offscreen
+}.drawWithCache {
+    val maskHeight = height.toPx()
+    val brush = Brush.verticalGradient(
+        colorStops = arrayOf(
+            0f to Color.White.copy(alpha = 0.85f),
+            0.45f to Color.White.copy(alpha = 0.55f),
+            0.7f to Color.White.copy(alpha = 0.32f),
+            0.85f to Color.White.copy(alpha = 0.14f),
+            0.93f to Color.White.copy(alpha = 0.05f),
+            1f to Color.Transparent,
+        ),
+        startY = 0f,
+        endY = maskHeight,
+    )
+    onDrawWithContent {
+        drawContent()
+        val progress = strength().coerceIn(0f, 1f)
+        if (progress > 0f) {
+            drawRect(
+                brush = brush,
+                size = Size(size.width, maskHeight),
+                alpha = progress,
+                blendMode = BlendMode.DstOut,
+            )
+        }
+    }
+}
+
+/**
+ * 弹窗内容滚动追踪状态：向下滚动为负、回到顶部归零，驱动标题栏玻璃与顶缘消隐显隐。
+ */
+@Stable
+private class MapSheetScrollState {
+    var contentOffset by mutableFloatStateOf(0f)
+        private set
+    var overScrollOffset by mutableFloatStateOf(0f)
+        private set
+
+    val showTopBarMaterial: Boolean
+        get() = contentOffset < -1f || overScrollOffset < -1f
+
+    fun reset() {
+        contentOffset = 0f
+        overScrollOffset = 0f
+    }
+
+    val nestedScrollConnection: NestedScrollConnection = object : NestedScrollConnection {
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+            if (source == NestedScrollSource.UserInput && available.y < 0f) {
+                overScrollOffset = available.y
+            }
+            return Offset.Zero
+        }
+
+        override fun onPostScroll(
+            consumed: Offset,
+            available: Offset,
+            source: NestedScrollSource,
+        ): Offset {
+            if (consumed.y != 0f) {
+                contentOffset = (contentOffset + consumed.y).coerceAtMost(0f)
+            }
+            return Offset.Zero
+        }
+
+        override suspend fun onPreFling(available: Velocity): Velocity {
+            overScrollOffset = 0f
+            return Velocity.Zero
+        }
+
+        override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+            overScrollOffset = 0f
+            return Velocity.Zero
+        }
+    }
+}
+
+/** 顶部拖拽把手（与官方 BlurBottomSheetDragHandle 同款尺寸、色值与按压放大反馈）。 */
+@Composable
+private fun MapSheetDragHandle(modifier: Modifier = Modifier) {
+    val scope = rememberCoroutineScope()
+    val pressScale = remember { Animatable(1f) }
+    val pressWidth = remember { Animatable(45f) }
+    var isPressing by remember { mutableStateOf(false) }
+    val handleShape = remember { ContinuousRoundedRectangle(2.dp) }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(22.dp)
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitFirstDown(requireUnconsumed = false)
+                        isPressing = true
+                        scope.launch {
+                            launch { pressScale.animateTo(1.15f, tween(100)) }
+                            launch { pressWidth.animateTo(55f, tween(100)) }
+                        }
+                        while (awaitPointerEvent().changes.any { it.pressed }) {
+                            // 保持按压态直至抬手
+                        }
+                        isPressing = false
+                        scope.launch {
+                            launch { pressScale.animateTo(1f, tween(150)) }
+                            launch { pressWidth.animateTo(45f, tween(150)) }
+                        }
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .width(pressWidth.value.dp)
+                .height(4.dp)
+                .graphicsLayer { scaleY = pressScale.value }
+                .clip(handleShape)
+                .background(
+                    NexioTheme.colorScheme.onSurfaceVariantSummary.copy(
+                        alpha = 0.20f + if (isPressing) 0.15f else 0f,
+                    ),
+                ),
+        )
+    }
+}
+
+/**
+ * 与官方 IconButton 同款玻璃材质、按压高光与弹性形变的旋转图标按钮。
+ * 将旋转图标放进按压形变层内部，避免按住拖动时玻璃底板缩放位移而箭头静止脱节。
+ */
+@Composable
+private fun MapRotatingGlassIconButton(
+    onClick: () -> Unit,
+    backdrop: GlassBackdrop,
+    icon: ImageVector,
+    iconRotation: Float,
+    contentDescription: String?,
+    backdropAlphaProvider: () -> Float,
+    shadowAlphaProvider: () -> Float,
+    modifier: Modifier = Modifier,
+    iconSize: Dp = IconButtonDefaults.IconSize,
+    buttonHeight: Dp = IconButtonDefaults.ButtonHeight,
+) {
+    val animationScope = rememberCoroutineScope()
+    val colorScheme = NexioTheme.colorScheme
+    val isLightTheme = !NexioTheme.isDark
+    val latestIsLight by rememberUpdatedState(isLightTheme)
+    val interactiveHighlight = remember(animationScope) {
+        InteractiveHighlight(
+            animationScope = animationScope,
+            isDark = { !latestIsLight },
+        )
+    }
+    val resolvedContainerColor = if (isLightTheme) {
+        Color(0xFFFAFAFA).copy(alpha = NexioMaterial.glassSurfaceAlpha(0.76f, true))
+    } else {
+        colorScheme.surfaceContainer.copy(alpha = NexioMaterial.glassSurfaceAlpha(0.84f, false))
+    }
+    val shadowColor = if (isLightTheme) Color(0x12000000) else Color(0x20000000)
+    val interactionSource = remember { MutableInteractionSource() }
+
+    val glassBlur = NexioMaterial.glassBlurDp()
+    val glassEffectsOn = NexioMaterial.glassEffectsEnabled()
+    val buttonShape = remember { ContinuousCapsule() }
+    val buttonShapeBlock: () -> Shape = remember(buttonShape) { { buttonShape } }
+    val buttonGlassStyle = NexioMaterial.chromeGlassStyle(
+        base = NexioGlassStyle,
+        isDark = !isLightTheme,
+        fill = ThemeFill,
+        tone = BrightTone,
+    )
+    val buttonEffects: GlassEffectScope.() -> Unit = remember(glassBlur, glassEffectsOn, buttonGlassStyle) {
+        {
+            if (glassEffectsOn) {
+                blur(glassBlur.dp.toPx())
+                runtimeShaderEffect(
+                    key = "MapRotatingGlassIconButton",
+                    shaderString = SOFT_GLASS_LIVE_SHADER,
+                    uniformShaderName = "content",
+                ) {
+                    applySoftGlass(
+                        style = buttonGlassStyle,
+                        width = size.width,
+                        height = size.height,
+                    )
+                }
+            }
+        }
+    }
+    val buttonOnDrawSurface: DrawScope.() -> Unit = remember(resolvedContainerColor) {
+        { drawRect(resolvedContainerColor) }
+    }
+    val shadowPaint = remember {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.FILL
+        }
+    }
+    val shadowRingPath = remember { Path() }
+
+    Box(
+        modifier = modifier
+            .wrapContentSize()
+            .size(buttonHeight)
+            .graphicsLayer {
+                clip = false
+                val p = interactiveHighlight.pressProgress.coerceIn(0f, 1f)
+                val o = interactiveHighlight.offset
+                val minDim = size.minDimension.coerceAtLeast(1f)
+                val pressScale = 1f + p * (2.dp.toPx() / minDim)
+                val stretchX = (kotlin.math.abs(o.x) / size.width.coerceAtLeast(1f)).coerceAtMost(0.35f) * 0.08f
+                val stretchY = (kotlin.math.abs(o.y) / size.height.coerceAtLeast(1f)).coerceAtMost(0.35f) * 0.08f
+                scaleX = pressScale + stretchX - stretchY * 0.5f
+                scaleY = pressScale + stretchY - stretchX * 0.5f
+                translationX = o.x * 0.14f
+                translationY = o.y * 0.14f
+            }
+            .drawBehind {
+                val sa = shadowAlphaProvider()
+                if (sa > 0.01f) {
+                    val blurRadius = (10f * density * sa).coerceAtLeast(0.5f)
+                    val shadowSpread = 2f * density * sa
+                    val outerRadius = size.minDimension / 2f + shadowSpread
+                    val innerRadius = size.minDimension / 2f
+                    shadowRingPath.reset()
+                    shadowRingPath.addOval(
+                        Rect(
+                            center.x - outerRadius,
+                            center.y - outerRadius,
+                            center.x + outerRadius,
+                            center.y + outerRadius,
+                        ),
+                        Path.Direction.Clockwise,
+                    )
+                    shadowRingPath.addOval(
+                        Rect(
+                            center.x - innerRadius,
+                            center.y - innerRadius,
+                            center.x + innerRadius,
+                            center.y + innerRadius,
+                        ),
+                        Path.Direction.CounterClockwise,
+                    )
+                    shadowPaint.color = shadowColor.copy(alpha = (shadowColor.alpha * 3.2f * sa).coerceAtMost(1f)).toArgb()
+                    shadowPaint.maskFilter = BlurMaskFilter(blurRadius, BlurMaskFilter.Blur.NORMAL)
+                    drawIntoCanvas { canvas ->
+                        canvas.nativeCanvas.drawPath(shadowRingPath.asAndroidPath(), shadowPaint)
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(buttonHeight)
+                .drawBackdrop(
+                    backdrop = backdrop,
+                    shadow = null,
+                    shape = buttonShapeBlock,
+                    effects = buttonEffects,
+                    layerBlock = { alpha = backdropAlphaProvider() },
+                    onDrawSurface = if (glassEffectsOn) null else buttonOnDrawSurface,
+                )
+                .zIndex(0f),
+        )
+        Box(
+            modifier = Modifier
+                .size(buttonHeight)
+                .clip(buttonShape)
+                .then(interactiveHighlight.modifier)
+                .then(interactiveHighlight.gestureModifier)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onClick,
+                )
+                .zIndex(1f),
+        )
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            modifier = Modifier
+                .size(iconSize)
+                .graphicsLayer { rotationZ = iconRotation }
+                .zIndex(2f),
+            tint = if (isLightTheme) {
+                Color.Black.copy(alpha = 0.85f)
+            } else {
+                Color.White.copy(alpha = 0.85f)
+            },
+        )
+    }
+}
+
+/**
+ * 地图非模态底部面板：刻意保留「无背景压暗、外部地图可继续拖动缩放」的非模态交互语义，
+ * 视觉材质、边缘高光、顶栏渐隐、按钮滚动浮现与拖拽把手完全对齐官方 BlurBottomSheet。
+ */
 @Composable
 private fun MapNonModalSheetContainer(
     mode: MapSheetMode,
@@ -1492,25 +1940,42 @@ private fun MapNonModalSheetContainer(
 ) {
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
-    var dragDeltaPx by remember(mode, expanded) { mutableFloatStateOf(0f) }
-    
-    val baseHeight = if (expanded) fullHeight else halfHeight
-    val liveTargetHeight = (baseHeight - with(density) { dragDeltaPx.toDp() })
-        .coerceIn(180.dp, fullHeight + 24.dp)
-    
-    val animatedHeight by animateDpAsState(
-        targetValue = if (dragDeltaPx != 0f) liveTargetHeight else baseHeight,
-        animationSpec = spring(
-            dampingRatio = 0.86f,
-            stiffness = Spring.StiffnessMediumLow,
-        ),
-        label = "map_sheet_height",
-    )
-    
+    val scope = rememberCoroutineScope()
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val halfHeightPx = with(density) { halfHeight.toPx() }
+    val fullHeightPx = with(density) { fullHeight.toPx() }
+    val minDragHeightPx = with(density) { 180.dp.toPx() }
+    val maxDragHeightPx = fullHeightPx + with(density) { 24.dp.toPx() }
+    val velocityThresholdPx = with(density) { 800.dp.toPx() }
+    val dragThresholdPx = with(density) { 90.dp.toPx() }
+
+    val sheetVisible = mode != MapSheetMode.NONE
+    val sheetHeightAnim = remember { Animatable(halfHeightPx) }
+    var isDraggingSheet by remember { mutableStateOf(false) }
+
+    // 首次打开或模式恢复时对齐目标高度；展开态切换时以弹簧动画过渡（拖拽过程不干扰跟手）。
+    LaunchedEffect(sheetVisible) {
+        if (sheetVisible) {
+            sheetHeightAnim.snapTo(if (expanded) fullHeightPx else halfHeightPx)
+        }
+    }
+    LaunchedEffect(expanded, halfHeightPx, fullHeightPx) {
+        if (sheetVisible && !isDraggingSheet) {
+            val targetPx = if (expanded) fullHeightPx else halfHeightPx
+            sheetHeightAnim.animateTo(
+                targetValue = targetPx,
+                animationSpec = spring(
+                    dampingRatio = 0.86f,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+            )
+        }
+    }
+
     val sheetShape = remember {
         ContinuousRoundedRectangle(
-            topStart = 36.dp,
-            topEnd = 36.dp,
+            topStart = MAP_SHEET_CORNER_RADIUS,
+            topEnd = MAP_SHEET_CORNER_RADIUS,
             bottomStart = 0.dp,
             bottomEnd = 0.dp,
         )
@@ -1526,11 +1991,27 @@ private fun MapNonModalSheetContainer(
     } else {
         Color(0xFFF2F2F2)
     }
-    // 官方 rim highlight 参数：暗色 top 0.28 / bottom 0.09；亮色 top 1.0 / bottom 0.55；
-    // 光向 (0,-1)，即顶部受光、底部仅在下缘收一条细高光。
-    val rimTopAlpha = if (isDarkSheet) 0.28f else 1f
-    val rimBottomAlpha = if (isDarkSheet) 0.09f else 0.55f
-    val rimEdge = 2.2.dp
+
+    // 顶栏材质随内容滚动显隐（官方同款：静止透明无框，滚动时平滑浮现玻璃与顶部遮罩）。
+    val sheetScrollState = remember { MapSheetScrollState() }
+    LaunchedEffect(mode) {
+        sheetScrollState.reset()
+    }
+    val showTopBarMaterial by remember(sheetScrollState) {
+        derivedStateOf { sheetScrollState.showTopBarMaterial }
+    }
+    val shadowAlpha = remember { Animatable(0f) }
+    val backdropAlpha = remember { Animatable(0f) }
+    LaunchedEffect(showTopBarMaterial) {
+        val target = if (showTopBarMaterial) 1f else 0f
+        val spec: AnimationSpec<Float> = if (showTopBarMaterial) {
+            spring(dampingRatio = 1f, stiffness = 110f)
+        } else {
+            spring(dampingRatio = 1f, stiffness = 250f)
+        }
+        launch { shadowAlpha.animateTo(target, spec) }
+        launch { backdropAlpha.animateTo(target, spec) }
+    }
 
     // 内容采样层：录制时先铺弹窗底色，保证内部玻璃组件的底边与外壳颜色连续（官方同款做法）。
     val sheetContentBackdrop = rememberLayerBackdrop(
@@ -1541,18 +2022,17 @@ private fun MapNonModalSheetContainer(
             }
         },
     )
-    // 进入动画早期挂载采样层（官方 80ms 延迟），避免首帧未录制就采样导致空白/崩溃。
-    val sheetVisible = mode != MapSheetMode.NONE
+    // 进入动画早期挂载采样层（官方 80ms 延迟），避开首帧未录制即采样。
+    val materialNone = NexioMaterial.isNone()
     var sheetBackdropMounted by remember { mutableStateOf(false) }
-    LaunchedEffect(sheetVisible, isDarkSheet) {
-        if (sheetVisible && !NexioMaterial.isNone()) {
+    LaunchedEffect(sheetVisible, isDarkSheet, materialNone) {
+        if (sheetVisible && !materialNone) {
             delay(80)
             sheetBackdropMounted = true
         } else {
             sheetBackdropMounted = false
         }
     }
-    // 未挂载时的纯色占位层：让标题栏玻璃按钮有合法的采样源。
     val placeholderOnDraw: DrawScope.() -> Unit = remember(sheetBgColor) {
         {
             drawRect(
@@ -1565,68 +2045,76 @@ private fun MapNonModalSheetContainer(
     val sheetPlaceholderBackdrop = rememberCanvasBackdrop(placeholderOnDraw)
     val headerBackdrop = if (sheetBackdropMounted) sheetContentBackdrop else sheetPlaceholderBackdrop
 
+    val latestExpanded by rememberUpdatedState(expanded)
+    val latestOnExpandedChange by rememberUpdatedState(onExpandedChange)
+    val latestOnHeaderCloseOrBack by rememberUpdatedState(onHeaderCloseOrBack)
+
+    val draggableState = rememberDraggableState { deltaY ->
+        val next = (sheetHeightAnim.value - deltaY).coerceIn(minDragHeightPx, maxDragHeightPx)
+        scope.launch { sheetHeightAnim.snapTo(next) }
+    }
+
     AnimatedVisibility(
-        visible = mode != MapSheetMode.NONE,
-        modifier = modifier,
+        visible = sheetVisible,
+        modifier = modifier
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         enter = slideInVertically(
             initialOffsetY = { it },
-            animationSpec = spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow),
-        ) + fadeIn(tween(160)),
+            animationSpec = tween(480, easing = MapSheetEnterEasing),
+        ),
         exit = slideOutVertically(
             targetOffsetY = { it },
-            animationSpec = tween(200),
-        ) + fadeOut(tween(140)),
+            animationSpec = tween(320, easing = MapSheetExitEasing),
+        ),
     ) {
+        val softShadowAmbient = Color.Black.copy(alpha = if (isDarkSheet) 0.35f else 0.12f)
+        val softShadowSpot = Color.Black.copy(alpha = if (isDarkSheet) 0.45f else 0.16f)
+
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(animatedHeight)
-                .shadow(elevation = 16.dp, shape = sheetShape)
+                .then(
+                    if (screenWidthDp >= 600) {
+                        Modifier.widthIn(max = MAP_SHEET_TABLET_MAX_WIDTH).fillMaxWidth()
+                    } else {
+                        Modifier.fillMaxWidth()
+                    },
+                )
+                .layout { measurable, constraints ->
+                    val targetH = sheetHeightAnim.value.roundToInt().coerceIn(0, constraints.maxHeight)
+                    val placeable = measurable.measure(
+                        constraints.copy(minHeight = targetH, maxHeight = targetH),
+                    )
+                    layout(placeable.width, placeable.height) {
+                        placeable.place(0, 0)
+                    }
+                }
+                .shadow(
+                    elevation = 10.dp,
+                    shape = sheetShape,
+                    ambientColor = softShadowAmbient,
+                    spotColor = softShadowSpot,
+                )
                 .clip(sheetShape)
                 .background(sheetBgColor)
-                .then(
-                    Modifier.drawWithContent {
-                        drawContent()
-                        // 顶部受光带：自上而下淡出的白色高光
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = rimTopAlpha),
-                                    Color.White.copy(alpha = rimTopAlpha * 0.55f),
-                                    Color.Transparent,
-                                ),
-                                startY = 0f,
-                                endY = 36.dp.toPx(),
-                            ),
-                        )
-                        // 底缘细高光
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    Color.White.copy(alpha = rimBottomAlpha),
-                                ),
-                                startY = size.height - rimEdge.toPx() * 3f,
-                                endY = size.height,
-                            ),
-                        )
-                        // 左右与下沿的 2.2dp 描边
-                        drawRect(
-                            color = Color.White.copy(
-                                alpha = if (isDarkSheet) 0.06f else 0.35f,
-                            ),
-                            style = Stroke(width = rimEdge.toPx()),
-                        )
-                    },
-                ),
+                .mapSheetRimHighlight(
+                    isDark = isDarkSheet,
+                    cornerRadius = MAP_SHEET_CORNER_RADIUS,
+                    fallbackShape = sheetShape,
+                )
+                .pointerInput(Unit) {
+                    // 消费弹窗空白处点击，防止穿透到底层地图 Canvas 误触。
+                    detectTapGestures(onTap = {})
+                },
         ) {
-            // 采样录制层：只包内容。标题栏与渐隐层必须是它的兄弟节点，
-            // 否则标题栏按钮会采样到自身所在图层，形成渲染节点自环（RenderThread SIGSEGV）。
+            // 1. 内容区域：nestedScroll → 顶部 DstOut 消隐 → layerBackdrop 录制。
+            // 标题栏与底色渐变层必须是它的兄弟节点，绝不能放进其内部以免形成 RenderThread 采样自环。
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .nestedScroll(sheetScrollState.nestedScrollConnection)
+                    .mapSheetTopOpacityMask(84.dp) { shadowAlpha.value }
                     .then(
-                        if (NexioMaterial.isNone() || !sheetBackdropMounted) Modifier
+                        if (materialNone || !sheetBackdropMounted) Modifier
                         else Modifier.layerBackdrop(sheetContentBackdrop),
                     ),
             ) {
@@ -1642,10 +2130,11 @@ private fun MapNonModalSheetContainer(
                 }
             }
 
+            // 2. 官方同款：与标题栏等高（76.dp）的 5 段底色渐隐层
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(84.dp)
+                    .height(MAP_SHEET_HEADER_HEIGHT)
                     .align(Alignment.TopCenter)
                     .zIndex(1f)
                     .background(
@@ -1660,119 +2149,114 @@ private fun MapNonModalSheetContainer(
                         ),
                     ),
             )
-            // 顶部拖拽手柄 + 标题栏（支持上下拖动手势在半屏/全屏/收起间切换）
-            Column(
+
+            // 3. 独立 76.dp 标题栏（内含贴顶居中的 22.dp 拖拽把手）：
+            // 把手作为子节点，确保手指直接拖把手或拖标题栏空白都能冒泡给 draggable 跟手拖动。
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .height(MAP_SHEET_HEADER_HEIGHT)
                     .align(Alignment.TopCenter)
-                    .pointerInput(mode, expanded) {
-                        detectVerticalDragGestures(
-                            onDragEnd = {
-                                val threshold = 90f
-                                when {
-                                    dragDeltaPx < -threshold && !expanded -> {
+                    .draggable(
+                        orientation = Orientation.Vertical,
+                        state = draggableState,
+                        onDragStarted = {
+                            isDraggingSheet = true
+                            scope.launch { sheetHeightAnim.stop() }
+                        },
+                        onDragStopped = { velocityY ->
+                            val wasExpanded = latestExpanded
+                            val basePx = if (wasExpanded) fullHeightPx else halfHeightPx
+                            val deltaPx = sheetHeightAnim.value - basePx
+                            val settleExpanded = when {
+                                // 快速上甩或上拉过阈值：展开全屏
+                                !wasExpanded && (velocityY < -velocityThresholdPx || deltaPx > dragThresholdPx) -> true
+                                // 快速下甩或下拉过阈值
+                                wasExpanded && (velocityY > velocityThresholdPx || deltaPx < -dragThresholdPx) -> false
+                                !wasExpanded && (velocityY > velocityThresholdPx || deltaPx < -dragThresholdPx * 1.15f) -> null
+                                else -> wasExpanded
+                            }
+                            isDraggingSheet = false
+                            when (settleExpanded) {
+                                null -> {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    latestOnHeaderCloseOrBack()
+                                }
+                                else -> {
+                                    if (settleExpanded != wasExpanded) {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onExpandedChange(true)
-                                    }
-                                    dragDeltaPx > threshold && expanded -> {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onExpandedChange(false)
-                                    }
-                                    dragDeltaPx > threshold * 1.15f && !expanded -> {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onHeaderCloseOrBack()
+                                        latestOnExpandedChange(settleExpanded)
+                                    } else {
+                                        scope.launch {
+                                            sheetHeightAnim.animateTo(
+                                                targetValue = basePx,
+                                                animationSpec = spring(
+                                                    dampingRatio = 0.86f,
+                                                    stiffness = Spring.StiffnessMediumLow,
+                                                ),
+                                                initialVelocity = -velocityY,
+                                            )
+                                        }
                                     }
                                 }
-                                dragDeltaPx = 0f
-                            },
-                            onDragCancel = { dragDeltaPx = 0f },
-                            onVerticalDrag = { _, dragAmount ->
-                                dragDeltaPx += dragAmount
-                            },
-                        )
-                    }
-                    .padding(top = 10.dp, bottom = 8.dp, start = 16.dp, end = 16.dp)
-                    .zIndex(2f),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(38.dp)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(NexioTheme.colorScheme.outline.copy(alpha = 0.32f)),
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onHeaderCloseOrBack()
+                            }
                         },
-                        backdrop = headerBackdrop,
-                        icon = if (showBackToTools) NexioIcons.ChevronBackward else NexioIcons.Close,
-                        contentDescription = if (showBackToTools) "返回探索与工具" else "关闭",
-                        backdropAlpha = 1f,
-                        shadowAlpha = 1f,
-                        performHapticFeedback = false,
                     )
-                    Box(
-                        modifier = Modifier.weight(1f),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        NexioText(
-                            text = when (mode) {
-                                MapSheetMode.TOOLS -> "探索与工具"
-                                MapSheetMode.POI_DETAIL -> "地点详情"
-                                MapSheetMode.NONE -> ""
-                            },
-                            style = NexioTheme.textStyles.title4,
-                            fontWeight = FontWeight.SemiBold,
-                            color = NexioTheme.colorScheme.onSurface,
-                        )
-                    }
-                    // 右侧快速展开/半屏切换按钮（同款玻璃材质）
-                    // 官方 IconButton 不支持图标旋转，故把内置图标尺寸置 0，
-                    // 再叠一枚随展开态平滑旋转 180° 的箭头；玻璃底与按压高光仍走官方实现。
-                    val expandIconRotation by animateFloatAsState(
-                        targetValue = if (expanded) 180f else 0f,
-                        animationSpec = spring(
-                            dampingRatio = 0.72f,
-                            stiffness = Spring.StiffnessMediumLow,
-                        ),
-                        label = "map_sheet_expand_icon_rotation",
-                    )
-                    Box(contentAlignment = Alignment.Center) {
-                        IconButton(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onExpandedChange(!expanded)
-                            },
-                            backdrop = headerBackdrop,
-                            icon = ArrowUpwardIcon,
-                            iconSize = 0.dp,
-                            contentDescription = if (expanded) "收至半屏" else "展开全屏",
-                            backdropAlpha = 1f,
-                            shadowAlpha = 1f,
-                            performHapticFeedback = false,
-                        )
-                        Icon(
-                            imageVector = ArrowUpwardIcon,
-                            contentDescription = null,
-                            modifier = Modifier
-                                .size(IconButtonDefaults.IconSize)
-                                .graphicsLayer { rotationZ = expandIconRotation },
-                            tint = if (NexioTheme.isDark) {
-                                Color.White.copy(alpha = 0.85f)
-                            } else {
-                                Color.Black.copy(alpha = 0.85f)
-                            },
-                        )
-                    }
-                }
+                    .zIndex(2f),
+            ) {
+                MapSheetDragHandle(
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+                NexioText(
+                    text = when (mode) {
+                        MapSheetMode.TOOLS -> "探索与工具"
+                        MapSheetMode.POI_DETAIL -> "地点详情"
+                        MapSheetMode.NONE -> ""
+                    },
+                    modifier = Modifier.align(Alignment.Center),
+                    fontSize = NexioTheme.textStyles.title4.fontSize,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                    color = NexioTheme.colorScheme.onSurface,
+                )
+                IconButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onHeaderCloseOrBack()
+                    },
+                    backdrop = headerBackdrop,
+                    icon = if (showBackToTools) NexioIcons.ChevronBackward else NexioIcons.Close,
+                    contentDescription = if (showBackToTools) "返回探索与工具" else "关闭",
+                    backdropAlpha = backdropAlpha.value,
+                    shadowAlpha = shadowAlpha.value,
+                    performHapticFeedback = false,
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(start = 16.dp),
+                )
+                val expandIconRotation by animateFloatAsState(
+                    targetValue = if (expanded) 180f else 0f,
+                    animationSpec = spring(
+                        dampingRatio = 0.72f,
+                        stiffness = Spring.StiffnessMediumLow,
+                    ),
+                    label = "map_sheet_expand_icon_rotation",
+                )
+                MapRotatingGlassIconButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onExpandedChange(!expanded)
+                    },
+                    backdrop = headerBackdrop,
+                    icon = ArrowUpwardIcon,
+                    iconRotation = expandIconRotation,
+                    contentDescription = if (expanded) "收至半屏" else "展开全屏",
+                    backdropAlphaProvider = { backdropAlpha.value },
+                    shadowAlphaProvider = { shadowAlpha.value },
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 16.dp),
+                )
             }
         }
     }
@@ -1809,7 +2293,7 @@ private fun CampusMapToolsContent(
             .padding(
                 start = 16.dp,
                 end = 16.dp,
-                top = 84.dp,
+                top = MAP_SHEET_CONTENT_TOP_PADDING,
                 bottom = navBarBottom + 48.dp,
             ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -2305,7 +2789,7 @@ private fun CampusPoiDetailContent(
             .padding(
                 start = 16.dp,
                 end = 16.dp,
-                top = 84.dp,
+                top = MAP_SHEET_CONTENT_TOP_PADDING,
                 bottom = navBarBottom + 24.dp,
             ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
