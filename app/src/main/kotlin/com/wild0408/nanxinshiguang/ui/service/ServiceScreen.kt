@@ -265,6 +265,83 @@ fun ServiceScreen(
                 }
             }
 
+            // 2.3 校园场馆与空间预约全宽入口卡片
+            item(key = "campus_booking_banner") {
+                val iconShape = remember { ContinuousRoundedRectangle(12.dp) }
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .pressSpringClickable(pressedScale = 0.975f) {
+                            onNavigate(Destination.CampusBooking)
+                        },
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(iconShape)
+                                .background(primary.copy(alpha = 0.12f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.event_available_24px),
+                                contentDescription = "场馆预约",
+                                tint = primary,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                NexioText(
+                                    text = "场馆预约",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = NexioTheme.colorScheme.onSurface,
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(primary.copy(alpha = 0.11f))
+                                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                                ) {
+                                    NexioText(
+                                        text = "直约 · 签到码",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = primary,
+                                    )
+                                }
+                            }
+                            NexioText(
+                                text = "羽毛球、网球、乒乓球、台球与功能室在线预约",
+                                fontSize = 12.sp,
+                                color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Icon(
+                            imageVector = NexioIcons.ChevronForward,
+                            contentDescription = null,
+                            tint = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+
             // 2.5 校园地图全宽入口卡片（位于 3×2 服务网格与信息公告之间）
             item(key = "campus_map_banner") {
                 val iconShape = remember { ContinuousRoundedRectangle(12.dp) }

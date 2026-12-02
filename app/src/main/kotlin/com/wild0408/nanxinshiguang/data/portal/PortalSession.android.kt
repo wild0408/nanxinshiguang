@@ -1020,7 +1020,8 @@ private class AndroidPortalSession(
             try {
                 if (force) cookies.clear()
                 val loginUrl = "$AUTH_SERVER$LOGIN_PATH?service=${encodeService(service.landingUrl)}"
-                val loginPage = follow(HttpRequest.get(loginUrl))
+                val stopAtBookingTicket = service == PortalService.BOOKING
+                val loginPage = follow(HttpRequest.get(loginUrl), stopAtTicket = stopAtBookingTicket)
                 Log.d(LOG_TAG, "login page status=${loginPage.status} redirected=${!loginPage.url.contains(LOGIN_PATH)}")
                 if (loginPage.status >= 400) {
                     return@withContext PortalLoginResult.LoginError("统一门户认证页返回 HTTP ${loginPage.status}")
@@ -1077,9 +1078,14 @@ private class AndroidPortalSession(
                         URI(loginUrl).resolve(location).toString(),
                     )
                 }
+                if (stopAtBookingTicket && (containsTicket(redirectUrl) || redirectUrl.startsWith("http://", ignoreCase = true))) {
+                    // 场馆预约站点仅支持 HTTP：拿到一次性 CAS ticket 后立刻交回 Ktor CIO 客户端，
+                    // 绝不经由 HttpURLConnection 访问明文 URL，以免触发全局 NetworkSecurityPolicy。
+                    return@withContext PortalLoginResult.Success(redirectUrl)
+                }
                 val landed = follow(
                     HttpRequest.get(URI(loginUrl).resolve(location).toString()),
-                    stopAtTicket = service == PortalService.ICARD,
+                    stopAtTicket = service == PortalService.ICARD || stopAtBookingTicket,
                 )
                 if (isMultiFactorUrl(landed.url)) {
                     return@withContext enterMultiFactor(

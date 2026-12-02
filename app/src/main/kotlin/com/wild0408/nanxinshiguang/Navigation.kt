@@ -45,6 +45,7 @@ sealed interface Destination {
     @Serializable data object ElectricityCenter : Destination
     @Serializable data object BusMap : Destination
     @Serializable data object CampusMap : Destination
+    @Serializable data object CampusBooking : Destination
     @Serializable data object PortalAccount : Destination
     @Serializable data object PortalBind : Destination
     @Serializable data object PortalQrScan : Destination

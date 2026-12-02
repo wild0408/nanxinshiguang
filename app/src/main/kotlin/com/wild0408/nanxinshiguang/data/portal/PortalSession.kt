@@ -23,6 +23,12 @@ enum class PortalService(val landingUrl: String) {
     LIBRARY("https://elib.nuist.edu.cn:443/meta-local/opac/cas/rosetta"),
 
     /**
+     * 校园场馆与空间预约微信门户（仅 HTTP 可达，禁止访问根目录）。
+     * 通过统一认证换取一次性 CAS ticket 后，交由 Ktor CIO 客户端在明文 HTTP 下建会话。
+     */
+    BOOKING("http://meeting.nuist.edu.cn/wechat/bookingPortal/portal.html"),
+
+    /**
      * 校园 VPN 控制器：独立 CAS service，用于换取隧道凭据。
      * 控制器接口本身必须直连（这是建立隧道所必需的引导出口）。
      */
