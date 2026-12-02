@@ -166,8 +166,6 @@ data class AppSettingsModel(
 
         fun fromPreferences(prefs: Preferences, fallbackTableId: String): AppSettingsModel {
             val d = AppSettingsModel()
-            // 老用户无感升级保护：若未显式记录引导标记但 DataStore 已有历史偏好，则视为已完成引导
-            val onboardingDone = prefs[KEY_HAS_COMPLETED_ONBOARDING] ?: prefs.asMap().isNotEmpty()
             return AppSettingsModel(
                 currentCourseTableId = prefs[KEY_CURRENT_COURSE_TABLE_ID] ?: fallbackTableId.ifEmpty { d.currentCourseTableId },
                 reminderEnabled = prefs[KEY_REMINDER_ENABLED] ?: d.reminderEnabled,
@@ -199,7 +197,7 @@ data class AppSettingsModel(
                 ignoredUpdateVersion = prefs[KEY_IGNORED_UPDATE_VERSION] ?: d.ignoredUpdateVersion,
                 lastPromptedUpdateVersion = prefs[KEY_LAST_PROMPTED_UPDATE_VERSION] ?: d.lastPromptedUpdateVersion,
                 cachedFoundUpdateJson = prefs[KEY_CACHED_FOUND_UPDATE_JSON] ?: d.cachedFoundUpdateJson,
-                hasCompletedOnboarding = onboardingDone,
+                hasCompletedOnboarding = prefs[KEY_HAS_COMPLETED_ONBOARDING] ?: d.hasCompletedOnboarding,
             )
         }
     }

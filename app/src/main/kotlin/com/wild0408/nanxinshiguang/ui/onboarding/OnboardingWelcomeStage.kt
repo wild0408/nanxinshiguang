@@ -271,13 +271,13 @@ fun OnboardingWelcomeStage(
                             hapticOnClick = true,
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                onRequestLogin()
+                                if (isAlreadyBound) onContinueWithoutLogin() else onRequestLogin()
                             },
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
                     NexioText(
-                        text = if (isAlreadyBound) "重新同步或切换门户账号" else "登录统一门户",
+                        text = if (isAlreadyBound) "开启新版体验" else "登录统一门户",
                         style = NexioTheme.textStyles.button,
                         fontWeight = FontWeight.SemiBold,
                         color = NexioTheme.colorScheme.onPrimary,
@@ -290,13 +290,15 @@ fun OnboardingWelcomeStage(
                         .pressSpringClickable(
                             pressedScale = 0.95f,
                             hapticOnClick = true,
-                            onClick = onContinueWithoutLogin,
+                            onClick = {
+                                if (isAlreadyBound) onRequestLogin() else onContinueWithoutLogin()
+                            },
                         )
                         .padding(horizontal = 20.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     NexioText(
-                        text = if (isAlreadyBound) "继续使用当前账号" else "暂不登录，先体验一下",
+                        text = if (isAlreadyBound) "切换或重新绑定门户账号" else "暂不登录，先体验一下",
                         style = NexioTheme.textStyles.body2,
                         fontWeight = FontWeight.Medium,
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary,
