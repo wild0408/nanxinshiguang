@@ -4,12 +4,14 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlarmManager
 import android.app.NotificationManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -52,6 +54,15 @@ object NotificationDeliveryGuard {
 
     fun hasDndPolicyAccess(context: Context): Boolean {
         return context.getSystemService<NotificationManager>()?.isNotificationPolicyAccessGranted == true
+    }
+
+    /**
+     * 检测本应用是否已被加入系统电池优化白名单（后台无限制）。
+     * 该读取接口不需要声明任何权限。
+     */
+    fun isIgnoringBatteryOptimizations(context: Context): Boolean {
+        val pm = context.getSystemService<PowerManager>() ?: return false
+        return runCatching { pm.isIgnoringBatteryOptimizations(context.packageName) }.getOrDefault(false)
     }
 
     /**
@@ -149,6 +160,62 @@ object NotificationDeliveryGuard {
         runCatching { context.startActivity(intent) }.onFailure {
             openAppDetailsSettings(context)
         }
+    }
+
+    /**
+     * 保守跳转系统电池优化/后台省电设置页（不申请 REQUEST_IGNORE_BATTERY_OPTIMIZATIONS 权限）。
+     * 优先尝试 HyperOS/MIUI 省电策略页，其次标准系统电池优化列表页，最终回退至应用详情页。
+     */
+    fun openBatteryOptimizationSettings(context: Context) {
+        val appLabel = runCatching {
+            context.applicationInfo.loadLabel(context.packageManager).toString()
+        }.getOrDefault(context.packageName)
+
+        val candidates = listOf(
+            Intent().apply {
+                component = ComponentName(
+                    "com.miui.powerkeeper",
+                    "com.miui.powerkeeper.ui.HiddenAppsConfigActivity",
+                )
+                putExtra("package_name", context.packageName)
+                putExtra("package_label", appLabel)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        for (intent in candidates) {
+            if (runCatching { context.startActivity(intent) }.isSuccess) return
+        }
+        openAppDetailsSettings(context)
+    }
+
+    /**
+     * 引导前往国产系统自启动管理页（用于保证重启后恢复闹钟与后台公告巡检），
+     * 不支持的机型自动回退至系统应用详情页。
+     */
+    fun openAutoStartSettings(context: Context) {
+        val candidates = listOf(
+            // HyperOS / MIUI
+            ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
+            // ColorOS / Realme UI / OnePlus
+            ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
+            ComponentName("com.oplus.safecenter", "com.oplus.safecenter.permission.startup.StartupAppListActivity"),
+            // OriginOS / FuntouchOS
+            ComponentName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"),
+            ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
+            // Honor / EMUI
+            ComponentName("com.hihonor.systemmanager", "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+            ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+        )
+        for (component in candidates) {
+            val intent = Intent().apply {
+                this.component = component
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (runCatching { context.startActivity(intent) }.isSuccess) return
+        }
+        openAppDetailsSettings(context)
     }
 
     private fun openAppDetailsSettings(context: Context) {

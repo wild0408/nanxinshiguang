@@ -50,6 +50,7 @@ data class NotificationSettingsUiState(
     val dndPermissionStatus: Boolean = false,
     val notificationStatus: Boolean = false,
     val promotedNotificationStatus: Boolean = false,
+    val batteryOptimizationIgnored: Boolean = false,
     val autoModeEnabled: Boolean = false,
     val autoControlMode: AutoControlMode = AutoControlMode.DND,
     val compatWearableSync: Boolean = false,
@@ -146,6 +147,13 @@ class NotificationSettingsViewModel(
      */
     fun updatePromotedNotificationStatus(hasPermission: Boolean) {
         _uiState.value = _uiState.value.copy(promotedNotificationStatus = hasPermission)
+    }
+
+    /**
+     * 更新系统电池优化豁免（后台无限制）状态
+     */
+    fun updateBatteryOptimizationStatus(ignored: Boolean) {
+        _uiState.value = _uiState.value.copy(batteryOptimizationIgnored = ignored)
     }
 
     /**

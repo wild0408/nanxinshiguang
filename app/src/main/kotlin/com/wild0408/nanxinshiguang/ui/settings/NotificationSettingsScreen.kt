@@ -104,6 +104,9 @@ fun NotificationSettingsScreen(
         )
         viewModel.updateExactAlarmStatus(NotificationDeliveryGuard.canScheduleExactAlarms(context))
         viewModel.updateDndPermissionStatus(NotificationDeliveryGuard.hasDndPolicyAccess(context))
+        viewModel.updateBatteryOptimizationStatus(
+            NotificationDeliveryGuard.isIgnoringBatteryOptimizations(context),
+        )
     }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -540,6 +543,21 @@ fun NotificationSettingsScreen(
                             onRequest = { NotificationDeliveryGuard.openDndSettings(context) },
                             onOpenSettings = { NotificationDeliveryGuard.openDndSettings(context) },
                         )
+                        PermissionStatusRow(
+                            label = "后台无限制（电池优化）",
+                            granted = uiState.batteryOptimizationIgnored,
+                            grantedText = "已允许后台运行",
+                            deniedText = "受系统省电限制，可能延迟公告巡检",
+                            requestActionText = "去设置",
+                            onRequest = { NotificationDeliveryGuard.openBatteryOptimizationSettings(context) },
+                            onOpenSettings = { NotificationDeliveryGuard.openBatteryOptimizationSettings(context) },
+                        )
+                        PermissionGuideRow(
+                            label = "开机自启动",
+                            summary = "重启设备后自动恢复课程提醒与后台巡检",
+                            actionText = "去设置",
+                            onClick = { NotificationDeliveryGuard.openAutoStartSettings(context) },
+                        )
                     }
                 }
             }
@@ -563,6 +581,9 @@ private fun PermissionStatusRow(
     granted: Boolean,
     onRequest: () -> Unit,
     onOpenSettings: () -> Unit,
+    grantedText: String = "已授权",
+    deniedText: String = "未授权",
+    requestActionText: String = "去申请",
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -577,7 +598,7 @@ private fun PermissionStatusRow(
                 color = NexioTheme.colorScheme.onSurface,
             )
             NexioText(
-                text = if (granted) "已授权" else "未授权",
+                text = if (granted) grantedText else deniedText,
                 style = NexioTheme.textStyles.footnote1,
                 color = if (granted) {
                     NexioTheme.colorScheme.primary
@@ -600,7 +621,7 @@ private fun PermissionStatusRow(
                 contentAlignment = Alignment.Center,
             ) {
                 NexioText(
-                    text = "去申请",
+                    text = requestActionText,
                     style = NexioTheme.textStyles.footnote1,
                     fontWeight = FontWeight.SemiBold,
                     color = NexioTheme.colorScheme.primary,
@@ -626,6 +647,53 @@ private fun PermissionStatusRow(
                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun PermissionGuideRow(
+    label: String,
+    summary: String,
+    actionText: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            NexioText(
+                text = label,
+                style = NexioTheme.textStyles.body2,
+                fontWeight = FontWeight.Medium,
+                color = NexioTheme.colorScheme.onSurface,
+            )
+            NexioText(
+                text = summary,
+                style = NexioTheme.textStyles.footnote1,
+                color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(NexioTheme.colorScheme.surfaceContainer.copy(alpha = 0.7f))
+                .pressSpringClickable(
+                    pressedScale = 0.94f,
+                    hapticOnClick = true,
+                    onClick = onClick,
+                )
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            NexioText(
+                text = actionText,
+                style = NexioTheme.textStyles.footnote1,
+                fontWeight = FontWeight.SemiBold,
+                color = NexioTheme.colorScheme.primary,
+            )
         }
     }
 }
