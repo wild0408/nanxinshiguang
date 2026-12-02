@@ -188,17 +188,20 @@ fun WeeklyScheduleScreen(
         else -> stringResource(R.string.title_vacation)
     }
 
-    // 若学期内任意一周在周六/周日有课，即使关闭了「显示周末」也要展示周末列，避免隐藏已排课程
-    val hasWeekendCourses = remember(uiState.courseCache, uiState.currentMergedCourses) {
-        fun List<MergedCourseBlock>.hasWeekend() = any { it.day == 6 || it.day == 7 }
-        uiState.currentMergedCourses.hasWeekend() || uiState.courseCache.values.any { it.hasWeekend() }
+    val weekdayOrder5 = remember(uiState.firstDayOfWeek) {
+        (0 until 5).map { offset -> ((uiState.firstDayOfWeek - 1 + offset) % 7) + 1 }
     }
-    val daysCount = if (uiState.showWeekends || hasWeekendCourses) 7 else 5
-    val dayOrder = remember(uiState.firstDayOfWeek, daysCount) {
-        (0 until daysCount).map { offset ->
-            ((uiState.firstDayOfWeek - 1 + offset) % 7) + 1
-        }
+    val weekdayOrder7 = remember(uiState.firstDayOfWeek) {
+        (0 until 7).map { offset -> ((uiState.firstDayOfWeek - 1 + offset) % 7) + 1 }
     }
+    val dayColIndexMap5 = remember(weekdayOrder5) {
+        weekdayOrder5.withIndex().associate { (idx, day) -> day to idx }
+    }
+    val dayColIndexMap7 = remember(weekdayOrder7) {
+        weekdayOrder7.withIndex().associate { (idx, day) -> day to idx }
+    }
+    fun List<MergedCourseBlock>.hasActiveWeekendCourse(): Boolean =
+        any { !it.isVisualDemoted && (it.day == 6 || it.day == 7) }
     val today = remember { Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date }
     val currentWeekMonday = remember(today, uiState.firstDayOfWeek) {
         val targetIso = DayOfWeek(uiState.firstDayOfWeek).isoDayNumber
@@ -225,6 +228,25 @@ fun WeeklyScheduleScreen(
     val displayedMonday by remember(currentWeekMonday) {
         derivedStateOf {
             currentWeekMonday.plus((pagerState.currentPage - initialWeekPage) * 7, DateTimeUnit.DAY)
+        }
+    }
+    // 按当前展示周独立决定是否显示周末：关闭「显示周末」时仅该周周末有本周课才展示 7 列
+    val displayedDayOrder by remember(
+        uiState.showWeekends,
+        uiState.courseCache,
+        uiState.currentMergedCourses,
+        uiState.pagerMondayDate,
+        weekdayOrder5,
+        weekdayOrder7,
+    ) {
+        derivedStateOf {
+            if (uiState.showWeekends) {
+                weekdayOrder7
+            } else {
+                val courses = uiState.courseCache[displayedMonday.toString()]
+                    ?: if (displayedMonday == uiState.pagerMondayDate) uiState.currentMergedCourses else emptyList()
+                if (courses.hasActiveWeekendCourse()) weekdayOrder7 else weekdayOrder5
+            }
         }
     }
     val displayedWeekIndex by remember(
@@ -356,9 +378,6 @@ fun WeeklyScheduleScreen(
                     val gridLineColor = NexioTheme.colorScheme.outline.copy(alpha = 0.18f)
                     val sectionHeightPx = with(density) { style.sectionHeight.toPx() }
                     val gridLineStrokePx = with(density) { 0.5.dp.toPx() }
-                    val dayColIndexMap = remember(dayOrder) {
-                        dayOrder.withIndex().associate { (idx, day) -> day to idx }
-                    }
 
                     // 将 BoxWithConstraints 提到 HorizontalPager 外层，避免每页都创建 SubcomposeLayout
                     BoxWithConstraints(
@@ -369,7 +388,9 @@ fun WeeklyScheduleScreen(
                             .verticalScroll(scrollState)
                             .padding(top = gridTopInset, bottom = bottomReserve),
                     ) {
-                        val colWidth = (maxWidth - style.timeColumnWidth).coerceAtLeast(1.dp) / daysCount
+                        val gridAvailableWidth = (maxWidth - style.timeColumnWidth).coerceAtLeast(1.dp)
+                        val colWidth5 = gridAvailableWidth / 5
+                        val colWidth7 = gridAvailableWidth / 7
 
                         // 分阶段预热邻页：首帧仅组合当前 1 周缩短冷启动，120ms 后预热 ±1 周，350ms 后扩到 ±2 周防连续快滑卡顿
                         var pagerBeyondCount by remember { mutableIntStateOf(0) }
@@ -393,6 +414,9 @@ fun WeeklyScheduleScreen(
                             val pageCourses = uiState.courseCache[pageMonday.toString()]
                                 ?: if (pageMonday == uiState.pagerMondayDate) uiState.currentMergedCourses else emptyList()
                             val isCurrentWeekPage = page == initialWeekPage
+                            val pageShowWeekends = uiState.showWeekends || pageCourses.hasActiveWeekendCourse()
+                            val pageColWidth = if (pageShowWeekends) colWidth7 else colWidth5
+                            val pageDayColIndexMap = if (pageShowWeekends) dayColIndexMap7 else dayColIndexMap5
 
                             Row(modifier = Modifier.fillMaxSize()) {
                                 // 左侧节次时间栏（随周页整体滑动）
@@ -475,7 +499,7 @@ fun WeeklyScheduleScreen(
                                             }
                                     }
                                     renderBlocks.forEach { block ->
-                                        val colIdx = dayColIndexMap[block.day] ?: return@forEach
+                                        val colIdx = pageDayColIndexMap[block.day] ?: return@forEach
                                         val topOffset = style.sectionHeight * block.startSection
                                         val blockHeight = (style.sectionHeight * (block.endSection - block.startSection))
                                             .coerceAtLeast(24.dp)
@@ -497,8 +521,8 @@ fun WeeklyScheduleScreen(
                                         val subColInfo = if (staggeredOverlap) block.nonActiveRanges.firstOrNull() else null
                                         val totalSubCols = subColInfo?.second?.toInt()?.coerceAtLeast(1) ?: 1
                                         val subColIdx = subColInfo?.first?.toInt()?.coerceIn(0, totalSubCols - 1) ?: 0
-                                        val cardWidth = colWidth / totalSubCols
-                                        val cardX = colWidth * colIdx + cardWidth * subColIdx
+                                        val cardWidth = pageColWidth / totalSubCols
+                                        val cardX = pageColWidth * colIdx + cardWidth * subColIdx
 
                                         val isOngoing = isCurrentWeekPage &&
                                             block.day == today.dayOfWeek.isoDayNumber &&
@@ -709,7 +733,7 @@ fun WeeklyScheduleScreen(
                                 }
                             }
                             WeekDayHeaderRow(
-                                dayOrder = dayOrder,
+                                dayOrder = displayedDayOrder,
                                 pagerMondayDate = displayedMonday,
                                 today = today,
                                 timeColumnWidth = style.timeColumnWidth,
