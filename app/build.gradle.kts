@@ -41,8 +41,8 @@ android {
         applicationId = "com.wild0408.nanxinshiguang"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 16
-        versionName = "2.2.1"
+        versionCode = 17
+        versionName = "2.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
