@@ -125,7 +125,7 @@ fun NanxinApp(
                 )
             }
             launch {
-                delay(150L)
+                delay(240L)
                 bottomBarReveal.animateTo(
                     targetValue = 1f,
                     animationSpec = OnboardingMotion.BottomBarPopSpring,

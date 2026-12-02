@@ -57,16 +57,16 @@ object OnboardingMotion {
         stiffness = 280f,
     )
 
-    /** 首页主体由远及近舒展铺满的沉稳弹簧 */
+    /** 首页主体由远及近舒展铺满的从容弹簧 */
     val HomeArrivalSpring = spring<Float>(
-        dampingRatio = 0.82f,
-        stiffness = 210f,
+        dampingRatio = 0.86f,
+        stiffness = 140f,
     )
 
-    /** 首页悬浮液态玻璃底栏压轴弹起的灵动弹簧 */
+    /** 首页悬浮液态玻璃底栏压轴升起的优雅弹簧 */
     val BottomBarPopSpring = spring<Float>(
-        dampingRatio = 0.68f,
-        stiffness = 260f,
+        dampingRatio = 0.76f,
+        stiffness = 175f,
     )
 
     /**

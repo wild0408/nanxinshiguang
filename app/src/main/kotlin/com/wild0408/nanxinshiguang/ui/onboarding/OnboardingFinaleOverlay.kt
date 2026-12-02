@@ -88,77 +88,80 @@ fun OnboardingFinaleOverlay(
     }
 
     LaunchedEffect(Unit) {
-        // 0ms：迅速建立纯净实底幕布并启动 4 枚光核向心螺旋汇聚
+        // 0ms：柔和铺开纯净实底幕布，4 枚光核如星轨般从容旋入中心（460ms）
         launch {
-            backdropAlpha.animateTo(1f, tween(durationMillis = 140, easing = FastOutSlowInEasing))
+            backdropAlpha.animateTo(1f, tween(durationMillis = 200, easing = FastOutSlowInEasing))
             onCurtainOpaque()
         }
         launch {
             converge.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(
-                    durationMillis = 270,
-                    easing = CubicBezierEasing(0.32f, 0f, 0.22f, 1f),
+                    durationMillis = 460,
+                    easing = CubicBezierEasing(0.42f, 0f, 0.18f, 1f),
                 ),
             )
         }
 
-        // 210ms：光核汇合，徽标破光重现 + 双环光学涟漪 + 温情问候淡入
-        delay(210L)
+        // 380ms：光核柔合瞬间，徽标如丝绸般浮现 + 双环光学涟漪缓缓荡开（760ms）
+        delay(380L)
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         launch {
-            emblemAlpha.animateTo(1f, tween(durationMillis = 150))
+            emblemAlpha.animateTo(1f, tween(durationMillis = 240, easing = FastOutSlowInEasing))
         }
         launch {
             emblemScale.animateTo(
                 targetValue = 1.0f,
-                animationSpec = spring(dampingRatio = 0.62f, stiffness = 290f),
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = 190f),
             )
         }
         launch {
             pulseRing.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+                animationSpec = tween(
+                    durationMillis = 760,
+                    easing = CubicBezierEasing(0.16f, 1f, 0.30f, 1f),
+                ),
             )
         }
         launch {
-            delay(70L)
-            greetingAlpha.animateTo(1f, tween(durationMillis = 220, easing = FastOutSlowInEasing))
+            delay(110L)
+            greetingAlpha.animateTo(1f, tween(durationMillis = 340, easing = FastOutSlowInEasing))
         }
 
-        // 620ms：短暂呼吸停顿后，徽标轻微蓄力回缩（85ms）
-        delay(410L)
+        // 1020ms：留足优雅呼吸停顿后，问候轻隐、徽标温柔蓄力回缩（140ms）
+        delay(640L)
         launch {
-            greetingAlpha.animateTo(0f, tween(durationMillis = 130))
+            greetingAlpha.animateTo(0f, tween(durationMillis = 210, easing = FastOutSlowInEasing))
         }
         emblemScale.animateTo(
-            targetValue = 0.88f,
-            animationSpec = tween(durationMillis = 85, easing = FastOutSlowInEasing),
+            targetValue = 0.90f,
+            animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
         )
 
-        // 705ms：G2 透明传送门径向撑开，徽标顺势放大柔化淡出，穿门进入主页
+        // 1160ms：G2 透明传送门丝滑扩幕（560ms），视线慢镜头般优雅穿越至底层主页
         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
         launch {
             emblemScale.animateTo(
-                targetValue = 1.42f,
-                animationSpec = tween(durationMillis = 220, easing = CubicBezierEasing(0.2f, 0f, 0.2f, 1f)),
+                targetValue = 1.36f,
+                animationSpec = tween(durationMillis = 320, easing = CubicBezierEasing(0.22f, 0f, 0.25f, 1f)),
             )
         }
         launch {
             emblemAlpha.animateTo(
                 targetValue = 0f,
-                animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing),
+                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
             )
         }
         launch {
-            delay(45L)
+            delay(110L)
             onTriggerHomeArrival()
         }
         portalExpand.animateTo(
             targetValue = 1f,
             animationSpec = tween(
-                durationMillis = 360,
-                easing = CubicBezierEasing(0.20f, 1.0f, 0.36f, 1.0f),
+                durationMillis = 560,
+                easing = CubicBezierEasing(0.22f, 0.92f, 0.28f, 1.0f),
             ),
         )
 
@@ -202,26 +205,26 @@ fun OnboardingFinaleOverlay(
             // 拍 1：4 枚光核沿螺旋弧线向心汇聚（对应课表 / 实况 / 服务 / 质感）
             val c = converge.value
             if (c > 0.001f && c < 0.99f) {
-                val maxOrbit = minOf(size.width, size.height) * 0.38f
-                val orbAlpha = (1f - ((c - 0.78f) / 0.22f).coerceIn(0f, 1f)) * bgAlpha
+                val maxOrbit = minOf(size.width, size.height) * 0.40f
+                val orbAlpha = (1f - ((c - 0.80f) / 0.20f).coerceIn(0f, 1f)) * bgAlpha
                 val currentRadius = maxOrbit * (1f - c)
-                val spinAngle = c * (PI * 0.72)
+                val spinAngle = c * (PI * 0.92)
 
                 orbColors.forEachIndexed { idx, color ->
                     val baseAngle = idx * (PI / 2.0) + PI / 4.0 + spinAngle
                     val ox = centerX + (cos(baseAngle) * currentRadius).toFloat()
                     val oy = centerY + (sin(baseAngle) * currentRadius).toFloat()
-                    val orbSize = (6.5.dp.toPx() * (1f - c * 0.35f)).coerceAtLeast(3.dp.toPx())
+                    val orbSize = (6.5.dp.toPx() * (1f - c * 0.32f)).coerceAtLeast(3.dp.toPx())
 
-                    // 极淡柔和拖尾点（2 颗）
-                    for (t in 1..2) {
-                        val trailAngle = baseAngle - t * 0.14
-                        val trailDist = currentRadius + t * 14.dp.toPx() * (1f - c * 0.6f)
+                    // 3 颗递减柔光微尾，星轨感更连贯丝滑
+                    for (t in 1..3) {
+                        val trailAngle = baseAngle - t * 0.13
+                        val trailDist = currentRadius + t * 13.dp.toPx() * (1f - c * 0.55f)
                         val tx = centerX + (cos(trailAngle) * trailDist).toFloat()
                         val ty = centerY + (sin(trailAngle) * trailDist).toFloat()
                         drawCircle(
-                            color = color.copy(alpha = orbAlpha * (0.34f / t)),
-                            radius = orbSize * (1f - t * 0.25f),
+                            color = color.copy(alpha = orbAlpha * (0.36f / t)),
+                            radius = orbSize * (1f - t * 0.20f),
                             center = Offset(tx, ty),
                         )
                     }
@@ -249,8 +252,8 @@ fun OnboardingFinaleOverlay(
                     style = Stroke(width = (2.2.dp.toPx() * (1f - ringP * 0.5f)).coerceAtLeast(0.8.dp.toPx())),
                 )
 
-                // 次光学环（略滞后，形成液态波纹层次）
-                val ring2 = ((ringP - 0.16f) / 0.84f).coerceIn(0f, 1f)
+                // 次光学环（滞后 0.22，如水滴荡开的双层波纹）
+                val ring2 = ((ringP - 0.22f) / 0.78f).coerceIn(0f, 1f)
                 if (ring2 > 0.001f) {
                     val r2 = baseR + (maxR * 0.78f - baseR) * ring2
                     val a2 = ((1f - ring2) * (1f - ring2) * 0.34f).coerceIn(0f, 1f)
