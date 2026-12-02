@@ -149,6 +149,25 @@
                 android:resource="@xml/nanxinshiguang_electricity_detailed_widget" />
         </receiver>
 
+        <receiver
+            android:name=".widget.bulletin.BulletinWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_name_bulletin">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.wild0408.nanxinshiguang.ACTION_REFRESH_BULLETIN_WIDGET" />
+                <action android:name="com.wild0408.nanxinshiguang.ACTION_TOGGLE_BULLETIN_WIDGET_MODE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/nanxinshiguang_bulletin_widget" />
+        </receiver>
+
+        <service
+            android:name=".widget.bulletin.BulletinRemoteViewsService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
 
 
         <provider

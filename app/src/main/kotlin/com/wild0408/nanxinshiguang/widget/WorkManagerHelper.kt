@@ -8,6 +8,7 @@ import android.util.Log
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import com.wild0408.nanxinshiguang.widget.bulletin.BulletinWidgetProvider
 import com.wild0408.nanxinshiguang.widget.compact.CompactNativeProvider
 import com.wild0408.nanxinshiguang.widget.double_days.DoubleDaysNativeProvider
 import com.wild0408.nanxinshiguang.widget.electricity.ElectricityWidgetProvider
@@ -30,6 +31,7 @@ object WorkManagerHelper {
         ListVerticalNativeProvider::class.java,
         ElectricityWidgetProvider.Compact::class.java,
         ElectricityWidgetProvider.Detailed::class.java,
+        BulletinWidgetProvider::class.java,
     )
 
     /**

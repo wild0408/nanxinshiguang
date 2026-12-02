@@ -10,6 +10,7 @@ import com.wild0408.nanxinshiguang.service.BulletinNotificationScheduler
 import com.wild0408.nanxinshiguang.tool.UpdateCoordinator
 import com.wild0408.nanxinshiguang.ui.NanxinApp
 import com.wild0408.nanxinshiguang.widget.WidgetCourseHelper
+import com.wild0408.nanxinshiguang.widget.bulletin.BulletinWidgetRenderer
 import com.wild0408.nanxinshiguang.widget.electricity.ElectricityWidgetRenderer
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.koin.android.ext.android.inject
@@ -57,7 +58,13 @@ class MainActivity : AppCompatActivity() {
             WidgetCourseHelper.DESTINATION_TODAY_SCHEDULE -> Destination.TodaySchedule
             WidgetCourseHelper.DESTINATION_COURSE_SCHEDULE -> Destination.CourseSchedule
             ElectricityWidgetRenderer.DESTINATION_ELECTRICITY -> Destination.ElectricityCenter
-            BulletinNotificationScheduler.DESTINATION_BULLETIN -> Destination.Bulletin(initialSubscribedTab = true)
+            BulletinNotificationScheduler.DESTINATION_BULLETIN -> {
+                val openSubscribed = safeIntent.getBooleanExtra(
+                    BulletinWidgetRenderer.EXTRA_BULLETIN_SUBSCRIBED_TAB,
+                    true,
+                )
+                Destination.Bulletin(initialSubscribedTab = openSubscribed)
+            }
             BulletinNotificationScheduler.DESTINATION_BULLETIN_DETAIL -> {
                 val url = safeIntent.getStringExtra(BulletinNotificationScheduler.EXTRA_BULLETIN_URL)
                     ?: return Destination.Bulletin(true)

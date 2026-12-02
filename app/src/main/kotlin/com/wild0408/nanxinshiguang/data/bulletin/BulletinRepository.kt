@@ -15,6 +15,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.koin.core.annotation.Single
+import com.wild0408.nanxinshiguang.widget.bulletin.BulletinWidgetPrefs
+import com.wild0408.nanxinshiguang.widget.bulletin.BulletinWidgetUpdateHelper
 import java.io.File
 
 @Serializable
@@ -89,6 +91,7 @@ class BulletinRepository(
     ): BulletinPage {
         val page = client.fetchList(category, pageUrl)
         if (pageUrl == null && page.items.isNotEmpty()) {
+            runCatching { BulletinWidgetPrefs.setLastFetchMs(context, System.currentTimeMillis()) }
             updateState { current ->
                 current.copy(cachedPages = current.cachedPages + (category.id to page))
             }
@@ -338,6 +341,9 @@ class BulletinRepository(
                     temp.copyTo(stateFile, overwrite = true)
                     temp.delete()
                 }
+            }
+            runCatching {
+                BulletinWidgetUpdateHelper.updateWidgets(context, allowBackgroundFetch = false)
             }
         }
     }
