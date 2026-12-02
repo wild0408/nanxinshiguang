@@ -114,8 +114,7 @@ private class AndroidPortalSession(
                     is PortalLoginResult.NetworkError -> PortalProfileResult.NetworkError(login.message)
                     is PortalLoginResult.CredentialInvalid -> PortalProfileResult.NotLoggedIn(login.message)
                     is PortalLoginResult.LoginError -> PortalProfileResult.Error(login.message)
-                is PortalLoginResult.MultiFactorRequired -> PortalProfileResult.NotLoggedIn("新设备登录需要短信验证")
-                    is PortalLoginResult.MultiFactorRequired -> PortalProfileResult.Error(login.message)
+                    is PortalLoginResult.MultiFactorRequired -> PortalProfileResult.NotLoggedIn("新设备登录需要短信验证")
                     is PortalLoginResult.Success -> error("unreachable")
                 }
             }
@@ -190,7 +189,7 @@ private class AndroidPortalSession(
                     is PortalLoginResult.CredentialInvalid -> AcademicSummaryResult.NotLoggedIn(login.message)
                     is PortalLoginResult.NetworkError -> AcademicSummaryResult.NetworkError(login.message)
                     is PortalLoginResult.LoginError -> AcademicSummaryResult.Error(login.message)
-                is PortalLoginResult.MultiFactorRequired -> AcademicSummaryResult.NotLoggedIn("新设备登录需要短信验证")
+                    is PortalLoginResult.MultiFactorRequired -> AcademicSummaryResult.NotLoggedIn("新设备登录需要短信验证")
                     is PortalLoginResult.Success -> error("unreachable")
                 }
             }
@@ -233,7 +232,7 @@ private class AndroidPortalSession(
                     is PortalLoginResult.CredentialInvalid -> GradeQueryResult.NotLoggedIn(login.message)
                     is PortalLoginResult.NetworkError -> GradeQueryResult.NetworkError(login.message)
                     is PortalLoginResult.LoginError -> GradeQueryResult.Error(login.message)
-                is PortalLoginResult.MultiFactorRequired -> GradeQueryResult.NotLoggedIn("新设备登录需要短信验证")
+                    is PortalLoginResult.MultiFactorRequired -> GradeQueryResult.NotLoggedIn("新设备登录需要短信验证")
                     is PortalLoginResult.Success -> error("unreachable")
                 }
             }
@@ -336,7 +335,7 @@ private class AndroidPortalSession(
                     is PortalLoginResult.CredentialInvalid -> CourseScheduleResult.NotLoggedIn(login.message)
                     is PortalLoginResult.NetworkError -> CourseScheduleResult.NetworkError(login.message)
                     is PortalLoginResult.LoginError -> CourseScheduleResult.Error(login.message)
-                is PortalLoginResult.MultiFactorRequired -> CourseScheduleResult.NotLoggedIn("新设备登录需要短信验证")
+                    is PortalLoginResult.MultiFactorRequired -> CourseScheduleResult.NotLoggedIn("新设备登录需要短信验证")
                     is PortalLoginResult.Success -> error("unreachable")
                 }
             }
@@ -469,7 +468,7 @@ private class AndroidPortalSession(
                     is PortalLoginResult.CredentialInvalid -> ExamScheduleResult.NotLoggedIn(login.message)
                     is PortalLoginResult.NetworkError -> ExamScheduleResult.NetworkError(login.message)
                     is PortalLoginResult.LoginError -> ExamScheduleResult.Error(login.message)
-                is PortalLoginResult.MultiFactorRequired -> ExamScheduleResult.NotLoggedIn("新设备登录需要短信验证")
+                    is PortalLoginResult.MultiFactorRequired -> ExamScheduleResult.NotLoggedIn("新设备登录需要短信验证")
                     is PortalLoginResult.Success -> error("unreachable")
                 }
             }
@@ -568,7 +567,7 @@ private class AndroidPortalSession(
                     is PortalLoginResult.CredentialInvalid -> FreeClassroomBuildingsResult.NotLoggedIn(login.message)
                     is PortalLoginResult.NetworkError -> FreeClassroomBuildingsResult.NetworkError(login.message)
                     is PortalLoginResult.LoginError -> FreeClassroomBuildingsResult.Error(login.message)
-                is PortalLoginResult.MultiFactorRequired -> FreeClassroomBuildingsResult.NotLoggedIn("新设备登录需要短信验证")
+                    is PortalLoginResult.MultiFactorRequired -> FreeClassroomBuildingsResult.NotLoggedIn("新设备登录需要短信验证")
                     is PortalLoginResult.Success -> error("unreachable")
                 }
             }
@@ -619,7 +618,7 @@ private class AndroidPortalSession(
                     is PortalLoginResult.CredentialInvalid -> FreeClassroomQueryResult.NotLoggedIn(login.message)
                     is PortalLoginResult.NetworkError -> FreeClassroomQueryResult.NetworkError(login.message)
                     is PortalLoginResult.LoginError -> FreeClassroomQueryResult.Error(login.message)
-                is PortalLoginResult.MultiFactorRequired -> FreeClassroomQueryResult.NotLoggedIn("新设备登录需要短信验证")
+                    is PortalLoginResult.MultiFactorRequired -> FreeClassroomQueryResult.NotLoggedIn("新设备登录需要短信验证")
                     is PortalLoginResult.Success -> error("unreachable")
                 }
             }
@@ -721,7 +720,7 @@ private class AndroidPortalSession(
                     is PortalLoginResult.CredentialInvalid -> InnovationCreditResult.NotLoggedIn(login.message)
                     is PortalLoginResult.NetworkError -> InnovationCreditResult.NetworkError(login.message)
                     is PortalLoginResult.LoginError -> InnovationCreditResult.Error(login.message)
-                is PortalLoginResult.MultiFactorRequired -> InnovationCreditResult.NotLoggedIn("新设备登录需要短信验证")
+                    is PortalLoginResult.MultiFactorRequired -> InnovationCreditResult.NotLoggedIn("新设备登录需要短信验证")
                     is PortalLoginResult.Success -> error("unreachable")
                 }
             }

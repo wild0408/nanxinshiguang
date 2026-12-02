@@ -34,10 +34,12 @@ import javax.crypto.spec.SecretKeySpec
 
 private const val IDS_ORIGIN = "https://authserver.nuist.edu.cn"
 private const val IDS_LOGIN_URL = "$IDS_ORIGIN/authserver/login"
+private const val IDS_BFP_INFO_URL = "$IDS_ORIGIN/authserver/bfp/info"
 private const val IDS_CHECK_CAPTCHA_URL = "$IDS_ORIGIN/authserver/checkNeedCaptcha.htl"
 private const val IDS_GET_CAPTCHA_URL = "$IDS_ORIGIN/authserver/getCaptcha.htl"
 private const val PERSON_CENTER_SECURITY_URL = "$IDS_ORIGIN/personalInfo/personCenter/index.html#/accountsecurity"
 private const val PERSONAL_API_BASE = "$IDS_ORIGIN/personalInfo"
+private const val BFP_COOKIE_NAME = "MULTIFACTOR_BROWSER_FINGERPRINT"
 private const val NATIVE_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/128.0.0.0 Safari/537.36"
 private const val LOG_TAG = "PortalNativeBinder"
 
@@ -140,14 +142,32 @@ sealed interface NativeLoginOutcome {
      * 与 [NeedsWebRecheck] 的区别：后者是安全页内的图形码校验，本项是 CAS 短信校验。
      */
     data class NeedsMultiFactor(val message: String) : NativeLoginOutcome
+
+    /**
+     * 短信多因素已通过且信任 Cookie 已落盘，但重登时服务端仍需图形登录验证码：
+     * 回到原生登录页继续（保留已填账密与最新验证码），不落入网页兜底。
+     */
+    data class RetryNativeLogin(
+        val message: String,
+        val needCaptcha: Boolean,
+        val captchaImageBytes: ByteArray?,
+    ) : NativeLoginOutcome
 }
 
 /**
  * 原生统一门户登录与 Passkey 注册会话（仅单次绑定生命周期存活，不持久化密码）。
  */
 class PortalNativeBinder {
+    private data class StoredCookie(
+        val name: String,
+        val value: String,
+        val path: String,
+    )
+
     private val json = Json { ignoreUnknownKeys = true }
-    private val cookies = linkedMapOf<String, String>()
+    /** 按 (name, path) 维度存储 Cookie，避免 /authserver 与 /personalInfo 的同名 JSESSIONID 互相覆盖。 */
+    private val cookies = linkedMapOf<Pair<String, String>, StoredCookie>()
+    private val volatileCookieNames = setOf("JSESSIONID", "CASTGC", "MOD_AUTH_CAS", "route")
 
     /** 多因素校验上下文：命中 reAuthCheck 后填充。 */
     private var mfaUserId: String? = null
@@ -161,11 +181,23 @@ class PortalNativeBinder {
     suspend fun prepare(usernameHint: String = ""): Result<NativeLoginInitState> = withContext(Dispatchers.IO) {
         runCatching {
             cookies.clear()
+            execution = ""
+            lt = ""
+            pwdEncryptSalt = ""
+            mfaUserId = null
+            mfaReAuthType = "3"
+            mfaChallengeUrl = ""
+            mfaService = ""
+
             val page = followGet(IDS_LOGIN_URL)
             if (page.status >= 400) error("统一门户登录页返回 HTTP ${page.status}")
             extractFormTokens(page.body)
             if (execution.isBlank()) error("未解析到登录表单参数，请改用网页登录")
-            importCookiesFromWebView()
+            // 仅补充 WebView 中的持久化信任设备 Cookie，不覆盖当前登录会话刚建立的 JSESSIONID / route
+            importPersistentCookiesFromWebView()
+            // 对齐官方 common-header.js：确保持有服务端签发的 MULTIFACTOR_BROWSER_FINGERPRINT 指纹 Cookie，
+            // 否则短信 reAuthSubmit 成功后回跳 /authserver/login 会因缺少设备指纹被再次拦回 reAuthLoginView.do。
+            ensureBrowserFingerprint()
 
             val needCaptcha = checkNeedCaptcha(usernameHint.ifBlank { "check" })
             val captchaBytes = if (needCaptcha) fetchCaptchaBytes() else null
@@ -257,19 +289,54 @@ class PortalNativeBinder {
 
     /**
      * 密码（或多因素校验）已通过后的公共收尾：
-     * 建立个人中心会话 → 判断是否还需安全页二次校验 → 直接原生注册 Passkey。
+     * 建立个人中心会话 → 校验是否真实落入个人中心 → 判断是否还需安全页二次校验 → 直接原生注册 Passkey。
      */
-    private fun finishAfterAuthentication(): NativeLoginOutcome {
+    private fun finishAfterAuthentication(allowDropAuthSessionRetry: Boolean = false): NativeLoginOutcome {
         // 先访问个人中心首页确保 /personalInfo 子路径会话就绪
-        followGet("$IDS_ORIGIN/personalInfo/personCenter/index.html")
+        var centerPage = followGet("$IDS_ORIGIN/personalInfo/personCenter/index.html", traceTag = "center_1")
+        Log.d(
+            LOG_TAG,
+            "finishAfterAuthentication landed=${centerPage.url.substringBefore('?')} status=${centerPage.status}",
+        )
+        // 如果携带了旧 /authserver JSESSIONID 仍被拦在多因素页，但已持有 CASTGC，则丢弃旧 JSESSIONID 用 CASTGC 重新进个人中心
+        val blockedByCas = isMultiFactorUrl(centerPage.url) ||
+            centerPage.url.contains("/authserver/login", ignoreCase = true)
+        if (blockedByCas &&
+            allowDropAuthSessionRetry &&
+            cookies.keys.any { it.first.equals("CASTGC", ignoreCase = true) }
+        ) {
+            cookies.keys
+                .filter { (name, path) ->
+                    name.equals("JSESSIONID", ignoreCase = true) &&
+                        (path == "/authserver" || path.startsWith("/authserver/"))
+                }
+                .toList()
+                .forEach { cookies.remove(it) }
+            Log.i(LOG_TAG, "retrying personCenter with CASTGC after dropping /authserver JSESSIONID")
+            centerPage = followGet("$IDS_ORIGIN/personalInfo/personCenter/index.html", traceTag = "center_2_castgc")
+            Log.d(
+                LOG_TAG,
+                "finishAfterAuthentication retry landed=${centerPage.url.substringBefore('?')} status=${centerPage.status}",
+            )
+        }
+
+        // 如果仍未能进入个人中心（仍被 CAS 拦在多因素或登录页），不能误判为安全页二次图形码校验
+        if (isMultiFactorUrl(centerPage.url) || centerPage.url.contains("/authserver/login", ignoreCase = true)) {
+            syncCookiesToWebView()
+            return NativeLoginOutcome.FallbackToWebView(
+                targetUrl = centerPage.url,
+                message = "需要通过网页继续完成验证",
+            )
+        }
 
         val recheckResp = requestApiJson("$PERSONAL_API_BASE/common/isUserRecheckNecessary", "GET", null)
         val recheckCode = recheckResp?.get("code")?.jsonPrimitive?.contentOrNull.orEmpty()
+        Log.d(LOG_TAG, "finishAfterAuthentication recheckCode=$recheckCode")
         if (recheckCode != "0") {
             syncCookiesToWebView()
             return NativeLoginOutcome.NeedsWebRecheck(
                 targetUrl = PERSON_CENTER_SECURITY_URL,
-                message = "登录成功，学校要求在安全页完成一次二次身份校验后绑定本机密钥",
+                message = "需要完成二次图形验证",
             )
         }
         return NativeLoginOutcome.BoundNative(registerPasskeyNatively())
@@ -380,19 +447,35 @@ class PortalNativeBinder {
         )
     }
 
-    private fun importCookiesFromWebView() {
+    private fun importPersistentCookiesFromWebView() {
         runCatching {
-            val raw = CookieManager.getInstance().getCookie(IDS_ORIGIN).orEmpty()
-            raw.split(';')
-                .map { it.trim() }
-                .filter { it.isNotBlank() }
-                .forEach { pair ->
-                    val parts = pair.split('=', limit = 2)
-                    if (parts.size == 2 && parts[0].isNotBlank()) {
-                        cookies[parts[0].trim()] = parts[1].trim()
+            val cm = CookieManager.getInstance()
+            var imported = 0
+            val sources = listOf(
+                IDS_ORIGIN to "/",
+                IDS_LOGIN_URL to "/authserver",
+            )
+            sources.forEach { (url, defaultPath) ->
+                val raw = cm.getCookie(url).orEmpty()
+                raw.split(';')
+                    .map { it.trim() }
+                    .filter { it.isNotBlank() }
+                    .forEach { pair ->
+                        val parts = pair.split('=', limit = 2)
+                        if (parts.size == 2) {
+                            val name = parts[0].trim()
+                            val value = parts[1].trim()
+                            if (name.isNotBlank() &&
+                                volatileCookieNames.none { it.equals(name, ignoreCase = true) } &&
+                                cookies.keys.none { it.first.equals(name, ignoreCase = true) }
+                            ) {
+                                cookies[name to defaultPath] = StoredCookie(name = name, value = value, path = defaultPath)
+                                imported++
+                            }
+                        }
                     }
-                }
-            Log.i(LOG_TAG, "imported web cookies count=${cookies.size}")
+            }
+            Log.d(LOG_TAG, "imported persistent web cookies count=$imported")
         }.onFailure { error ->
             Log.w(LOG_TAG, "import web cookies failed: ${error.message}")
         }
@@ -402,11 +485,68 @@ class PortalNativeBinder {
         runCatching {
             val cm = CookieManager.getInstance()
             cm.setAcceptCookie(true)
-            cookies.forEach { (k, v) ->
-                cm.setCookie(IDS_ORIGIN, "$k=$v; Path=/")
+            // 按真实路径同步，避免把 /personalInfo 与 /authserver 的 JSESSIONID 混写到 Path=/；
+            // 非临时会话 Cookie（如 MULTIFACTOR_BROWSER_FINGERPRINT / happyVoyage）附加 Max-Age 防止重启失效。
+            cookies.values.forEach { cookie ->
+                val targetUrl = if (cookie.path.startsWith("/")) "$IDS_ORIGIN${cookie.path}" else "$IDS_ORIGIN/"
+                val isVolatile = volatileCookieNames.any { it.equals(cookie.name, ignoreCase = true) }
+                val cookieHeader = if (isVolatile) {
+                    "${cookie.name}=${cookie.value}; Path=${cookie.path}"
+                } else {
+                    "${cookie.name}=${cookie.value}; Path=${cookie.path}; Max-Age=2592000"
+                }
+                cm.setCookie(targetUrl, cookieHeader)
             }
             cm.flush()
         }
+    }
+
+    /**
+     * 对齐门户 `common-header.js` 的 `generateFingerPrint()` + `setBFP()`：
+     * 若当前会话未携带 `MULTIFACTOR_BROWSER_FINGERPRINT`，使用稳定的 32 位大写 MD5 设备指纹调用
+     * `/authserver/bfp/info?bfp=...`，由服务端下发 HttpOnly 指纹 Cookie 并同步到 WebView。
+     */
+    private fun ensureBrowserFingerprint() {
+        val hasBfp = cookies.keys.any { it.first.equals(BFP_COOKIE_NAME, ignoreCase = true) }
+        if (hasBfp) return
+        runCatching {
+            val bfp = computeStableDeviceFingerprint()
+            val url = "$IDS_BFP_INFO_URL?bfp=$bfp&_=${System.currentTimeMillis()}"
+            val resp = rawRequest(
+                method = "GET",
+                url = url,
+                referer = IDS_LOGIN_URL,
+                accept = "application/json, */*",
+                xhr = true,
+            )
+            val acquired = cookies.keys.any { it.first.equals(BFP_COOKIE_NAME, ignoreCase = true) }
+            if (!acquired) {
+                cookies[BFP_COOKIE_NAME to "/"] = StoredCookie(
+                    name = BFP_COOKIE_NAME,
+                    value = bfp,
+                    path = "/",
+                )
+            }
+            syncCookiesToWebView()
+            Log.d(LOG_TAG, "browser fingerprint ready status=${resp.status} serverSet=$acquired")
+        }.onFailure { error ->
+            Log.w(LOG_TAG, "ensureBrowserFingerprint failed: ${error.message}")
+        }
+    }
+
+    private fun computeStableDeviceFingerprint(): String {
+        val seed = listOf(
+            "shiguang-nuist-bfp",
+            Build.MANUFACTURER,
+            Build.BRAND,
+            Build.MODEL,
+            Build.DEVICE,
+            Build.BOARD,
+            Build.HARDWARE,
+            Build.FINGERPRINT,
+        ).joinToString("|")
+        val digest = MessageDigest.getInstance("MD5").digest(seed.toByteArray(StandardCharsets.UTF_8))
+        return digest.joinToString("") { "%02X".format(it) }
     }
 
     private fun checkNeedCaptcha(username: String): Boolean {
@@ -424,8 +564,8 @@ class PortalNativeBinder {
         conn.requestMethod = "GET"
         conn.setRequestProperty("User-Agent", NATIVE_UA)
         conn.setRequestProperty("Referer", IDS_LOGIN_URL)
-        attachCookies(conn)
-        captureCookies(conn)
+        attachCookies(conn, url)
+        captureCookies(conn, url)
         return conn.inputStream.use { it.readBytes() }
     }
 
@@ -526,40 +666,18 @@ class PortalNativeBinder {
         )
     }
 
-    /** 已信任设备对应网页 reAuth.js 的 doNotice(true)。 */
-    private fun submitTrustedDeviceNotice(): Boolean {
-        val resp = rawRequest(
-            method = "POST",
-            url = "$IDS_ORIGIN/authserver/reAuthCheck/reAuthSubmit.do",
-            body = "isMultifactor=true" +
-                "&service=${URLEncoder.encode(mfaService, "UTF-8")}" +
-                "&reAuthType=19" +
-                "&password=&dynamicCode=&uuid=&answer1=&answer2=&otpCode=" +
-                "&skipTmpReAuth=true",
-            contentType = "application/x-www-form-urlencoded; charset=UTF-8",
-            referer = mfaChallengeUrl.ifBlank { IDS_LOGIN_URL },
-            accept = "application/json",
-            xhr = true,
-        )
-        val obj = runCatching { json.parseToJsonElement(resp.body).jsonObject }.getOrNull()
-        val code = obj?.get("code")?.jsonPrimitive?.contentOrNull.orEmpty()
-        Log.i(LOG_TAG, "trusted device submit status=${resp.status} code=$code")
-        if (code == "reAuth_success") {
-            mfaUserId = null
-            mfaReAuthType = "3"
-            mfaChallengeUrl = ""
-            mfaService = ""
-            return true
-        }
-        return false
-    }
-
     /**
-     * 提交多因素短信验证码；通过后立即继续完成 Passkey 绑定。
+     * 提交多因素短信验证码；通过后自动完成 CAS 会话收尾、个人中心进入与 Passkey 绑定。
+     * 若 CAS 在短信后仍停留在 reAuthCheck（如信任设备提醒或旧会话状态残留），依次自动处理：
+     * 1) `reAuthType=19` 提醒页原生确认；
+     * 2) 保留已签发的 `CASTGC` 并丢弃旧 `/authserver` `JSESSIONID` 直连个人中心；
+     * 3) 保留持久化信任 Cookie（如 `happyVoyage`）静默重登，必要时回到原生登录页而非跳空白网页。
      */
     suspend fun submitMultiFactorCode(
         code: String,
         trustDevice: Boolean,
+        retryUsername: String = "",
+        retryPassword: String = "",
     ): NativeMultiFactorSubmitResult = withContext(Dispatchers.IO) {
         val userId = mfaUserId
             ?: return@withContext NativeMultiFactorSubmitResult.Rejected("当前不在多因素校验流程中，请重新登录")
@@ -591,25 +709,176 @@ class PortalNativeBinder {
                 )
             }
 
-            // 校验通过：CAS 已在当前会话中放行。不要再次调用 /authserver/login?service=：
-            // 该入口会重新触发新设备校验，导致短信验证循环；直接访问个人中心即可继续绑定。
+            // 校验通过后按官方 reAuth.js (handleDoLoginInterface) 协议立即回跳 /authserver/login
+            val savedService = mfaService
             mfaUserId = null
             mfaReAuthType = "3"
             mfaChallengeUrl = ""
             mfaService = ""
 
-            val outcome = runCatching { finishAfterAuthentication() }.getOrElse { e ->
+            val finalizeLoginUrl = if (savedService.isNotBlank()) {
+                "$IDS_LOGIN_URL?service=${URLEncoder.encode(savedService, "UTF-8")}"
+            } else {
+                IDS_LOGIN_URL
+            }
+            var finalized = followGet(finalizeLoginUrl, traceTag = "mfa_finalize")
+            val cookieSummary = cookies.values.joinToString(",") { "${it.name}@${it.path}" }
+            val nextReAuthType = extractReAuthType(finalized.body)
+            Log.i(
+                LOG_TAG,
+                "mfa finalize landed=${finalized.url.substringBefore('?')} status=${finalized.status} nextReAuthType=$nextReAuthType cookies=[$cookieSummary]",
+            )
+
+            // 若回跳后落在 reAuthType=19 信任设备提醒页（reAuth.js doNotice），直接原生确认后再回跳 /login
+            if (isMultiFactorUrl(finalized.url) && nextReAuthType == "19") {
+                val noticeOk = submitTrustedDeviceNotice(
+                    trustDevice = trustDevice,
+                    service = savedService,
+                    referer = finalized.url,
+                )
+                if (noticeOk) {
+                    finalized = followGet(finalizeLoginUrl, traceTag = "mfa_notice_finalize")
+                    Log.i(
+                        LOG_TAG,
+                        "mfa notice finalize landed=${finalized.url.substringBefore('?')} status=${finalized.status}",
+                    )
+                }
+            }
+
+            // 先将持久化信任 Cookie（如 happyVoyage）同步落盘到 WebView CookieManager
+            syncCookiesToWebView()
+
+            var outcome = runCatching {
+                finishAfterAuthentication(allowDropAuthSessionRetry = true)
+            }.getOrElse { e ->
                 syncCookiesToWebView()
                 NativeLoginOutcome.FallbackToWebView(
                     PERSON_CENTER_SECURITY_URL,
                     e.message ?: "验证已通过，但绑定未完成，请切换到网页继续",
                 )
             }
+
+            // 若仍未能进入个人中心，使用刚签发的持久化信任 Cookie 走一次原生静默重登（不落空白网页）
+            if (outcome is NativeLoginOutcome.FallbackToWebView &&
+                retryUsername.isNotBlank() &&
+                retryPassword.isNotBlank()
+            ) {
+                outcome = reloginWithTrustedCookies(
+                    username = retryUsername,
+                    password = retryPassword,
+                    fallback = outcome,
+                )
+            }
+
             NativeMultiFactorSubmitResult.Completed(outcome)
         } catch (e: IOException) {
             NativeMultiFactorSubmitResult.NetworkError("网络连接异常，请检查网络后重试")
         } catch (e: Exception) {
             NativeMultiFactorSubmitResult.Rejected(e.message ?: "校验失败，请重试")
+        }
+    }
+
+    private fun extractReAuthType(html: String): String =
+        Regex(""""reAuthType"\s*:\s*"([^"]*)"""")
+            .find(html)?.groupValues?.getOrNull(1).orEmpty()
+
+    /** 已信任设备确认提醒（对应 reAuth.js doNotice）。 */
+    private fun submitTrustedDeviceNotice(
+        trustDevice: Boolean,
+        service: String,
+        referer: String,
+    ): Boolean {
+        val resp = rawRequest(
+            method = "POST",
+            url = "$IDS_ORIGIN/authserver/reAuthCheck/reAuthSubmit.do",
+            body = "isMultifactor=true" +
+                "&service=${URLEncoder.encode(service, "UTF-8")}" +
+                "&reAuthType=19" +
+                "&password=&dynamicCode=&uuid=&answer1=&answer2=&otpCode=" +
+                "&skipTmpReAuth=${if (trustDevice) "true" else "false"}",
+            contentType = "application/x-www-form-urlencoded; charset=UTF-8",
+            referer = referer.ifBlank { IDS_LOGIN_URL },
+            accept = "application/json",
+            xhr = true,
+        )
+        val obj = runCatching { json.parseToJsonElement(resp.body).jsonObject }.getOrNull()
+        val code = obj?.get("code")?.jsonPrimitive?.contentOrNull.orEmpty()
+        Log.i(LOG_TAG, "trusted device notice submit status=${resp.status} code=$code")
+        return resp.status in 200..299 && code != "reAuth_failed" && code != "reAuth_unauthorized"
+    }
+
+    /**
+     * 短信通过后若 CAS 仍在当前会话里拦住个人中心，则保留持久化信任 Cookie（如 `happyVoyage`），
+     * 清除临时会话 Cookie 并重新走一遍原生登录，直接衔接第三阶段。
+     */
+    private fun reloginWithTrustedCookies(
+        username: String,
+        password: String,
+        fallback: NativeLoginOutcome,
+    ): NativeLoginOutcome {
+        return runCatching {
+            val persistent = cookies.values
+                .filter { c -> volatileCookieNames.none { it.equals(c.name, ignoreCase = true) } }
+                .toList()
+            cookies.clear()
+            execution = ""
+            lt = ""
+            pwdEncryptSalt = ""
+
+            val page = followGet(IDS_LOGIN_URL, traceTag = "relogin_prepare")
+            if (page.status >= 400) return fallback
+            extractFormTokens(page.body)
+            if (execution.isBlank()) return fallback
+            persistent.forEach { c ->
+                if (cookies.keys.none { it.first.equals(c.name, ignoreCase = true) }) {
+                    cookies[c.name to c.path] = c
+                }
+            }
+            importPersistentCookiesFromWebView()
+            ensureBrowserFingerprint()
+
+            val needCap = checkNeedCaptcha(username.trim().ifBlank { "check" })
+            val persistentNames = cookies.values
+                .filter { c -> volatileCookieNames.none { it.equals(c.name, ignoreCase = true) } }
+                .joinToString(",") { "${it.name}@${it.path}" }
+            Log.i(LOG_TAG, "mfa silent relogin prepared needCaptcha=$needCap persistent=[$persistentNames]")
+
+            if (needCap) {
+                val capBytes = runCatching { fetchCaptchaBytes() }.getOrNull()
+                return NativeLoginOutcome.RetryNativeLogin(
+                    message = "短信验证已通过，请输入验证码继续登录",
+                    needCaptcha = true,
+                    captchaImageBytes = capBytes,
+                )
+            }
+
+            val encryptedPwd = IdsPasswordEncryptor.encrypt(password, pwdEncryptSalt)
+            val form = linkedMapOf(
+                "username" to username.trim(),
+                "password" to encryptedPwd,
+                "captcha" to "",
+                "_eventId" to "submit",
+                "cllt" to "userNameLogin",
+                "dllt" to "generalLogin",
+                "lt" to lt,
+                "execution" to execution,
+                "rmShown" to "1",
+            )
+            val resp = followPostForm(IDS_LOGIN_URL, form, referer = IDS_LOGIN_URL)
+            Log.i(LOG_TAG, "mfa silent relogin response url=${resp.url.substringBefore('?')} status=${resp.status}")
+            if (isMultiFactorUrl(resp.url) || resp.url.contains("/authserver/login", ignoreCase = true)) {
+                extractFormTokens(resp.body)
+                val capBytes = runCatching { fetchCaptchaBytes() }.getOrNull()
+                return NativeLoginOutcome.RetryNativeLogin(
+                    message = "短信验证已通过，请点击登录继续",
+                    needCaptcha = capBytes != null && capBytes.isNotEmpty(),
+                    captchaImageBytes = capBytes,
+                )
+            }
+            finishAfterAuthentication(allowDropAuthSessionRetry = false)
+        }.getOrElse { e ->
+            Log.w(LOG_TAG, "mfa silent relogin failed: ${e.message}")
+            fallback
         }
     }
 
@@ -624,12 +893,19 @@ class PortalNativeBinder {
         else -> "reAuthDynamicCodeType"
     }
 
-    private fun followGet(url: String): SimpleResp {
+    private fun followGet(url: String, traceTag: String? = null): SimpleResp {
         var resp = rawRequest("GET", url)
-        repeat(8) {
+        repeat(8) { hop ->
             if (resp.status !in 300..399) return resp
             val loc = resp.location ?: return resp
-            resp = rawRequest("GET", URI(resp.url).resolve(loc).toString(), referer = resp.url)
+            val nextUrl = URI(resp.url).resolve(loc).toString()
+            if (traceTag != null) {
+                Log.d(
+                    LOG_TAG,
+                    "$traceTag hop#$hop ${resp.status} ${resp.url.substringBefore('?')} -> ${nextUrl.substringBefore('?')}",
+                )
+            }
+            resp = rawRequest("GET", nextUrl, referer = resp.url)
         }
         return resp
     }
@@ -676,37 +952,79 @@ class PortalNativeBinder {
         conn.setRequestProperty("Accept", accept)
         if (xhr) conn.setRequestProperty("X-Requested-With", "XMLHttpRequest")
         if (!referer.isNullOrBlank()) conn.setRequestProperty("Referer", referer)
-        attachCookies(conn)
+        attachCookies(conn, url)
         if (body != null) {
             conn.doOutput = true
             conn.setRequestProperty("Content-Type", contentType)
             conn.outputStream.use { it.write(body.toByteArray(StandardCharsets.UTF_8)) }
         }
         val status = conn.responseCode
-        captureCookies(conn)
+        captureCookies(conn, url)
         val stream = if (status >= 400) conn.errorStream else conn.inputStream
         val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
         val loc = conn.getHeaderField("Location")
         return SimpleResp(status, text, loc, conn.url.toString())
     }
 
-    private fun attachCookies(conn: HttpURLConnection) {
-        if (cookies.isNotEmpty()) {
-            conn.setRequestProperty("Cookie", cookies.entries.joinToString("; ") { "${it.key}=${it.value}" })
+    private fun attachCookies(conn: HttpURLConnection, requestUrl: String) {
+        val reqPath = runCatching { URI(requestUrl).rawPath }.getOrNull().orEmpty().ifBlank { "/" }
+        val matched = cookies.values
+            .filter { cookie -> pathMatches(reqPath, cookie.path) }
+            .sortedByDescending { it.path.length }
+            // 同名 Cookie 按更精确路径优先去重，避免把 /personalInfo 与 /authserver 的 JSESSIONID 同时发给同一接口
+            .distinctBy { it.name }
+        if (matched.isNotEmpty()) {
+            conn.setRequestProperty("Cookie", matched.joinToString("; ") { "${it.name}=${it.value}" })
         }
     }
 
-    private fun captureCookies(conn: HttpURLConnection) {
+    private fun captureCookies(conn: HttpURLConnection, requestUrl: String) {
+        val defaultPath = defaultCookiePath(requestUrl)
         conn.headerFields.entries
-            .firstOrNull { it.key?.equals("Set-Cookie", ignoreCase = true) == true }
-            ?.value
-            .orEmpty()
+            .filter { it.key?.equals("Set-Cookie", ignoreCase = true) == true }
+            .flatMap { it.value.orEmpty() }
             .forEach { raw ->
-                raw.substringBefore(';')
-                    .split('=', limit = 2)
-                    .takeIf { it.size == 2 }
-                    ?.let { cookies[it[0].trim()] = it[1].trim() }
+                val segments = raw.split(';')
+                val pair = segments.firstOrNull()?.split('=', limit = 2) ?: return@forEach
+                if (pair.size != 2) return@forEach
+                val name = pair[0].trim()
+                val value = pair[1].trim()
+                if (name.isBlank()) return@forEach
+
+                val pathAttr = segments.drop(1)
+                    .map { it.trim() }
+                    .firstOrNull { it.startsWith("path=", ignoreCase = true) }
+                    ?.substringAfter('=')
+                    ?.trim()
+                    ?.takeIf { it.startsWith("/") }
+                    ?: defaultPath
+                val normalizedPath = if (pathAttr.length > 1) pathAttr.trimEnd('/') else "/"
+
+                val isExpired = segments.drop(1).any { attr ->
+                    val trimmed = attr.trim()
+                    trimmed.equals("Max-Age=0", ignoreCase = true) ||
+                        (trimmed.startsWith("Max-Age=", ignoreCase = true) &&
+                            (trimmed.substringAfter('=').trim().toLongOrNull() ?: 1L) <= 0L)
+                }
+                if (isExpired || value.isEmpty()) {
+                    cookies.remove(name to normalizedPath)
+                } else {
+                    cookies[name to normalizedPath] = StoredCookie(name = name, value = value, path = normalizedPath)
+                }
             }
+    }
+
+    private fun defaultCookiePath(requestUrl: String): String {
+        val rawPath = runCatching { URI(requestUrl).rawPath }.getOrNull().orEmpty()
+        if (!rawPath.startsWith("/")) return "/"
+        val idx = rawPath.lastIndexOf('/')
+        return if (idx <= 0) "/" else rawPath.substring(0, idx)
+    }
+
+    private fun pathMatches(requestPath: String, cookiePath: String): Boolean {
+        if (cookiePath == "/") return true
+        if (requestPath == cookiePath) return true
+        return requestPath.startsWith("$cookiePath/")
     }
 
     private fun toFixed32(raw: ByteArray): ByteArray = when {
