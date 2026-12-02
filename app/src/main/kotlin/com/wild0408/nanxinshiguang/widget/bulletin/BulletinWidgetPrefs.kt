@@ -25,6 +25,7 @@ object BulletinWidgetPrefs {
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    @Synchronized
     fun getRawMode(context: Context, appWidgetId: Int): BulletinWidgetMode =
         BulletinWidgetMode.fromRaw(prefs(context).getString("$KEY_MODE_PREFIX$appWidgetId", null))
 
@@ -32,6 +33,7 @@ object BulletinWidgetPrefs {
      * 解析实际生效模式（返回 ALL 或 SUBSCRIBED）：
      * - AUTO 时：若用户已配置订阅规则默认展示 SUBSCRIBED，否则展示 ALL。
      */
+    @Synchronized
     fun resolveEffectiveMode(
         context: Context,
         appWidgetId: Int,
@@ -44,6 +46,22 @@ object BulletinWidgetPrefs {
         }
     }
 
+    @Synchronized
+    fun setMode(
+        context: Context,
+        appWidgetId: Int,
+        mode: BulletinWidgetMode,
+    ): BulletinWidgetMode {
+        val normalized = if (mode == BulletinWidgetMode.SUBSCRIBED) {
+            BulletinWidgetMode.SUBSCRIBED
+        } else {
+            BulletinWidgetMode.ALL
+        }
+        prefs(context).edit().putString("$KEY_MODE_PREFIX$appWidgetId", normalized.raw).commit()
+        return normalized
+    }
+
+    @Synchronized
     fun toggleMode(
         context: Context,
         appWidgetId: Int,
@@ -55,17 +73,19 @@ object BulletinWidgetPrefs {
         } else {
             BulletinWidgetMode.SUBSCRIBED
         }
-        prefs(context).edit().putString("$KEY_MODE_PREFIX$appWidgetId", next.raw).apply()
-        return next
+        return setMode(context, appWidgetId, next)
     }
 
+    @Synchronized
     fun removeWidget(context: Context, appWidgetId: Int) {
         prefs(context).edit().remove("$KEY_MODE_PREFIX$appWidgetId").apply()
     }
 
+    @Synchronized
     fun getLastFetchMs(context: Context): Long =
         prefs(context).getLong(KEY_LAST_FETCH_MS, 0L)
 
+    @Synchronized
     fun setLastFetchMs(context: Context, timestampMs: Long) {
         prefs(context).edit().putLong(KEY_LAST_FETCH_MS, timestampMs).apply()
     }

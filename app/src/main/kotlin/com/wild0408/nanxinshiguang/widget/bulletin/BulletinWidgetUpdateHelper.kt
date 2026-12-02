@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Build
 import android.util.Log
 import android.widget.Toast
 import com.wild0408.nanxinshiguang.R
@@ -34,10 +35,6 @@ object BulletinWidgetUpdateHelper {
         else -> repository.getCachedPage(BulletinCategory.ALL.id)?.items?.take(MAX_WIDGET_ITEMS).orEmpty()
     }
 
-    /**
-     * 更新全部（或指定）信息公告小组件。
-     * @param allowBackgroundFetch 为 true 时，若已联网且缓存为空或距上次拉取 >= 60 分钟，会顺带静默拉取一次最新公告。
-     */
     suspend fun updateWidgets(
         context: Context,
         allowBackgroundFetch: Boolean = false,
@@ -73,9 +70,6 @@ object BulletinWidgetUpdateHelper {
         }
     }
 
-    /**
-     * 用户点击右上角刷新按钮：强制联网拉取最新公告并给出轻提示，失败时保留本地缓存。
-     */
     suspend fun forceRefresh(context: Context) {
         val appContext = context.applicationContext
         val repository = BulletinWidgetDeps.repository
@@ -123,24 +117,42 @@ object BulletinWidgetUpdateHelper {
     }
 
     /**
-     * 桌面点击模式胶囊：原地切换该实例的「已订阅 ↔ 全部」，若目标模式尚无缓存则自动联网补拉一次。
+     * 桌面点击模式胶囊：切换到显式目标模式（若未指定则取反），先立即用本地缓存原子重绘，无缓存时再联网补拉。
      */
-    suspend fun toggleModeAndRefresh(context: Context, appWidgetId: Int) {
-        if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
+    suspend fun switchModeAndRefresh(
+        context: Context,
+        appWidgetId: Int,
+        explicitTargetMode: BulletinWidgetMode? = null,
+    ) {
         val appContext = context.applicationContext
+        val appWidgetManager = AppWidgetManager.getInstance(appContext)
+        val targetIds = if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            intArrayOf(appWidgetId)
+        } else {
+            appWidgetManager.getAppWidgetIds(ComponentName(appContext, BulletinWidgetProvider::class.java))
+        }
+        if (targetIds.isEmpty()) return
+
         val repository = BulletinWidgetDeps.repository
         val hasRules = repository.subscription.value.hasRules
-        val nextMode = BulletinWidgetPrefs.toggleMode(appContext, appWidgetId, hasRules)
 
-        // 先立即用本地缓存重绘，保证交互零卡顿
-        val appWidgetManager = AppWidgetManager.getInstance(appContext)
-        val ids = intArrayOf(appWidgetId)
-        renderInstances(appContext, appWidgetManager, repository, ids)
+        var finalMode = BulletinWidgetMode.ALL
+        targetIds.forEach { id ->
+            finalMode = if (explicitTargetMode != null && explicitTargetMode != BulletinWidgetMode.AUTO) {
+                BulletinWidgetPrefs.setMode(appContext, id, explicitTargetMode)
+            } else {
+                BulletinWidgetPrefs.toggleMode(appContext, id, hasRules)
+            }
+        }
+        Log.d(TAG, "切换公告小组件模式: ids=${targetIds.joinToString()}, target=${finalMode.raw}")
+
+        // 立即用本地缓存原子重绘（API 31+ 同步携带列表数据，零滞后）
+        renderInstances(appContext, appWidgetManager, repository, targetIds)
 
         // 若目标模式尚无缓存且联网，补拉一次
-        val cached = loadCachedItemsForMode(repository, nextMode)
+        val cached = loadCachedItemsForMode(repository, finalMode)
         if (cached.isEmpty() && isNetworkAvailable(appContext)) {
-            if (nextMode == BulletinWidgetMode.ALL) {
+            if (finalMode == BulletinWidgetMode.ALL) {
                 runCatching {
                     val page = repository.fetchCategoryPage(BulletinCategory.ALL, null)
                     if (page.items.isNotEmpty()) {
@@ -155,7 +167,7 @@ object BulletinWidgetUpdateHelper {
                     }
                 }
             }
-            renderInstances(appContext, appWidgetManager, repository, ids)
+            renderInstances(appContext, appWidgetManager, repository, targetIds)
         }
     }
 
@@ -200,6 +212,7 @@ object BulletinWidgetUpdateHelper {
         ids.forEach { widgetId ->
             val effectiveMode = BulletinWidgetPrefs.resolveEffectiveMode(context, widgetId, hasRules)
             val items = loadCachedItemsForMode(repository, effectiveMode)
+            Log.d(TAG, "渲染公告小组件 id=$widgetId mode=${effectiveMode.raw} count=${items.size}")
             val rv = BulletinWidgetRenderer.render(
                 context = context,
                 appWidgetId = widgetId,
@@ -211,8 +224,10 @@ object BulletinWidgetUpdateHelper {
             )
             appWidgetManager.updateAppWidget(widgetId, rv)
         }
-        @Suppress("DEPRECATION")
-        appWidgetManager.notifyAppWidgetViewDataChanged(ids, R.id.lv_bulletins)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            @Suppress("DEPRECATION")
+            appWidgetManager.notifyAppWidgetViewDataChanged(ids, R.id.lv_bulletins)
+        }
     }
 
     private fun isNetworkAvailable(context: Context): Boolean {

@@ -5,10 +5,12 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
 import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.widget.WidgetCourseHelper
+import com.wild0408.nanxinshiguang.widget.WidgetCourseProto
 import com.wild0408.nanxinshiguang.widget.WidgetSnapshot
 import java.time.LocalDate
 import java.time.LocalTime
@@ -29,19 +31,20 @@ object ListVerticalNativeRenderer {
             requestCode = WidgetCourseHelper.REQ_CODE_LIST_VERTICAL,
             destination = WidgetCourseHelper.DESTINATION_TODAY_SCHEDULE,
         )
-        rv.setOnClickPendingIntent(R.id.widget_root, headerPendingIntent)
         rv.setOnClickPendingIntent(R.id.header_bar, headerPendingIntent)
+        rv.setOnClickPendingIntent(R.id.container_status, headerPendingIntent)
+        rv.setOnClickPendingIntent(R.id.container_full_status, headerPendingIntent)
 
-        // 为 ListView 每一行提供统一的跳转模板（Mutable/Immutable 注意：FillInIntent 无敏感变更使用 IMMUTABLE 即可打开今日课表）
         val templateIntent = WidgetCourseHelper.createCourseLaunchIntent(
             context = context,
             destination = WidgetCourseHelper.DESTINATION_TODAY_SCHEDULE,
         )
+        val mutableFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
         val templatePendingIntent = PendingIntent.getActivity(
             context,
             WidgetCourseHelper.REQ_CODE_LIST_ITEM_TEMPLATE,
             templateIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            PendingIntent.FLAG_UPDATE_CURRENT or mutableFlag,
         )
         rv.setPendingIntentTemplate(R.id.lv_courses, templatePendingIntent)
 
@@ -73,15 +76,6 @@ object ListVerticalNativeRenderer {
             context.getString(R.string.status_current_week_format, currentWeek),
         )
 
-        // 绑定原生可滚动 ListView 适配器
-        val serviceIntent = Intent(context, ListVerticalRemoteViewsService::class.java).apply {
-            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
-            data = Uri.parse(toUri(Intent.URI_INTENT_SCHEME))
-        }
-        @Suppress("DEPRECATION")
-        rv.setRemoteAdapter(R.id.lv_courses, serviceIntent)
-        rv.setEmptyView(R.id.lv_courses, R.id.container_status)
-
         when {
             todayRemaining.isNotEmpty() -> {
                 rv.setTextViewText(R.id.tv_header_title, "$dayOfWeekStr · $dateLabel")
@@ -89,8 +83,7 @@ object ListVerticalNativeRenderer {
                     R.id.tv_header_count_summary,
                     context.getString(R.string.widget_course_remaining_count, todayRemaining.size),
                 )
-                rv.setViewVisibility(R.id.lv_courses, View.VISIBLE)
-                rv.setViewVisibility(R.id.container_status, View.GONE)
+                bindCourseList(context, rv, appWidgetId, snapshot, todayRemaining, isTomorrowMode = false, now = now)
             }
             tomorrowCourses.isNotEmpty() -> {
                 rv.setTextViewText(R.id.tv_header_title, context.getString(R.string.widget_tomorrow_course_preview))
@@ -98,8 +91,7 @@ object ListVerticalNativeRenderer {
                     R.id.tv_header_count_summary,
                     context.getString(R.string.widget_course_total_count, tomorrowCourses.size),
                 )
-                rv.setViewVisibility(R.id.lv_courses, View.VISIBLE)
-                rv.setViewVisibility(R.id.container_status, View.GONE)
+                bindCourseList(context, rv, appWidgetId, snapshot, tomorrowCourses, isTomorrowMode = true, now = now)
             }
             else -> {
                 val hasToday = WidgetCourseHelper.hasAnyTodayCourses(snapshot.courses, todayStr)
@@ -118,6 +110,79 @@ object ListVerticalNativeRenderer {
         }
 
         return rv
+    }
+
+    private fun bindCourseList(
+        context: Context,
+        rv: RemoteViews,
+        appWidgetId: Int,
+        snapshot: WidgetSnapshot,
+        courses: List<WidgetCourseProto>,
+        isTomorrowMode: Boolean,
+        now: LocalTime,
+    ) {
+        rv.setViewVisibility(R.id.lv_courses, View.VISIBLE)
+        rv.setViewVisibility(R.id.container_status, View.GONE)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val builder = RemoteViews.RemoteCollectionItems.Builder()
+                .setHasStableIds(true)
+                .setViewTypeCount(1)
+            courses.forEachIndexed { index, course ->
+                val stableId = (course.id.hashCode().toLong() shl 16) xor index.toLong()
+                builder.addItem(
+                    stableId,
+                    buildCourseItemRemoteView(context, snapshot, course, isTomorrowMode, now),
+                )
+            }
+            rv.setRemoteAdapter(R.id.lv_courses, builder.build())
+        } else {
+            val serviceIntent = Intent(context, ListVerticalRemoteViewsService::class.java).apply {
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+                data = Uri.parse("nanxin://course_list/$appWidgetId/${System.currentTimeMillis()}")
+            }
+            @Suppress("DEPRECATION")
+            rv.setRemoteAdapter(R.id.lv_courses, serviceIntent)
+        }
+    }
+
+    fun buildCourseItemRemoteView(
+        context: Context,
+        snapshot: WidgetSnapshot,
+        course: WidgetCourseProto,
+        isTomorrowMode: Boolean,
+        now: LocalTime,
+    ): RemoteViews {
+        val itemRv = RemoteViews(context.packageName, R.layout.widget_item_course_list_node)
+        val isOngoing = !isTomorrowMode && WidgetCourseHelper.isCourseOngoing(course, now)
+
+        itemRv.setTextViewText(R.id.tv_course_start_time, WidgetCourseHelper.formatShortTime(course.start_time))
+        itemRv.setTextViewText(R.id.tv_course_end_time, WidgetCourseHelper.formatShortTime(course.end_time))
+        itemRv.setTextViewText(R.id.tv_course_name, course.name)
+        itemRv.setViewVisibility(R.id.tv_ongoing_badge, if (isOngoing) View.VISIBLE else View.GONE)
+
+        val metaParts = buildList {
+            if (course.position.isNotBlank()) add(course.position)
+            if (course.teacher.isNotBlank()) add(course.teacher)
+        }
+        if (metaParts.isNotEmpty()) {
+            itemRv.setViewVisibility(R.id.tv_course_meta, View.VISIBLE)
+            itemRv.setTextViewText(R.id.tv_course_meta, metaParts.joinToString(" · "))
+        } else {
+            itemRv.setViewVisibility(R.id.tv_course_meta, View.GONE)
+        }
+
+        WidgetCourseHelper.applyCourseIndicatorColor(
+            context = context,
+            rv = itemRv,
+            viewId = R.id.course_indicator,
+            snapshot = snapshot,
+            course = course,
+            isOngoing = isOngoing,
+        )
+
+        itemRv.setOnClickFillInIntent(R.id.item_root, Intent())
+        return itemRv
     }
 
     private fun resetWidgetState(rv: RemoteViews) {

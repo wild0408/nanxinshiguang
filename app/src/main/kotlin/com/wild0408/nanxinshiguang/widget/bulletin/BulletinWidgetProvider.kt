@@ -46,8 +46,10 @@ class BulletinWidgetProvider : BaseWidgetProvider() {
                     AppWidgetManager.EXTRA_APPWIDGET_ID,
                     AppWidgetManager.INVALID_APPWIDGET_ID,
                 )
+                val targetRaw = intent.getStringExtra(BulletinWidgetRenderer.EXTRA_TARGET_MODE)
+                val explicitTarget = targetRaw?.let { BulletinWidgetMode.fromRaw(it) }
                 runAsyncBroadcast(timeoutMs = 10_000L) {
-                    BulletinWidgetUpdateHelper.toggleModeAndRefresh(appContext, appWidgetId)
+                    BulletinWidgetUpdateHelper.switchModeAndRefresh(appContext, appWidgetId, explicitTarget)
                 }
             }
         }

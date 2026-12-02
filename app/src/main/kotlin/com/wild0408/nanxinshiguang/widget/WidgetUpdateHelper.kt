@@ -3,6 +3,7 @@ package com.wild0408.nanxinshiguang.widget
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
+import android.os.Build
 import android.util.Log
 import androidx.datastore.core.DataStore
 import com.wild0408.nanxinshiguang.R
@@ -153,8 +154,10 @@ private fun updateSingleType(
                     val rv = ListVerticalNativeRenderer.render(context, snapshot, widgetId)
                     appWidgetManager.updateAppWidget(widgetId, rv)
                 }
-                @Suppress("DEPRECATION")
-                appWidgetManager.notifyAppWidgetViewDataChanged(ids, R.id.lv_courses)
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                    @Suppress("DEPRECATION")
+                    appWidgetManager.notifyAppWidgetViewDataChanged(ids, R.id.lv_courses)
+                }
             }
         }
         Log.d(TAG, "成功刷新 ${providerClass.simpleName} (${ids.size} 个实例)")
