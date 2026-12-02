@@ -33,7 +33,7 @@
   - **宿舍电费**：实时余量查询、历史账单与电费趋势图表、桌面电费小组件；
   - **校园公交**：校园底图、站点与公交车辆实时位置。
 - **冷启动秒开与本地优先**：应用启动阶段并发预热设置、样式、壁纸与 Room 课表数据，首帧即完整课表；课表、成绩、考试、电费与双创数据均本地持久化（敏感数据加密存储）。
-- **开源协议**：Apache License 2.0，来源与修改声明见 [`NOTICE`](NOTICE)。
+- **开源协议**：GNU Affero General Public License v3.0（AGPL-3.0，见 [`LICENSE`](LICENSE)），上游归属与修改声明见 [`NOTICE`](NOTICE)。
 
 当前版本 **2.5.0（versionCode 19）**，要求 Android 8.0（API 26）及以上，提供 `arm64-v8a`、`armeabi-v7a`、`x86_64` 三个 ABI 的独立 APK（附 `SHA256SUMS.txt`）。
 
@@ -169,10 +169,10 @@ APK 按 ABI 分别输出到 `app/build/outputs/apk/debug/` 与 `app/build/output
 
 ## 开源来源与许可证
 
-本项目是[拾光课程表](https://github.com/ShiGuangSchedule/shiguangschedule)的派生项目，采用 **Apache License 2.0** 许可协议（见 [`LICENSE`](LICENSE) 与 [`NOTICE`](NOTICE)）。
+本项目是[拾光课程表](https://github.com/ShiGuangSchedule/shiguangschedule)（Apache License 2.0）的独立衍生项目，整体采用 **GNU Affero General Public License v3.0（AGPL-3.0）** 许可协议分发（见 [`LICENSE`](LICENSE) 与 [`NOTICE`](NOTICE)）；源自上游的既有部分依 Apache-2.0 保留其原版权声明与协议全文（见 [`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt)）。
 
 - **UI 与玻璃渲染依赖**：[NexioUI](https://github.com/HaoZai000/NexioUI) 与 [SoftGlass](https://github.com/HaoZai000/SoftGlass)（Apache-2.0），已移除旧版 Material 3 / Miuix 双 UI 层及 vendored `com.kyant` 源码。
-- **接口参考边界**：NUIST 学业概览、成绩、电费、劳动积分、考试安排、空教室、双创学分与图书馆的请求协议参考了公开项目 [DuoHuo/nuist-sta-app](https://github.com/DuoHuo/nuist-sta-app)（AGPL-3.0，与 Apache-2.0 不兼容，仅作公开协议核对参考，未复制、翻译或引入其任何源码，所有代码均为独立编写）。
+- **接口参考边界**：NUIST 学业概览、成绩、电费、劳动积分、考试安排、空教室、双创学分与图书馆的请求协议参考了公开项目 [DuoHuo/nuist-sta-app](https://github.com/DuoHuo/nuist-sta-app)（AGPL-3.0，仅作公开协议核对参考，未复制其源码，所有代码均为独立编写）。
 
 ---
 

@@ -271,7 +271,7 @@ fun MoreOptionsScreen(
                                     onClick = { showUpdateSheet = true },
                                 )
                             }
-                            AboutMetaPill(text = "Apache-2.0")
+                            AboutMetaPill(text = "AGPL-3.0")
                             AboutMetaPill(text = "Android ${Build.VERSION.RELEASE}")
                         }
                     }
@@ -401,7 +401,7 @@ fun MoreOptionsScreen(
                 }
             }
 
-            // 4. 开源与致谢（Apache-2.0 NOTICE）
+            // 4. 开源与致谢（AGPL-3.0 & 上游 Apache-2.0 NOTICE）
             item(key = "open_source_credits") {
                 SmallTitle(text = "开源与致谢")
                 Card(modifier = Modifier.fillMaxWidth()) {

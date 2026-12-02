@@ -1,15 +1,19 @@
 Nanxin Shiguang (南信拾光)
 Copyright 2025-2026 Nanxin Shiguang maintainers
 
-This product is a modified derivative work of 拾光课程表 (shiguangschedule) and
-is distributed under the Apache License, Version 2.0 (see LICENSE).
+This product is a modified derivative work of 拾光课程表 (shiguangschedule).
+Starting from the license migration commit following v2.5.0, this project as a
+whole is distributed under the GNU Affero General Public License, Version 3.0
+(AGPL-3.0, see LICENSE), taking advantage of the one-way compatibility between
+Apache License 2.0 and AGPL-3.0. Earlier releases (v1.0.0 through v2.5.0) remain
+available under the Apache License, Version 2.0.
 
 This project is a community-maintained, UNOFFICIAL edition. It is not
 affiliated with or authorized by Nanjing University of Information Science and
 Technology (NUIST) or its official information systems.
 
 ================================================================================
-1. Upstream project
+1. Upstream project (Apache License 2.0)
 ================================================================================
 
 拾光课程表 (shiguangschedule)
@@ -18,13 +22,14 @@ Technology (NUIST) or its official information systems.
    organisation was renamed from XingHeYuZhuan to ShiGuangSchedule, the old URL
    redirects to the new one)
   Copyright (C) 2025 XingHeYuZhuan
-  License:    Apache License, Version 2.0
+  License:    Apache License, Version 2.0 (verbatim text preserved in
+              LICENSES/Apache-2.0.txt)
 
 This repository is an independent derivative project (not a fork): it keeps its
 own Git history, package identity and release artifacts.
 
 ================================================================================
-2. Modification notice (Apache License 2.0, section 4(b))
+2. Modification notice (Apache License 2.0, section 4(b) & 4(d))
 ================================================================================
 
 Every file in this repository that originates from the upstream project has
@@ -46,8 +51,8 @@ campus card hub, PocketUni second-classroom, and venue/space booking).
 Unless a file states otherwise, the statements in this NOTICE apply to all
 such files repository-wide, and they must be retained in redistributions.
 
-The upstream copyright notice and the Apache License 2.0 text are preserved in
-the `LICENSE` file and must not be removed or replaced.
+The upstream copyright notice and the full Apache License 2.0 text are
+preserved in `LICENSES/Apache-2.0.txt` and must not be removed or replaced.
 
 ================================================================================
 3. Key UI and glass dependencies (Apache License 2.0)
@@ -79,11 +84,10 @@ the public project below in order to verify field names and endpoints:
 
   nuist-sta-app
     Repository: https://github.com/DuoHuo/nuist-sta-app
-    License:    AGPL-3.0 (incompatible with Apache-2.0; protocol reference only)
+    License:    AGPL-3.0 (protocol reference only)
 
-No source code from that project may be copied, translated or otherwise incorporated
-into this repository; only independently written implementations of the observed
-network protocol are permitted.
+All implementations of the observed network protocol in this repository were
+written independently without copying source code from that project.
 
 The upstream school-adapter repository and its client library (previously
 consumed as the published coordinate io.github.xingheyuzhuan:kgit) are **no
