@@ -284,8 +284,7 @@ fun BusMapScreen(
                 )
                 BusDetailRow(
                     label = stringResource(R.string.bus_vehicle_heading),
-                    value = v.heading?.let { stringResource(R.string.bus_vehicle_heading_value, it.roundToInt()) }
-                        ?: stringResource(R.string.bus_unknown),
+                    value = stringResource(R.string.bus_vehicle_heading_value, v.heading.roundToInt()),
                 )
                 BusDetailRow(
                     label = "坐标",

@@ -45,6 +45,7 @@ import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.daysUntil
+import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 import org.koin.compose.viewmodel.koinViewModel
 import kotlin.time.Clock
@@ -426,5 +427,5 @@ private fun formatExamDateLine(dateStr: String): String {
         DayOfWeek.SATURDAY -> "周六"
         DayOfWeek.SUNDAY -> "周日"
     }
-    return "${d.monthNumber}月${d.dayOfMonth}日 $wd"
+    return "${d.month.number}月${d.day}日 $wd"
 }

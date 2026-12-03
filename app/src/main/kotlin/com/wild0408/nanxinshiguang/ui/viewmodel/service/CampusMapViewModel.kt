@@ -94,7 +94,7 @@ data class CampusMapUiState(
             return if (me != null) {
                 list.map { poi ->
                     poi to CampusMapProjection.estimateDistanceMeters(me, CampusMapPoint(poi.x, poi.y))
-                }.sortedBy { it.second ?: Int.MAX_VALUE }.take(40)
+                }.sortedBy { it.second }.take(40)
             } else {
                 list.map { it to null }.take(40)
             }

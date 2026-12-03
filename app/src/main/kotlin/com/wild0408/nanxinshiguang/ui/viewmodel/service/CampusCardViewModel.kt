@@ -1125,12 +1125,12 @@ class CampusCardViewModel(
                                         else -> "支付未确认"
                                     },
                                     resultMessage = when {
-                                        confirmedPaid -> status?.successDate?.takeIf { d -> d.isNotBlank() }
+                                        confirmedPaid -> status.successDate.takeIf { d -> d.isNotBlank() }
                                             ?.let { d -> "${method.name}已到账 · $d" }
                                             ?: "${method.name}已成功到账，余额将自动更新"
                                         isPending -> "${method.name}已受理，入账可能存在短暂延迟，请稍后刷新余额或查看账单确认"
-                                        else -> status?.detail?.takeIf { d -> d.isNotBlank() }
-                                            ?: "订单状态异常（code=${status?.status}），请查看账单确认"
+                                        else -> status.detail.takeIf { d -> d.isNotBlank() }
+                                            ?: "订单状态异常（code=${status.status}），请查看账单确认"
                                     },
                                     resultAmountYuan = status?.actualAmtYuan ?: it.rechargeSheet.orderInfo?.tranAmtYuan,
                                 ),

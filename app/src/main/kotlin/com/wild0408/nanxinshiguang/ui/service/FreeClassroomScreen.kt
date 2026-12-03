@@ -51,6 +51,7 @@ import com.wild0408.nanxinshiguang.ui.components.pressSpringClickable
 import com.wild0408.nanxinshiguang.ui.viewmodel.service.FreeClassroomViewModel
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.number
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import org.koin.compose.viewmodel.koinViewModel
@@ -156,7 +157,7 @@ fun FreeClassroomScreen(
                                 onClick = { viewModel.selectDate(tomorrow) },
                             )
                             FilterPill(
-                                text = "${state.date.monthNumber}月${state.date.dayOfMonth}日" +
+                                text = "${state.date.month.number}月${state.date.day}日" +
                                     (state.week?.let { " · 第${it}周" } ?: ""),
                                 selected = state.date != today && state.date != tomorrow,
                                 onClick = { showDatePicker = true },

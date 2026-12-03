@@ -33,6 +33,7 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.wild0408.nanxinshiguang.R
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.number
 
 /**
  * NexioUI 原生三列滚轮日期选择弹窗（OverlayDialog + NumberPicker）。
@@ -48,14 +49,14 @@ fun NexioDatePickerDialog(
     onDismiss: () -> Unit,
 ) {
     var year by remember { mutableIntStateOf(initialDate.year.coerceIn(yearRange)) }
-    var month by remember { mutableIntStateOf(initialDate.monthNumber) }
-    var day by remember { mutableIntStateOf(initialDate.dayOfMonth) }
+    var month by remember { mutableIntStateOf(initialDate.month.number) }
+    var day by remember { mutableIntStateOf(initialDate.day) }
 
     LaunchedEffect(show, initialDate) {
         if (show) {
             year = initialDate.year.coerceIn(yearRange)
-            month = initialDate.monthNumber
-            day = initialDate.dayOfMonth
+            month = initialDate.month.number
+            day = initialDate.day
         }
     }
 

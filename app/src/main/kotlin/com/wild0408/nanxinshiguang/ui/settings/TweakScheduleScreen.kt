@@ -60,6 +60,7 @@ import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
+import kotlinx.datetime.number
 import kotlinx.datetime.plus
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -326,7 +327,7 @@ private fun TweakDateStepperRow(
             ) { (d, count) ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     NexioText(
-                        text = "${d.year}-${d.monthNumber.toString().padStart(2, '0')}-${d.dayOfMonth.toString().padStart(2, '0')} ${formatChineseWeekday(d.dayOfWeek)}",
+                        text = "${d.year}-${d.month.number.toString().padStart(2, '0')}-${d.day.toString().padStart(2, '0')} ${formatChineseWeekday(d.dayOfWeek)}",
                         style = NexioTheme.textStyles.body1,
                         fontWeight = FontWeight.SemiBold,
                         color = NexioTheme.colorScheme.onSurface,

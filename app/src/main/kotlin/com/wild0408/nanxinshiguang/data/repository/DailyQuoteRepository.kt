@@ -66,5 +66,5 @@ class DailyQuoteRepository(
     }
 
     private fun todayEpochDay(): Long =
-        Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date.toEpochDays().toLong()
+        Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date.toEpochDays()
 }

@@ -133,6 +133,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.minus
+import kotlinx.datetime.number
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.coroutines.delay
@@ -984,7 +985,7 @@ private fun WeekDayHeaderRow(
             contentAlignment = Alignment.Center,
         ) {
             NexioText(
-                text = "${pagerMondayDate.monthNumber}月",
+                text = "${pagerMondayDate.month.number}月",
                 fontSize = 11.sp,
                 color = textColor.copy(alpha = 0.72f),
             )
@@ -1005,7 +1006,7 @@ private fun WeekDayHeaderRow(
                 )
                 if (!hideDate) {
                     NexioText(
-                        text = "${date.monthNumber}/${date.dayOfMonth}",
+                        text = "${date.month.number}/${date.day}",
                         fontSize = 10.sp,
                         color = if (isToday) NexioTheme.colorScheme.primary else textColor.copy(alpha = 0.65f),
                     )

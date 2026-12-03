@@ -74,6 +74,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.daysUntil
+import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
@@ -375,7 +376,7 @@ private fun TodayEditorialHeader(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 NexioText(
-                    text = "${state.today.monthNumber} 月 ${state.today.dayOfMonth} 日",
+                    text = "${state.today.month.number} 月 ${state.today.day} 日",
                     fontSize = 26.sp,
                     lineHeight = 30.sp,
                     fontWeight = FontWeight.Bold,

@@ -24,7 +24,7 @@ class AcademicSummaryTest {
         assertEquals("87.2", summary?.weightedAverageScore)
         assertEquals("99.5%", summary?.passRateDisplay)
         assertEquals(0.329f, summary!!.creditProgressFraction!!, 0.00001f)
-        assertEquals(123L, summary?.fetchedAt)
+        assertEquals(123L, summary.fetchedAt)
     }
 
     @Test

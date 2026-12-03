@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 import org.koin.core.annotation.KoinViewModel
 import kotlin.time.Clock
@@ -139,7 +140,7 @@ class FreeClassroomViewModel(
     private fun queryClassrooms() {
         val building = _uiState.value.selectedBuilding ?: return
         val date = _uiState.value.date
-        val dateKey = "${date.year}-${date.monthNumber.toString().padStart(2, '0')}-${date.dayOfMonth.toString().padStart(2, '0')}"
+        val dateKey = "${date.year}-${date.month.number.toString().padStart(2, '0')}-${date.day.toString().padStart(2, '0')}"
 
         queryJob?.cancel()
         queryJob = viewModelScope.launch {
