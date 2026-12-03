@@ -35,10 +35,12 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.wild0408.nanxinshiguang.Destination
 import com.wild0408.nanxinshiguang.data.model.InnovationCreditItem
 import com.wild0408.nanxinshiguang.data.model.InnovationStatusKind
+import com.wild0408.nanxinshiguang.data.network.CampusVpnGateway
 import com.wild0408.nanxinshiguang.data.repository.InnovationCreditStatus
 import com.wild0408.nanxinshiguang.ui.components.DocumentPageScaffold
 import com.wild0408.nanxinshiguang.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.ui.viewmodel.service.InnovationCreditViewModel
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 private val ApprovedGreen = Color(0xFF2E9E5B)
@@ -49,8 +51,10 @@ fun InnovationCreditScreen(
     onNavigate: (Destination) -> Unit,
     onBack: () -> Unit,
     viewModel: InnovationCreditViewModel = koinViewModel(),
+    campusVpnGateway: CampusVpnGateway = koinInject(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val vpnState by campusVpnGateway.stateFlow.collectAsStateWithLifecycle()
     val snapshot = state.snapshot
 
     DocumentPageScaffold(
@@ -131,9 +135,17 @@ fun InnovationCreditScreen(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 NexioText(
-                                    text = "正在同步双创学分...",
+                                    text = if (vpnState is CampusVpnGateway.State.Connecting) {
+                                        "首次访问正在建立校外加密通道，请稍候…"
+                                    } else {
+                                        "正在同步双创学分..."
+                                    },
                                     style = NexioTheme.textStyles.body2,
-                                    color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                                    color = if (vpnState is CampusVpnGateway.State.Connecting) {
+                                        NexioTheme.colorScheme.primary
+                                    } else {
+                                        NexioTheme.colorScheme.onSurfaceVariantSummary
+                                    },
                                 )
                             }
                         }

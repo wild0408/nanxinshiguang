@@ -63,12 +63,14 @@ import com.wild0408.nanxinshiguang.data.model.LibraryBookSummary
 import com.wild0408.nanxinshiguang.data.model.LibraryHolding
 import com.wild0408.nanxinshiguang.data.model.LibraryLoanItem
 import com.wild0408.nanxinshiguang.data.model.LibrarySearchField
+import com.wild0408.nanxinshiguang.data.network.CampusVpnGateway
 import com.wild0408.nanxinshiguang.ui.components.DocumentPageScaffold
 import com.wild0408.nanxinshiguang.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.ui.components.pressSpringClickable
 import com.wild0408.nanxinshiguang.ui.viewmodel.service.LibraryDetailSheetState
 import com.wild0408.nanxinshiguang.ui.viewmodel.service.LibraryTab
 import com.wild0408.nanxinshiguang.ui.viewmodel.service.LibraryViewModel
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 private val AvailableGreen = Color(0xFF2E9E5B)
@@ -79,8 +81,10 @@ fun LibraryScreen(
     onNavigate: (Destination) -> Unit,
     onBack: () -> Unit,
     viewModel: LibraryViewModel = koinViewModel(),
+    campusVpnGateway: CampusVpnGateway = koinInject(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val vpnState by campusVpnGateway.stateFlow.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
 
     DocumentPageScaffold(
@@ -239,7 +243,27 @@ fun LibraryScreen(
                     }
                 }
 
-                if (!uiState.hasSearched) {
+                if (uiState.searching) {
+                    if (vpnState is CampusVpnGateway.State.Connecting) {
+                        item(key = "library_search_vpn_connecting") {
+                            CampusTunnelConnectingHintCard()
+                        }
+                    }
+                    item(key = "library_search_loading") {
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            NexioText(
+                                text = if (vpnState is CampusVpnGateway.State.Connecting) {
+                                    "正在建立校外加密通道并检索馆藏…"
+                                } else {
+                                    "正在检索馆藏图书…"
+                                },
+                                modifier = Modifier.padding(16.dp),
+                                style = NexioTheme.textStyles.footnote1,
+                                color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+                    }
+                } else if (!uiState.hasSearched) {
                     item(key = "library_search_hint") {
                         Card(modifier = Modifier.fillMaxWidth()) {
                             Column(

@@ -65,9 +65,11 @@ import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.wild0408.nanxinshiguang.data.bulletin.BulletinAttachment
 import com.wild0408.nanxinshiguang.data.bulletin.BulletinBlock
 import com.wild0408.nanxinshiguang.data.bulletin.BulletinItem
+import com.wild0408.nanxinshiguang.data.network.CampusVpnGateway
 import com.wild0408.nanxinshiguang.ui.components.DocumentPageScaffold
 import com.wild0408.nanxinshiguang.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.ui.viewmodel.service.BulletinDetailViewModel
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import java.io.File
 
@@ -76,8 +78,10 @@ fun BulletinDetailScreen(
     item: BulletinItem,
     onBack: () -> Unit,
     viewModel: BulletinDetailViewModel = koinViewModel(),
+    campusVpnGateway: CampusVpnGateway = koinInject(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val vpnState by campusVpnGateway.stateFlow.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var previewImageFile by remember { mutableStateOf<File?>(null) }
     var attachmentPreview by remember { mutableStateOf<AttachmentPreview?>(null) }
@@ -198,6 +202,11 @@ fun BulletinDetailScreen(
             // 2. 加载中 / 错误 / 校内网受限 / 正文内容
             when {
                 uiState.isLoading && detail == null -> {
+                    if (vpnState is CampusVpnGateway.State.Connecting) {
+                        item(key = "detail_vpn_connecting") {
+                            CampusTunnelConnectingHintCard()
+                        }
+                    }
                     item(key = "detail_loading") {
                         Card(modifier = Modifier.fillMaxWidth()) {
                             Column(

@@ -1,6 +1,9 @@
 package com.wild0408.nanxinshiguang.data.network
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.IOException
@@ -31,8 +34,17 @@ class CampusVpnGateway(
 
     private val mutex = Mutex()
 
+    private val _stateFlow = MutableStateFlow<State>(State.Disconnected)
+
+    /** 供 UI 订阅的实时隧道状态流（Disconnected / Connecting / Ready）。 */
+    val stateFlow: StateFlow<State> = _stateFlow.asStateFlow()
+
     @Volatile
     private var state: State = State.Disconnected
+        set(value) {
+            field = value
+            _stateFlow.value = value
+        }
 
     @Volatile
     private var consecutiveFailures: Int = 0

@@ -83,6 +83,7 @@ import com.wild0408.nanxinshiguang.data.bulletin.BulletinCategory
 import com.wild0408.nanxinshiguang.data.bulletin.BulletinItem
 import com.wild0408.nanxinshiguang.data.bulletin.BulletinSearchScope
 import com.wild0408.nanxinshiguang.data.bulletin.BulletinSubscriptionConfig
+import com.wild0408.nanxinshiguang.data.network.CampusVpnGateway
 import com.wild0408.nanxinshiguang.service.notification.BulletinNotificationRenderer
 import com.wild0408.nanxinshiguang.service.notification.NotificationChannels
 import com.wild0408.nanxinshiguang.service.notification.NotificationDeliveryGuard
@@ -93,6 +94,7 @@ import com.wild0408.nanxinshiguang.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.ui.components.pressSpringClickable
 import com.wild0408.nanxinshiguang.ui.viewmodel.service.BULLETIN_TAB_SUBSCRIBED
 import com.wild0408.nanxinshiguang.ui.viewmodel.service.BulletinViewModel
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import kotlinx.coroutines.launch
 
@@ -106,8 +108,10 @@ fun BulletinScreen(
     onBack: () -> Unit,
     initialSubscribedTab: Boolean = false,
     viewModel: BulletinViewModel = koinViewModel(),
+    campusVpnGateway: CampusVpnGateway = koinInject(),
 ) {
     val uiState by viewModel.listState.collectAsStateWithLifecycle()
+    val vpnState by campusVpnGateway.stateFlow.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val listState = rememberLazyListState()
@@ -430,6 +434,11 @@ fun BulletinScreen(
                 // 5. 骨架占位 / 空状态 / 列表项
                 val visibleItems = uiState.items
                 if (visibleItems.isEmpty() && uiState.isLoading) {
+                    if (vpnState is CampusVpnGateway.State.Connecting) {
+                        item(key = "bulletin_vpn_connecting") {
+                            CampusTunnelConnectingHintCard()
+                        }
+                    }
                     items(5, key = { "skeleton_$it" }) {
                         BulletinSkeletonCard()
                     }
@@ -1137,6 +1146,35 @@ private fun BulletinSubscriptionSheet(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun CampusTunnelConnectingHintCard(
+    text: String = "首次访问正在建立校外加密通道，请稍候…",
+) {
+    val primary = NexioTheme.colorScheme.primary
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(primary),
+            )
+            NexioText(
+                text = text,
+                style = NexioTheme.textStyles.footnote1,
+                fontWeight = FontWeight.Medium,
+                color = primary,
+            )
         }
     }
 }

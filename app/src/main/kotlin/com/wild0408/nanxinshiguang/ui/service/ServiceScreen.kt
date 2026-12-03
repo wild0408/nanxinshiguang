@@ -55,6 +55,7 @@ import com.wild0408.nanxinshiguang.data.bulletin.BulletinItem
 import com.wild0408.nanxinshiguang.data.model.ExamRecord
 import com.wild0408.nanxinshiguang.data.network.CampusNetworkDetector
 import com.wild0408.nanxinshiguang.data.network.CampusNetworkState
+import com.wild0408.nanxinshiguang.data.network.CampusVpnGateway
 import com.wild0408.nanxinshiguang.data.pocketuni.PocketUniAuthState
 import com.wild0408.nanxinshiguang.data.pocketuni.PocketUniRepository
 import com.wild0408.nanxinshiguang.data.repository.AcademicSummaryRepository
@@ -116,6 +117,7 @@ fun ServiceScreen(
     academicSummaryRepository: AcademicSummaryRepository = koinInject(),
     examScheduleRepository: ExamScheduleRepository = koinInject(),
     campusNetworkDetector: CampusNetworkDetector = koinInject(),
+    campusVpnGateway: CampusVpnGateway = koinInject(),
 ) {
     val portalState by portalViewModel.state.collectAsStateWithLifecycle()
     val profile by portalViewModel.profile.collectAsStateWithLifecycle()
@@ -127,6 +129,7 @@ fun ServiceScreen(
     val academicSummary by academicSummaryRepository.summary.collectAsStateWithLifecycle()
     val examState by examScheduleRepository.state.collectAsStateWithLifecycle()
     val networkChangeVersion by campusNetworkDetector.networkChangeVersion.collectAsStateWithLifecycle()
+    val vpnState by campusVpnGateway.stateFlow.collectAsStateWithLifecycle()
     var networkState by remember { mutableStateOf(CampusNetworkState.Unknown) }
     var networkManualRefreshTick by remember { mutableIntStateOf(0) }
     var networkProbing by remember { mutableStateOf(false) }
@@ -383,14 +386,18 @@ fun ServiceScreen(
                                                 else NexioTheme.colorScheme.outline.copy(alpha = 0.5f),
                                             ),
                                     )
-                                    if (bound != null && (networkProbing || networkState != CampusNetworkState.Unknown)) {
+                                    if (bound != null && (networkProbing || networkState != CampusNetworkState.Unknown || vpnState !is CampusVpnGateway.State.Disconnected)) {
                                         val isOnCampus = networkState == CampusNetworkState.OnCampus
                                         val pillText = when {
+                                            vpnState is CampusVpnGateway.State.Connecting -> "连接校园通道..."
+                                            vpnState is CampusVpnGateway.State.Ready && !isOnCampus -> "校园通道已连接"
                                             networkProbing && networkState == CampusNetworkState.Unknown -> "检测网络..."
                                             isOnCampus -> "校内直连"
                                             else -> "校外通道"
                                         }
                                         val pillColor = when {
+                                            vpnState is CampusVpnGateway.State.Connecting -> primary
+                                            vpnState is CampusVpnGateway.State.Ready && !isOnCampus -> BoundGreen
                                             networkProbing && networkState == CampusNetworkState.Unknown ->
                                                 NexioTheme.colorScheme.onSurfaceVariantSummary
                                             isOnCampus -> BoundGreen
