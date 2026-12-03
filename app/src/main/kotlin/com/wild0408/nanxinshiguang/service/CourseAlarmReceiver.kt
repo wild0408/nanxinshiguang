@@ -19,6 +19,7 @@ import com.wild0408.nanxinshiguang.service.notification.NotificationChannels
 import com.wild0408.nanxinshiguang.service.notification.NotificationDeliveryGuard
 import com.wild0408.nanxinshiguang.service.notification.NotificationDeliveryStatus
 import com.wild0408.nanxinshiguang.service.notification.NotificationIds
+import com.wild0408.nanxinshiguang.widget.WidgetUpdateReason
 import com.wild0408.nanxinshiguang.widget.updateAllWidgets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -202,7 +203,7 @@ class CourseAlarmReceiver : BroadcastReceiver(), KoinComponent {
                     if (!courseId.isNullOrEmpty()) {
                         val payload = extractPayload(ctx, safeIntent, appSettings.compatWearableSync)
                         val posted = postCourseNotification(ctx, payload, isSilentUpdate = false)
-                        updateAllWidgets(ctx)
+                        updateAllWidgets(ctx, WidgetUpdateReason.COURSE_CHANGED)
 
                         if (posted && !payload.isCompatMode && payload.endEpochMillis > System.currentTimeMillis()) {
                             scheduleEndCancelAlarm(ctx, payload.endEpochMillis)

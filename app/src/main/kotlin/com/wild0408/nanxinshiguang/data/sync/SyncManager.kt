@@ -8,6 +8,7 @@ import androidx.work.WorkManager
 import com.wild0408.nanxinshiguang.data.repository.StyleSettingsRepository
 import com.wild0408.nanxinshiguang.service.CourseNotificationWorker
 import com.wild0408.nanxinshiguang.service.DndSchedulerWorker
+import com.wild0408.nanxinshiguang.widget.WidgetUpdateReason
 import com.wild0408.nanxinshiguang.widget.updateAllWidgets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,7 +37,7 @@ class SyncManager(
                 Log.d("SyncManager", "收到共享层同步完成通知，正在调度 Worker 任务及刷新小组件...")
                 triggerNotificationWorker()
                 DndSchedulerWorker.enqueueWork(appContext)
-                updateAllWidgets(appContext)
+                updateAllWidgets(appContext, WidgetUpdateReason.COURSE_CHANGED)
             }
             .launchIn(scope)
 
@@ -44,7 +45,7 @@ class SyncManager(
         styleSettingsRepository.styleUpdatedFlow
             .onEach {
                 Log.d("SyncManager", "收到样式更改通知，正在刷新小组件...")
-                updateAllWidgets(appContext)
+                updateAllWidgets(appContext, WidgetUpdateReason.MANUAL)
             }
             .launchIn(scope)
 

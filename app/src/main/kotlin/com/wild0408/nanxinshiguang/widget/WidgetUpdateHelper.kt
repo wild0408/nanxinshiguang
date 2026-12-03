@@ -21,6 +21,8 @@ import com.wild0408.nanxinshiguang.widget.list_vertical.ListVerticalNativeRender
 import com.wild0408.nanxinshiguang.widget.tiny.TinyNativeProvider
 import com.wild0408.nanxinshiguang.widget.tiny.TinyNativeRenderer
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -33,6 +35,21 @@ private object WidgetDependencyContainer : KoinComponent {
 }
 
 private const val TAG = "WidgetUpdateHelper"
+
+/**
+ * 小组件刷新来源，用于统一调度、日志和厂商问题定位。
+ */
+enum class WidgetUpdateReason {
+    COURSE_CHANGED,
+    DAY_CHANGED,
+    TIMEZONE_CHANGED,
+    BOOT_COMPLETED,
+    MANUAL,
+    PERIODIC,
+    RESIZE,
+}
+
+private val widgetRefreshMutex = Mutex()
 
 /**
  * 构建当前课程小组件数据快照（同时供 4 个课表小组件与 ListVerticalRemoteViewsService 复用）。
@@ -86,18 +103,24 @@ suspend fun buildWidgetSnapshot(): WidgetSnapshot {
 /**
  * 刷新全部已添加到桌面的课表小组件（移除旧版 300ms 人为串行延迟）。
  */
-suspend fun updateAllWidgets(context: Context) {
-    try {
-        val snapshot = buildWidgetSnapshot()
-        val appWidgetManager = AppWidgetManager.getInstance(context)
+suspend fun updateAllWidgets(
+    context: Context,
+    reason: WidgetUpdateReason = WidgetUpdateReason.MANUAL,
+) {
+    widgetRefreshMutex.withLock {
+        try {
+            val snapshot = buildWidgetSnapshot()
+            val appWidgetManager = AppWidgetManager.getInstance(context)
 
-        updateSingleType(context, appWidgetManager, TinyNativeProvider::class.java, snapshot)
-        updateSingleType(context, appWidgetManager, CompactNativeProvider::class.java, snapshot)
-        updateSingleType(context, appWidgetManager, DoubleDaysNativeProvider::class.java, snapshot)
-        updateSingleType(context, appWidgetManager, ListVerticalNativeProvider::class.java, snapshot)
-        updateGeneratedWidgetPreviews(context, appWidgetManager, snapshot)
-    } catch (e: Exception) {
-        Log.e(TAG, "课表小组件统一更新异常", e)
+            updateSingleType(context, appWidgetManager, TinyNativeProvider::class.java, snapshot)
+            updateSingleType(context, appWidgetManager, CompactNativeProvider::class.java, snapshot)
+            updateSingleType(context, appWidgetManager, DoubleDaysNativeProvider::class.java, snapshot)
+            updateSingleType(context, appWidgetManager, ListVerticalNativeProvider::class.java, snapshot)
+            updateGeneratedWidgetPreviews(context, appWidgetManager, snapshot)
+            Log.d(TAG, "已完成全部课表小组件刷新，原因: $reason")
+        } catch (e: Exception) {
+            Log.e(TAG, "课表小组件统一更新异常，原因: $reason", e)
+        }
     }
 }
 
@@ -139,13 +162,15 @@ suspend fun updateCourseWidgetType(
     context: Context,
     providerClass: Class<*>,
     explicitIds: IntArray? = null,
+    reason: WidgetUpdateReason = WidgetUpdateReason.MANUAL,
 ) {
     try {
         val snapshot = buildWidgetSnapshot()
         val appWidgetManager = AppWidgetManager.getInstance(context)
         updateSingleType(context, appWidgetManager, providerClass, snapshot, explicitIds)
+        Log.d(TAG, "已刷新 ${providerClass.simpleName}，原因: $reason")
     } catch (e: Exception) {
-        Log.e(TAG, "刷新 ${providerClass.simpleName} 异常", e)
+        Log.e(TAG, "刷新 ${providerClass.simpleName} 异常，原因: $reason", e)
     }
 }
 

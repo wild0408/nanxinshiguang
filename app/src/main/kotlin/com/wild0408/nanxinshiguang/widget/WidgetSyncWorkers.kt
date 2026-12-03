@@ -20,7 +20,7 @@ class WidgetUiUpdateWorker(
 ) : CoroutineWorker(appContext, workerParams) {
     override suspend fun doWork(): Result {
         Log.d("WidgetSync", "WidgetUiUpdateWorker 开始执行")
-        updateAllWidgets(applicationContext)
+        updateAllWidgets(applicationContext, WidgetUpdateReason.PERIODIC)
         ElectricityWidgetUpdateHelper.updateWidgets(applicationContext)
         BulletinWidgetUpdateHelper.updateWidgets(applicationContext, allowBackgroundFetch = true)
         return Result.success()

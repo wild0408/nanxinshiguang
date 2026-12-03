@@ -109,7 +109,7 @@ class WidgetMidnightRefreshReceiver : BroadcastReceiver(), KoinComponent {
                 withTimeoutOrNull(9_000L) {
                     if (WorkManagerHelper.hasAnyActiveWidgets(ctx)) {
                         widgetDataSynchronizer.syncNow()
-                        updateAllWidgets(ctx)
+                        updateAllWidgets(ctx, WidgetUpdateReason.DAY_CHANGED)
                         ElectricityWidgetUpdateHelper.updateWidgets(ctx)
                         BulletinWidgetUpdateHelper.updateWidgets(ctx, allowBackgroundFetch = false)
                         scheduleNextMidnight(ctx)

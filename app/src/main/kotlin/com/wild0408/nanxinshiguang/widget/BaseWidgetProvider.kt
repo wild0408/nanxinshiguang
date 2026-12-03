@@ -62,6 +62,7 @@ abstract class BaseWidgetProvider : AppWidgetProvider() {
         val appContext = context.applicationContext
         runAsyncBroadcast {
             onWidgetUpdate(appContext, appWidgetManager, intArrayOf(appWidgetId))
+            Log.d(logTag, "小组件尺寸变化后刷新，原因: ${WidgetUpdateReason.RESIZE}")
         }
     }
 
