@@ -47,6 +47,32 @@ private const val NATIVE_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWe
 private const val LOG_TAG = "PortalNativeBinder"
 
 /**
+ * 门户多因素设备指纹工具（对齐官方 `common-header.js` 32 位大写 MD5 规则）。
+ * 由 [PortalNativeBinder] 与 [AndroidPortalSession] 共用，确保绑定与日常刷会话共享同一信任设备标识。
+ */
+internal object PortalDeviceFingerprint {
+    const val COOKIE_NAME = BFP_COOKIE_NAME
+    const val BFP_INFO_URL = IDS_BFP_INFO_URL
+
+    private val cached: String by lazy {
+        val seed = listOf(
+            "shiguang-nuist-bfp",
+            Build.MANUFACTURER,
+            Build.BRAND,
+            Build.MODEL,
+            Build.DEVICE,
+            Build.BOARD,
+            Build.HARDWARE,
+            Build.FINGERPRINT,
+        ).joinToString("|")
+        val digest = MessageDigest.getInstance("MD5").digest(seed.toByteArray(StandardCharsets.UTF_8))
+        digest.joinToString("") { "%02X".format(it) }
+    }
+
+    fun compute(): String = cached
+}
+
+/**
  * 金智 IDS 5.x 密码 AES-128-CBC 加密器（与 `encrypt.js` 保持一致）。
  * 明文仅在内存中即时加密，绝不记录日志或落盘。
  */
@@ -349,7 +375,9 @@ class PortalNativeBinder {
                 )
             }
 
-            finishAfterAuthentication()
+            val alreadyAtCenter = resp.status == 200 &&
+                resp.url.contains("/personalInfo/personCenter/", ignoreCase = true)
+            finishAfterAuthentication(alreadyAtPersonCenter = alreadyAtCenter)
         } catch (e: IOException) {
             NativeLoginOutcome.Failed("网络连接异常，请检查网络后重试", runCatching { fetchCaptchaBytes() }.getOrNull())
         } catch (e: Exception) {
@@ -365,49 +393,53 @@ class PortalNativeBinder {
      * 密码（或多因素校验）已通过后的公共收尾：
      * 建立个人中心会话 → 校验是否真实落入个人中心 → 判断是否还需安全页二次校验 → 直接原生注册 Passkey。
      */
-    private fun finishAfterAuthentication(allowDropAuthSessionRetry: Boolean = false): NativeLoginOutcome {
-        // 先访问个人中心首页确保 /personalInfo 子路径会话就绪
-        var centerPage = followGet("$IDS_ORIGIN/personalInfo/personCenter/index.html", traceTag = "center_1")
-        Log.d(
-            LOG_TAG,
-            "finishAfterAuthentication landed=${centerPage.url.substringBefore('?')} status=${centerPage.status}",
-        )
-        // 如果携带了旧 /authserver JSESSIONID 仍被拦在多因素页，但已持有 CASTGC，则丢弃旧 JSESSIONID 用 CASTGC 重新进个人中心
-        val blockedByCas = isMultiFactorUrl(centerPage.url) ||
-            centerPage.url.contains("/authserver/login", ignoreCase = true)
-        if (blockedByCas &&
-            allowDropAuthSessionRetry &&
-            cookies.keys.any { it.first.equals("CASTGC", ignoreCase = true) }
-        ) {
-            cookies.keys
-                .filter { (name, path) ->
-                    name.equals("JSESSIONID", ignoreCase = true) &&
-                        (path == "/authserver" || path.startsWith("/authserver/"))
-                }
-                .toList()
-                .forEach { cookies.remove(it) }
-            Log.i(LOG_TAG, "retrying personCenter with CASTGC after dropping /authserver JSESSIONID")
-            centerPage = followGet("$IDS_ORIGIN/personalInfo/personCenter/index.html", traceTag = "center_2_castgc")
+    private fun finishAfterAuthentication(
+        allowDropAuthSessionRetry: Boolean = false,
+        alreadyAtPersonCenter: Boolean = false,
+    ): NativeLoginOutcome {
+        if (!alreadyAtPersonCenter) {
+            // 先访问个人中心首页确保 /personalInfo 子路径会话就绪
+            var centerPage = followGet("$IDS_ORIGIN/personalInfo/personCenter/index.html", traceTag = "center_1")
             Log.d(
                 LOG_TAG,
-                "finishAfterAuthentication retry landed=${centerPage.url.substringBefore('?')} status=${centerPage.status}",
+                "finishAfterAuthentication landed=${centerPage.url.substringBefore('?')} status=${centerPage.status}",
             )
-        }
+            // 如果携带了旧 /authserver JSESSIONID 仍被拦在多因素页，但已持有 CASTGC，则丢弃旧 JSESSIONID 用 CASTGC 重新进个人中心
+            val blockedByCas = isMultiFactorUrl(centerPage.url) ||
+                centerPage.url.contains("/authserver/login", ignoreCase = true)
+            if (blockedByCas &&
+                allowDropAuthSessionRetry &&
+                cookies.keys.any { it.first.equals("CASTGC", ignoreCase = true) }
+            ) {
+                cookies.keys
+                    .filter { (name, path) ->
+                        name.equals("JSESSIONID", ignoreCase = true) &&
+                            (path == "/authserver" || path.startsWith("/authserver/"))
+                    }
+                    .toList()
+                    .forEach { cookies.remove(it) }
+                Log.i(LOG_TAG, "retrying personCenter with CASTGC after dropping /authserver JSESSIONID")
+                centerPage = followGet("$IDS_ORIGIN/personalInfo/personCenter/index.html", traceTag = "center_2_castgc")
+                Log.d(
+                    LOG_TAG,
+                    "finishAfterAuthentication retry landed=${centerPage.url.substringBefore('?')} status=${centerPage.status}",
+                )
+            }
 
-        // 如果仍未能进入个人中心（仍被 CAS 拦在多因素或登录页），不能误判为安全页二次图形码校验
-        if (isMultiFactorUrl(centerPage.url) || centerPage.url.contains("/authserver/login", ignoreCase = true)) {
-            syncCookiesToWebView()
-            return NativeLoginOutcome.FallbackToWebView(
-                targetUrl = centerPage.url,
-                message = "需要通过网页继续完成验证",
-            )
+            // 如果仍未能进入个人中心（仍被 CAS 拦在多因素或登录页），不能误判为安全页二次图形码校验
+            if (isMultiFactorUrl(centerPage.url) || centerPage.url.contains("/authserver/login", ignoreCase = true)) {
+                syncCookiesToWebView()
+                return NativeLoginOutcome.FallbackToWebView(
+                    targetUrl = centerPage.url,
+                    message = "需要通过网页继续完成验证",
+                )
+            }
         }
 
         val recheckResp = requestApiJson("$PERSONAL_API_BASE/common/isUserRecheckNecessary", "GET", null)
         val recheckCode = recheckResp?.get("code")?.jsonPrimitive?.contentOrNull.orEmpty()
         Log.d(LOG_TAG, "finishAfterAuthentication recheckCode=$recheckCode")
         if (recheckCode != "0") {
-            syncCookiesToWebView()
             val approachBody = buildJsonObject {
                 put("n", randomNonce())
             }.toString()
@@ -433,6 +465,7 @@ class PortalNativeBinder {
                     )
                 }
             }
+            syncCookiesToWebView()
             return NativeLoginOutcome.NeedsWebRecheck(
                 targetUrl = PERSON_CENTER_SECURITY_URL,
                 message = "需要完成二次图形验证",
@@ -581,6 +614,25 @@ class PortalNativeBinder {
         }
     }
 
+    /** 在用户手动切换到网页兜底前，按需将当前原生会话 Cookie 同步到 WebView。 */
+    fun syncSessionToWebView() {
+        syncCookiesToWebView()
+    }
+
+    private fun syncPersistentCookiesToWebView() {
+        runCatching {
+            val cm = CookieManager.getInstance()
+            cm.setAcceptCookie(true)
+            cookies.values
+                .filter { cookie -> volatileCookieNames.none { it.equals(cookie.name, ignoreCase = true) } }
+                .forEach { cookie ->
+                    val targetUrl = if (cookie.path.startsWith("/")) "$IDS_ORIGIN${cookie.path}" else "$IDS_ORIGIN/"
+                    cm.setCookie(targetUrl, "${cookie.name}=${cookie.value}; Path=${cookie.path}; Max-Age=2592000")
+                }
+            cm.flush()
+        }
+    }
+
     private fun syncCookiesToWebView() {
         runCatching {
             val cm = CookieManager.getInstance()
@@ -604,13 +656,13 @@ class PortalNativeBinder {
     /**
      * 对齐门户 `common-header.js` 的 `generateFingerPrint()` + `setBFP()`：
      * 若当前会话未携带 `MULTIFACTOR_BROWSER_FINGERPRINT`，使用稳定的 32 位大写 MD5 设备指纹调用
-     * `/authserver/bfp/info?bfp=...`，由服务端下发 HttpOnly 指纹 Cookie 并同步到 WebView。
+     * `/authserver/bfp/info?bfp=...`，由服务端下发 HttpOnly 指纹 Cookie 并持久化同步。
      */
     private fun ensureBrowserFingerprint() {
         val hasBfp = cookies.keys.any { it.first.equals(BFP_COOKIE_NAME, ignoreCase = true) }
         if (hasBfp) return
         runCatching {
-            val bfp = computeStableDeviceFingerprint()
+            val bfp = PortalDeviceFingerprint.compute()
             val url = "$IDS_BFP_INFO_URL?bfp=$bfp&_=${System.currentTimeMillis()}"
             val resp = rawRequest(
                 method = "GET",
@@ -627,26 +679,11 @@ class PortalNativeBinder {
                     path = "/",
                 )
             }
-            syncCookiesToWebView()
+            syncPersistentCookiesToWebView()
             Log.d(LOG_TAG, "browser fingerprint ready status=${resp.status} serverSet=$acquired")
         }.onFailure { error ->
             Log.w(LOG_TAG, "ensureBrowserFingerprint failed: ${error.message}")
         }
-    }
-
-    private fun computeStableDeviceFingerprint(): String {
-        val seed = listOf(
-            "shiguang-nuist-bfp",
-            Build.MANUFACTURER,
-            Build.BRAND,
-            Build.MODEL,
-            Build.DEVICE,
-            Build.BOARD,
-            Build.HARDWARE,
-            Build.FINGERPRINT,
-        ).joinToString("|")
-        val digest = MessageDigest.getInstance("MD5").digest(seed.toByteArray(StandardCharsets.UTF_8))
-        return digest.joinToString("") { "%02X".format(it) }
     }
 
     private fun checkNeedCaptcha(username: String): Boolean {
@@ -881,11 +918,16 @@ class PortalNativeBinder {
                 }
             }
 
-            // 先将持久化信任 Cookie（如 happyVoyage）同步落盘到 WebView CookieManager
-            syncCookiesToWebView()
+            // 仅将持久化信任 Cookie（如 MULTIFACTOR_BROWSER_FINGERPRINT / happyVoyage）落盘
+            syncPersistentCookiesToWebView()
 
+            val alreadyAtCenter = finalized.status == 200 &&
+                finalized.url.contains("/personalInfo/personCenter/", ignoreCase = true)
             var outcome = runCatching {
-                finishAfterAuthentication(allowDropAuthSessionRetry = true)
+                finishAfterAuthentication(
+                    allowDropAuthSessionRetry = true,
+                    alreadyAtPersonCenter = alreadyAtCenter,
+                )
             }.getOrElse { e ->
                 syncCookiesToWebView()
                 NativeLoginOutcome.FallbackToWebView(

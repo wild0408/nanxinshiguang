@@ -997,6 +997,46 @@ private class AndroidPortalSession(
         }
     }
 
+    private fun importPersistentCookiesFromWebView() {
+        val volatileNames = setOf("JSESSIONID", "CASTGC", "MOD_AUTH_CAS", "route")
+        runCatching {
+            val cm = android.webkit.CookieManager.getInstance()
+            listOf(AUTH_SERVER, "$AUTH_SERVER$LOGIN_PATH").forEach { url ->
+                cm.getCookie(url).orEmpty()
+                    .split(';')
+                    .map { it.trim() }
+                    .filter { it.isNotBlank() }
+                    .forEach { pair ->
+                        val parts = pair.split('=', limit = 2)
+                        if (parts.size == 2) {
+                            val name = parts[0].trim()
+                            val value = parts[1].trim()
+                            if (name.isNotBlank() &&
+                                volatileNames.none { it.equals(name, ignoreCase = true) } &&
+                                !cookies.containsKey(name)
+                            ) {
+                                cookies[name] = value
+                            }
+                        }
+                    }
+            }
+        }
+    }
+
+    private fun ensureBrowserFingerprint() {
+        if (cookies.keys.any { it.equals(PortalDeviceFingerprint.COOKIE_NAME, ignoreCase = true) }) return
+        runCatching {
+            val bfp = PortalDeviceFingerprint.compute()
+            val url = "${PortalDeviceFingerprint.BFP_INFO_URL}?bfp=$bfp&_=${System.currentTimeMillis()}"
+            request(HttpRequest.get(url, referer = "$AUTH_SERVER$LOGIN_PATH"))
+            if (cookies.keys.none { it.equals(PortalDeviceFingerprint.COOKIE_NAME, ignoreCase = true) }) {
+                cookies[PortalDeviceFingerprint.COOKIE_NAME] = bfp
+            }
+        }.onFailure { e ->
+            Log.w(LOG_TAG, "ensureBrowserFingerprint failed: ${e.message}")
+        }
+    }
+
     private fun syncCookiesToWebView() {
         runCatching {
             val cm = android.webkit.CookieManager.getInstance()
@@ -1019,6 +1059,8 @@ private class AndroidPortalSession(
                 ?: return@withContext PortalLoginResult.CredentialInvalid("尚未绑定统一门户")
             try {
                 if (force) cookies.clear()
+                importPersistentCookiesFromWebView()
+                ensureBrowserFingerprint()
                 val loginUrl = "$AUTH_SERVER$LOGIN_PATH?service=${encodeService(service.landingUrl)}"
                 val stopAtBookingTicket = service == PortalService.BOOKING
                 val loginPage = follow(HttpRequest.get(loginUrl), stopAtTicket = stopAtBookingTicket)

@@ -53,6 +53,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -75,6 +76,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -470,18 +472,22 @@ fun PortalBindScreen(
         }
     }
 
+    fun completeNativeBind(bundle: PortalPasskeyBundle) {
+        clearSecrets()
+        scope.launch {
+            repository.save(bundle)
+            enterSuccess()
+            // 在成功动效播放期间并行同步账号资料，避免阻塞绿色对勾出场
+            val profileResult = runCatching { portalSession.fetchUserProfile(force = true) }.getOrNull()
+            if (profileResult is PortalProfileResult.Success) {
+                repository.saveProfile(profileResult.profile)
+            }
+        }
+    }
+
     fun finishWithOutcome(outcome: NativeLoginOutcome) {
         when (outcome) {
-            is NativeLoginOutcome.BoundNative -> scope.launch {
-                clearSecrets()
-                nativeStatus = "正在同步账号信息…"
-                repository.save(outcome.bundle)
-                val profileResult = portalSession.fetchUserProfile(force = true)
-                if (profileResult is PortalProfileResult.Success) {
-                    repository.saveProfile(profileResult.profile)
-                }
-                enterSuccess()
-            }
+            is NativeLoginOutcome.BoundNative -> completeNativeBind(outcome.bundle)
             is NativeLoginOutcome.NeedsNativeRecheck -> {
                 if (password.isNotBlank()) {
                     pendingRecheckPassword = password
@@ -824,6 +830,26 @@ fun PortalBindScreen(
                                         .padding(16.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
+                                    val canSubmitLogin = !isPreparing && !isSubmitting &&
+                                        username.isNotBlank() && password.isNotBlank() &&
+                                        (!needCaptcha || captcha.isNotBlank())
+
+                                    fun submitLoginForm() {
+                                        if (!canSubmitLogin) return
+                                        scope.launch {
+                                            isSubmitting = true
+                                            nativeError = null
+                                            nativeStatus = null
+                                            val outcome = nativeBinder.loginAndRegisterPasskey(
+                                                username = username,
+                                                password = password,
+                                                captcha = captcha,
+                                            )
+                                            isSubmitting = false
+                                            finishWithOutcome(outcome)
+                                        }
+                                    }
+
                                     TextField(
                                         value = username,
                                         onValueChange = { username = it },
@@ -838,6 +864,10 @@ fun PortalBindScreen(
                                         onValueChange = { password = it },
                                         label = "统一身份认证密码",
                                         enabled = !isSubmitting,
+                                        imeAction = if (needCaptcha || captchaBitmap != null) ImeAction.Next else ImeAction.Done,
+                                        keyboardActions = KeyboardActions(
+                                            onDone = { submitLoginForm() },
+                                        ),
                                         modifier = Modifier.fillMaxWidth(),
                                     )
 
@@ -903,23 +933,8 @@ fun PortalBindScreen(
 
                                     NexioTextButton(
                                         text = if (isSubmitting) "登录中…" else "登录并绑定",
-                                        onClick = {
-                                            scope.launch {
-                                                isSubmitting = true
-                                                nativeError = null
-                                                nativeStatus = null
-                                                val outcome = nativeBinder.loginAndRegisterPasskey(
-                                                    username = username,
-                                                    password = password,
-                                                    captcha = captcha,
-                                                )
-                                                isSubmitting = false
-                                                finishWithOutcome(outcome)
-                                            }
-                                        },
-                                        enabled = !isPreparing && !isSubmitting &&
-                                            username.isNotBlank() && password.isNotBlank() &&
-                                            (!needCaptcha || captcha.isNotBlank()),
+                                        onClick = { submitLoginForm() },
+                                        enabled = canSubmitLogin,
                                         primary = true,
                                         modifier = Modifier.fillMaxWidth(),
                                     )
@@ -984,6 +999,8 @@ fun PortalBindScreen(
                                             label = "短信验证码",
                                             useLabelAsPlaceholder = true,
                                             singleLine = true,
+                                            maxLength = 6,
+                                            requestFocus = stage == PortalBindStage.MultiFactor && !mfaVerifying,
                                             enabled = !mfaVerifying,
                                             modifier = Modifier.weight(1f),
                                         )
@@ -1126,6 +1143,7 @@ fun PortalBindScreen(
                                             label = "图形动态码",
                                             useLabelAsPlaceholder = true,
                                             singleLine = true,
+                                            requestFocus = stage == PortalBindStage.Recheck && !isSubmittingRecheck,
                                             enabled = !isSubmittingRecheck,
                                             modifier = Modifier.weight(1f),
                                         )
@@ -1187,15 +1205,8 @@ fun PortalBindScreen(
                                                     )
                                                     when (res) {
                                                         is NativeRecheckSubmitResult.Bound -> {
-                                                            clearSecrets()
-                                                            recheckStatus = "正在同步账号信息…"
-                                                            repository.save(res.bundle)
-                                                            val profileResult = portalSession.fetchUserProfile(force = true)
-                                                            if (profileResult is PortalProfileResult.Success) {
-                                                                repository.saveProfile(profileResult.profile)
-                                                            }
                                                             isSubmittingRecheck = false
-                                                            enterSuccess()
+                                                            completeNativeBind(res.bundle)
                                                         }
                                                         is NativeRecheckSubmitResult.Rejected -> {
                                                             isSubmittingRecheck = false
@@ -1227,6 +1238,7 @@ fun PortalBindScreen(
                                     NexioTextButton(
                                         text = "网页完成",
                                         onClick = {
+                                            nativeBinder.syncSessionToWebView()
                                             openWebViewFallback(
                                                 targetUrl = PERSON_CENTER_SECURITY_URL,
                                                 clearCookies = false,
