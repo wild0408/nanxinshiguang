@@ -32,9 +32,14 @@ internal class TunnelMultiplexer(val tunnel: TunnelConnection) {
     /** 隧道被判定死亡时回调，供网关精确失效该引擎。 */
     var onDead: (() -> Unit)? = null
 
-    /** 已分发的入站包数量，便于排查。 */
+    /** 已分发的入站业务包数量，便于排查。 */
     @Volatile
     var dispatchedPackets: Long = 0
+        private set
+
+    /** 已完整解析的入站帧数量（含心跳/控制回包与数据帧），用于链路活性判断。 */
+    @Volatile
+    var receivedFrames: Long = 0
         private set
 
     fun start() {
@@ -46,6 +51,9 @@ internal class TunnelMultiplexer(val tunnel: TunnelConnection) {
             try {
                 while (!closed) {
                     val packets = tunnel.readPackets(decoder) ?: break
+                    // 心跳回包/控制帧不会产出 IPv4 包（packets 为空），但 completedFrames 会递增；
+                    // 必须在 continue 前更新，否则空闲看文章 20 秒就会把健康隧道误杀。
+                    receivedFrames = decoder.completedFrames
                     if (packets.isEmpty()) continue
                     for (packet in packets) {
                         val tcp = Ipv4Tcp.parse(packet) ?: continue
@@ -106,7 +114,7 @@ internal class TunnelMultiplexer(val tunnel: TunnelConnection) {
         heartbeatThread = Thread({
             var counter = 0
             var idleTicks = 0
-            var lastDispatched = dispatchedPackets
+            var lastFrames = receivedFrames
             while (!closed) {
                 try {
                     Thread.sleep(HEARTBEAT_INTERVAL_MS)
@@ -122,9 +130,10 @@ internal class TunnelMultiplexer(val tunnel: TunnelConnection) {
                     break
                 }
 
-                // 有新鲜入站数据说明链路健康；连续多次完全无数据则认为已死
-                if (dispatchedPackets != lastDispatched) {
-                    lastDispatched = dispatchedPackets
+                // 只要收到任何入站帧（含心跳回包与数据帧）即说明链路健康；
+                // 连续多次连心跳回包都收不到，才判定半开已死。
+                if (receivedFrames != lastFrames) {
+                    lastFrames = receivedFrames
                     idleTicks = 0
                 } else {
                     idleTicks++
@@ -181,11 +190,11 @@ internal class TunnelMultiplexer(val tunnel: TunnelConnection) {
         const val HEARTBEAT_INTERVAL_MS = 10_000L
 
         /**
-         * 连续多少个心跳周期完全没有入站数据就判定隧道死亡。
+         * 连续多少个心跳周期完全没有入站帧（含心跳回包）就判定隧道死亡。
          *
-         * 取 2（约 20 秒）：原来的 4 个周期（40 秒）太长，
-         * 期间所有请求都会卡在死隧道上等到超时。
+         * 取 3（约 30 秒）：正常保活期间网关回包会持续推进 receivedFrames，
+         * 不会误杀健康连接；若发生网络半开丢包，30 秒内也能可靠收敛。
          */
-        const val DEAD_AFTER_IDLE_TICKS = 2
+        const val DEAD_AFTER_IDLE_TICKS = 3
     }
 }

@@ -86,8 +86,13 @@ class VpnAuthClient(
         // 1. 已有控制器会话时先直接取 rules，省掉一次完整 CAS 登录。
         readRules(bundle.studentId).let { if (it != null) return@withContext it }
 
-        // 2. 会话不可用，走一次控制器 CAS 登录。
-        when (val login = session.ensureLoggedIn(PortalService.VPN_CONTROLLER)) {
+        // 2. 会话不可用，走一次控制器 CAS 登录；遇到瞬时网络抖动（如 TLS 握手断开）自动重试 1 次。
+        var login = session.ensureLoggedIn(PortalService.VPN_CONTROLLER)
+        if (login is PortalLoginResult.NetworkError) {
+            Log.w(TAG, "vpn controller CAS login transient network error (${login.message}), retrying once")
+            login = session.ensureLoggedIn(PortalService.VPN_CONTROLLER)
+        }
+        when (login) {
             is PortalLoginResult.Success -> Unit
             is PortalLoginResult.CredentialInvalid -> throw VpnAuthException.LoginFailed(login.message)
             is PortalLoginResult.NetworkError -> throw VpnAuthException.LoginFailed(login.message)
