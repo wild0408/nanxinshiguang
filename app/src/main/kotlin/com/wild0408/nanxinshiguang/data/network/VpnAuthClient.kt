@@ -114,6 +114,13 @@ class VpnAuthClient(
         if (immediate is PortalBindingState.Bound) return immediate.bundle
         if (immediate !is PortalBindingState.Loading) return null
 
+        // 进程由桌面小组件/后台广播冷启动时，MainActivity 尚未创建，无人调用过 repository.load()；
+        // 若只干等 state 会卡满 3 秒超时并误判为未绑定。此处主动触发一次加载即可立即拿到凭据。
+        runCatching { repository.load() }
+        val loaded = repository.state.value
+        if (loaded is PortalBindingState.Bound) return loaded.bundle
+        if (loaded !is PortalBindingState.Loading) return null
+
         return withTimeoutOrNull(BINDING_WAIT_MS) {
             repository.state
                 .first { it !is PortalBindingState.Loading }
