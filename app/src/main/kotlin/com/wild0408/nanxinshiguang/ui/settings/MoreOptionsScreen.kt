@@ -146,8 +146,12 @@ fun MoreOptionsScreen(
     }
 
     fun copyText(label: String, text: String, toast: String) {
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        clipboard?.setPrimaryClip(ClipData.newPlainText(label, text))
+        com.wild0408.nanxinshiguang.platform.oem.SystemShareAndClipboard.copyText(
+            context = context,
+            label = label,
+            text = text,
+            sensitive = label == "diagnostics",
+        )
         ToastManager.show(toast)
     }
 
@@ -389,9 +393,10 @@ fun MoreOptionsScreen(
                         summary = "一键复制版本、机型与系统信息便于反馈定位",
                         onClick = {
                             val abi = Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
+                            val rom = com.wild0408.nanxinshiguang.platform.oem.RomDetector.current()
                             val info = buildString {
                                 appendLine("应用：南信拾光 v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-                                appendLine("系统：Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+                                appendLine("系统：Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) · ${rom.formattedLabel}")
                                 appendLine("设备：${Build.MANUFACTURER} ${Build.MODEL}")
                                 if (abi.isNotBlank()) append("ABI：$abi")
                             }

@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <shortcut
+        android:shortcutId="today_schedule"
+        android:enabled="true"
+        android:icon="@drawable/view_agenda_24px"
+        android:shortcutShortLabel="@string/shortcut_today_short"
+        android:shortcutLongLabel="@string/shortcut_today_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.wild0408.nanxinshiguang"
+            android:targetClass="com.wild0408.nanxinshiguang.MainActivity">
+            <extra android:name="extra_destination" android:value="today_schedule" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="electricity_center"
+        android:enabled="true"
+        android:icon="@drawable/electricity_24px"
+        android:shortcutShortLabel="@string/shortcut_electricity_short"
+        android:shortcutLongLabel="@string/shortcut_electricity_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.wild0408.nanxinshiguang"
+            android:targetClass="com.wild0408.nanxinshiguang.MainActivity">
+            <extra android:name="extra_destination" android:value="electricity_center" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="campus_card"
+        android:enabled="true"
+        android:icon="@drawable/credit_card_24px"
+        android:shortcutShortLabel="@string/shortcut_campus_card_short"
+        android:shortcutLongLabel="@string/shortcut_campus_card_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.wild0408.nanxinshiguang"
+            android:targetClass="com.wild0408.nanxinshiguang.MainActivity">
+            <extra android:name="extra_destination" android:value="campus_card" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="portal_qr_scan"
+        android:enabled="true"
+        android:icon="@drawable/qr_code_scanner_24px"
+        android:shortcutShortLabel="@string/shortcut_qr_scan_short"
+        android:shortcutLongLabel="@string/shortcut_qr_scan_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.wild0408.nanxinshiguang"
+            android:targetClass="com.wild0408.nanxinshiguang.MainActivity">
+            <extra android:name="extra_destination" android:value="portal_qr_scan" />
+        </intent>
+    </shortcut>
+
+</shortcuts>

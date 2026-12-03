@@ -12,12 +12,17 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.layout
 import com.wild0408.nanxinshiguang.Destination
 import com.wild0408.nanxinshiguang.isMainScreen
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import kotlin.math.roundToInt
 
 enum class NavDirection { Push, Pop }
@@ -81,9 +86,42 @@ class AppRouter(initialTab: Destination.MainDestination) {
     }
 }
 
+@Serializable
+private data class AppRouterSnapshot(
+    val activeTab: Destination.MainDestination,
+    val routes: List<Destination>,
+)
+
+private val routerJson = Json { ignoreUnknownKeys = true }
+
+private fun appRouterSaver(fallbackTab: Destination.MainDestination): Saver<AppRouter, String> = Saver(
+    save = { router ->
+        runCatching {
+            routerJson.encodeToString(
+                AppRouterSnapshot(
+                    activeTab = router.activeTab,
+                    routes = router.routes.toList(),
+                ),
+            )
+        }.getOrDefault("")
+    },
+    restore = { raw ->
+        val snapshot = runCatching {
+            if (raw.isBlank()) null else routerJson.decodeFromString<AppRouterSnapshot>(raw)
+        }.getOrNull()
+        AppRouter(snapshot?.activeTab ?: fallbackTab).apply {
+            snapshot?.routes?.forEach { route ->
+                if (route !is Destination.MainDestination) {
+                    routes.add(route)
+                }
+            }
+        }
+    },
+)
+
 @Composable
 fun rememberAppRouter(initialTab: Destination.MainDestination): AppRouter =
-    remember(initialTab) { AppRouter(initialTab) }
+    rememberSaveable(saver = appRouterSaver(initialTab)) { AppRouter(initialTab) }
 
 val LocalAppRouter = compositionLocalOf<AppRouter> {
     error("LocalAppRouter not provided")

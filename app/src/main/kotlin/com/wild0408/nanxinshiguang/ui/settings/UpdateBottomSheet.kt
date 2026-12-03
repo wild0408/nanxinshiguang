@@ -595,6 +595,18 @@ private fun UpdateProgressAndVerifyCard(
                                     }
                                 }
 
+                                val installNotice = remember {
+                                    com.wild0408.nanxinshiguang.platform.oem.RomDetector.current().apkInstallNotice
+                                }
+                                if (!installNotice.isNullOrBlank()) {
+                                    NexioText(
+                                        text = installNotice,
+                                        style = NexioTheme.textStyles.footnote2,
+                                        lineHeight = 17.sp,
+                                        color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                                    )
+                                }
+
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()

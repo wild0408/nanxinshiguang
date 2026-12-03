@@ -16,6 +16,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.haooz.nexioui.material.LocalMaterialNoneEnabled
 import com.haooz.nexioui.material.LocalUseFakeProgressiveBlur
 import com.haooz.nexioui.material.NexioMaterial
+import com.haooz.nexioui.material.NexioMaterialLevel
 import com.haooz.nexioui.navigationback.LocalNexioPredictiveBackEnabled
 import com.haooz.nexioui.theme.NexioDarkColorScheme
 import com.haooz.nexioui.theme.NexioLightColorScheme
@@ -23,6 +24,8 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.GlassEnvironment
 import com.wild0408.nanxinshiguang.data.model.AppSettingsModel
 import com.wild0408.nanxinshiguang.data.model.AppThemeMode
+import com.wild0408.nanxinshiguang.platform.oem.OemHapticFeedback
+import com.wild0408.nanxinshiguang.platform.oem.RomDetector
 
 /** 兼容现有共享组件读取深浅色状态（新代码优先直接读取 NexioTheme.isDark）。 */
 val LocalIsDarkTheme = staticCompositionLocalOf { false }
@@ -63,21 +66,33 @@ fun NanxinTheme(
         controller.isAppearanceLightNavigationBars = !dark
     }
 
+    val romInfo = remember { RomDetector.current() }
     val density = LocalDensity.current
-    val materialLevel = settings.materialLevel
+    // HarmonyOS 兼容容器（卓易通等）下的实时模糊与液态玻璃可能出现掉帧/伪影，自动降级为更稳定的材质档位
+    val effectiveMaterialLevel = remember(settings.materialLevel, romInfo.isContainerEnvironment) {
+        if (romInfo.isContainerEnvironment &&
+            (settings.materialLevel == NexioMaterialLevel.Liquid || settings.materialLevel == NexioMaterialLevel.Soft)
+        ) {
+            NexioMaterialLevel.Frosted
+        } else {
+            settings.materialLevel
+        }
+    }
+    val effectiveTrueProgressiveBlur = settings.trueProgressiveBlur && !romInfo.isContainerEnvironment
+
     SideEffect {
         GlassEnvironment.update(
             isDark = dark,
             hasWallpaper = hasWallpaper,
             density = density.density,
         )
-        NexioMaterial.level = materialLevel
+        NexioMaterial.level = effectiveMaterialLevel
     }
 
     val rawHaptic = LocalHapticFeedback.current
-    val gatedHaptic = remember(rawHaptic, settings.hapticFeedbackEnabled) {
+    val gatedHaptic = remember(rawHaptic, context, settings.hapticFeedbackEnabled) {
         if (settings.hapticFeedbackEnabled) {
-            rawHaptic
+            OemHapticFeedback(context.applicationContext, rawHaptic)
         } else {
             object : HapticFeedback {
                 override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) = Unit
@@ -90,7 +105,7 @@ fun NanxinTheme(
         LocalIsDarkTheme provides dark,
         LocalSystemDarkTheme provides systemDark,
         LocalMaterialNoneEnabled provides NexioMaterial.isNone(),
-        LocalUseFakeProgressiveBlur provides !settings.trueProgressiveBlur,
+        LocalUseFakeProgressiveBlur provides !effectiveTrueProgressiveBlur,
         LocalNexioPredictiveBackEnabled provides settings.predictiveBackEnabled,
     ) {
         NexioTheme(

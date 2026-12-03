@@ -274,8 +274,12 @@ fun NanxinApp(
                             }
                         },
                         onCopyText = { label, text, toast ->
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            clipboard?.setPrimaryClip(ClipData.newPlainText(label, text))
+                            com.wild0408.nanxinshiguang.platform.oem.SystemShareAndClipboard.copyText(
+                                context = context,
+                                label = label,
+                                text = text,
+                                sensitive = false,
+                            )
                             ToastManager.show(toast)
                         },
                         onIgnoreVersion = { version ->

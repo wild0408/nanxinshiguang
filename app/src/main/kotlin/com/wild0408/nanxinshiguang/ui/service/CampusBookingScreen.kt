@@ -2405,10 +2405,12 @@ private fun formatDateDisplay(date: String): String {
 }
 
 private fun copyToClipboard(context: Context, label: String, text: String) {
-    runCatching {
-        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-        cm.setPrimaryClip(ClipData.newPlainText(label, text))
-    }
+    com.wild0408.nanxinshiguang.platform.oem.SystemShareAndClipboard.copyText(
+        context = context,
+        label = label,
+        text = text,
+        sensitive = true,
+    )
 }
 
 private fun generateQrImageBitmap(content: String, sizePx: Int): ImageBitmap? = runCatching {

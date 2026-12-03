@@ -138,6 +138,28 @@ object CourseNotificationRenderer {
                     .setBigContentTitle(payload.courseName)
                     .bigText(buildExpandedText(context, timeRange, payload.position, payload.teacher)),
             )
+            if (!payload.isCompatMode) {
+                val legacyChipText = buildLiveChipText(
+                    context = context,
+                    startTime = payload.startTime,
+                    startEpochMillis = payload.startEpochMillis,
+                    endEpochMillis = payload.endEpochMillis,
+                    nowMillis = nowMillis,
+                )
+                val progress = if (phase == CoursePhase.IN_CLASS) {
+                    computeProgressPercent(nowMillis, payload.startEpochMillis, payload.endEpochMillis)
+                } else {
+                    0
+                }
+                com.wild0408.nanxinshiguang.platform.oem.OemLiveNotificationDecorator.decorateLegacyOemLiveIfSupported(
+                    context = context,
+                    builder = builder,
+                    payload = payload,
+                    phase = phase,
+                    chipText = legacyChipText,
+                    progressPercent = progress,
+                )
+            }
         }
 
         return builder.build()

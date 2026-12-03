@@ -67,7 +67,9 @@ abstract class BaseWidgetProvider : AppWidgetProvider() {
 
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
-        WorkManagerHelper.schedulePeriodicWork(context.applicationContext)
+        val appContext = context.applicationContext
+        WorkManagerHelper.schedulePeriodicWork(appContext)
+        WidgetMidnightRefreshReceiver.scheduleNextMidnight(appContext)
     }
 
     override fun onDisabled(context: Context) {
@@ -75,6 +77,7 @@ abstract class BaseWidgetProvider : AppWidgetProvider() {
         val appContext = context.applicationContext
         if (!WorkManagerHelper.hasAnyActiveWidgets(appContext)) {
             WorkManagerHelper.cancelAllWork(appContext)
+            WidgetMidnightRefreshReceiver.cancelMidnight(appContext)
         }
     }
 

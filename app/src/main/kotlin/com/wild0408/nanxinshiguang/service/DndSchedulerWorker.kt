@@ -15,6 +15,7 @@ import androidx.work.NetworkType
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.core.content.getSystemService
+import com.wild0408.nanxinshiguang.MainActivity
 import com.wild0408.nanxinshiguang.data.repository.AppSettingsRepository
 import com.wild0408.nanxinshiguang.data.repository.WidgetRepository
 import com.wild0408.nanxinshiguang.service.notification.NotificationIds
@@ -94,8 +95,8 @@ class DndSchedulerWorker(
             return Result.success()
         }
 
-        nextStartAlarm?.let { scheduleDndAlarm(it, isStartAction = true) }
-        nextEndAlarm?.let { scheduleDndAlarm(it, isStartAction = false) }
+        nextStartAlarm?.let { scheduleDndAlarm(it, isStartAction = true, useAlarmClock = appSettings.highPriorityAlarmEnabled) }
+        nextEndAlarm?.let { scheduleDndAlarm(it, isStartAction = false, useAlarmClock = appSettings.highPriorityAlarmEnabled) }
 
         return Result.success()
     }
@@ -143,7 +144,7 @@ class DndSchedulerWorker(
     /**
      * 设置一个精确的模式闹钟。
      */
-    private fun scheduleDndAlarm(dateTime: LocalDateTime, isStartAction: Boolean) {
+    private fun scheduleDndAlarm(dateTime: LocalDateTime, isStartAction: Boolean, useAlarmClock: Boolean) {
         val triggerTimeMillis = dateTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
         // 50001 为开启，50002 为关闭（使用专用 ACTION_DND_TOGGLE 与课程提醒隔离）
@@ -170,8 +171,23 @@ class DndSchedulerWorker(
             }
         }
 
-        alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTimeMillis, pendingIntent)
-        Log.i(TAG, "已调度模式闹钟 [${if(isStartAction) "开启" else "关闭"}]: $dateTime (ID: $requestCode)")
+        if (useAlarmClock) {
+            val showIntent = PendingIntent.getActivity(
+                applicationContext,
+                requestCode,
+                Intent(applicationContext, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            alarmManager.setAlarmClock(
+                AlarmManager.AlarmClockInfo(triggerTimeMillis, showIntent),
+                pendingIntent,
+            )
+        } else {
+            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTimeMillis, pendingIntent)
+        }
+        Log.i(TAG, "已调度模式闹钟 [${if(isStartAction) "开启" else "关闭"}]: $dateTime (ID: $requestCode, alarmClock=$useAlarmClock)")
     }
 
     /**

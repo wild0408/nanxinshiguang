@@ -1,7 +1,10 @@
 package com.wild0408.nanxinshiguang.ui.settings
 
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -91,9 +94,24 @@ fun CourseTableConversionScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var pendingImportTableId by remember { mutableStateOf<String?>(null) }
+    var pendingIncomingScheduleJson by remember { mutableStateOf<String?>(null) }
     var pendingExportText by remember { mutableStateOf<String?>(null) }
     var selectedExportTableId by remember { mutableStateOf("") }
     var selectedIcsAlarm by remember { mutableStateOf<Int?>(15) }
+    val incomingScheduleFromBus by com.wild0408.nanxinshiguang.platform.oem.ExternalFileImportBus
+        .pendingScheduleJson
+        .collectAsStateWithLifecycle()
+
+    LaunchedEffect(incomingScheduleFromBus) {
+        if (incomingScheduleFromBus != null) {
+            val raw = com.wild0408.nanxinshiguang.platform.oem.ExternalFileImportBus.consumeScheduleJson()
+            if (!raw.isNullOrBlank()) {
+                pendingIncomingScheduleJson = raw
+                ToastManager.show("已接收外部课表文件，请选择要导入的目标课表")
+                viewModel.onImportClick()
+            }
+        }
+    }
 
     LaunchedEffect(uiState.showExportTableDialog, uiState.currentCourseTableId, uiState.courseTables) {
         if (uiState.showExportTableDialog) {
@@ -135,12 +153,54 @@ fun CourseTableConversionScreen(
         }
     }
 
+    val calendarPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { grants ->
+        val readOk = grants[Manifest.permission.READ_CALENDAR] == true ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
+        val writeOk = grants[Manifest.permission.WRITE_CALENDAR] == true ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CALENDAR) == PackageManager.PERMISSION_GRANTED
+        if (readOk && writeOk) {
+            viewModel.onSyncToCalendarClick()
+        } else {
+            ToastManager.show("需要日历读写权限才能同步课表，请在系统权限设置中开启「日历」权限")
+            com.wild0408.nanxinshiguang.platform.oem.OemSettingsNavigator.openOemAppPermissionSettings(context)
+        }
+    }
+
+    fun triggerSyncToCalendarWithPermission() {
+        val readOk = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.READ_CALENDAR,
+        ) == PackageManager.PERMISSION_GRANTED
+        val writeOk = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.WRITE_CALENDAR,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (readOk && writeOk) {
+            viewModel.onSyncToCalendarClick()
+        } else {
+            calendarPermissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.READ_CALENDAR,
+                    Manifest.permission.WRITE_CALENDAR,
+                ),
+            )
+        }
+    }
+
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
             when (event) {
                 is ConversionEvent.LaunchImportFilePicker -> {
-                    pendingImportTableId = event.tableId
-                    importJsonLauncher.launch(arrayOf("application/json", "*/*"))
+                    val incoming = pendingIncomingScheduleJson
+                    if (incoming != null) {
+                        pendingIncomingScheduleJson = null
+                        viewModel.handleRawJsonImport(event.tableId, incoming)
+                    } else {
+                        pendingImportTableId = event.tableId
+                        importJsonLauncher.launch(arrayOf("application/json", "*/*"))
+                    }
                 }
                 is ConversionEvent.LaunchExportFileCreator -> {
                     pendingExportText = event.jsonContent
@@ -221,6 +281,25 @@ fun CourseTableConversionScreen(
                         onClick = { viewModel.onExportClick() },
                     )
                     ArrowPreference(
+                        title = "一键分享课表（互传 / 微信 / QQ）",
+                        summary = "调用系统分享面板，支持小米/OPPO/vivo 互传与华为分享",
+                        enabled = !uiState.isLoading,
+                        onClick = {
+                            viewModel.onShareCurrentScheduleJson { fileName, jsonContent ->
+                                val ok = com.wild0408.nanxinshiguang.platform.oem.SystemShareAndClipboard.shareTextFile(
+                                    context = context,
+                                    fileName = fileName,
+                                    mimeType = "application/json",
+                                    content = jsonContent,
+                                    chooserTitle = "分享课表文件",
+                                )
+                                if (!ok) {
+                                    ToastManager.show("拉起系统分享面板失败")
+                                }
+                            }
+                        },
+                    )
+                    ArrowPreference(
                         title = "导出课表为 ICS 日历",
                         summary = "生成标准 .ics 日历文件，可导入系统或第三方日历",
                         enabled = !uiState.isLoading,
@@ -228,9 +307,9 @@ fun CourseTableConversionScreen(
                     )
                     ArrowPreference(
                         title = "同步到系统日历",
-                        summary = "直接将当前课表写入手机本地日历",
+                        summary = remember { com.wild0408.nanxinshiguang.platform.oem.RomDetector.current().calendarSyncHint },
                         enabled = !uiState.isLoading,
-                        onClick = { viewModel.onSyncToCalendarClick() },
+                        onClick = { triggerSyncToCalendarWithPermission() },
                     )
                 }
             }

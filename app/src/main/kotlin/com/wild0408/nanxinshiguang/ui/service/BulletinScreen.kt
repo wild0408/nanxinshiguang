@@ -116,9 +116,11 @@ fun BulletinScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
     val listState = rememberLazyListState()
 
+    val context = LocalContext.current
     LaunchedEffect(initialSubscribedTab) {
         val target = if (initialSubscribedTab) BULLETIN_TAB_SUBSCRIBED else BulletinCategory.ALL.id
         viewModel.openList(target)
+        com.wild0408.nanxinshiguang.platform.oem.OemLauncherBadgeManager.clearBadge(context)
     }
 
     DocumentPageScaffold(

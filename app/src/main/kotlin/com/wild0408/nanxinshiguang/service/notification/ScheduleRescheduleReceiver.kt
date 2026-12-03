@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 
+import com.wild0408.nanxinshiguang.widget.WidgetMidnightRefreshReceiver
+
 /**
  * 系统事件恢复接收器：
  * 监听设备重启、应用覆盖安装、系统时间/时区修改、精确闹钟权限变化，
@@ -31,5 +33,6 @@ class ScheduleRescheduleReceiver : BroadcastReceiver() {
         NotificationChannels.ensureAll(ctx)
         ScheduleMaintenanceWorker.ensurePeriodic(ctx)
         ScheduleMaintenanceWorker.enqueueImmediate(ctx)
+        WidgetMidnightRefreshReceiver.scheduleNextMidnight(ctx)
     }
 }

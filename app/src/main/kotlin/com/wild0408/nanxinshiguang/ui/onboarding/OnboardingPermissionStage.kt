@@ -44,6 +44,8 @@ import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.wild0408.nanxinshiguang.platform.oem.RomDetector
+import com.wild0408.nanxinshiguang.platform.oem.SettingsLaunchTarget
 import com.wild0408.nanxinshiguang.service.notification.NotificationChannels
 import com.wild0408.nanxinshiguang.service.notification.NotificationDeliveryGuard
 import com.wild0408.nanxinshiguang.service.notification.NotificationDeliveryStatus
@@ -64,6 +66,7 @@ fun OnboardingPermissionStage(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val romInfo = remember { RomDetector.current() }
 
     var notifGranted by remember { mutableStateOf(false) }
     var exactAlarmGranted by remember { mutableStateOf(false) }
@@ -182,9 +185,9 @@ fun OnboardingPermissionStage(
                 )
             }
 
-            if (Build.VERSION.SDK_INT >= 36) {
+            if (Build.VERSION.SDK_INT >= 36 && !romInfo.isContainerEnvironment) {
                 OnboardingPermissionCard(
-                    title = "实况通知 / 超级岛",
+                    title = romInfo.liveNotificationFeatureName,
                     summary = "上课期间在状态栏胶囊实时显示剩余分钟与课程进度",
                     granted = promotedGranted,
                     actionText = "去设置",
@@ -195,10 +198,15 @@ fun OnboardingPermissionStage(
 
             OnboardingPermissionCard(
                 title = "后台无限制（推荐）",
-                summary = "避免系统退后台冻结导致公告巡检与每日续排被延迟",
+                summary = romInfo.batteryGuideHint,
                 granted = batteryIgnored,
                 actionText = "去设置",
-                onClick = { NotificationDeliveryGuard.openBatteryOptimizationSettings(context) },
+                onClick = {
+                    val target = NotificationDeliveryGuard.openBatteryOptimizationSettings(context)
+                    if (target == SettingsLaunchTarget.APP_DETAILS_FALLBACK) {
+                        ToastManager.show("请按路径操作：${romInfo.batteryGuideHint}")
+                    }
+                },
                 modifier = Modifier.staggeredEntrance(delayMillis = 310, offsetY = 18.dp),
             )
         }

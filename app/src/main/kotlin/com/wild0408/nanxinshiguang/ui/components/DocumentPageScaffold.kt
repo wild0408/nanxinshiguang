@@ -69,18 +69,22 @@ fun DocumentPageScaffold(
         liquidGlassBackdrop: GlassBackdrop,
     ) -> Unit,
 ) {
+    val windowMetrics = rememberAdaptiveWindowMetrics()
+    val effectiveCollapsedOnly = collapsedOnly || windowMetrics.preferCollapsedTopBar
     val scrollBehavior = rememberSharedScrollBehavior()
-    if (collapsedOnly) {
-        LaunchedEffect(scrollBehavior) {
+    LaunchedEffect(scrollBehavior, effectiveCollapsedOnly) {
+        if (effectiveCollapsedOnly) {
             scrollBehavior.collapseImmediately()
+        } else {
+            scrollBehavior.state.heightOffset = 0f
         }
     }
 
     val surfaceColor = NexioTheme.colorScheme.surface
     val pageOverScroll = remember { OverScrollState() }
     val liquidGlassBackdrop = rememberLayerBackdrop()
-    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    var measuredBarHeight by remember { mutableStateOf(if (collapsedOnly) 56.dp else 108.dp) }
+    val statusBarTop = rememberTopSystemBarInset()
+    var measuredBarHeight by remember { mutableStateOf(if (effectiveCollapsedOnly) 56.dp else 108.dp) }
     val totalTopInset = statusBarTop + measuredBarHeight
 
     Scaffold(
@@ -116,14 +120,16 @@ fun DocumentPageScaffold(
                             )
                             .background(surfaceColor),
                     ) {
-                        content(
-                            PaddingValues(
-                                top = totalTopInset,
-                                bottom = paddingValues.calculateBottomPadding(),
-                            ),
-                            scrollBehavior,
-                            liquidGlassBackdrop,
-                        )
+                        AdaptiveContentContainer(metrics = windowMetrics) {
+                            content(
+                                PaddingValues(
+                                    top = totalTopInset,
+                                    bottom = paddingValues.calculateBottomPadding(),
+                                ),
+                                scrollBehavior,
+                                liquidGlassBackdrop,
+                            )
+                        }
                     }
 
                     Box(modifier = Modifier.fillMaxWidth()) {
@@ -131,8 +137,8 @@ fun DocumentPageScaffold(
                             CollapsibleTopAppBar(
                                 title = title,
                                 largeTitle = title,
-                                showLargeTitle = if (collapsedOnly) false else null,
-                                showSmallTitle = if (collapsedOnly) true else null,
+                                showLargeTitle = if (effectiveCollapsedOnly) false else null,
+                                showSmallTitle = if (effectiveCollapsedOnly) true else null,
                                 scrollBehavior = scrollBehavior,
                                 materialState = material,
                                 contentPadding = { h -> measuredBarHeight = h },

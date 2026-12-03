@@ -124,6 +124,7 @@ import com.wild0408.nanxinshiguang.ui.components.NexioNumberPickerDialog
 import com.wild0408.nanxinshiguang.ui.components.pressSpringClickable
 import com.wild0408.nanxinshiguang.ui.components.rememberDropdownMenuColors
 import com.wild0408.nanxinshiguang.ui.components.rememberScrollRecordPredicate
+import com.wild0408.nanxinshiguang.ui.components.rememberTopSystemBarInset
 import com.wild0408.nanxinshiguang.ui.schedule.ScheduleGridStyleComposed.Companion.toComposedStyle
 import com.wild0408.nanxinshiguang.ui.viewmodel.schedule.MergedCourseBlock
 import com.wild0408.nanxinshiguang.ui.viewmodel.schedule.WeeklyScheduleViewModel
@@ -170,7 +171,7 @@ fun WeeklyScheduleScreen(
     val pageOverScroll = remember { OverScrollState() }
     val surfaceColor = NexioTheme.colorScheme.surface
     val isDark = NexioTheme.isDark
-    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val statusBarTop = rememberTopSystemBarInset()
     val bottomReserve = appBottomBarHeight() + 24.dp
     var measuredBarHeight by remember { mutableStateOf(56.dp) }
     val density = LocalDensity.current

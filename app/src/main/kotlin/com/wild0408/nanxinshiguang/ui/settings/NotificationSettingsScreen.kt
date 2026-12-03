@@ -58,6 +58,9 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.wild0408.nanxinshiguang.Destination
 import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.data.model.AutoControlMode
+import com.wild0408.nanxinshiguang.platform.oem.RomDetector
+import com.wild0408.nanxinshiguang.platform.oem.RomType
+import com.wild0408.nanxinshiguang.platform.oem.SettingsLaunchTarget
 import com.wild0408.nanxinshiguang.service.CourseAlarmReceiver
 import com.wild0408.nanxinshiguang.service.notification.NotificationChannels
 import com.wild0408.nanxinshiguang.service.notification.NotificationDeliveryGuard
@@ -87,6 +90,7 @@ fun NotificationSettingsScreen(
     var showMinutesDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val romInfo = remember { RomDetector.current() }
 
     // 记录本次权限弹窗发起前的 rationale 状态，用于准确识别“永久拒绝”而非首次拒绝即强跳设置
     var rationaleBeforeRequest by remember { mutableStateOf(false) }
@@ -106,6 +110,9 @@ fun NotificationSettingsScreen(
         viewModel.updateDndPermissionStatus(NotificationDeliveryGuard.hasDndPolicyAccess(context))
         viewModel.updateBatteryOptimizationStatus(
             NotificationDeliveryGuard.isIgnoringBatteryOptimizations(context),
+        )
+        viewModel.updateCourseChannelDemoted(
+            NotificationDeliveryGuard.isCourseChannelDemoted(context),
         )
     }
 
@@ -353,6 +360,16 @@ fun NotificationSettingsScreen(
                                 title = "穿戴设备兼容同步",
                                 summary = "关闭实况常驻与分钟刷新，便于手环/手表抓取",
                             )
+                            SwitchPreference(
+                                checked = uiState.highPriorityAlarmEnabled,
+                                onCheckedChange = viewModel::updateHighPriorityAlarmEnabled,
+                                title = "高优先级准时提醒（防休眠延迟）",
+                                summary = if (romInfo.isChineseOem) {
+                                    "使用系统闹钟通道调度，突破 ${romInfo.type.displayName} 深度休眠对齐延迟"
+                                } else {
+                                    "使用系统闹钟通道调度，锁屏休眠下更准时"
+                                },
+                            )
                         }
                     }
                 }
@@ -443,6 +460,13 @@ fun NotificationSettingsScreen(
                                     }
                                 }
                             }
+                            if (romInfo.prefersDndOverSilent) {
+                                NexioText(
+                                    text = "检测到 ${romInfo.formattedLabel}：配备三段式静音按键的机型建议选择「勿扰模式」，避免与物理拨片状态冲突。",
+                                    style = NexioTheme.textStyles.footnote1,
+                                    color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                                )
+                            }
                         }
                     }
                 }
@@ -509,7 +533,13 @@ fun NotificationSettingsScreen(
             }
 
             item(key = "permissions") {
-                SmallTitle(text = "权限状态")
+                SmallTitle(
+                    text = if (romInfo.isChineseOem) {
+                        "权限与系统适配（${romInfo.formattedLabel}）"
+                    } else {
+                        "权限状态"
+                    },
+                )
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier
@@ -517,15 +547,43 @@ fun NotificationSettingsScreen(
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        if (romInfo.isContainerEnvironment) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(NexioTheme.colorScheme.primary.copy(alpha = 0.10f))
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                            ) {
+                                NexioText(
+                                    text = "当前运行于 HarmonyOS 兼容容器：后台闹钟与小组件可能受容器休眠限制，推荐前往「课表转换」将课表同步或导出 ICS 到鸿蒙原生系统日历。",
+                                    style = NexioTheme.textStyles.footnote1,
+                                    color = NexioTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
                         PermissionStatusRow(
                             label = "通知权限",
                             granted = uiState.notificationStatus,
                             onRequest = { requestNotificationPermission(enableReminderAfterGrant = false) },
                             onOpenSettings = { NotificationDeliveryGuard.openAppNotificationSettings(context) },
                         )
-                        if (Build.VERSION.SDK_INT >= 36) {
+                        if (uiState.courseChannelDemoted) {
+                            PermissionGuideRow(
+                                label = "课程通知被折叠（重要度过低）",
+                                summary = "请将「上课提醒」渠道调整为「重要/允许横幅与锁屏显示」",
+                                actionText = "去修复",
+                                onClick = {
+                                    NotificationDeliveryGuard.openChannelNotificationSettings(
+                                        context,
+                                        NotificationChannels.COURSE_REMINDER,
+                                    )
+                                },
+                            )
+                        }
+                        if (Build.VERSION.SDK_INT >= 36 && !romInfo.isContainerEnvironment) {
                             PermissionStatusRow(
-                                label = "实况/实时通知",
+                                label = romInfo.liveNotificationFeatureName,
                                 granted = uiState.promotedNotificationStatus,
                                 onRequest = { NotificationDeliveryGuard.openPromotedNotificationSettings(context) },
                                 onOpenSettings = { NotificationDeliveryGuard.openPromotedNotificationSettings(context) },
@@ -547,17 +605,40 @@ fun NotificationSettingsScreen(
                             label = "后台无限制（电池优化）",
                             granted = uiState.batteryOptimizationIgnored,
                             grantedText = "已允许后台运行",
-                            deniedText = "受系统省电限制，可能延迟公告巡检",
+                            deniedText = romInfo.batteryGuideHint,
                             requestActionText = "去设置",
-                            onRequest = { NotificationDeliveryGuard.openBatteryOptimizationSettings(context) },
+                            onRequest = {
+                                val target = NotificationDeliveryGuard.openBatteryOptimizationSettings(context)
+                                if (target == SettingsLaunchTarget.APP_DETAILS_FALLBACK) {
+                                    ToastManager.show("请按路径操作：${romInfo.batteryGuideHint}")
+                                }
+                            },
                             onOpenSettings = { NotificationDeliveryGuard.openBatteryOptimizationSettings(context) },
                         )
-                        PermissionGuideRow(
-                            label = "开机自启动",
-                            summary = "重启设备后自动恢复课程提醒与后台巡检",
-                            actionText = "去设置",
-                            onClick = { NotificationDeliveryGuard.openAutoStartSettings(context) },
-                        )
+                        if (!romInfo.isContainerEnvironment) {
+                            PermissionGuideRow(
+                                label = "开机自启动",
+                                summary = romInfo.autoStartGuideHint,
+                                actionText = "去设置",
+                                onClick = {
+                                    val target = NotificationDeliveryGuard.openAutoStartSettings(context)
+                                    if (target == SettingsLaunchTarget.APP_DETAILS_FALLBACK) {
+                                        ToastManager.show("请按路径操作：${romInfo.autoStartGuideHint}")
+                                    }
+                                },
+                            )
+                        }
+                        if (romInfo.type == RomType.HYPER_OS ||
+                            romInfo.type == RomType.MIUI ||
+                            romInfo.type == RomType.ORIGIN_OS
+                        ) {
+                            PermissionGuideRow(
+                                label = "锁屏显示与悬浮提醒",
+                                summary = "确保锁屏与桌面状态可正常弹出课前提醒横幅",
+                                actionText = "去检查",
+                                onClick = { NotificationDeliveryGuard.openOemPermissionSettings(context) },
+                            )
+                        }
                     }
                 }
             }

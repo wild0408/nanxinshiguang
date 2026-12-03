@@ -30,6 +30,9 @@ object NotificationIds {
     /** 课程通知：Live Update 定时刷新闹钟 */
     const val ALARM_COURSE_REFRESH = 59002
 
+    /** 桌面小组件：跨日零点保活刷新闹钟（防止国产 ROM 夜间冻结导致早起停在昨天） */
+    const val ALARM_WIDGET_MIDNIGHT = 59010
+
     // --- PendingIntent requestCode ---
     /** 课程通知「关闭」按钮广播 */
     const val PI_COURSE_DISMISS = 59003

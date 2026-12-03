@@ -57,20 +57,24 @@ fun MainTabScaffold(
         topBarHeight: Dp,
     ) -> Unit,
 ) {
+    val windowMetrics = rememberAdaptiveWindowMetrics()
+    val effectiveCollapsedOnly = collapsedOnly || windowMetrics.preferCollapsedTopBar
     val scrollBehavior = rememberSharedScrollBehavior()
-    if (collapsedOnly) {
-        LaunchedEffect(scrollBehavior) {
+    LaunchedEffect(scrollBehavior, effectiveCollapsedOnly) {
+        if (effectiveCollapsedOnly) {
             scrollBehavior.collapseImmediately()
+        } else {
+            scrollBehavior.state.heightOffset = 0f
         }
     }
 
     val surfaceColor = NexioTheme.colorScheme.surface
     val pageOverScroll = remember { OverScrollState() }
-    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val statusBarTop = rememberTopSystemBarInset()
     val bottomBarReserve = appBottomBarHeight() + 24.dp
     // CollapsibleTopAppBar.contentPadding 上报的是不含状态栏高度的栏体高度，
     // 因此总顶部避让必须叠加 statusBarTop。
-    var measuredBarHeight by remember { mutableStateOf(if (collapsedOnly) 56.dp else 108.dp) }
+    var measuredBarHeight by remember { mutableStateOf(if (effectiveCollapsedOnly) 56.dp else 108.dp) }
     val totalTopInset = statusBarTop + measuredBarHeight
 
     CompositionLocalProvider(LocalOverScrollState provides pageOverScroll) {
@@ -111,13 +115,13 @@ fun MainTabScaffold(
                     )
                 }
 
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    ProgressiveBlurTopBar(backdrop = contentBackdrop) {
-                        CollapsibleTopAppBar(
-                            title = title,
-                            largeTitle = title,
-                            showLargeTitle = showLargeTitle ?: if (collapsedOnly) false else null,
-                            showSmallTitle = if (collapsedOnly) true else null,
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        ProgressiveBlurTopBar(backdrop = contentBackdrop) {
+                            CollapsibleTopAppBar(
+                                title = title,
+                                largeTitle = title,
+                                showLargeTitle = showLargeTitle ?: if (effectiveCollapsedOnly) false else null,
+                                showSmallTitle = if (effectiveCollapsedOnly) true else null,
                             scrollBehavior = scrollBehavior,
                             materialState = material,
                             contentPadding = { h -> measuredBarHeight = h },

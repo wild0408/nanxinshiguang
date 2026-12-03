@@ -4,7 +4,6 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlarmManager
 import android.app.NotificationManager
-import android.content.ComponentName
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -16,6 +15,10 @@ import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
+import com.wild0408.nanxinshiguang.platform.oem.OemSettingsNavigator
+import com.wild0408.nanxinshiguang.platform.oem.RomDetector
+import com.wild0408.nanxinshiguang.platform.oem.RomInfo
+import com.wild0408.nanxinshiguang.platform.oem.SettingsLaunchTarget
 
 /**
  * 通知投递前置检查结果。
@@ -126,17 +129,24 @@ object NotificationDeliveryGuard {
     }
 
     /**
+     * 检测课程提醒渠道是否被厂商系统降级为低重要度或关闭（例如折叠到「不重要通知」）。
+     */
+    fun isCourseChannelDemoted(context: Context): Boolean {
+        val nm = context.getSystemService<NotificationManager>() ?: return false
+        val channel = nm.getNotificationChannel(NotificationChannels.COURSE_REMINDER) ?: return false
+        return channel.importance in NotificationManager.IMPORTANCE_MIN..NotificationManager.IMPORTANCE_LOW
+    }
+
+    /**
+     * 获取当前设备的 ROM 识别信息。
+     */
+    fun currentRom(): RomInfo = RomDetector.current()
+
+    /**
      * Android 16+ 优先直达实况/实时通知权限页，不支持时无缝回退至应用通知设置页。
      */
-    fun openPromotedNotificationSettings(context: Context) {
-        if (Build.VERSION.SDK_INT >= 36) {
-            val promotedIntent = Intent("android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS")
-                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            val launched = runCatching { context.startActivity(promotedIntent) }.isSuccess
-            if (launched) return
-        }
-        openAppNotificationSettings(context)
+    fun openPromotedNotificationSettings(context: Context): SettingsLaunchTarget {
+        return OemSettingsNavigator.openPromotedNotificationSettings(context)
     }
 
     fun openExactAlarmSettings(context: Context) {
@@ -150,7 +160,7 @@ object NotificationDeliveryGuard {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         runCatching { context.startActivity(intent) }.onFailure {
-            openAppDetailsSettings(context)
+            OemSettingsNavigator.openAppDetailsSettings(context)
         }
     }
 
@@ -158,71 +168,35 @@ object NotificationDeliveryGuard {
         val intent = Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { context.startActivity(intent) }.onFailure {
-            openAppDetailsSettings(context)
+            OemSettingsNavigator.openAppDetailsSettings(context)
         }
     }
 
     /**
-     * 保守跳转系统电池优化/后台省电设置页（不申请 REQUEST_IGNORE_BATTERY_OPTIMIZATIONS 权限）。
-     * 优先尝试 HyperOS/MIUI 省电策略页，其次标准系统电池优化列表页，最终回退至应用详情页。
+     * 按当前识别的厂商系统（HyperOS / ColorOS / OriginOS / HarmonyOS / MagicOS / AOSP）
+     * 优先直达对应后台省电白名单页，失败依次回退标准系统电池优化页与应用详情页。
      */
-    fun openBatteryOptimizationSettings(context: Context) {
-        val appLabel = runCatching {
-            context.applicationInfo.loadLabel(context.packageManager).toString()
-        }.getOrDefault(context.packageName)
-
-        val candidates = listOf(
-            Intent().apply {
-                component = ComponentName(
-                    "com.miui.powerkeeper",
-                    "com.miui.powerkeeper.ui.HiddenAppsConfigActivity",
-                )
-                putExtra("package_name", context.packageName)
-                putExtra("package_label", appLabel)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            },
-            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
-        for (intent in candidates) {
-            if (runCatching { context.startActivity(intent) }.isSuccess) return
-        }
-        openAppDetailsSettings(context)
+    fun openBatteryOptimizationSettings(context: Context): SettingsLaunchTarget {
+        return OemSettingsNavigator.openBatteryOptimizationSettings(context)
     }
 
     /**
      * 引导前往国产系统自启动管理页（用于保证重启后恢复闹钟与后台公告巡检），
      * 不支持的机型自动回退至系统应用详情页。
      */
-    fun openAutoStartSettings(context: Context) {
-        val candidates = listOf(
-            // HyperOS / MIUI
-            ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
-            // ColorOS / Realme UI / OnePlus
-            ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
-            ComponentName("com.oplus.safecenter", "com.oplus.safecenter.permission.startup.StartupAppListActivity"),
-            // OriginOS / FuntouchOS
-            ComponentName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"),
-            ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
-            // Honor / EMUI
-            ComponentName("com.hihonor.systemmanager", "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
-            ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
-        )
-        for (component in candidates) {
-            val intent = Intent().apply {
-                this.component = component
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            if (runCatching { context.startActivity(intent) }.isSuccess) return
-        }
-        openAppDetailsSettings(context)
+    fun openAutoStartSettings(context: Context): SettingsLaunchTarget {
+        return OemSettingsNavigator.openAutoStartSettings(context)
+    }
+
+    /**
+     * 引导前往厂商应用权限详情页（如小米锁屏显示 / 后台弹出、vivo 悬浮与锁屏通知）。
+     */
+    fun openOemPermissionSettings(context: Context): SettingsLaunchTarget {
+        return OemSettingsNavigator.openOemAppPermissionSettings(context)
     }
 
     private fun openAppDetailsSettings(context: Context) {
-        val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-            .setData(Uri.fromParts("package", context.packageName, null))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching { context.startActivity(fallback) }
+        OemSettingsNavigator.openAppDetailsSettings(context)
     }
 
     private tailrec fun Context.findActivity(): Activity? = when (this) {

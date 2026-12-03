@@ -762,4 +762,14 @@
     <string name="nexio_predictive_back">预测性返回手势</string>
     <string name="nexio_predictive_back_summary">二级页与弹层跟随系统返回手势</string>
     <string name="nexio_haptic_feedback">交互触感反馈</string>
+    <string name="shortcut_today_short">今日课表</string>
+    <string name="shortcut_today_long">查看今日课表</string>
+    <string name="shortcut_electricity_short">宿舍电费</string>
+    <string name="shortcut_electricity_long">查看宿舍电费</string>
+    <string name="shortcut_campus_card_short">校园一卡通</string>
+    <string name="shortcut_campus_card_long">打开校园一卡通</string>
+    <string name="shortcut_qr_scan_short">门户扫码</string>
+    <string name="shortcut_qr_scan_long">统一门户电脑端扫码</string>
+    <string name="tile_next_course_label">下一节课</string>
+    <string name="tile_class_dnd_label">上课勿扰</string>
 </resources>

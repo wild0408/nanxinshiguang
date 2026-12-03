@@ -248,17 +248,65 @@ class CourseTableConversionViewModel(
      */
     fun handleFileImport(tableId: String, source: BufferedSource) {
         viewModelScope.launch {
+            handleJsonTextImportInternal(tableId) { source.readUtf8() }
+        }
+    }
+
+    /**
+     * 处理外部应用（QQ/微信/文件管理）直接传入的课表 JSON 文本导入
+     */
+    fun handleRawJsonImport(tableId: String, jsonString: String) {
+        viewModelScope.launch {
+            handleJsonTextImportInternal(tableId) { jsonString }
+        }
+    }
+
+    private suspend fun handleJsonTextImportInternal(
+        tableId: String,
+        readJson: () -> String,
+    ) {
+        _uiState.value = _uiState.value.copy(isLoading = true)
+        try {
+            val jsonString = readJson()
+            val importModel = CourseImportExport.json.decodeFromString<CourseImportExport.CourseTableImportModel>(jsonString)
+            courseConversionRepository.importCourseTableFromJson(tableId, importModel)
+
+            val message = AppStrings.get(R.string.toast_import_success)
+            _events.send(ConversionEvent.ShowMessage(message))
+        } catch (_: Exception) {
+            val message = AppStrings.get(R.string.error_import_failed)
+            _events.send(ConversionEvent.ShowMessage(message))
+        } finally {
+            _uiState.value = _uiState.value.copy(isLoading = false)
+        }
+    }
+
+    /**
+     * 一键生成当前课表 JSON 并通过系统分享面板发送（兼容小米/OPPO/vivo 互传与华为分享）
+     */
+    fun onShareCurrentScheduleJson(onReadyToShare: (fileName: String, jsonContent: String) -> Unit) {
+        viewModelScope.launch {
+            val tableId = _uiState.value.currentCourseTableId.ifBlank {
+                _uiState.value.courseTables.firstOrNull()?.id.orEmpty()
+            }
+            if (tableId.isBlank()) {
+                _events.send(ConversionEvent.ShowMessage(AppStrings.get(R.string.error_export_table_not_found)))
+                return@launch
+            }
             _uiState.value = _uiState.value.copy(isLoading = true)
             try {
-                val jsonString = source.readUtf8()
-                val importModel = CourseImportExport.json.decodeFromString<CourseImportExport.CourseTableImportModel>(jsonString)
-                courseConversionRepository.importCourseTableFromJson(tableId, importModel)
-
-                val message = AppStrings.get(R.string.toast_import_success)
-                _events.send(ConversionEvent.ShowMessage(message))
-            } catch (_: Exception) {
-                val message = AppStrings.get(R.string.error_import_failed)
-                _events.send(ConversionEvent.ShowMessage(message))
+                val jsonModel = courseConversionRepository.exportCourseTableToJson(tableId)
+                if (jsonModel != null) {
+                    val jsonString = CourseImportExport.json.encodeToString(
+                        CourseImportExport.CourseTableExportModel.serializer(),
+                        jsonModel,
+                    )
+                    onReadyToShare("nanxinshiguang_schedule.json", jsonString)
+                } else {
+                    _events.send(ConversionEvent.ShowMessage(AppStrings.get(R.string.error_export_table_not_found)))
+                }
+            } catch (e: Exception) {
+                _events.send(ConversionEvent.ShowMessage(AppStrings.get(R.string.error_export_failed, e.message.orEmpty())))
             } finally {
                 _uiState.value = _uiState.value.copy(isLoading = false)
             }
@@ -274,7 +322,8 @@ class CourseTableConversionViewModel(
             try {
                 val success = courseConversionRepository.syncCurrentTableToSystemCalendar()
                 val message = if (success) {
-                    AppStrings.get(R.string.toast_sync_calendar_success)
+                    val romHint = com.wild0408.nanxinshiguang.platform.oem.RomDetector.current().calendarSyncHint
+                    "${AppStrings.get(R.string.toast_sync_calendar_success)}：$romHint"
                 } else {
                     AppStrings.get(R.string.error_sync_calendar_failed)
                 }

@@ -117,7 +117,18 @@ object BulletinNotificationRenderer {
                 .setStyle(inbox)
         }
 
-        manager.notify(NotificationIds.BULLETIN_SUMMARY, builder.build())
+        val notification = builder
+            .setNumber(newItems.size)
+            .build()
+        com.wild0408.nanxinshiguang.platform.oem.OemLauncherBadgeManager.applyToNotification(
+            notification = notification,
+            count = newItems.size,
+        )
+        manager.notify(NotificationIds.BULLETIN_SUMMARY, notification)
+        com.wild0408.nanxinshiguang.platform.oem.OemLauncherBadgeManager.updateBadgeCount(
+            context = context,
+            count = newItems.size,
+        )
         return NotificationDeliveryStatus.READY
     }
 

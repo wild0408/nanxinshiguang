@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 桌面小组件卡片圆角（Android 8-11 兜底值；Android 12+ 在 values-v31 中动态跟随系统圆角） -->
+    <dimen name="widget_background_radius">20dp</dimen>
+</resources>

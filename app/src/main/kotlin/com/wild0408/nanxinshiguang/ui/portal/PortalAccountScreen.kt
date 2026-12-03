@@ -85,6 +85,20 @@ fun PortalAccountScreen(
     var showImportPasswordDialog by remember { mutableStateOf(false) }
     var pendingExportBytes by remember { mutableStateOf<ByteArray?>(null) }
     var pendingImportBytes by remember { mutableStateOf<ByteArray?>(null) }
+    val incomingPortalKey by com.wild0408.nanxinshiguang.platform.oem.ExternalFileImportBus
+        .pendingPortalKeyBytes
+        .collectAsStateWithLifecycle()
+
+    androidx.compose.runtime.LaunchedEffect(incomingPortalKey) {
+        if (incomingPortalKey != null) {
+            val bytes = com.wild0408.nanxinshiguang.platform.oem.ExternalFileImportBus.consumePortalKeyBytes()
+            if (bytes != null) {
+                pendingImportBytes = bytes
+                showImportPasswordDialog = true
+                ToastManager.show("已接收外部密钥文件，请输入导出密码完成导入")
+            }
+        }
+    }
 
     val exportFileLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),

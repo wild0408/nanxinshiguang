@@ -1,6 +1,7 @@
 package com.wild0408.nanxinshiguang.widget
 
 import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.Context
 import android.os.Build
@@ -94,8 +95,40 @@ suspend fun updateAllWidgets(context: Context) {
         updateSingleType(context, appWidgetManager, CompactNativeProvider::class.java, snapshot)
         updateSingleType(context, appWidgetManager, DoubleDaysNativeProvider::class.java, snapshot)
         updateSingleType(context, appWidgetManager, ListVerticalNativeProvider::class.java, snapshot)
+        updateGeneratedWidgetPreviews(context, appWidgetManager, snapshot)
     } catch (e: Exception) {
         Log.e(TAG, "课表小组件统一更新异常", e)
+    }
+}
+
+/**
+ * Android 15+（API 35+）向系统小组件选择器推送真实课表动态预览，
+ * 让 HyperOS / ColorOS / OriginOS / AOSP 添加卡片列表直接展示用户当前真实课表。
+ */
+private fun updateGeneratedWidgetPreviews(
+    context: Context,
+    appWidgetManager: AppWidgetManager,
+    snapshot: WidgetSnapshot,
+) {
+    if (Build.VERSION.SDK_INT < 35) return
+    runCatching {
+        appWidgetManager.setWidgetPreview(
+            ComponentName(context, TinyNativeProvider::class.java),
+            AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN,
+            TinyNativeRenderer.render(context, snapshot),
+        )
+        appWidgetManager.setWidgetPreview(
+            ComponentName(context, CompactNativeProvider::class.java),
+            AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN,
+            CompactNativeRenderer.render(context, snapshot, 3),
+        )
+        appWidgetManager.setWidgetPreview(
+            ComponentName(context, DoubleDaysNativeProvider::class.java),
+            AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN,
+            DoubleDaysNativeRenderer.render(context, snapshot, 3),
+        )
+    }.onFailure {
+        Log.d(TAG, "更新系统动态小组件预览跳过: ${it.message}")
     }
 }
 

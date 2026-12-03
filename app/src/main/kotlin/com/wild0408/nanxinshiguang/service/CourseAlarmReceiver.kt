@@ -64,6 +64,44 @@ class CourseAlarmReceiver : BroadcastReceiver(), KoinComponent {
         private const val TAG = "CourseAlarmReceiver"
         private const val REFRESH_INTERVAL_MS = 60_000L
 
+        /** 内存中缓存当前正在展示的课程提醒载荷，便于回前台/亮屏时立刻校准进度条与倒计时 */
+        @Volatile
+        private var activeCoursePayload: CourseReminderPayload? = null
+
+        /**
+         * 若当前存在尚未下课的活跃课程实况通知，立即静默校准其剩余分钟与进度条并续排下次刷新。
+         * 用于弥补国产 ROM 锁屏休眠对齐导致的 1~2 分钟显示滞后。
+         */
+        fun reconcileActiveLiveNotification(context: Context) {
+            if (Build.VERSION.SDK_INT < 36) return
+            val payload = activeCoursePayload ?: return
+            if (payload.isCompatMode) return
+            val appContext = context.applicationContext
+            val nowMillis = System.currentTimeMillis()
+            if (payload.endEpochMillis > 0L && nowMillis >= payload.endEpochMillis) {
+                cancelActiveCourseNotification(appContext)
+                return
+            }
+            val nm = appContext.getSystemService<NotificationManager>() ?: return
+            val stillShowing = runCatching {
+                nm.activeNotifications.any { it.id == NotificationIds.COURSE_ACTIVE }
+            }.getOrDefault(false)
+            if (!stillShowing) {
+                activeCoursePayload = null
+                cancelLifecycleAlarms(appContext)
+                return
+            }
+            val status = NotificationDeliveryGuard.checkChannelDelivery(appContext, NotificationChannels.COURSE_REMINDER)
+            if (status != NotificationDeliveryStatus.READY) return
+            val notification = CourseNotificationRenderer.build(
+                context = appContext,
+                payload = payload,
+                nowMillis = nowMillis,
+                isSilentUpdate = true,
+            )
+            nm.notify(NotificationIds.COURSE_ACTIVE, notification)
+        }
+
         fun toggleMode(context: Context, enableMode: Boolean, modeType: AutoControlMode) {
             val audioManager = context.getSystemService<AudioManager>()
             val notificationManager = context.getSystemService<NotificationManager>()
@@ -87,6 +125,7 @@ class CourseAlarmReceiver : BroadcastReceiver(), KoinComponent {
          * 取消当前活跃课程通知以及后续所有刷新/下课取消闹钟，确保关闭后不再复活。
          */
         fun cancelActiveCourseNotification(context: Context) {
+            activeCoursePayload = null
             context.getSystemService<NotificationManager>()?.cancel(NotificationIds.COURSE_ACTIVE)
             cancelLifecycleAlarms(context)
         }
@@ -217,6 +256,7 @@ class CourseAlarmReceiver : BroadcastReceiver(), KoinComponent {
             isSilentUpdate = isSilentUpdate,
         )
         nm.notify(NotificationIds.COURSE_ACTIVE, notification)
+        activeCoursePayload = if (!payload.isCompatMode) payload else null
         return true
     }
 

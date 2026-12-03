@@ -51,9 +51,11 @@ data class NotificationSettingsUiState(
     val notificationStatus: Boolean = false,
     val promotedNotificationStatus: Boolean = false,
     val batteryOptimizationIgnored: Boolean = false,
+    val courseChannelDemoted: Boolean = false,
     val autoModeEnabled: Boolean = false,
     val autoControlMode: AutoControlMode = AutoControlMode.DND,
     val compatWearableSync: Boolean = false,
+    val highPriorityAlarmEnabled: Boolean = false,
     val bulletinNotifyEnabled: Boolean = false,
     val bulletinRuleCount: Int = 0,
     val activeDialog: NotificationDialogType = NotificationDialogType.None
@@ -90,7 +92,8 @@ class NotificationSettingsViewModel(
                     skippedDates = settings.skippedDates,
                     autoModeEnabled = settings.autoModeEnabled,
                     autoControlMode = settings.autoControlMode,
-                    compatWearableSync = settings.compatWearableSync
+                    compatWearableSync = settings.compatWearableSync,
+                    highPriorityAlarmEnabled = settings.highPriorityAlarmEnabled,
                 )
             }
         }
@@ -154,6 +157,25 @@ class NotificationSettingsViewModel(
      */
     fun updateBatteryOptimizationStatus(ignored: Boolean) {
         _uiState.value = _uiState.value.copy(batteryOptimizationIgnored = ignored)
+    }
+
+    /**
+     * 更新课程提醒通道是否被国产系统降级折叠的状态
+     */
+    fun updateCourseChannelDemoted(demoted: Boolean) {
+        _uiState.value = _uiState.value.copy(courseChannelDemoted = demoted)
+    }
+
+    /**
+     * 更新高优先级准时提醒（AlarmClock 调度）开关状态
+     */
+    fun updateHighPriorityAlarmEnabled(isEnabled: Boolean) {
+        viewModelScope.launch {
+            val currentSettings = appSettingsRepository.getAppSettings().first()
+            appSettingsRepository.insertOrUpdateAppSettings(
+                currentSettings.copy(highPriorityAlarmEnabled = isEnabled),
+            )
+        }
     }
 
     /**

@@ -8,6 +8,7 @@ import android.os.Build
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.wild0408.nanxinshiguang.MainActivity
 import com.wild0408.nanxinshiguang.data.repository.AppSettingsRepository
 import com.wild0408.nanxinshiguang.data.repository.WidgetRepository
 import com.wild0408.nanxinshiguang.service.notification.NotificationIds
@@ -84,6 +85,7 @@ class CourseNotificationWorker(
                         endTime = course.endTime,
                         startEpochMillis = startDT.atZone(zoneId).toInstant().toEpochMilli(),
                         endEpochMillis = endDT.atZone(zoneId).toInstant().toEpochMilli(),
+                        useAlarmClock = appSettings.highPriorityAlarmEnabled,
                     )
                 }
             }
@@ -106,6 +108,7 @@ class CourseNotificationWorker(
         endTime: String,
         startEpochMillis: Long,
         endEpochMillis: Long,
+        useAlarmClock: Boolean,
     ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
             Log.w(TAG, "缺少精确闹钟权限，无法设置提醒")
@@ -132,7 +135,22 @@ class CourseNotificationWorker(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent)
+        if (useAlarmClock) {
+            val showIntent = PendingIntent.getActivity(
+                applicationContext,
+                requestCode,
+                Intent(applicationContext, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            alarmManager.setAlarmClock(
+                AlarmManager.AlarmClockInfo(triggerTime, showIntent),
+                pendingIntent,
+            )
+        } else {
+            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent)
+        }
     }
 
     /**

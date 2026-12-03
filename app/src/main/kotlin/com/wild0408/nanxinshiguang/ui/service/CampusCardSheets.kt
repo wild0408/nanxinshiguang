@@ -1145,8 +1145,12 @@ private fun DetailRow(
 }
 
 private fun copyTextToClipboard(context: Context, label: String, text: String, toast: String) {
-    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-    cm.setPrimaryClip(ClipData.newPlainText(label, text))
+    com.wild0408.nanxinshiguang.platform.oem.SystemShareAndClipboard.copyText(
+        context = context,
+        label = label,
+        text = text,
+        sensitive = true,
+    )
     ToastManager.show(toast)
 }
 
