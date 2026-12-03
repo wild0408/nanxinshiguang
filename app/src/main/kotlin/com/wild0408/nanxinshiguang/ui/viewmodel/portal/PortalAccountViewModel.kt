@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.data.repository.PortalBindingState
 import com.wild0408.nanxinshiguang.data.repository.PortalCredentialRepository
 import com.wild0408.nanxinshiguang.data.repository.AcademicSummaryRepository
+import com.wild0408.nanxinshiguang.data.repository.CampusCardRepository
 import com.wild0408.nanxinshiguang.data.portal.PortalCredentialImportResult
 import com.wild0408.nanxinshiguang.data.portal.PortalCredentialTransfer
 import com.wild0408.nanxinshiguang.data.portal.PortalLoginResult
@@ -24,6 +25,7 @@ import org.koin.core.annotation.KoinViewModel
 class PortalAccountViewModel(
     private val repository: PortalCredentialRepository,
     private val academicSummaryRepository: AcademicSummaryRepository,
+    private val campusCardRepository: CampusCardRepository,
     private val portalSession: PortalSession,
     private val credentialTransfer: PortalCredentialTransfer,
 ) : ViewModel() {
@@ -55,6 +57,7 @@ class PortalAccountViewModel(
         viewModelScope.launch {
             repository.clear()
             academicSummaryRepository.clear()
+            campusCardRepository.clear()
         }
     }
 
@@ -107,6 +110,7 @@ class PortalAccountViewModel(
             }
             if (result is PortalCredentialImportResult.Success) {
                 academicSummaryRepository.clear()
+                campusCardRepository.clear()
                 repository.save(result.bundle)
                 result.profile?.let { repository.saveProfile(it) }
             }

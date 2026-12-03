@@ -17,6 +17,8 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.Parameters
 import io.ktor.http.Url
 import io.ktor.http.contentType
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -34,6 +36,7 @@ import kotlinx.serialization.json.put
 import java.security.cert.X509Certificate
 import java.util.Locale
 import javax.net.ssl.X509TrustManager
+import kotlin.math.roundToLong
 
 /**
  * Token 失效或未授权异常，供 Repository 触发一次静默 CAS 刷新重试。
@@ -209,8 +212,11 @@ class CampusCardApi(
             }
         }
 
-        val expenseMap = fetchSeries(2)
-        val incomeMap = fetchSeries(1)
+        val (expenseMap, incomeMap) = coroutineScope {
+            val expenseDeferred = async { fetchSeries(2) }
+            val incomeDeferred = async { fetchSeries(1) }
+            expenseDeferred.await() to incomeDeferred.await()
+        }
         val allKeys = (expenseMap.keys + incomeMap.keys).sorted()
         return allKeys.map { key ->
             val label = when {
@@ -331,9 +337,9 @@ class CampusCardApi(
         val body = buildJsonObject {
             put("account", account)
             put("acctype", accType)
-            put("daycostlimit", (dayCostLimitYuan * 100).toLong())
-            put("singlelimit", (singleLimitYuan * 100).toLong())
-            put("nonpwdlimit", (nonPwdLimitYuan * 100).toLong())
+            put("daycostlimit", yuanToFen(dayCostLimitYuan))
+            put("singlelimit", yuanToFen(singleLimitYuan))
+            put("nonpwdlimit", yuanToFen(nonPwdLimitYuan))
         }
         val resp = client.post("$BASE/berserker-app/ykt/tsm/payLimiteModify") {
             applyIcardHeaders(token)
@@ -368,7 +374,7 @@ class CampusCardApi(
             ?.mapNotNull { it.trim().toDoubleOrNull() }
             ?.filter { it > 0.0 }
             ?.takeIf { it.isNotEmpty() }
-            ?: listOf(20.0, 50.0, 100.0, 200.0)
+            ?: listOf(10.0, 50.0, 100.0)
         val flag = fee?.stringField("flag").orEmpty()
         val flag7 = flag.getOrNull(7)
         val viewFlag = obj.stringField("view") ?: "choose"
@@ -447,27 +453,7 @@ class CampusCardApi(
         if (obj.intField("code") != 200) {
             error(obj.stringField("msg", "message") ?: "宿舍电控信息查询失败")
         }
-        val mapObj = obj["map"] as? JsonObject ?: error("电控信息为空")
-        val dataObj = mapObj["data"] as? JsonObject
-            ?: error(mapObj.stringField("tipinfo") ?: "未查询到该宿舍电控信息")
-        val showObj = mapObj["showData"] as? JsonObject
-        val showPairs = showObj?.entries?.mapNotNull { (k, v) ->
-            val text = (v as? JsonPrimitive)?.contentOrNull?.trim()
-            if (!text.isNullOrEmpty()) k to text else null
-        } ?: emptyList()
-        val balanceText = showPairs.firstOrNull { (k, _) ->
-            k.contains("剩余") && k.contains("电量")
-        }?.second
-
-        val mergedThirdParty = buildJsonObject {
-            dataObj.forEach { (k, v) -> put(k, v) }
-            if (customInfo.isNotBlank()) put("myCustomInfo", customInfo)
-        }
-        return ElecRoomThirdData(
-            thirdPartyJson = mergedThirdParty.toString(),
-            balanceText = balanceText,
-            showPairs = showPairs,
-        )
+        return parseElectricityRoomThirdData(obj, customInfo)
     }
 
     suspend fun createElectricityOrder(
@@ -477,11 +463,7 @@ class CampusCardApi(
         viewFlag: String = "choose",
         feeItemId: String = ELECTRICITY_FEE_ITEM_ID,
     ): String {
-        val amountStr = if (amountYuan % 1.0 == 0.0) {
-            amountYuan.toLong().toString()
-        } else {
-            String.format(Locale.US, "%.2f", amountYuan)
-        }
+        val amountStr = formatAmountYuan(amountYuan)
         val signed = IcardRequestSigner.signParams(
             mapOf(
                 "feeitemid" to feeItemId,
@@ -524,11 +506,7 @@ class CampusCardApi(
         amountYuan: Double,
         feeItemId: String = RECHARGE_FEE_ITEM_ID,
     ): String {
-        val amountStr = if (amountYuan % 1.0 == 0.0) {
-            amountYuan.toLong().toString()
-        } else {
-            String.format(Locale.US, "%.2f", amountYuan)
-        }
+        val amountStr = formatAmountYuan(amountYuan)
         val signed = IcardRequestSigner.signParams(
             mapOf(
                 "feeitemid" to feeItemId,
@@ -578,45 +556,7 @@ class CampusCardApi(
         if (obj.intField("code") != 200) {
             error(obj.stringField("msg", "message") ?: "获取收银台信息失败")
         }
-        val orderObj = obj["order"] as? JsonObject ?: error("订单信息缺失")
-        val payListArr = obj["payList"] as? JsonArray ?: JsonArray(emptyList())
-        val feeNames = (orderObj["feeitemlist"] as? JsonArray)
-            ?.mapNotNull { (it as? JsonObject)?.stringField("name") }
-            ?.distinct()
-            ?.reversed()
-            ?.joinToString("，")
-            ?.takeIf { it.isNotBlank() }
-            ?: "校园卡充值"
-
-        val methods = payListArr.mapNotNull { elem ->
-            val m = elem as? JsonObject ?: return@mapNotNull null
-            val payId = m.stringField("payid") ?: return@mapNotNull null
-            val code = m.stringField("code") ?: return@mapNotNull null
-            val baseCode = code.substringBefore('-')
-            val name = m.stringField("name") ?: code
-            val feeHint = parseHandlingFeeHint(m.stringField("expand_data"), m.stringField("noticurl"))
-            CashierPayMethod(
-                payId = payId,
-                code = code,
-                baseCode = baseCode,
-                name = name,
-                noPassword = (m.intField("nopassword") ?: 1) == 1,
-                chooseAccount = (m.stringField("chooseAccount") == "true"),
-                feeHint = feeHint,
-            )
-        }
-
-        val thirdParty = orderObj.stringField("third_party").orEmpty()
-        return CashierOrderInfo(
-            orderId = orderObj.stringField("orderid") ?: orderId,
-            feeItemId = orderObj.stringField("feeitemid").orEmpty(),
-            title = feeNames,
-            tranAmtYuan = orderObj.doubleField("tranamt") ?: 0.0,
-            status = orderObj.intField("status") ?: 0,
-            commitDate = orderObj.stringField("commitdate").orEmpty(),
-            targetAccount = thirdParty.substringBefore('-'),
-            payMethods = methods,
-        )
+        return parseCashierOrderInfo(obj, orderId, json)
     }
 
     /**
@@ -724,44 +664,7 @@ class CampusCardApi(
         }
 
         val obj = parseJsonResponse(resp)
-        val code = obj.intField("code")
-        val msg = obj.stringField("msg", "message").orEmpty()
-
-        if (code == 60035) {
-            return CashierPayResult.BankCardNotBound(
-                msg.ifBlank { "校园卡尚未绑定银行卡，请切换微信/支付宝或先绑定农行卡" },
-            )
-        }
-        if (code != 200) {
-            return CashierPayResult.Failure(msg.ifBlank { "发起支付失败 (code=$code)" })
-        }
-
-        val dataObj = obj["data"] as? JsonObject
-        val qrCodeUrl = dataObj?.stringField("qrCodeUrl")?.takeIf { it.isNotBlank() }
-        if (qrCodeUrl != null) {
-            return CashierPayResult.QrCodeRequired(
-                orderId = orderId,
-                payId = method.payId,
-                payMethodName = method.name,
-                qrCodeUrl = qrCodeUrl,
-            )
-        }
-
-        val extUrl = (dataObj?.stringField("qrFormUrl") ?: dataObj?.stringField("webUrl"))
-            ?.takeIf { it.isNotBlank() }
-        if (extUrl != null) {
-            return CashierPayResult.ExternalUrl(
-                orderId = orderId,
-                payId = method.payId,
-                url = extUrl,
-            )
-        }
-
-        return CashierPayResult.DirectSuccess(
-            orderId = orderId,
-            payId = method.payId,
-            message = msg.ifBlank { "支付已提交" },
-        )
+        return parseCashierPayResult(obj, orderId, method)
     }
 
     /**
@@ -806,74 +709,211 @@ class CampusCardApi(
 
     // ==================== 解析辅助 ====================
 
-    private fun parseCardAccount(obj: JsonObject): CampusCardAccount? {
-        val account = obj.stringField("account") ?: return null
-        val subAccs = (obj["accinfo"] as? JsonArray)?.mapNotNull { elem ->
-            val sub = elem as? JsonObject ?: return@mapNotNull null
-            CampusCardSubAccount(
-                type = sub.stringField("type") ?: return@mapNotNull null,
-                name = sub.stringField("name") ?: "电子账户",
-                balanceFen = sub.longField("balance") ?: 0L,
-                dayCostAmtFen = sub.longField("daycostamt") ?: 0L,
-                dayCostLimitFen = sub.longField("daycostlimit") ?: 0L,
-                singleLimitFen = sub.longField("singlelimit") ?: 0L,
-                nonPwdLimitFen = sub.longField("nonpwdlimit") ?: 0L,
-            )
-        } ?: emptyList()
+    internal fun parseCardAccount(obj: JsonObject): CampusCardAccount? = parseCampusCardAccount(obj)
 
-        return CampusCardAccount(
-            account = account,
-            cardName = obj.stringField("cardname") ?: "校园卡",
-            dbBalanceFen = obj.longField("db_balance") ?: 0L,
-            unsettleAmountFen = obj.longField("unsettle_amount") ?: 0L,
-            elecAccAmtFen = obj.longField("elec_accamt") ?: 0L,
-            lostFlag = obj.intField("lostflag") ?: 0,
-            freezeFlag = obj.intField("freezeflag") ?: 0,
-            accStatus = obj.intField("acc_status") ?: 0,
-            bankAcc = obj.stringField("bankacc").orEmpty(),
-            phone = obj.stringField("phone").orEmpty(),
-            createDate = formatCompactDate(obj.stringField("createdate").orEmpty()),
-            subAccounts = subAccs,
+    internal fun parseBillItem(obj: JsonObject): CampusCardBillItem? = parseCampusCardBillItem(obj)
+}
+
+internal fun yuanToFen(yuan: Double): Long = (yuan * 100.0).roundToLong()
+
+internal fun formatAmountYuan(yuan: Double): String {
+    val fen = yuanToFen(yuan)
+    return if (fen % 100L == 0L) {
+        (fen / 100L).toString()
+    } else {
+        String.format(Locale.US, "%.2f", fen / 100.0)
+    }
+}
+
+internal fun parseCampusCardAccount(obj: JsonObject): CampusCardAccount? {
+    val account = obj.stringField("account") ?: return null
+    val subAccs = (obj["accinfo"] as? JsonArray)?.mapNotNull { elem ->
+        val sub = elem as? JsonObject ?: return@mapNotNull null
+        CampusCardSubAccount(
+            type = sub.stringField("type") ?: return@mapNotNull null,
+            name = sub.stringField("name") ?: "电子账户",
+            balanceFen = sub.longField("balance") ?: 0L,
+            dayCostAmtFen = sub.longField("daycostamt") ?: 0L,
+            dayCostLimitFen = sub.longField("daycostlimit") ?: 0L,
+            singleLimitFen = sub.longField("singlelimit") ?: 0L,
+            nonPwdLimitFen = sub.longField("nonpwdlimit") ?: 0L,
+        )
+    } ?: emptyList()
+
+    return CampusCardAccount(
+        account = account,
+        cardName = obj.stringField("cardname") ?: "校园卡",
+        dbBalanceFen = obj.longField("db_balance") ?: 0L,
+        unsettleAmountFen = obj.longField("unsettle_amount") ?: 0L,
+        elecAccAmtFen = obj.longField("elec_accamt") ?: 0L,
+        lostFlag = obj.intField("lostflag") ?: 0,
+        freezeFlag = obj.intField("freezeflag") ?: 0,
+        accStatus = obj.intField("acc_status") ?: 0,
+        bankAcc = obj.stringField("bankacc").orEmpty(),
+        phone = obj.stringField("phone").orEmpty(),
+        createDate = formatCompactDate(obj.stringField("createdate").orEmpty()),
+        subAccounts = subAccs,
+    )
+}
+
+internal fun parseCampusCardBillItem(obj: JsonObject): CampusCardBillItem? {
+    val orderId = obj.stringField("orderId") ?: obj.stringField("id") ?: return null
+    return CampusCardBillItem(
+        orderId = orderId,
+        resume = obj.stringField("resume") ?: obj.stringField("tranname") ?: "校园卡交易",
+        tranAmtFen = obj.longField("tranamt") ?: 0L,
+        isIncome = obj.stringField("typeFrom") == "1",
+        payName = obj.stringField("payName").orEmpty(),
+        jnDateTime = obj.stringField("jndatetimeStr").orEmpty(),
+        effectDate = obj.stringField("effectdateStr").orEmpty(),
+        remark = obj.stringField("remark").orEmpty(),
+        fromAccount = obj.stringField("fromAccount").orEmpty(),
+        toAccount = obj.stringField("toAccount").orEmpty(),
+        posCode = obj.stringField("posCode").orEmpty(),
+        cardBalanceFen = obj.longField("ebagamt") ?: obj.longField("cardBalance"),
+    )
+}
+
+internal fun parseElectricityRoomThirdData(
+    obj: JsonObject,
+    customInfo: String,
+): ElecRoomThirdData {
+    val mapObj = obj["map"] as? JsonObject ?: error("电控信息为空")
+    val dataObj = mapObj["data"] as? JsonObject
+        ?: error(mapObj.stringField("tipinfo") ?: "未查询到该宿舍电控信息")
+    val showObj = mapObj["showData"] as? JsonObject
+    val showPairs = showObj?.entries?.mapNotNull { (k, v) ->
+        val text = (v as? JsonPrimitive)?.contentOrNull?.trim()
+        if (!text.isNullOrEmpty()) k to text else null
+    } ?: emptyList()
+    val balanceText = showPairs.firstOrNull { (k, _) ->
+        k.contains("剩余") && k.contains("电量")
+    }?.second
+
+    val mergedThirdParty = buildJsonObject {
+        dataObj.forEach { (k, v) -> put(k, v) }
+        if (customInfo.isNotBlank()) put("myCustomInfo", customInfo)
+    }
+    return ElecRoomThirdData(
+        thirdPartyJson = mergedThirdParty.toString(),
+        balanceText = balanceText,
+        showPairs = showPairs,
+    )
+}
+
+internal fun parseCashierOrderInfo(
+    obj: JsonObject,
+    fallbackOrderId: String,
+    json: Json = Json { ignoreUnknownKeys = true; isLenient = true },
+): CashierOrderInfo {
+    val orderObj = obj["order"] as? JsonObject ?: error("订单信息缺失")
+    val payListArr = obj["payList"] as? JsonArray ?: JsonArray(emptyList())
+    val feeNames = (orderObj["feeitemlist"] as? JsonArray)
+        ?.mapNotNull { (it as? JsonObject)?.stringField("name") }
+        ?.distinct()
+        ?.reversed()
+        ?.joinToString("，")
+        ?.takeIf { it.isNotBlank() }
+        ?: "校园卡充值"
+
+    val methods = payListArr.mapNotNull { elem ->
+        val m = elem as? JsonObject ?: return@mapNotNull null
+        val payId = m.stringField("payid") ?: return@mapNotNull null
+        val code = m.stringField("code") ?: return@mapNotNull null
+        val baseCode = code.substringBefore('-')
+        val name = m.stringField("name") ?: code
+        val feeHint = parseHandlingFeeHint(m.stringField("expand_data"), m.stringField("noticurl"), json)
+        CashierPayMethod(
+            payId = payId,
+            code = code,
+            baseCode = baseCode,
+            name = name,
+            noPassword = (m.intField("nopassword") ?: 1) == 1,
+            chooseAccount = (m.stringField("chooseAccount") == "true"),
+            feeHint = feeHint,
         )
     }
 
-    private fun parseBillItem(obj: JsonObject): CampusCardBillItem? {
-        val orderId = obj.stringField("orderId") ?: obj.stringField("id") ?: return null
-        return CampusCardBillItem(
+    val thirdParty = orderObj.stringField("third_party").orEmpty()
+    return CashierOrderInfo(
+        orderId = orderObj.stringField("orderid") ?: fallbackOrderId,
+        feeItemId = orderObj.stringField("feeitemid").orEmpty(),
+        title = feeNames,
+        tranAmtYuan = orderObj.doubleField("tranamt") ?: 0.0,
+        status = orderObj.intField("status") ?: 0,
+        commitDate = orderObj.stringField("commitdate").orEmpty(),
+        targetAccount = thirdParty.substringBefore('-'),
+        payMethods = methods,
+    )
+}
+
+internal fun parseCashierPayResult(
+    obj: JsonObject,
+    orderId: String,
+    method: CashierPayMethod,
+): CashierPayResult {
+    val code = obj.intField("code")
+    val msg = obj.stringField("msg", "message").orEmpty()
+
+    if (code == 60035) {
+        return CashierPayResult.BankCardNotBound(
+            msg.ifBlank { "校园卡尚未绑定银行卡，请切换微信/支付宝或先绑定农行卡" },
+        )
+    }
+    if (code != 200) {
+        return CashierPayResult.Failure(msg.ifBlank { "发起支付失败 (code=$code)" })
+    }
+
+    val dataObj = obj["data"] as? JsonObject
+    val qrCodeUrl = dataObj?.stringField("qrCodeUrl")?.takeIf { it.isNotBlank() }
+    if (qrCodeUrl != null) {
+        return CashierPayResult.QrCodeRequired(
             orderId = orderId,
-            resume = obj.stringField("resume") ?: obj.stringField("tranname") ?: "校园卡交易",
-            tranAmtFen = obj.longField("tranamt") ?: 0L,
-            isIncome = obj.stringField("typeFrom") == "1",
-            payName = obj.stringField("payName").orEmpty(),
-            jnDateTime = obj.stringField("jndatetimeStr").orEmpty(),
-            effectDate = obj.stringField("effectdateStr").orEmpty(),
-            remark = obj.stringField("remark").orEmpty(),
-            fromAccount = obj.stringField("fromAccount").orEmpty(),
-            toAccount = obj.stringField("toAccount").orEmpty(),
-            posCode = obj.stringField("posCode").orEmpty(),
-            cardBalanceFen = obj.longField("ebagamt") ?: obj.longField("cardBalance"),
+            payId = method.payId,
+            payMethodName = method.name,
+            qrCodeUrl = qrCodeUrl,
         )
     }
 
-    private fun parseHandlingFeeHint(expandData: String?, noticeUrl: String?): String? {
-        for (raw in listOfNotNull(expandData, noticeUrl)) {
-            val trimmed = raw.trim()
-            if (!trimmed.startsWith("{")) continue
-            val fees = runCatching {
-                json.parseToJsonElement(trimmed).jsonObject.stringField("handlingFees")
-            }.getOrNull()
-            if (!fees.isNullOrBlank()) return "费率 $fees"
-        }
-        return null
+    val extUrl = (dataObj?.stringField("qrFormUrl") ?: dataObj?.stringField("webUrl"))
+        ?.takeIf { it.isNotBlank() }
+    if (extUrl != null) {
+        return CashierPayResult.ExternalUrl(
+            orderId = orderId,
+            payId = method.payId,
+            url = extUrl,
+        )
     }
 
-    private fun formatCompactDate(raw: String): String {
-        val digits = raw.filter(Char::isDigit)
-        return if (digits.length >= 8) {
-            "${digits.substring(0, 4)}-${digits.substring(4, 6)}-${digits.substring(6, 8)}"
-        } else {
-            raw
-        }
+    return CashierPayResult.DirectSuccess(
+        orderId = orderId,
+        payId = method.payId,
+        message = msg.ifBlank { "支付已提交" },
+    )
+}
+
+private fun parseHandlingFeeHint(
+    expandData: String?,
+    noticeUrl: String?,
+    json: Json,
+): String? {
+    for (raw in listOfNotNull(expandData, noticeUrl)) {
+        val trimmed = raw.trim()
+        if (!trimmed.startsWith("{")) continue
+        val fees = runCatching {
+            json.parseToJsonElement(trimmed).jsonObject.stringField("handlingFees")
+        }.getOrNull()
+        if (!fees.isNullOrBlank()) return "费率 $fees"
+    }
+    return null
+}
+
+private fun formatCompactDate(raw: String): String {
+    val digits = raw.filter(Char::isDigit)
+    return if (digits.length >= 8) {
+        "${digits.substring(0, 4)}-${digits.substring(4, 6)}-${digits.substring(6, 8)}"
+    } else {
+        raw
     }
 }
 
@@ -929,14 +969,9 @@ fun createCampusCardApi(): CampusCardApi {
         }
         engine { https { trustManager = icardTrustAll } }
     }
-    val noRedirectClient = HttpClient(CIO) {
+    // 复用同一 CIO 引擎，避免创建两套独立的连接池与线程池
+    val noRedirectClient = standardClient.config {
         followRedirects = false
-        install(HttpTimeout) {
-            requestTimeoutMillis = 20_000
-            connectTimeoutMillis = 12_000
-            socketTimeoutMillis = 20_000
-        }
-        engine { https { trustManager = icardTrustAll } }
     }
     return CampusCardApi(standardClient, noRedirectClient)
 }

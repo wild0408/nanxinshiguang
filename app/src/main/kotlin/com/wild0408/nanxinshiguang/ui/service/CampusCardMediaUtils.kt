@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color as AndroidColor
+import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
@@ -73,8 +74,16 @@ internal object CampusCardMediaUtils {
             ).apply { mkdirs() }
             val file = File(dir, "$fileName.png")
             FileOutputStream(file).use { out ->
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+                    error("二维码写入失败")
+                }
             }
+            MediaScannerConnection.scanFile(
+                context,
+                arrayOf(file.absolutePath),
+                arrayOf("image/png"),
+                null,
+            )
         }
     }
 }

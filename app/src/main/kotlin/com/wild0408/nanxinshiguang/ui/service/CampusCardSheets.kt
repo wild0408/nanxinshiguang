@@ -1,6 +1,7 @@
 package com.wild0408.nanxinshiguang.ui.service
 
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -28,7 +29,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +55,7 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.dropdown.DropdownEntry
 import com.haooz.nexioui.dropdown.DropdownItem
 import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.icon.extended.Refresh
 import com.haooz.nexioui.iconbutton.IconButton
@@ -66,6 +70,7 @@ import com.wild0408.nanxinshiguang.data.api.icard.CampusCardBillItem
 import com.wild0408.nanxinshiguang.data.api.icard.CampusCardSubAccount
 import com.wild0408.nanxinshiguang.data.api.icard.CashierPayMethod
 import com.wild0408.nanxinshiguang.data.api.icard.ElecLocationOption
+import com.wild0408.nanxinshiguang.data.api.icard.formatAmountYuan
 import com.wild0408.nanxinshiguang.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.ui.components.OverlayDropdownMenu
 import com.wild0408.nanxinshiguang.ui.components.ToastManager
@@ -73,6 +78,9 @@ import com.wild0408.nanxinshiguang.ui.viewmodel.service.RechargeMode
 import com.wild0408.nanxinshiguang.ui.viewmodel.service.RechargeSheetState
 import com.wild0408.nanxinshiguang.ui.viewmodel.service.RechargeStep
 import com.wild0408.nanxinshiguang.ui.viewmodel.service.SecureKeyboardDialogState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 private val CardGreen = Color(0xFF2E9E5B)
@@ -80,7 +88,10 @@ private val CardRed = Color(0xFFD93F3C)
 private val CardAmber = Color(0xFFE08A1E)
 
 @Composable
-internal fun CampusCardSheetCloseAction(onClick: () -> Unit) {
+internal fun CampusCardSheetCloseAction(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier.padding(start = 16.dp),
+) {
     val backdrop = LocalSheetContentBackdrop.current
     val material = LocalSheetTopBarMaterial.current
     if (backdrop != null) {
@@ -89,6 +100,23 @@ internal fun CampusCardSheetCloseAction(onClick: () -> Unit) {
             backdrop = backdrop,
             icon = NexioIcons.Close,
             contentDescription = "关闭",
+            backdropAlpha = material.backdropAlpha,
+            shadowAlpha = material.shadowAlpha,
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+internal fun CampusCardSheetBackAction(onClick: () -> Unit) {
+    val backdrop = LocalSheetContentBackdrop.current
+    val material = LocalSheetTopBarMaterial.current
+    if (backdrop != null) {
+        IconButton(
+            onClick = onClick,
+            backdrop = backdrop,
+            icon = NexioIcons.ChevronBackward,
+            contentDescription = "返回上一步",
             backdropAlpha = material.backdropAlpha,
             shadowAlpha = material.shadowAlpha,
             modifier = Modifier.padding(start = 16.dp),
@@ -103,6 +131,7 @@ internal fun CampusCardSheetCloseAction(onClick: () -> Unit) {
 internal fun CampusCardRechargeSheet(
     state: RechargeSheetState,
     onDismiss: () -> Unit,
+    onStepBack: () -> Unit,
     onSelectTarget: (String) -> Unit,
     onAmountChange: (String) -> Unit,
     onStartEditElecRoom: () -> Unit,
@@ -116,9 +145,11 @@ internal fun CampusCardRechargeSheet(
     onCheckPaymentNow: () -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val primary = NexioTheme.colorScheme.primary
+    val canStepBack = state.step == RechargeStep.PAY_METHOD || state.step == RechargeStep.QR_CODE
 
     val sheetTitle = when (state.step) {
         RechargeStep.AMOUNT -> if (state.mode == RechargeMode.ELECTRICITY) "宿舍电费充值" else "电子账户充值"
@@ -132,7 +163,18 @@ internal fun CampusCardRechargeSheet(
         title = sheetTitle,
         dimBackground = true,
         onDismissRequest = onDismiss,
-        startAction = { CampusCardSheetCloseAction(onDismiss) },
+        startAction = {
+            if (canStepBack) {
+                CampusCardSheetBackAction(onStepBack)
+            } else {
+                CampusCardSheetCloseAction(onDismiss)
+            }
+        },
+        endAction = if (canStepBack) {
+            { CampusCardSheetCloseAction(onDismiss, modifier = Modifier.padding(end = 16.dp)) }
+        } else {
+            null
+        },
     ) {
         Column(
             modifier = Modifier
@@ -217,29 +259,46 @@ internal fun CampusCardRechargeSheet(
                         }
                     }
 
-                    // 快捷金额档位
-                    val quickAmounts = state.feeConfig?.quickAmounts ?: listOf(20.0, 50.0, 100.0, 200.0)
+                    // 快捷金额档位（未加载完成前不渲染占位档位，避免从 4 项闪变为真实 3 项）
                     NexioText(
                         text = "充值金额（元）",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                     )
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        quickAmounts.chunked(4).forEach { row ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                row.forEach { amt ->
-                                    val amtText = if (amt % 1.0 == 0.0) amt.toLong().toString() else String.format(Locale.US, "%.2f", amt)
-                                    val selected = state.amountInput == amtText
-                                    NexioTextButton(
-                                        text = "¥$amtText",
-                                        onClick = { onAmountChange(amtText) },
-                                        primary = selected,
-                                        modifier = Modifier.weight(1f),
-                                    )
+                    if (state.feeConfig == null && state.loading) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            CircularProgressIndicator(size = 18.dp)
+                            NexioText(
+                                text = "正在加载充值档位...",
+                                fontSize = 13.sp,
+                                color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+                    } else {
+                        val quickAmounts = state.feeConfig?.quickAmounts ?: listOf(10.0, 50.0, 100.0)
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            quickAmounts.chunked(4).forEach { row ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    row.forEach { amt ->
+                                        val amtText = if (amt % 1.0 == 0.0) amt.toLong().toString() else String.format(Locale.US, "%.2f", amt)
+                                        val selected = state.amountInput == amtText
+                                        NexioTextButton(
+                                            text = "¥$amtText",
+                                            onClick = { onAmountChange(amtText) },
+                                            primary = selected,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -262,7 +321,11 @@ internal fun CampusCardRechargeSheet(
                     }
 
                     NexioTextButton(
-                        text = if (state.loading) "正在生成订单..." else "下一步：选择支付方式",
+                        text = when {
+                            state.loading && state.feeConfig == null -> "正在加载配置..."
+                            state.loading -> "正在生成订单..."
+                            else -> "下一步：选择支付方式"
+                        },
                         enabled = !state.loading,
                         primary = true,
                         onClick = onProceedToPayMethod,
@@ -417,8 +480,14 @@ internal fun CampusCardRechargeSheet(
 
                 RechargeStep.QR_CODE -> {
                     val qrUrl = state.qrCodeUrl.orEmpty()
-                    val qrBitmap = remember(qrUrl) {
-                        if (qrUrl.isNotBlank()) CampusCardMediaUtils.generateQrBitmap(qrUrl, 560) else null
+                    val qrBitmap by produceState<Bitmap?>(initialValue = null, key1 = qrUrl) {
+                        value = if (qrUrl.isNotBlank()) {
+                            withContext(Dispatchers.Default) {
+                                CampusCardMediaUtils.generateQrBitmap(qrUrl, 560)
+                            }
+                        } else {
+                            null
+                        }
                     }
                     val order = state.orderInfo
 
@@ -443,9 +512,10 @@ internal fun CampusCardRechargeSheet(
                                 .padding(14.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (qrBitmap != null) {
+                            val renderedQr = qrBitmap
+                            if (renderedQr != null) {
                                 Image(
-                                    bitmap = qrBitmap.asImageBitmap(),
+                                    bitmap = renderedQr.asImageBitmap(),
                                     contentDescription = "支付二维码",
                                     modifier = Modifier.size(200.dp),
                                     contentScale = ContentScale.Fit,
@@ -484,15 +554,17 @@ internal fun CampusCardRechargeSheet(
                             NexioTextButton(
                                 text = "保存到相册",
                                 onClick = {
-                                    if (qrBitmap != null) {
-                                        val name = "icard_pay_${order?.orderId ?: System.currentTimeMillis()}"
-                                        CampusCardMediaUtils.saveBitmapToGallery(context, qrBitmap, name)
-                                            .onSuccess {
-                                                ToastManager.show("二维码已保存到相册，可打开扫一扫付款")
-                                            }
-                                            .onFailure {
-                                                ToastManager.show(it.message ?: "保存失败")
-                                            }
+                                    val bmp = qrBitmap ?: return@NexioTextButton
+                                    val name = "icard_pay_${order?.orderId ?: System.currentTimeMillis()}"
+                                    scope.launch {
+                                        val res = withContext(Dispatchers.IO) {
+                                            CampusCardMediaUtils.saveBitmapToGallery(context, bmp, name)
+                                        }
+                                        res.onSuccess {
+                                            ToastManager.show("二维码已保存到相册，可打开扫一扫付款")
+                                        }.onFailure {
+                                            ToastManager.show(it.message ?: "保存失败")
+                                        }
                                     }
                                 },
                                 modifier = Modifier.weight(1f),
@@ -695,10 +767,25 @@ internal fun SecureNumberKeyboardSheet(
                 }
             } else {
                 val kb = state.keyboard
-                val bitmaps = remember(kb?.uuid) {
-                    kb?.keyImagesBase64?.map { CampusCardMediaUtils.decodeBase64Bitmap(it) } ?: emptyList()
+                val bitmaps by produceState<List<Bitmap?>>(initialValue = emptyList(), key1 = kb?.uuid) {
+                    value = if (kb != null) {
+                        withContext(Dispatchers.Default) {
+                            kb.keyImagesBase64.map { CampusCardMediaUtils.decodeBase64Bitmap(it) }
+                        }
+                    } else {
+                        emptyList()
+                    }
                 }
-                if (bitmaps.size >= 10) {
+                if (kb != null && bitmaps.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(210.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                } else if (bitmaps.size >= 10) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         for (row in 0 until 3) {
                             Row(
@@ -783,13 +870,13 @@ internal fun PayLimitEditSheet(
         mutableStateOf(subAccounts.firstOrNull())
     }
     var dayLimitText by remember(selectedSub) {
-        mutableStateOf(selectedSub?.dayCostLimitYuan?.toLong()?.toString() ?: "100")
+        mutableStateOf(selectedSub?.let { formatAmountYuan(it.dayCostLimitYuan) } ?: "100")
     }
     var singleLimitText by remember(selectedSub) {
-        mutableStateOf(selectedSub?.singleLimitYuan?.toLong()?.toString() ?: "50")
+        mutableStateOf(selectedSub?.let { formatAmountYuan(it.singleLimitYuan) } ?: "50")
     }
     var nonPwdLimitText by remember(selectedSub) {
-        mutableStateOf(selectedSub?.nonPwdLimitYuan?.toLong()?.toString() ?: "30")
+        mutableStateOf(selectedSub?.let { formatAmountYuan(it.nonPwdLimitYuan) } ?: "30")
     }
     var errorMsg by remember(show) { mutableStateOf<String?>(null) }
 
@@ -884,6 +971,14 @@ internal fun PayLimitEditSheet(
                         val n = nonPwdLimitText.toDoubleOrNull()
                         if (d == null || s == null || n == null || d < 0 || s < 0 || n < 0) {
                             errorMsg = "请输入有效的非负金额"
+                            return@NexioTextButton
+                        }
+                        if (d > 0 && s > d) {
+                            errorMsg = "单笔消费限额不能超过单日累计限额"
+                            return@NexioTextButton
+                        }
+                        if (s > 0 && n > s) {
+                            errorMsg = "免密支付限额不能超过单笔消费限额"
                             return@NexioTextButton
                         }
                         errorMsg = null

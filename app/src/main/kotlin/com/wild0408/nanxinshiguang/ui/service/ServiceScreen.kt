@@ -425,14 +425,15 @@ fun ServiceScreen(
 
                 // 2. 高频校园资产双栏数据卡（一卡通余额 + 寝室电费，首屏一眼可见）
                 item(key = "campus_assets_row") {
-                    val cardIsLost = cardSummary?.isLost == true
+                    val activeCardSummary = if (portalState is PortalBindingState.Bound) cardSummary else null
+                    val cardIsLost = activeCardSummary?.isLost == true
                     val cardValue = when {
-                        cardSummary != null -> "¥${String.format(Locale.US, "%.2f", cardSummary!!.elecBalanceYuan)}"
+                        activeCardSummary != null -> "¥${String.format(Locale.US, "%.2f", activeCardSummary.elecBalanceYuan)}"
                         else -> "查看余额"
                     }
                     val cardSub = when {
                         cardIsLost -> "卡片已挂失，点击处理"
-                        cardSummary?.maskedBankAcc != null -> "农行 ${cardSummary!!.maskedBankAcc} · 充值/账单"
+                        activeCardSummary?.maskedBankAcc != null -> "农行 ${activeCardSummary.maskedBankAcc} · 充值/账单"
                         else -> "余额、账单流水与原生充值"
                     }
                     val cardAccent = if (cardIsLost) AlertRed else BoundGreen
@@ -460,7 +461,7 @@ fun ServiceScreen(
                         AssetMetricCard(
                             title = "校园一卡通",
                             value = cardValue,
-                            isNumericValue = cardSummary != null,
+                            isNumericValue = activeCardSummary != null,
                             subtitle = cardSub,
                             iconRes = R.drawable.credit_card_24px,
                             accent = cardAccent,

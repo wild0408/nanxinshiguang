@@ -143,7 +143,16 @@ class CampusCardViewModel(
     private val _state = MutableStateFlow(CampusCardUiState())
     val state: StateFlow<CampusCardUiState> = _state.asStateFlow()
 
+    private var refreshJob: Job? = null
+    private var billsJob: Job? = null
+    private var statsJob: Job? = null
+    private var elecLocationJob: Job? = null
+    private var elecBalanceJob: Job? = null
+    private var keyboardJob: Job? = null
     private var qrPollJob: Job? = null
+    private var feeConfigPreloadJob: Job? = null
+    private var cachedElecAccountFeeConfig: RechargeFeeConfig? = null
+    private var cachedElectricityFeeConfig: RechargeFeeConfig? = null
     private var keyboardPurpose: KeyboardPurpose = KeyboardPurpose.UNLOST_CARD
 
     init {
@@ -167,7 +176,8 @@ class CampusCardViewModel(
     }
 
     fun refreshAll() {
-        viewModelScope.launch {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
             val studentId = repository.currentPortalStudentId()
             if (studentId.isNullOrBlank()) {
                 _state.update {
@@ -197,6 +207,7 @@ class CampusCardViewModel(
                     )
                 }
                 loadBills(reset = true)
+                preloadRechargeFeeConfigs()
                 if (_state.value.activeTab == CampusCardTab.STATS) {
                     loadStats()
                 }
@@ -220,6 +231,12 @@ class CampusCardViewModel(
         _state.update { it.copy(searchQuery = query) }
     }
 
+    fun clearSearch() {
+        if (_state.value.searchQuery.isEmpty()) return
+        _state.update { it.copy(searchQuery = "") }
+        loadBills(reset = true)
+    }
+
     fun submitSearch() {
         loadBills(reset = true)
     }
@@ -237,7 +254,12 @@ class CampusCardViewModel(
             set(Calendar.DAY_OF_MONTH, 1)
             add(Calendar.MONTH, delta)
         }
-        val nextYm = String.format(Locale.US, "%04d-%02d", cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1)
+        val nextY = cal.get(Calendar.YEAR)
+        val nextM = cal.get(Calendar.MONTH) + 1
+        val curY = currentYearInt()
+        val curM = currentMonthInt()
+        if (nextY > curY || (nextY == curY && nextM > curM)) return
+        val nextYm = String.format(Locale.US, "%04d-%02d", nextY, nextM)
         _state.update { it.copy(selectedYearMonth = nextYm, filterByMonth = true) }
         loadBills(reset = true)
     }
@@ -261,9 +283,13 @@ class CampusCardViewModel(
             null to null
         }
 
-        viewModelScope.launch {
+        if (reset) {
+            billsJob?.cancel()
+        }
+        billsJob = viewModelScope.launch {
             _state.update {
-                if (reset) it.copy(loadingBills = true) else it.copy(loadingMoreBills = true)
+                if (reset) it.copy(loadingBills = true, loadingMoreBills = false)
+                else it.copy(loadingMoreBills = true)
             }
             try {
                 val pageDeferred = async {
@@ -292,7 +318,11 @@ class CampusCardViewModel(
                 val page = pageDeferred.await()
                 val count = countDeferred?.await()
                 _state.update { state ->
-                    val merged = if (reset) page.records else (state.bills + page.records).distinctBy { it.orderId }
+                    val merged = if (reset) {
+                        page.records.distinctBy { it.orderId }
+                    } else {
+                        (state.bills + page.records).distinctBy { it.orderId }
+                    }
                     state.copy(
                         loadingBills = false,
                         loadingMoreBills = false,
@@ -325,8 +355,12 @@ class CampusCardViewModel(
 
     fun shiftStatsPeriod(delta: Int) {
         val cur = _state.value
+        val curY = currentYearInt()
+        val curM = currentMonthInt()
         if (cur.statsYearly) {
-            _state.update { it.copy(statsYear = (cur.statsYear + delta).coerceIn(2015, currentYearInt())) }
+            val nextY = (cur.statsYear + delta).coerceIn(2015, curY)
+            if (nextY == cur.statsYear) return
+            _state.update { it.copy(statsYear = nextY) }
         } else {
             val cal = Calendar.getInstance().apply {
                 set(Calendar.YEAR, cur.statsYear)
@@ -334,10 +368,13 @@ class CampusCardViewModel(
                 set(Calendar.DAY_OF_MONTH, 1)
                 add(Calendar.MONTH, delta)
             }
+            val nextY = cal.get(Calendar.YEAR)
+            val nextM = cal.get(Calendar.MONTH) + 1
+            if (nextY > curY || (nextY == curY && nextM > curM)) return
             _state.update {
                 it.copy(
-                    statsYear = cal.get(Calendar.YEAR),
-                    statsMonth = cal.get(Calendar.MONTH) + 1,
+                    statsYear = nextY,
+                    statsMonth = nextM,
                 )
             }
         }
@@ -358,7 +395,8 @@ class CampusCardViewModel(
             monthDateBounds(dateStr)
         }
 
-        viewModelScope.launch {
+        statsJob?.cancel()
+        statsJob = viewModelScope.launch {
             _state.update { it.copy(statsLoading = true) }
             try {
                 val countDeferred = async { repository.getTurnoverCount(timeFrom, timeTo) }
@@ -426,7 +464,8 @@ class CampusCardViewModel(
     }
 
     fun reloadSecureKeyboard() {
-        viewModelScope.launch {
+        keyboardJob?.cancel()
+        keyboardJob = viewModelScope.launch {
             _state.update {
                 it.copy(keyboardDialog = it.keyboardDialog.copy(loading = true, inputMapped = "", error = null))
             }
@@ -550,6 +589,28 @@ class CampusCardViewModel(
 
     // ==================== 原生充值（电子账户充值 + 宿舍电费充值） ====================
 
+    private fun preloadRechargeFeeConfigs() {
+        if (cachedElecAccountFeeConfig != null && cachedElectricityFeeConfig != null) return
+        feeConfigPreloadJob?.cancel()
+        feeConfigPreloadJob = viewModelScope.launch {
+            if (cachedElecAccountFeeConfig == null) {
+                cachedElecAccountFeeConfig = runCatching {
+                    repository.getRechargeFeeConfig(CampusCardApi.RECHARGE_FEE_ITEM_ID)
+                }.getOrNull()
+            }
+            if (cachedElectricityFeeConfig == null) {
+                cachedElectricityFeeConfig = runCatching {
+                    repository.getRechargeFeeConfig(CampusCardApi.ELECTRICITY_FEE_ITEM_ID)
+                }.getOrNull()
+            }
+        }
+    }
+
+    private fun defaultQuickAmountText(cfg: RechargeFeeConfig?): String {
+        val quick = cfg?.quickAmounts?.firstOrNull() ?: 50.0
+        return if (quick % 1.0 == 0.0) quick.toLong().toString() else String.format(Locale.US, "%.2f", quick)
+    }
+
     fun openRechargeSheet() {
         val card = _state.value.card ?: return
         // 仅保留电子账户作为充值目标（移除校园卡主账户）
@@ -562,54 +623,69 @@ class CampusCardViewModel(
             )
         }
         val defaultTarget = targets.firstOrNull { !it.isLost }?.id ?: targets.firstOrNull()?.id.orEmpty()
+        val cachedCfg = cachedElecAccountFeeConfig
         _state.update {
             it.copy(
                 rechargeSheet = RechargeSheetState(
                     visible = true,
                     mode = RechargeMode.ELEC_ACCOUNT,
                     step = RechargeStep.AMOUNT,
+                    feeConfig = cachedCfg,
                     targets = targets,
                     selectedTargetId = defaultTarget,
-                    amountInput = "50",
-                    loading = true,
+                    amountInput = defaultQuickAmountText(cachedCfg),
+                    loading = cachedCfg == null,
                 ),
             )
         }
-        viewModelScope.launch {
-            val cfg = runCatching { repository.getRechargeFeeConfig(CampusCardApi.RECHARGE_FEE_ITEM_ID) }.getOrNull()
-            _state.update { state ->
-                val quick = cfg?.quickAmounts?.firstOrNull()
-                state.copy(
-                    rechargeSheet = state.rechargeSheet.copy(
-                        loading = false,
-                        feeConfig = cfg,
-                        amountInput = quick?.let {
-                            if (it % 1.0 == 0.0) it.toLong().toString() else String.format(Locale.US, "%.2f", it)
-                        } ?: state.rechargeSheet.amountInput,
-                    ),
-                )
+        if (cachedCfg == null) {
+            viewModelScope.launch {
+                val cfg = runCatching { repository.getRechargeFeeConfig(CampusCardApi.RECHARGE_FEE_ITEM_ID) }.getOrNull()
+                if (cfg != null) cachedElecAccountFeeConfig = cfg
+                _state.update { state ->
+                    if (!state.rechargeSheet.visible || state.rechargeSheet.mode != RechargeMode.ELEC_ACCOUNT) {
+                        return@update state
+                    }
+                    state.copy(
+                        rechargeSheet = state.rechargeSheet.copy(
+                            loading = false,
+                            feeConfig = cfg,
+                            amountInput = if (cfg != null) defaultQuickAmountText(cfg) else state.rechargeSheet.amountInput,
+                        ),
+                    )
+                }
             }
         }
     }
 
     fun openElectricityRechargeSheet() {
+        val cachedCfg = cachedElectricityFeeConfig
         _state.update {
             it.copy(
                 rechargeSheet = RechargeSheetState(
                     visible = true,
                     mode = RechargeMode.ELECTRICITY,
                     step = RechargeStep.AMOUNT,
-                    amountInput = "50",
-                    loading = true,
+                    feeConfig = cachedCfg,
+                    amountInput = defaultQuickAmountText(cachedCfg),
+                    loading = cachedCfg == null,
                 ),
             )
         }
         viewModelScope.launch {
             // 只读读取电费页已绑定宿舍作为默认值，绝不修改电费页配置
-            val boundElec = runCatching { electricityRepository.configFlow.first() }.getOrNull()
-            val cfg = runCatching {
-                repository.getRechargeFeeConfig(CampusCardApi.ELECTRICITY_FEE_ITEM_ID)
-            }.getOrNull()
+            val boundElecDeferred = async { runCatching { electricityRepository.configFlow.first() }.getOrNull() }
+            val cfgDeferred = if (cachedCfg == null) {
+                async {
+                    runCatching {
+                        repository.getRechargeFeeConfig(CampusCardApi.ELECTRICITY_FEE_ITEM_ID)
+                    }.getOrNull()
+                }
+            } else {
+                null
+            }
+            val boundElec = boundElecDeferred.await()
+            val cfg = cfgDeferred?.await()?.also { cachedElectricityFeeConfig = it } ?: cachedCfg
 
             val defaultCampus = boundElec?.let { ElecLocationOption(it.campus.name, it.campus.value) }
             val defaultBuilding = boundElec?.let { ElecLocationOption(it.building.name, it.building.value) }
@@ -619,7 +695,9 @@ class CampusCardViewModel(
             }
 
             _state.update { state ->
-                val quick = cfg?.quickAmounts?.firstOrNull()
+                if (!state.rechargeSheet.visible || state.rechargeSheet.mode != RechargeMode.ELECTRICITY) {
+                    return@update state
+                }
                 state.copy(
                     rechargeSheet = state.rechargeSheet.copy(
                         loading = false,
@@ -629,9 +707,11 @@ class CampusCardViewModel(
                         elecRoom = defaultRoom,
                         elecEditingRoom = defaultRoom == null,
                         elecRoomBalanceHint = balanceHint,
-                        amountInput = quick?.let {
-                            if (it % 1.0 == 0.0) it.toLong().toString() else String.format(Locale.US, "%.2f", it)
-                        } ?: "50",
+                        amountInput = if (cachedCfg == null && cfg != null) {
+                            defaultQuickAmountText(cfg)
+                        } else {
+                            state.rechargeSheet.amountInput
+                        },
                     ),
                 )
             }
@@ -661,7 +741,8 @@ class CampusCardViewModel(
     }
 
     private fun loadElecCampuses() {
-        viewModelScope.launch {
+        elecLocationJob?.cancel()
+        elecLocationJob = viewModelScope.launch {
             _state.update {
                 it.copy(rechargeSheet = it.rechargeSheet.copy(elecLocationLoading = true, error = null))
             }
@@ -705,7 +786,8 @@ class CampusCardViewModel(
                 ),
             )
         }
-        viewModelScope.launch {
+        elecLocationJob?.cancel()
+        elecLocationJob = viewModelScope.launch {
             try {
                 val buildings = repository.getElectricityLocations(level = 1, campusId = campus.value)
                 _state.update {
@@ -745,7 +827,8 @@ class CampusCardViewModel(
                 ),
             )
         }
-        viewModelScope.launch {
+        elecLocationJob?.cancel()
+        elecLocationJob = viewModelScope.launch {
             try {
                 val rooms = repository.getElectricityLocations(
                     level = 2,
@@ -797,7 +880,8 @@ class CampusCardViewModel(
         building: ElecLocationOption,
         room: ElecLocationOption,
     ) {
-        viewModelScope.launch {
+        elecBalanceJob?.cancel()
+        elecBalanceJob = viewModelScope.launch {
             val customInfo = "${campus.name} ${building.name} ${room.name}"
             val hint = runCatching {
                 repository.getElectricityRoomThirdData(
@@ -835,6 +919,7 @@ class CampusCardViewModel(
 
     fun proceedToPayMethod() {
         val sheet = _state.value.rechargeSheet
+        if (sheet.loading) return
         val amount = sheet.amountInput.toDoubleOrNull()
         if (amount == null || amount <= 0.0) {
             _state.update { it.copy(rechargeSheet = it.rechargeSheet.copy(error = "请输入正确的充值金额")) }
@@ -927,6 +1012,7 @@ class CampusCardViewModel(
 
     fun confirmCashierPay() {
         val sheet = _state.value.rechargeSheet
+        if (sheet.loading) return
         val order = sheet.orderInfo ?: return
         val method = sheet.selectedPayMethod ?: return
         if (!method.noPassword && method.isCardOrAccount) {
@@ -966,17 +1052,27 @@ class CampusCardViewModel(
                             delay(800L)
                             repository.queryOrderStatus(orderId, result.payId)
                         }.getOrNull()
-                        val paid = status == null || status.isPaid || status.status == 0
+                        val confirmedPaid = status?.isPaid == true
+                        val isPending = status == null || status.status == 0
                         _state.update {
                             it.copy(
                                 rechargeSheet = it.rechargeSheet.copy(
                                     loading = false,
                                     step = RechargeStep.RESULT,
-                                    resultSuccess = paid,
-                                    resultTitle = if (paid) "支付成功" else "支付处理中",
-                                    resultMessage = status?.successDate?.takeIf { d -> d.isNotBlank() }
-                                        ?.let { d -> "${method.name}已受理 · $d" }
-                                        ?: "${method.name}已完成，余额将自动更新",
+                                    resultSuccess = confirmedPaid,
+                                    resultTitle = when {
+                                        confirmedPaid -> "支付成功"
+                                        isPending -> "支付处理中"
+                                        else -> "支付未确认"
+                                    },
+                                    resultMessage = when {
+                                        confirmedPaid -> status?.successDate?.takeIf { d -> d.isNotBlank() }
+                                            ?.let { d -> "${method.name}已到账 · $d" }
+                                            ?: "${method.name}已成功到账，余额将自动更新"
+                                        isPending -> "${method.name}已受理，入账可能存在短暂延迟，请稍后刷新余额或查看账单确认"
+                                        else -> status?.detail?.takeIf { d -> d.isNotBlank() }
+                                            ?: "订单状态异常（code=${status?.status}），请查看账单确认"
+                                    },
                                     resultAmountYuan = status?.actualAmtYuan ?: it.rechargeSheet.orderInfo?.tranAmtYuan,
                                 ),
                             )
@@ -1128,14 +1224,55 @@ class CampusCardViewModel(
         }
     }
 
+    fun stepBackRechargeSheet() {
+        val sheet = _state.value.rechargeSheet
+        if (sheet.loading) return
+        when (sheet.step) {
+            RechargeStep.PAY_METHOD -> {
+                val draftOrderId = sheet.orderInfo?.orderId
+                _state.update {
+                    it.copy(
+                        rechargeSheet = it.rechargeSheet.copy(
+                            step = RechargeStep.AMOUNT,
+                            orderInfo = null,
+                            selectedPayMethod = null,
+                            error = null,
+                        ),
+                    )
+                }
+                if (!draftOrderId.isNullOrBlank()) {
+                    viewModelScope.launch { repository.cancelOrder(draftOrderId) }
+                }
+            }
+
+            RechargeStep.QR_CODE -> {
+                qrPollJob?.cancel()
+                qrPollJob = null
+                _state.update {
+                    it.copy(
+                        rechargeSheet = it.rechargeSheet.copy(
+                            step = RechargeStep.PAY_METHOD,
+                            qrCodeUrl = null,
+                            qrPolling = false,
+                            error = null,
+                        ),
+                    )
+                }
+            }
+
+            else -> Unit
+        }
+    }
+
     fun dismissRechargeSheet() {
         qrPollJob?.cancel()
         qrPollJob = null
         val sheet = _state.value.rechargeSheet
-        val unpaidOrderId = if (sheet.step != RechargeStep.RESULT) sheet.orderInfo?.orderId else null
+        // 仅在尚未发起支付的收银台草稿态取消订单；进入扫码页后不再自动删单，避免误删刚支付成功的订单
+        val draftOrderId = if (sheet.step == RechargeStep.PAY_METHOD) sheet.orderInfo?.orderId else null
         _state.update { it.copy(rechargeSheet = RechargeSheetState()) }
-        if (!unpaidOrderId.isNullOrBlank()) {
-            viewModelScope.launch { repository.cancelOrder(unpaidOrderId) }
+        if (!draftOrderId.isNullOrBlank()) {
+            viewModelScope.launch { repository.cancelOrder(draftOrderId) }
         }
     }
 

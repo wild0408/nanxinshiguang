@@ -24,6 +24,7 @@ import com.wild0408.nanxinshiguang.data.api.icard.SecureNumberKeyboard
 import com.wild0408.nanxinshiguang.data.portal.PortalLoginResult
 import com.wild0408.nanxinshiguang.data.portal.PortalService
 import com.wild0408.nanxinshiguang.data.portal.PortalSession
+import com.wild0408.nanxinshiguang.tool.SecureCrypto
 import io.ktor.http.Url
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -50,9 +51,12 @@ class CampusCardRepository(
     private val api: CampusCardApi,
     private val portalCredentialRepository: PortalCredentialRepository,
     private val portalSession: PortalSession,
+    private val secureCrypto: SecureCrypto,
 ) {
     private object Keys {
-        val token = stringPreferencesKey("icard_campus_token")
+        val legacyPlainToken = stringPreferencesKey("icard_campus_token")
+        val tokenCipher = stringPreferencesKey("icard_campus_token_cipher")
+        val tokenIv = stringPreferencesKey("icard_campus_token_iv")
         val tokenStudent = stringPreferencesKey("icard_campus_token_student")
         val summaryCache = stringPreferencesKey("icard_campus_summary_cache")
     }
@@ -80,8 +84,14 @@ class CampusCardRepository(
 
         if (!forceRefresh) {
             val prefs = store.data.first()
-            val cachedToken = prefs[Keys.token]
             val cachedStudent = prefs[Keys.tokenStudent]
+            val cipher = prefs[Keys.tokenCipher]
+            val iv = prefs[Keys.tokenIv]
+            val cachedToken = if (!cipher.isNullOrBlank() && !iv.isNullOrBlank()) {
+                secureCrypto.decrypt(cipher, iv)
+            } else {
+                null
+            }
             if (!cachedToken.isNullOrBlank() && cachedStudent == studentId) {
                 return@withLock studentId to cachedToken
             }
@@ -97,9 +107,18 @@ class CampusCardRepository(
                 is PortalLoginResult.Success -> {
                     val ticket = extractCampusCardJwt(result.landingUrl)
                     if (ticket != null) {
+                        val encrypted = secureCrypto.encrypt(ticket)
                         store.edit { prefs ->
-                            prefs[Keys.token] = ticket
-                            prefs[Keys.tokenStudent] = studentId
+                            prefs.remove(Keys.legacyPlainToken)
+                            if (encrypted != null) {
+                                prefs[Keys.tokenCipher] = encrypted.encryptedData
+                                prefs[Keys.tokenIv] = encrypted.iv
+                                prefs[Keys.tokenStudent] = studentId
+                            } else {
+                                prefs.remove(Keys.tokenCipher)
+                                prefs.remove(Keys.tokenIv)
+                                prefs.remove(Keys.tokenStudent)
+                            }
                         }
                         return@withLock studentId to ticket
                     }
@@ -297,6 +316,16 @@ class CampusCardRepository(
     suspend fun cancelOrder(orderId: String) {
         runCatching {
             withValidToken { _, token -> api.deleteOrder(token, orderId) }
+        }
+    }
+
+    suspend fun clear() = authMutex.withLock {
+        store.edit { prefs ->
+            prefs.remove(Keys.legacyPlainToken)
+            prefs.remove(Keys.tokenCipher)
+            prefs.remove(Keys.tokenIv)
+            prefs.remove(Keys.tokenStudent)
+            prefs.remove(Keys.summaryCache)
         }
     }
 

@@ -4,6 +4,7 @@ import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import kotlin.random.Random
 
 /**
@@ -62,8 +63,12 @@ object IcardRequestSigner {
         return hex.toString()
     }
 
-    private fun formatTimestamp(): String =
-        SimpleDateFormat("yyyyMMddHHmmss", Locale.US).format(Date())
+    private val SHANGHAI_TZ: TimeZone = TimeZone.getTimeZone("Asia/Shanghai")
+
+    internal fun formatTimestamp(date: Date = Date()): String =
+        SimpleDateFormat("yyyyMMddHHmmss", Locale.US).apply {
+            timeZone = SHANGHAI_TZ
+        }.format(date)
 
     private fun generateNonce(): String {
         val chars = "0123456789abcdefghijklmnopqrstuvwxyz"

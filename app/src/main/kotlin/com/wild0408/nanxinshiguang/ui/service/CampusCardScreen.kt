@@ -230,6 +230,7 @@ fun CampusCardScreen(
                                 state = state,
                                 onSearchChange = viewModel::updateSearchQuery,
                                 onSearchSubmit = viewModel::submitSearch,
+                                onSearchClear = viewModel::clearSearch,
                                 onSelectType = viewModel::selectTurnoverType,
                                 onShiftMonth = viewModel::shiftBillMonth,
                                 onToggleMonthFilter = viewModel::toggleFilterByMonth,
@@ -328,6 +329,7 @@ fun CampusCardScreen(
         CampusCardRechargeSheet(
             state = state.rechargeSheet,
             onDismiss = viewModel::dismissRechargeSheet,
+            onStepBack = viewModel::stepBackRechargeSheet,
             onSelectTarget = viewModel::updateRechargeTarget,
             onAmountChange = viewModel::updateRechargeAmount,
             onStartEditElecRoom = viewModel::startEditingElecRoom,
@@ -622,35 +624,55 @@ private fun BillFilterSection(
     state: CampusCardUiState,
     onSearchChange: (String) -> Unit,
     onSearchSubmit: () -> Unit,
+    onSearchClear: () -> Unit,
     onSelectType: (String?) -> Unit,
     onShiftMonth: (Int) -> Unit,
     onToggleMonthFilter: (Boolean) -> Unit,
 ) {
     val primary = NexioTheme.colorScheme.primary
+    val hasSearchKeyword = state.searchQuery.trim().isNotEmpty()
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // 搜索栏（与 PocketUniScreen 规范一致：Card + NexioUI TextField + NexioTextButton）
         Card(modifier = Modifier.fillMaxWidth()) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                TextField(
-                    value = state.searchQuery,
-                    onValueChange = onSearchChange,
-                    label = "搜索商户、食堂或交易摘要",
-                    useLabelAsPlaceholder = true,
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                )
-                NexioTextButton(
-                    text = "搜索",
-                    onClick = onSearchSubmit,
-                    primary = true,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    TextField(
+                        value = state.searchQuery,
+                        onValueChange = onSearchChange,
+                        label = "搜索商户、食堂或交易摘要",
+                        useLabelAsPlaceholder = true,
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (state.searchQuery.isNotEmpty()) {
+                        NexioTextButton(
+                            text = "清空",
+                            onClick = onSearchClear,
+                        )
+                    }
+                    NexioTextButton(
+                        text = "搜索",
+                        onClick = onSearchSubmit,
+                        primary = true,
+                    )
+                }
+                if (hasSearchKeyword) {
+                    NexioText(
+                        text = "关键词搜索将全局检索所有时间与交易类型",
+                        fontSize = 11.sp,
+                        color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
             }
         }
 

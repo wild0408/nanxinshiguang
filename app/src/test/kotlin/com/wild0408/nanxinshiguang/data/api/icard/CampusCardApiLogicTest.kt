@@ -1,13 +1,18 @@
 package com.wild0408.nanxinshiguang.data.api.icard
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Date
+import java.util.TimeZone
 
 class CampusCardApiLogicTest {
+    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     @Test
     fun signerMatchesFrontendSha256Rule() {
@@ -93,5 +98,182 @@ class CampusCardApiLogicTest {
         assertTrue(wx.isWeChat)
         assertTrue(ali.isAlipay)
         assertNotNull(card.maskedBankAcc)
+    }
+
+    @Test
+    fun yuanToFenAndFormatAmountHandleFloatPrecision() {
+        assertEquals(1999L, yuanToFen(19.99))
+        assertEquals(1L, yuanToFen(0.01))
+        assertEquals(5000L, yuanToFen(50.0))
+        assertEquals("50", formatAmountYuan(50.0))
+        assertEquals("19.99", formatAmountYuan(19.99))
+        assertEquals("0.10", formatAmountYuan(0.1))
+    }
+
+    @Test
+    fun signerTimestampAlwaysUsesShanghaiTimezone() {
+        val originalTz = TimeZone.getDefault()
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+            assertEquals("19700101080000", IcardRequestSigner.formatTimestamp(Date(0L)))
+        } finally {
+            TimeZone.setDefault(originalTz)
+        }
+    }
+
+    @Test
+    fun parseCardAccountAndBillItemWork() {
+        val cardJson = json.parseToJsonElement(
+            """
+            {
+              "account": "20231234",
+              "cardname": "学生卡",
+              "db_balance": 100,
+              "unsettle_amount": 200,
+              "elec_accamt": 5500,
+              "lostflag": 0,
+              "freezeflag": 0,
+              "acc_status": 0,
+              "bankacc": "6228480012345678901",
+              "createdate": "20230901",
+              "accinfo": [
+                {
+                  "type": "###",
+                  "name": "电子账户",
+                  "balance": 6789,
+                  "daycostlimit": 10000,
+                  "singlelimit": 5000,
+                  "nonpwdlimit": 3000
+                }
+              ]
+            }
+            """.trimIndent(),
+        ).jsonObject
+        val card = parseCampusCardAccount(cardJson)
+        assertNotNull(card)
+        assertEquals("2023-09-01", card!!.createDate)
+        assertEquals(67.89, card.primaryDisplayBalanceYuan, 0.001)
+        assertEquals(1, card.subAccounts.size)
+        assertEquals(100.0, card.subAccounts.first().dayCostLimitYuan, 0.001)
+
+        val billJson = json.parseToJsonElement(
+            """
+            {
+              "orderId": "ORD20261203001",
+              "resume": "东苑食堂消费",
+              "tranamt": 1250,
+              "typeFrom": "2",
+              "payName": "电子账户",
+              "jndatetimeStr": "2026-12-03 12:01:02",
+              "ebagamt": 5539
+            }
+            """.trimIndent(),
+        ).jsonObject
+        val bill = parseCampusCardBillItem(billJson)
+        assertNotNull(bill)
+        assertFalse(bill!!.isIncome)
+        assertEquals(12.50, bill.tranAmtYuan, 0.001)
+        assertEquals(55.39, bill.cardBalanceYuan!!, 0.001)
+    }
+
+    @Test
+    fun parseCashierOrderAndPayResultBranches() {
+        val cashierJson = json.parseToJsonElement(
+            """
+            {
+              "code": 200,
+              "order": {
+                "orderid": "ORD12345678",
+                "feeitemid": "448",
+                "tranamt": 50.0,
+                "status": 0,
+                "commitdate": "2026-12-03 10:00:00",
+                "third_party": "20231234-###",
+                "feeitemlist": [{"name": "宿舍电费"}]
+              },
+              "payList": [
+                {
+                  "payid": "10",
+                  "code": "ACCOUNTTSM-1",
+                  "name": "电子账户",
+                  "nopassword": 0,
+                  "chooseAccount": "true",
+                  "expand_data": "{\"handlingFees\":\"0%\"}"
+                },
+                {
+                  "payid": "20",
+                  "code": "WXPAY-NATIVE",
+                  "name": "微信支付",
+                  "nopassword": 1
+                }
+              ]
+            }
+            """.trimIndent(),
+        ).jsonObject
+        val order = parseCashierOrderInfo(cashierJson, "FALLBACK", json)
+        assertEquals("ORD12345678", order.orderId)
+        assertEquals("宿舍电费", order.title)
+        assertEquals(2, order.payMethods.size)
+        val accMethod = order.payMethods[0]
+        assertTrue(accMethod.isAccountPay)
+        assertFalse(accMethod.noPassword)
+        assertEquals("费率 0%", accMethod.feeHint)
+
+        val wxMethod = order.payMethods[1]
+        assertTrue(
+            parseCashierPayResult(
+                json.parseToJsonElement("""{"code":60035,"msg":"未绑卡"}""").jsonObject,
+                order.orderId,
+                accMethod,
+            ) is CashierPayResult.BankCardNotBound,
+        )
+        val qrRes = parseCashierPayResult(
+            json.parseToJsonElement("""{"code":200,"data":{"qrCodeUrl":"weixin://wxpay/bizpayurl?pr=abc"}}""").jsonObject,
+            order.orderId,
+            wxMethod,
+        )
+        assertTrue(qrRes is CashierPayResult.QrCodeRequired)
+        assertEquals("weixin://wxpay/bizpayurl?pr=abc", (qrRes as CashierPayResult.QrCodeRequired).qrCodeUrl)
+
+        assertTrue(
+            parseCashierPayResult(
+                json.parseToJsonElement("""{"code":200,"data":{"webUrl":"https://pay.example/form"}}""").jsonObject,
+                order.orderId,
+                wxMethod,
+            ) is CashierPayResult.ExternalUrl,
+        )
+        assertTrue(
+            parseCashierPayResult(
+                json.parseToJsonElement("""{"code":200,"msg":"支付成功"}""").jsonObject,
+                order.orderId,
+                accMethod,
+            ) is CashierPayResult.DirectSuccess,
+        )
+        assertTrue(
+            parseCashierPayResult(
+                json.parseToJsonElement("""{"code":500,"msg":"密码错误"}""").jsonObject,
+                order.orderId,
+                accMethod,
+            ) is CashierPayResult.Failure,
+        )
+    }
+
+    @Test
+    fun parseElectricityRoomThirdDataMergesCustomInfoAndExtractsBalance() {
+        val roomJson = json.parseToJsonElement(
+            """
+            {
+              "code": 200,
+              "map": {
+                "data": {"roomid": "101", "buildingid": "12"},
+                "showData": {"房间名称": "沁园12栋101", "当前剩余电量": "38.5"}
+              }
+            }
+            """.trimIndent(),
+        ).jsonObject
+        val parsed = parseElectricityRoomThirdData(roomJson, "本部 沁园12栋 101")
+        assertEquals("38.5", parsed.balanceText)
+        assertTrue(parsed.thirdPartyJson.contains("myCustomInfo"))
+        assertTrue(parsed.thirdPartyJson.contains("本部 沁园12栋 101"))
     }
 }
