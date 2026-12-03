@@ -1064,10 +1064,12 @@ private class AndroidPortalSession(
                 val loginUrl = "$AUTH_SERVER$LOGIN_PATH?service=${encodeService(service.landingUrl)}"
                 val stopAtBookingTicket = service == PortalService.BOOKING
                 val stopAtIcardJwt = service == PortalService.ICARD
+                val stopAtVpnCookie = service == PortalService.VPN_CONTROLLER
                 val loginPage = follow(
                     HttpRequest.get(loginUrl),
                     stopAtTicket = stopAtBookingTicket,
                     stopAtIcardJwt = stopAtIcardJwt,
+                    stopAtVpnCookie = stopAtVpnCookie,
                 )
                 Log.d(LOG_TAG, "login page status=${loginPage.status} redirected=${!loginPage.url.contains(LOGIN_PATH)}")
                 if (loginPage.status >= 400) {
@@ -1133,6 +1135,7 @@ private class AndroidPortalSession(
                 val landed = follow(
                     HttpRequest.get(URI(loginUrl).resolve(location).toString()),
                     stopAtTicket = service == PortalService.ICARD || stopAtBookingTicket,
+                    stopAtVpnCookie = stopAtVpnCookie,
                 )
                 if (isMultiFactorUrl(landed.url)) {
                     return@withContext enterMultiFactor(
@@ -1228,6 +1231,7 @@ private class AndroidPortalSession(
         initial: HttpRequest,
         stopAtTicket: Boolean = false,
         stopAtIcardJwt: Boolean = false,
+        stopAtVpnCookie: Boolean = false,
     ): HttpResponse {
         var response = request(initial)
         // 去重键使用**完整 URL（含 query）**。
@@ -1245,6 +1249,16 @@ private class AndroidPortalSession(
             val location = response.headers["location"] ?: return response
             val rawNextUrl = URI(response.url).resolve(location).toString()
             val nextUrl = normalizeLeakedInternalRedirect(response.url, rawNextUrl)
+            if (stopAtVpnCookie &&
+                nextUrl.contains("/enlink/", ignoreCase = true) &&
+                !cookies["clientInfo"].isNullOrBlank() &&
+                !cookies["ENSSESSIONID"].isNullOrBlank()
+            ) {
+                // callback/cas 返回 302 到 SPA 空壳页时，控制器会话 Cookie 已下发完毕，
+                // 无需再多跑一次前端空壳页面 GET（省掉 ~800ms）。
+                Log.d(LOG_TAG, "captured vpn controller session cookie before SPA landing")
+                return response.copy(url = nextUrl)
+            }
             if ((stopAtTicket && containsTicket(nextUrl)) || (stopAtIcardJwt && containsIcardJwt(nextUrl))) {
                 Log.d(LOG_TAG, "captured service ticket before final landing")
                 return response.copy(url = nextUrl)

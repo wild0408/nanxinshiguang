@@ -9,6 +9,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -29,11 +31,16 @@ class AndroidCampusNetworkDetector(
     private val context: Context,
 ) : CampusNetworkDetector {
 
+    private val probeMutex = Mutex()
+
     @Volatile
     private var cached: CampusNetworkState = CampusNetworkState.Unknown
 
     @Volatile
     private var cachedAt: Long = 0L
+
+    @Volatile
+    private var cacheGeneration: Long = 0L
 
     @Volatile
     private var lastNetworkKey: String? = null
@@ -115,20 +122,31 @@ class AndroidCampusNetworkDetector(
     }
 
     override suspend fun detect(): CampusNetworkState = withContext(Dispatchers.IO) {
-        val now = System.currentTimeMillis()
+        readValidCache()?.let { return@withContext it }
+        probeMutex.withLock {
+            readValidCache()?.let { return@withLock it }
+            if (!hasNetwork()) {
+                cached = CampusNetworkState.Unknown
+                cachedAt = System.currentTimeMillis()
+                return@withLock CampusNetworkState.Unknown
+            }
+            val startGen = cacheGeneration
+            val probed = BulletinDetailCampusProbe.detect()
+            val finishedAt = System.currentTimeMillis()
+            // 探测期间若发生网络切换，不覆盖已被回调清空的缓存
+            if (cacheGeneration == startGen) {
+                cached = probed
+                cachedAt = finishedAt
+            }
+            probed
+        }
+    }
+
+    private fun readValidCache(): CampusNetworkState? {
         val hit = cached
-        if (hit != CampusNetworkState.Unknown && now - cachedAt < CACHE_TTL_MS) {
-            return@withContext hit
-        }
-        if (!hasNetwork()) {
-            cached = CampusNetworkState.Unknown
-            cachedAt = now
-            return@withContext CampusNetworkState.Unknown
-        }
-        val probed = BulletinDetailCampusProbe.detect()
-        cached = probed
-        cachedAt = now
-        probed
+        if (cachedAt <= 0L) return null
+        val ttl = if (hit == CampusNetworkState.Unknown) UNKNOWN_CACHE_TTL_MS else CACHE_TTL_MS
+        return if (System.currentTimeMillis() - cachedAt < ttl) hit else null
     }
 
     override suspend fun refresh(): CampusNetworkState {
@@ -138,6 +156,7 @@ class AndroidCampusNetworkDetector(
 
     /** 网络环境变化时调用，下次探测重新执行。 */
     fun invalidateCache() {
+        cacheGeneration++
         cached = CampusNetworkState.Unknown
         cachedAt = 0L
     }
@@ -151,7 +170,10 @@ class AndroidCampusNetworkDetector(
     }
 
     private companion object {
-        /** 探测结果缓存时长；网络切换由回调立即失效，因此这里可以放宽。 */
-        const val CACHE_TTL_MS = 60_000L
+        /** 明确结果缓存 5 分钟；网络切换由回调立即失效，无需每分钟重探。 */
+        const val CACHE_TTL_MS = 5 * 60_000L
+
+        /** 探测失败/未知状态仅短缓存 15 秒，便于快速恢复。 */
+        const val UNKNOWN_CACHE_TTL_MS = 15_000L
     }
 }

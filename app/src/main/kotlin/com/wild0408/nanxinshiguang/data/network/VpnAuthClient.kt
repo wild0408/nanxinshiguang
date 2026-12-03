@@ -73,18 +73,42 @@ class VpnAuthClient(
     private val cookieReader: () -> Map<String, String>,
 ) {
 
+    private data class CachedRules(
+        val studentId: String?,
+        val rules: VpnRules,
+        val cachedAt: Long,
+    )
+
+    @Volatile
+    private var cachedRules: CachedRules? = null
+
     /**
      * 获取隧道凭据。
      *
-     * @param reusingSession 仅内部使用；`true` 表示先尝试复用已有控制器会话，
-     *                       失败后才重走 CAS 登录
+     * @param forceRefresh 为 true 时忽略短期内存缓存，强制重新向控制器拉取 rules
      */
-    suspend fun obtain(): VpnRules = withContext(Dispatchers.IO) {
+    suspend fun obtain(forceRefresh: Boolean = false): VpnRules = withContext(Dispatchers.IO) {
         val bundle = awaitBundle()
             ?: throw VpnAuthException.NotBound()
 
+        if (!forceRefresh) {
+            val hit = cachedRules
+            if (hit != null &&
+                hit.studentId == bundle.studentId &&
+                System.currentTimeMillis() - hit.cachedAt < RULES_CACHE_TTL_MS
+            ) {
+                Log.d(TAG, "rules cache hit endpoint=${hit.rules.credentials.host}:${hit.rules.credentials.port}")
+                return@withContext hit.rules
+            }
+        } else {
+            cachedRules = null
+        }
+
         // 1. 已有控制器会话时先直接取 rules，省掉一次完整 CAS 登录。
-        readRules(bundle.studentId).let { if (it != null) return@withContext it }
+        readRules(bundle.studentId)?.let { rules ->
+            cacheRules(bundle.studentId, rules)
+            return@withContext rules
+        }
 
         // 2. 会话不可用，走一次控制器 CAS 登录；遇到瞬时网络抖动（如 TLS 握手断开）自动重试 1 次。
         var login = session.ensureLoggedIn(PortalService.VPN_CONTROLLER)
@@ -103,8 +127,23 @@ class VpnAuthClient(
         }
 
         // 3. 重新读取并解析。
-        readRules(bundle.studentId)
+        val rules = readRules(bundle.studentId)
             ?: throw VpnAuthException.RulesRejected("登录成功但未拿到 controller 会话或 tunnel token")
+        cacheRules(bundle.studentId, rules)
+        rules
+    }
+
+    /** 清除内存中的短期凭据缓存（握手被拒或解绑账号时使用）。 */
+    fun invalidateCache() {
+        cachedRules = null
+    }
+
+    private fun cacheRules(studentId: String?, rules: VpnRules) {
+        cachedRules = CachedRules(
+            studentId = studentId,
+            rules = rules,
+            cachedAt = System.currentTimeMillis(),
+        )
     }
 
     /**
@@ -230,5 +269,8 @@ class VpnAuthClient(
 
         /** 启动瞬间等待凭据加载完成的上限。 */
         const val BINDING_WAIT_MS = 3_000L
+
+        /** 隧道凭据（token + server）内存缓存有效期：后台断连重建时可省去一次 rules 请求。 */
+        const val RULES_CACHE_TTL_MS = 5 * 60_000L
     }
 }

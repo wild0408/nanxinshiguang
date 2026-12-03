@@ -162,42 +162,34 @@ class LibraryPublicClient(
     }.getOrNull()
 
     private fun execute(method: String, url: String, jsonBody: String?): String {
-        var lastError: Exception? = null
-        repeat(2) { attempt ->
-            // 图书馆站点在校外需要走校园 VPN；隧道不可用时自动回退直连。
-            val conn = com.wild0408.nanxinshiguang.data.network.CampusRequest.openConnection(
-                url = url,
-                gateway = vpnGateway,
-                detector = campusDetector,
-                timeoutMs = 8_000,
-            )
-            try {
-                conn.instanceFollowRedirects = false
-                conn.requestMethod = method
-                conn.setRequestProperty("User-Agent", LIBRARY_USER_AGENT)
-                conn.setRequestProperty("Accept", "application/json")
-                conn.setRequestProperty("X-Hw-Lang", "zh_CN")
-                conn.setRequestProperty("X-Hw-explorer", "m")
-                conn.setRequestProperty("Connection", "close")
-                if (jsonBody != null) {
-                    conn.doOutput = true
-                    conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-                    conn.outputStream.use { it.write(jsonBody.toByteArray(StandardCharsets.UTF_8)) }
-                }
-                val status = conn.responseCode
-                val stream = if (status >= 400) conn.errorStream else conn.inputStream
-                val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                if (status !in 200..299) {
-                    throw IOException("图书馆接口返回 HTTP $status")
-                }
-                return text
-            } catch (e: IOException) {
-                lastError = e
-                if (attempt == 1) throw e
-            } finally {
-                conn.disconnect()
+        // 图书馆站点在校外需要走校园 VPN；通过 executeWithConnection 在命中死隧道时
+        // 同步失效旧引擎并重建重试 1 次（HTTP 状态码错误放在回调外处理，不误杀健康隧道）。
+        val (status, text) = com.wild0408.nanxinshiguang.data.network.CampusRequest.executeWithConnection(
+            url = url,
+            gateway = vpnGateway,
+            detector = campusDetector,
+            timeoutMs = 8_000,
+        ) { conn ->
+            conn.instanceFollowRedirects = false
+            conn.requestMethod = method
+            conn.setRequestProperty("User-Agent", LIBRARY_USER_AGENT)
+            conn.setRequestProperty("Accept", "application/json")
+            conn.setRequestProperty("X-Hw-Lang", "zh_CN")
+            conn.setRequestProperty("X-Hw-explorer", "m")
+            conn.setRequestProperty("Connection", "close")
+            if (jsonBody != null) {
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                conn.outputStream.use { it.write(jsonBody.toByteArray(StandardCharsets.UTF_8)) }
             }
+            val code = conn.responseCode
+            val stream = if (code >= 400) conn.errorStream else conn.inputStream
+            val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            code to body
         }
-        throw lastError ?: IOException("图书馆请求失败")
+        if (status !in 200..299) {
+            throw IOException("图书馆接口返回 HTTP $status")
+        }
+        return text
     }
 }

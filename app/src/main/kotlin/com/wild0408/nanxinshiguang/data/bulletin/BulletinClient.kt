@@ -1,6 +1,8 @@
 package com.wild0408.nanxinshiguang.data.bulletin
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.koin.core.annotation.Single
 import java.io.File
@@ -24,17 +26,13 @@ class BulletinClient(
     private val campusDetector: com.wild0408.nanxinshiguang.data.network.CampusNetworkDetector,
 ) {
 
-    /** 按需走隧道的连接入口；隧道不可用或已在校内时等价于直连。 */
-    private fun open(url: String): HttpURLConnection =
-        com.wild0408.nanxinshiguang.data.network.CampusRequest.openConnection(
-            url = url,
-            gateway = vpnGateway,
-            detector = campusDetector,
-        )
+    /** 限制图片并发下载数，避免多图公告瞬间在 VPN 隧道上起 20+ 条并发 TCP 连接引发丢包重传。 */
+    private val imageDownloadSemaphore = Semaphore(MAX_CONCURRENT_IMAGE_DOWNLOADS)
 
     companion object {
         private const val CONNECT_TIMEOUT_MS = 12_000
         private const val READ_TIMEOUT_MS = 15_000
+        private const val MAX_CONCURRENT_IMAGE_DOWNLOADS = 4
         private const val MAX_HTML_BYTES = 4 * 1024 * 1024
         private const val MAX_IMAGE_BYTES = 10 * 1024 * 1024L
         private const val MAX_ATTACHMENT_BYTES = 30 * 1024 * 1024L
@@ -88,6 +86,13 @@ class BulletinClient(
         )
     }
 
+    private data class FileHopResponse(
+        val code: Int,
+        val location: String?,
+        val totalBytes: Long,
+        val tooLarge: Boolean,
+    )
+
     suspend fun downloadImage(
         imageUrl: String,
         cacheDir: File,
@@ -102,62 +107,83 @@ class BulletinClient(
             return@withContext outFile
         }
 
-        val tempFile = File(cacheDir, "img_$hash.part")
-        var currentUrl = normalizedUrl
-        var hops = 0
-        while (hops < 5) {
-            currentUrl = upgradeNuistHttpToHttps(currentUrl)
-            validateAllowedHost(currentUrl)
-            val conn = open(currentUrl).apply {
-                requestMethod = "GET"
-                instanceFollowRedirects = false
-                setRequestProperty("User-Agent", USER_AGENT)
-                setRequestProperty("Referer", BulletinCategory.BASE_URL)
-                setRequestProperty("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+        imageDownloadSemaphore.withPermit {
+            if (outFile.exists() && outFile.length() > 0L) {
+                return@withPermit outFile
             }
+            val tempFile = File(cacheDir, "img_$hash.part")
+            var currentUrl = normalizedUrl
+            var hops = 0
             try {
-                val code = conn.responseCode
-                if (code in 300..399) {
-                    val loc = conn.getHeaderField("Location")
-                        ?: throw IOException("图片重定向缺少目标地址")
-                    currentUrl = URI(currentUrl).resolve(loc).toString()
-                    hops++
-                    continue
-                }
-                if (code !in 200..299) {
-                    throw IOException("图片加载失败（HTTP $code）")
-                }
-                val contentLength = conn.contentLengthLong
-                if (contentLength > MAX_IMAGE_BYTES) {
-                    throw IOException("图片超过 10MB 限制")
-                }
-                var total = 0L
-                conn.inputStream.use { input ->
-                    tempFile.outputStream().use { output ->
-                        val buf = ByteArray(16 * 1024)
-                        while (true) {
-                            val read = input.read(buf)
-                            if (read < 0) break
-                            total += read
-                            if (total > MAX_IMAGE_BYTES) {
-                                throw IOException("图片超过 10MB 限制")
+                while (hops < 5) {
+                    currentUrl = upgradeNuistHttpToHttps(currentUrl)
+                    validateAllowedHost(currentUrl)
+                    val hop = com.wild0408.nanxinshiguang.data.network.CampusRequest.executeWithConnection(
+                        url = currentUrl,
+                        gateway = vpnGateway,
+                        detector = campusDetector,
+                        timeoutMs = READ_TIMEOUT_MS,
+                    ) { conn ->
+                        conn.connectTimeout = CONNECT_TIMEOUT_MS
+                        conn.readTimeout = READ_TIMEOUT_MS
+                        conn.requestMethod = "GET"
+                        conn.instanceFollowRedirects = false
+                        conn.setRequestProperty("User-Agent", USER_AGENT)
+                        conn.setRequestProperty("Referer", BulletinCategory.BASE_URL)
+                        conn.setRequestProperty("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+
+                        val code = conn.responseCode
+                        if (code in 300..399) {
+                            FileHopResponse(code, conn.getHeaderField("Location"), 0L, false)
+                        } else if (code !in 200..299) {
+                            FileHopResponse(code, null, 0L, false)
+                        } else if (conn.contentLengthLong > MAX_IMAGE_BYTES) {
+                            FileHopResponse(code, null, 0L, true)
+                        } else {
+                            var total = 0L
+                            var exceeded = false
+                            conn.inputStream.use { input ->
+                                tempFile.outputStream().use { output ->
+                                    val buf = ByteArray(16 * 1024)
+                                    while (true) {
+                                        val read = input.read(buf)
+                                        if (read < 0) break
+                                        total += read
+                                        if (total > MAX_IMAGE_BYTES) {
+                                            exceeded = true
+                                            break
+                                        }
+                                        output.write(buf, 0, read)
+                                    }
+                                }
                             }
-                            output.write(buf, 0, read)
+                            FileHopResponse(code, null, total, exceeded)
                         }
                     }
+                    if (hop.code in 300..399) {
+                        val loc = hop.location ?: throw IOException("图片重定向缺少目标地址")
+                        currentUrl = URI(currentUrl).resolve(loc).toString()
+                        hops++
+                        continue
+                    }
+                    if (hop.code !in 200..299) {
+                        throw IOException("图片加载失败（HTTP ${hop.code}）")
+                    }
+                    if (hop.tooLarge) {
+                        throw IOException("图片超过 10MB 限制")
+                    }
+                    if (hop.totalBytes == 0L) throw IOException("图片内容为空")
+                    if (!tempFile.renameTo(outFile)) {
+                        tempFile.copyTo(outFile, overwrite = true)
+                        tempFile.delete()
+                    }
+                    return@withPermit outFile
                 }
-                if (total == 0L) throw IOException("图片内容为空")
-                if (!tempFile.renameTo(outFile)) {
-                    tempFile.copyTo(outFile, overwrite = true)
-                    tempFile.delete()
-                }
-                return@withContext outFile
+                throw IOException("图片重定向次数过多")
             } finally {
-                conn.disconnect()
                 if (tempFile.exists()) tempFile.delete()
             }
         }
-        throw IOException("图片重定向次数过多")
     }
 
     private fun upgradeNuistHttpToHttps(url: String): String {
@@ -190,56 +216,72 @@ class BulletinClient(
         val tempFile = File(cacheDir, "$safeName.part")
         var currentUrl = attachment.url
         var hops = 0
-        while (hops < 5) {
-            validateAllowedHost(currentUrl)
-            val conn = open(currentUrl).apply {
-                requestMethod = "GET"
-                instanceFollowRedirects = false
-                setRequestProperty("User-Agent", USER_AGENT)
-                setRequestProperty("Referer", BulletinCategory.BASE_URL)
-            }
-            try {
-                val code = conn.responseCode
-                if (code in 300..399) {
-                    val loc = conn.getHeaderField("Location")
-                        ?: throw IOException("附件重定向缺少目标地址")
+        try {
+            while (hops < 5) {
+                validateAllowedHost(currentUrl)
+                val hop = com.wild0408.nanxinshiguang.data.network.CampusRequest.executeWithConnection(
+                    url = currentUrl,
+                    gateway = vpnGateway,
+                    detector = campusDetector,
+                    timeoutMs = READ_TIMEOUT_MS,
+                ) { conn ->
+                    conn.connectTimeout = CONNECT_TIMEOUT_MS
+                    conn.readTimeout = READ_TIMEOUT_MS
+                    conn.requestMethod = "GET"
+                    conn.instanceFollowRedirects = false
+                    conn.setRequestProperty("User-Agent", USER_AGENT)
+                    conn.setRequestProperty("Referer", BulletinCategory.BASE_URL)
+
+                    val code = conn.responseCode
+                    if (code in 300..399) {
+                        FileHopResponse(code, conn.getHeaderField("Location"), 0L, false)
+                    } else if (code !in 200..299) {
+                        FileHopResponse(code, null, 0L, false)
+                    } else if (conn.contentLengthLong > MAX_ATTACHMENT_BYTES) {
+                        FileHopResponse(code, null, 0L, true)
+                    } else {
+                        var total = 0L
+                        var exceeded = false
+                        conn.inputStream.use { input ->
+                            tempFile.outputStream().use { output ->
+                                val buf = ByteArray(16 * 1024)
+                                while (true) {
+                                    val read = input.read(buf)
+                                    if (read < 0) break
+                                    total += read
+                                    if (total > MAX_ATTACHMENT_BYTES) {
+                                        exceeded = true
+                                        break
+                                    }
+                                    output.write(buf, 0, read)
+                                }
+                            }
+                        }
+                        FileHopResponse(code, null, total, exceeded)
+                    }
+                }
+                if (hop.code in 300..399) {
+                    val loc = hop.location ?: throw IOException("附件重定向缺少目标地址")
                     currentUrl = URI(currentUrl).resolve(loc).toString()
                     hops++
                     continue
                 }
-                if (code !in 200..299) {
-                    throw IOException("下载附件失败（HTTP $code）")
+                if (hop.code !in 200..299) {
+                    throw IOException("下载附件失败（HTTP ${hop.code}）")
                 }
-                val contentLength = conn.contentLengthLong
-                if (contentLength > MAX_ATTACHMENT_BYTES) {
+                if (hop.tooLarge) {
                     throw IOException("附件超过 30MB 限制，请使用浏览器下载")
-                }
-                var total = 0L
-                conn.inputStream.use { input ->
-                    tempFile.outputStream().use { output ->
-                        val buf = ByteArray(16 * 1024)
-                        while (true) {
-                            val read = input.read(buf)
-                            if (read < 0) break
-                            total += read
-                            if (total > MAX_ATTACHMENT_BYTES) {
-                                throw IOException("附件超过 30MB 限制，请使用浏览器下载")
-                            }
-                            output.write(buf, 0, read)
-                        }
-                    }
                 }
                 if (!tempFile.renameTo(outFile)) {
                     tempFile.copyTo(outFile, overwrite = true)
                     tempFile.delete()
                 }
                 return@withContext outFile
-            } finally {
-                conn.disconnect()
-                if (tempFile.exists()) tempFile.delete()
             }
+            throw IOException("附件重定向次数过多")
+        } finally {
+            if (tempFile.exists()) tempFile.delete()
         }
-        throw IOException("附件重定向次数过多")
     }
 
     private data class HtmlHopResponse(

@@ -37,12 +37,24 @@ class KotlinVpnTunnel(
 
         Log.i(TAG, "establishing tunnel to ${credential.host}:${credential.port}")
         // 整条隧道只握手一次，之后所有 CONNECT 复用同一隧道（多路复用）。
-        val connection = TunnelConnection.connect(
-            host = credential.host,
-            port = credential.port,
-            user = credential.user,
-            token = credential.token,
-        )
+        // 若命中短期缓存的 token 恰好过期被网关拒绝，强制刷新一次 rules 后重试握手。
+        val connection = try {
+            TunnelConnection.connect(
+                host = credential.host,
+                port = credential.port,
+                user = credential.user,
+                token = credential.token,
+            )
+        } catch (e: TunnelFrame.FrameException) {
+            Log.w(TAG, "tunnel handshake rejected (${e.message}), refreshing rules and retrying once")
+            val fresh = authClient.obtain(forceRefresh = true).credentials
+            TunnelConnection.connect(
+                host = fresh.host,
+                port = fresh.port,
+                user = fresh.user,
+                token = fresh.token,
+            )
+        }
         val virtualIp = connection.info.virtualIp
 
         val engineId = System.nanoTime()
