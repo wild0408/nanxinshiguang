@@ -1,5 +1,8 @@
 package com.wild0408.nanxinshiguang.ui.service
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
@@ -354,11 +357,25 @@ internal fun CampusCardRechargeSheet(
                                     fontWeight = FontWeight.Bold,
                                     color = NexioTheme.colorScheme.onSurface,
                                 )
-                                NexioText(
-                                    text = "订单号 ${order.orderId}",
-                                    fontSize = 11.sp,
-                                    color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.clickable {
+                                        copyTextToClipboard(context, "订单号", order.orderId, "已复制订单号")
+                                    },
+                                ) {
+                                    NexioText(
+                                        text = "订单号 ${order.orderId}",
+                                        fontSize = 11.sp,
+                                        color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                                    )
+                                    NexioText(
+                                        text = "复制",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = primary,
+                                    )
+                                }
                             }
                         }
 
@@ -999,6 +1016,7 @@ internal fun BillDetailSheet(
     item: CampusCardBillItem?,
     onDismiss: () -> Unit,
 ) {
+    val context = LocalContext.current
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
@@ -1057,7 +1075,16 @@ internal fun BillDetailSheet(
                     ) {
                         DetailRow("交易时间", item.jnDateTime.ifBlank { item.effectDate })
                         if (item.payName.isNotBlank()) DetailRow("支付方式", item.payName)
-                        if (item.orderId.isNotBlank()) DetailRow("订单编号", item.orderId)
+                        if (item.orderId.isNotBlank()) {
+                            DetailRow(
+                                label = "订单编号",
+                                value = item.orderId,
+                                actionLabel = "复制",
+                                onClick = {
+                                    copyTextToClipboard(context, "订单编号", item.orderId, "已复制订单编号")
+                                },
+                            )
+                        }
                         if (item.remark.isNotBlank()) DetailRow("交易摘要", item.remark)
                         if (item.posCode.isNotBlank()) DetailRow("终端号", item.posCode)
                         if (item.fromAccount.isNotBlank()) DetailRow("付款账户", item.fromAccount)
@@ -1073,9 +1100,16 @@ internal fun BillDetailSheet(
 }
 
 @Composable
-private fun DetailRow(label: String, value: String) {
+private fun DetailRow(
+    label: String,
+    value: String,
+    actionLabel: String? = null,
+    onClick: (() -> Unit)? = null,
+) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Top,
     ) {
@@ -1085,15 +1119,35 @@ private fun DetailRow(label: String, value: String) {
             color = NexioTheme.colorScheme.onSurfaceVariantSummary,
         )
         Spacer(modifier = Modifier.width(16.dp))
-        NexioText(
-            text = value,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            color = NexioTheme.colorScheme.onSurface,
-            textAlign = TextAlign.End,
+        Row(
             modifier = Modifier.weight(1f),
-        )
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            NexioText(
+                text = value,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = NexioTheme.colorScheme.onSurface,
+                textAlign = TextAlign.End,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (!actionLabel.isNullOrBlank()) {
+                NexioText(
+                    text = actionLabel,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = NexioTheme.colorScheme.primary,
+                )
+            }
+        }
     }
+}
+
+private fun copyTextToClipboard(context: Context, label: String, text: String, toast: String) {
+    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+    cm.setPrimaryClip(ClipData.newPlainText(label, text))
+    ToastManager.show(toast)
 }
 
 /**

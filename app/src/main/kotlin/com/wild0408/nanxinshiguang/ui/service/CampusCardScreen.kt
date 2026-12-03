@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -275,7 +277,12 @@ fun CampusCardScreen(
 
                             if (state.bills.size < state.billsTotal) {
                                 item(key = "load_more") {
-                                    Box(
+                                    LaunchedEffect(state.bills.size) {
+                                        if (!state.loadingBills && !state.loadingMoreBills) {
+                                            viewModel.loadBills(reset = false)
+                                        }
+                                    }
+                                    Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(ContinuousRoundedRectangle(14.dp))
@@ -284,8 +291,12 @@ fun CampusCardScreen(
                                                 viewModel.loadBills(reset = false)
                                             }
                                             .padding(vertical = 12.dp),
-                                        contentAlignment = Alignment.Center,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                                        verticalAlignment = Alignment.CenterVertically,
                                     ) {
+                                        if (state.loadingMoreBills) {
+                                            CircularProgressIndicator(size = 16.dp)
+                                        }
                                         NexioText(
                                             text = if (state.loadingMoreBills) {
                                                 "正在加载更多..."
@@ -718,18 +729,23 @@ private fun BillFilterSection(
                         color = if (state.filterByMonth) primary else NexioTheme.colorScheme.onSurface,
                     )
                 }
+                val canGoNextBillMonth = state.canShiftBillMonthForward
                 Box(
                     modifier = Modifier
                         .size(28.dp)
                         .clip(CircleShape)
                         .background(NexioTheme.colorScheme.surfaceContainer)
-                        .clickable { onShiftMonth(1) },
+                        .clickable(enabled = canGoNextBillMonth) { onShiftMonth(1) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = NexioIcons.ChevronForward,
                         contentDescription = "下个月",
-                        tint = NexioTheme.colorScheme.onSurface,
+                        tint = if (canGoNextBillMonth) {
+                            NexioTheme.colorScheme.onSurface
+                        } else {
+                            NexioTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.32f)
+                        },
                         modifier = Modifier.size(15.dp),
                     )
                 }
@@ -899,18 +915,23 @@ private fun StatsSection(
                     fontWeight = FontWeight.SemiBold,
                     color = NexioTheme.colorScheme.onSurface,
                 )
+                val canGoNextStats = state.canShiftStatsPeriodForward
                 Box(
                     modifier = Modifier
                         .size(28.dp)
                         .clip(CircleShape)
                         .background(NexioTheme.colorScheme.surfaceContainer)
-                        .clickable { onShiftPeriod(1) },
+                        .clickable(enabled = canGoNextStats) { onShiftPeriod(1) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = NexioIcons.ChevronForward,
                         contentDescription = "下一周期",
-                        tint = NexioTheme.colorScheme.onSurface,
+                        tint = if (canGoNextStats) {
+                            NexioTheme.colorScheme.onSurface
+                        } else {
+                            NexioTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.32f)
+                        },
                         modifier = Modifier.size(15.dp),
                     )
                 }
@@ -1009,6 +1030,7 @@ private fun ExpenseBarChart(
     modifier: Modifier = Modifier,
 ) {
     val maxVal = remember(points) { points.maxOfOrNull { it.expenseYuan }?.coerceAtLeast(1.0) ?: 1.0 }
+    var selectedIndex by remember(points) { mutableStateOf<Int?>(null) }
     if (points.isEmpty() || points.all { it.expenseYuan <= 0.0 }) {
         Box(
             modifier = modifier.height(120.dp),
@@ -1022,12 +1044,47 @@ private fun ExpenseBarChart(
         }
         return
     }
+    val selectedPoint = selectedIndex?.let { points.getOrNull(it) }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (selectedPoint != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                NexioText(
+                    text = selectedPoint.dateKey,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = NexioTheme.colorScheme.onSurface,
+                )
+                val summary = buildString {
+                    append("支出 ¥${String.format(Locale.US, "%.2f", selectedPoint.expenseYuan)}")
+                    if (selectedPoint.incomeYuan > 0.0) {
+                        append(" · 收入 ¥${String.format(Locale.US, "%.2f", selectedPoint.incomeYuan)}")
+                    }
+                }
+                NexioText(
+                    text = summary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = barColor,
+                )
+            }
+        }
         val gridColor = NexioTheme.colorScheme.outline.copy(alpha = 0.16f)
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(140.dp),
+                .height(140.dp)
+                .pointerInput(points) {
+                    detectTapGestures { offset ->
+                        val count = points.size
+                        if (count <= 0 || size.width <= 0) return@detectTapGestures
+                        val idx = ((offset.x / size.width) * count).toInt().coerceIn(0, count - 1)
+                        selectedIndex = if (selectedIndex == idx) null else idx
+                    }
+                },
         ) {
             val count = points.size.coerceAtLeast(1)
             val slotW = size.width / count
@@ -1041,8 +1098,13 @@ private fun ExpenseBarChart(
                 val barH = (size.height - 8f) * ratio
                 if (barH > 1f) {
                     val left = idx * slotW + (slotW - barW) / 2f
+                    val color = if (selectedIndex == null || selectedIndex == idx) {
+                        barColor
+                    } else {
+                        barColor.copy(alpha = 0.30f)
+                    }
                     drawRoundRect(
-                        color = barColor,
+                        color = color,
                         topLeft = Offset(left, size.height - barH),
                         size = Size(barW, barH),
                         cornerRadius = CornerRadius(barW / 2f, barW / 2f),
@@ -1060,7 +1122,11 @@ private fun ExpenseBarChart(
                 color = NexioTheme.colorScheme.onSurfaceVariantSummary,
             )
             NexioText(
-                text = "峰值 ¥${String.format(Locale.US, "%.2f", maxVal)}",
+                text = if (selectedPoint == null) {
+                    "峰值 ¥${String.format(Locale.US, "%.2f", maxVal)} · 点柱查明细"
+                } else {
+                    "再次点击取消选中"
+                },
                 fontSize = 11.sp,
                 color = NexioTheme.colorScheme.onSurfaceVariantSummary,
             )

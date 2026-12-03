@@ -18,6 +18,7 @@ import com.wild0408.nanxinshiguang.data.api.icard.RechargeFeeConfig
 import com.wild0408.nanxinshiguang.data.api.icard.RechargeTargetOption
 import com.wild0408.nanxinshiguang.data.api.icard.SecureNumberKeyboard
 import com.wild0408.nanxinshiguang.data.repository.CampusCardRepository
+import com.wild0408.nanxinshiguang.data.repository.ElectricityConfig
 import com.wild0408.nanxinshiguang.data.repository.ElectricityRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -127,7 +128,26 @@ data class CampusCardUiState(
     val actionLoading: Boolean = false,
     val keyboardDialog: SecureKeyboardDialogState = SecureKeyboardDialogState(),
     val rechargeSheet: RechargeSheetState = RechargeSheetState(),
-)
+) {
+    val canShiftBillMonthForward: Boolean
+        get() {
+            val (y, m) = parseYearMonth(selectedYearMonth)
+            val curY = currentYearInt()
+            val curM = currentMonthInt()
+            return y < curY || (y == curY && m < curM)
+        }
+
+    val canShiftStatsPeriodForward: Boolean
+        get() {
+            val curY = currentYearInt()
+            val curM = currentMonthInt()
+            return if (statsYearly) {
+                statsYear < curY
+            } else {
+                statsYear < curY || (statsYear == curY && statsMonth < curM)
+            }
+        }
+}
 
 private enum class KeyboardPurpose {
     UNLOST_CARD,
@@ -153,12 +173,20 @@ class CampusCardViewModel(
     private var feeConfigPreloadJob: Job? = null
     private var cachedElecAccountFeeConfig: RechargeFeeConfig? = null
     private var cachedElectricityFeeConfig: RechargeFeeConfig? = null
+    private var cachedBoundElectricity: ElectricityConfig? = null
+    private var electricityConfigLoaded: Boolean = false
     private var keyboardPurpose: KeyboardPurpose = KeyboardPurpose.UNLOST_CARD
 
     init {
         viewModelScope.launch {
             repository.summaryCacheFlow.collect { cached ->
                 _state.update { it.copy(cachedSummary = cached) }
+            }
+        }
+        viewModelScope.launch {
+            electricityRepository.configFlow.collect { cfg ->
+                cachedBoundElectricity = cfg
+                electricityConfigLoaded = true
             }
         }
         refreshAll()
@@ -660,6 +688,14 @@ class CampusCardViewModel(
 
     fun openElectricityRechargeSheet() {
         val cachedCfg = cachedElectricityFeeConfig
+        val preBound = cachedBoundElectricity
+        val initCampus = preBound?.let { ElecLocationOption(it.campus.name, it.campus.value) }
+        val initBuilding = preBound?.let { ElecLocationOption(it.building.name, it.building.value) }
+        val initRoom = preBound?.let { ElecLocationOption(it.room.name, it.room.value) }
+        val initBalanceHint = preBound?.cachedBalance?.let {
+            "当前约余 ${String.format(Locale.US, "%.2f", it)} 度"
+        }
+
         _state.update {
             it.copy(
                 rechargeSheet = RechargeSheetState(
@@ -667,6 +703,11 @@ class CampusCardViewModel(
                     mode = RechargeMode.ELECTRICITY,
                     step = RechargeStep.AMOUNT,
                     feeConfig = cachedCfg,
+                    elecCampus = initCampus,
+                    elecBuilding = initBuilding,
+                    elecRoom = initRoom,
+                    elecEditingRoom = electricityConfigLoaded && initRoom == null,
+                    elecRoomBalanceHint = initBalanceHint,
                     amountInput = defaultQuickAmountText(cachedCfg),
                     loading = cachedCfg == null,
                 ),
@@ -674,7 +715,11 @@ class CampusCardViewModel(
         }
         viewModelScope.launch {
             // 只读读取电费页已绑定宿舍作为默认值，绝不修改电费页配置
-            val boundElecDeferred = async { runCatching { electricityRepository.configFlow.first() }.getOrNull() }
+            val boundElecDeferred = if (electricityConfigLoaded) {
+                null
+            } else {
+                async { runCatching { electricityRepository.configFlow.first() }.getOrNull() }
+            }
             val cfgDeferred = if (cachedCfg == null) {
                 async {
                     runCatching {
@@ -684,7 +729,10 @@ class CampusCardViewModel(
             } else {
                 null
             }
-            val boundElec = boundElecDeferred.await()
+            val boundElec = boundElecDeferred?.await()?.also {
+                cachedBoundElectricity = it
+                electricityConfigLoaded = true
+            } ?: preBound
             val cfg = cfgDeferred?.await()?.also { cachedElectricityFeeConfig = it } ?: cachedCfg
 
             val defaultCampus = boundElec?.let { ElecLocationOption(it.campus.name, it.campus.value) }
@@ -694,26 +742,28 @@ class CampusCardViewModel(
                 "当前约余 ${String.format(Locale.US, "%.2f", it)} 度"
             }
 
-            _state.update { state ->
-                if (!state.rechargeSheet.visible || state.rechargeSheet.mode != RechargeMode.ELECTRICITY) {
-                    return@update state
+            if (boundElecDeferred != null || cfgDeferred != null) {
+                _state.update { state ->
+                    if (!state.rechargeSheet.visible || state.rechargeSheet.mode != RechargeMode.ELECTRICITY) {
+                        return@update state
+                    }
+                    state.copy(
+                        rechargeSheet = state.rechargeSheet.copy(
+                            loading = false,
+                            feeConfig = cfg,
+                            elecCampus = state.rechargeSheet.elecCampus ?: defaultCampus,
+                            elecBuilding = state.rechargeSheet.elecBuilding ?: defaultBuilding,
+                            elecRoom = state.rechargeSheet.elecRoom ?: defaultRoom,
+                            elecEditingRoom = (state.rechargeSheet.elecRoom ?: defaultRoom) == null,
+                            elecRoomBalanceHint = state.rechargeSheet.elecRoomBalanceHint ?: balanceHint,
+                            amountInput = if (cachedCfg == null && cfg != null) {
+                                defaultQuickAmountText(cfg)
+                            } else {
+                                state.rechargeSheet.amountInput
+                            },
+                        ),
+                    )
                 }
-                state.copy(
-                    rechargeSheet = state.rechargeSheet.copy(
-                        loading = false,
-                        feeConfig = cfg,
-                        elecCampus = defaultCampus,
-                        elecBuilding = defaultBuilding,
-                        elecRoom = defaultRoom,
-                        elecEditingRoom = defaultRoom == null,
-                        elecRoomBalanceHint = balanceHint,
-                        amountInput = if (cachedCfg == null && cfg != null) {
-                            defaultQuickAmountText(cfg)
-                        } else {
-                            state.rechargeSheet.amountInput
-                        },
-                    ),
-                )
             }
             if (defaultRoom == null) {
                 loadElecCampuses()
@@ -910,8 +960,17 @@ class CampusCardViewModel(
     }
 
     fun updateRechargeAmount(raw: String) {
-        val filtered = raw.filter { it.isDigit() || it == '.' }
-        if (filtered.count { it == '.' } > 1) return
+        val onlyInt = _state.value.rechargeSheet.feeConfig?.onlyInt == true
+        val filtered = if (onlyInt) {
+            raw.filter { it.isDigit() }
+        } else {
+            val base = raw.filter { it.isDigit() || it == '.' }
+            if (base.count { it == '.' } > 1) return
+            val normalized = if (base.startsWith(".")) "0$base" else base
+            val dotIdx = normalized.indexOf('.')
+            if (dotIdx >= 0 && normalized.length - dotIdx - 1 > 2) return
+            normalized
+        }
         _state.update {
             it.copy(rechargeSheet = it.rechargeSheet.copy(amountInput = filtered, error = null))
         }
