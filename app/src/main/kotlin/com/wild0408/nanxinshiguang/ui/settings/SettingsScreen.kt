@@ -144,6 +144,11 @@ fun SettingsScreen(
                         onClick = { onNavigate(Destination.NotificationSettings) },
                     )
                     ArrowPreference(
+                        title = "系统适配诊断",
+                        summary = "查看通知、闹钟、电池、日历与小组件能力",
+                        onClick = { onNavigate(Destination.SystemDiagnostics) },
+                    )
+                    ArrowPreference(
                         title = stringResource(R.string.item_backup_and_restore),
                         onClick = { onNavigate(Destination.BackupAndRestore) },
                     )

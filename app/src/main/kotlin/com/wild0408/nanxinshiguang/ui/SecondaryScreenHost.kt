@@ -43,6 +43,7 @@ import com.wild0408.nanxinshiguang.ui.settings.QuickActionsScreen
 import com.wild0408.nanxinshiguang.ui.settings.QuickDeleteScreen
 import com.wild0408.nanxinshiguang.ui.settings.SingleScheduleEditScreen
 import com.wild0408.nanxinshiguang.ui.settings.StyleSettingsScreen
+import com.wild0408.nanxinshiguang.ui.settings.SystemDiagnosticsScreen
 import com.wild0408.nanxinshiguang.ui.settings.ThemeSettingsScreen
 import com.wild0408.nanxinshiguang.ui.settings.TimeScheduleManagementScreen
 import com.wild0408.nanxinshiguang.ui.settings.TweakScheduleScreen
@@ -104,6 +105,10 @@ internal fun SecondaryScreenHost(
         Destination.TweakSchedule -> TweakScheduleScreen(onBack)
         Destination.QuickDelete -> QuickDeleteScreen(onBack)
         Destination.NotificationSettings -> NotificationSettingsScreen(
+            onNavigate = onNavigate,
+            onBack = onBack,
+        )
+        Destination.SystemDiagnostics -> SystemDiagnosticsScreen(
             onNavigate = onNavigate,
             onBack = onBack,
         )

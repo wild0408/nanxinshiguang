@@ -25,6 +25,7 @@ sealed interface Destination {
     @Serializable data object ManageCourseTables : Destination
     @Serializable data object CourseTableConversion : Destination
     @Serializable data object NotificationSettings : Destination
+    @Serializable data object SystemDiagnostics : Destination
     @Serializable data object MoreOptions : Destination
     @Serializable data object OpenSourceLicenses : Destination
     @Serializable data object QuickActions : Destination
