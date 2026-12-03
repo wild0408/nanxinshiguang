@@ -35,9 +35,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -60,6 +62,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -81,6 +84,7 @@ import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.wild0408.nanxinshiguang.Destination
+import com.wild0408.nanxinshiguang.data.booking.BookingDayPeriod
 import com.wild0408.nanxinshiguang.data.booking.BookingEventDetail
 import com.wild0408.nanxinshiguang.data.booking.BookingMineItem
 import com.wild0408.nanxinshiguang.data.booking.BookingQrCodeRecord
@@ -88,9 +92,13 @@ import com.wild0408.nanxinshiguang.data.booking.BookingResourceSlots
 import com.wild0408.nanxinshiguang.data.booking.BookingSlotSelection
 import com.wild0408.nanxinshiguang.data.booking.BookingSpaceResource
 import com.wild0408.nanxinshiguang.data.booking.BookingTimeSlot
+import com.wild0408.nanxinshiguang.data.booking.BookingTimeSlotGroup
+import com.wild0408.nanxinshiguang.data.booking.BookingVenueAvailabilityPreview
 import com.wild0408.nanxinshiguang.data.booking.BookingVenuePreset
 import com.wild0408.nanxinshiguang.data.booking.BookingVenueSnapshot
+import com.wild0408.nanxinshiguang.data.booking.CampusBookingAggregator
 import com.wild0408.nanxinshiguang.data.booking.CampusBookingCatalog
+import com.wild0408.nanxinshiguang.data.booking.VenueViewMode
 import com.wild0408.nanxinshiguang.ui.components.DocumentPageScaffold
 import com.wild0408.nanxinshiguang.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.ui.components.pressSpringClickable
@@ -169,41 +177,9 @@ fun CampusBookingScreen(
                 item(key = "booking_tab_switcher") {
                     BookingTabSwitcher(
                         activeTab = uiState.activeTab,
+                        pendingCount = uiState.pendingBookings.size,
                         onSelectTab = viewModel::selectTab,
                     )
-                }
-            }
-
-            if (!uiState.feedbackBanner.isNullOrBlank()) {
-                item(key = "booking_feedback_banner") {
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(BookingGreen.copy(alpha = 0.12f))
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            NexioText(
-                                text = uiState.feedbackBanner.orEmpty(),
-                                modifier = Modifier.weight(1f),
-                                style = NexioTheme.textStyles.footnote1,
-                                fontWeight = FontWeight.Medium,
-                                color = BookingGreen,
-                            )
-                            NexioText(
-                                text = "关闭",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = BookingGreen,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { viewModel.dismissFeedbackBanner() }
-                                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                            )
-                        }
-                    }
                 }
             }
 
@@ -220,16 +196,19 @@ fun CampusBookingScreen(
                             venueDetailItems(
                                 uiState = uiState,
                                 onSelectDate = viewModel::selectDate,
-                                onSelectCourt = viewModel::selectCourtFilter,
-                                onToggleOnlyAvailable = viewModel::toggleOnlyAvailable,
+                                onSelectViewMode = viewModel::selectViewMode,
+                                onSelectPeriod = viewModel::selectPeriod,
+                                onToggleShowUnavailable = viewModel::toggleShowUnavailableSlots,
+                                onOpenRulesSheet = viewModel::openRulesSheet,
                                 onSlotClick = viewModel::openConfirmSheet,
                                 onRetry = viewModel::refreshCurrentView,
                             )
                         } else {
                             venueCatalogItems(
                                 uiState = uiState,
-                                onSelectCategory = viewModel::selectCategory,
                                 onSelectVenue = viewModel::openVenue,
+                                onOpenPendingDetail = viewModel::openMineDetail,
+                                onToggleSecondaryCampus = viewModel::toggleSecondaryCampus,
                             )
                         }
                     }
@@ -247,6 +226,11 @@ fun CampusBookingScreen(
         }
     }
 
+    VenueRulesBottomSheet(
+        viewModel = viewModel,
+        onDismiss = viewModel::dismissRulesSheet,
+    )
+
     BookingConfirmBottomSheet(
         viewModel = viewModel,
         onDismiss = viewModel::dismissConfirmSheet,
@@ -263,6 +247,7 @@ fun CampusBookingScreen(
 @Composable
 private fun BookingTabSwitcher(
     activeTab: CampusBookingTab,
+    pendingCount: Int,
     onSelectTab: (CampusBookingTab) -> Unit,
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -283,6 +268,11 @@ private fun BookingTabSwitcher(
                     else NexioTheme.colorScheme.onSurfaceVariantSummary,
                     label = "bookingTabFg",
                 )
+                val label = if (tab == CampusBookingTab.MY_BOOKINGS && pendingCount > 0) {
+                    "${tab.label} ($pendingCount)"
+                } else {
+                    tab.label
+                }
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -293,7 +283,7 @@ private fun BookingTabSwitcher(
                     contentAlignment = Alignment.Center,
                 ) {
                     NexioText(
-                        text = tab.label,
+                        text = label,
                         style = NexioTheme.textStyles.body2,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                         color = fg,
@@ -320,7 +310,7 @@ private fun UnboundPortalCard(onBind: () -> Unit) {
                 color = NexioTheme.colorScheme.onSurface,
             )
             NexioText(
-                text = "场馆与空间预约通过统一身份认证直连校园预约平台，无需连接校园 VPN，绑定后即可实时查询空余场地、提交预约与展示签到码。",
+                text = "场馆与空间预约通过统一身份认证直连校园预约平台，无需连接校园 VPN，绑定后即可实时查看空余时段、快速预约与亮码签到。",
                 style = NexioTheme.textStyles.footnote1,
                 color = NexioTheme.colorScheme.onSurfaceVariantSummary,
             )
@@ -333,85 +323,159 @@ private fun UnboundPortalCard(onBind: () -> Unit) {
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.venueCatalogItems(
+// ---------------------------------------------------------------------------
+// 首页：待使用快捷亮码 + 固定顺序主校区场馆（带实时余量）+ 折叠金牛湖校区
+// ---------------------------------------------------------------------------
+
+private fun LazyListScope.venueCatalogItems(
     uiState: CampusBookingUiState,
-    onSelectCategory: (String?) -> Unit,
     onSelectVenue: (BookingVenuePreset) -> Unit,
+    onOpenPendingDetail: (BookingMineItem) -> Unit,
+    onToggleSecondaryCampus: () -> Unit,
 ) {
-    uiState.loginUser?.let { user ->
-        item(key = "booking_user_bar") {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    NexioText(
-                        text = listOf(user.userName, user.account)
-                            .filter { it.isNotBlank() }
-                            .joinToString(" · "),
-                        style = NexioTheme.textStyles.footnote1,
-                        fontWeight = FontWeight.Medium,
-                        color = NexioTheme.colorScheme.onSurface,
-                    )
-                    if (user.deptName.isNotBlank()) {
-                        NexioText(
-                            text = user.deptName,
-                            fontSize = 11.sp,
-                            color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
+    val firstPending = uiState.pendingBookings.firstOrNull()
+    if (firstPending != null) {
+        item(key = "pending_quick_qr_banner") {
+            PendingBookingQuickBanner(
+                item = firstPending,
+                extraCount = (uiState.pendingBookings.size - 1).coerceAtLeast(0),
+                onOpenDetail = { onOpenPendingDetail(firstPending) },
+            )
         }
     }
 
-    item(key = "booking_category_pills") {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item(key = "cat_all") {
-                FilterPill(
-                    text = "全部场馆",
-                    selected = uiState.selectedCategoryId == null,
-                    onClick = { onSelectCategory(null) },
-                )
-            }
-            items(CampusBookingCatalog.categories, key = { it.id }) { cat ->
-                FilterPill(
-                    text = shortCategoryTitle(cat.id, cat.title),
-                    selected = uiState.selectedCategoryId == cat.id,
-                    onClick = { onSelectCategory(cat.id) },
-                )
-            }
-        }
-    }
+    val primaryCategories = CampusBookingCatalog.categories.filterNot { it.collapsedByDefault }
+    val secondaryCategories = CampusBookingCatalog.categories.filter { it.collapsedByDefault }
 
-    val visibleCategories = CampusBookingCatalog.categories.filter {
-        uiState.selectedCategoryId == null || it.id == uiState.selectedCategoryId
-    }
-
-    visibleCategories.forEach { category ->
+    primaryCategories.forEach { category ->
         item(key = "cat_header_${category.id}") {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                SmallTitle(text = category.title)
-                if (category.subtitle.isNotBlank()) {
-                    NexioText(
-                        text = category.subtitle,
-                        fontSize = 12.sp,
-                        color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.padding(horizontal = 4.dp),
-                    )
-                }
-            }
+            SmallTitle(text = category.title)
         }
         items(category.venues, key = { "${category.id}_${it.eventId}" }) { venue ->
             VenueCatalogCard(
                 venue = venue,
+                preview = uiState.venuePreviews[venue.eventId],
                 onClick = { onSelectVenue(venue) },
             )
+        }
+    }
+
+    // 金牛湖校区默认折叠在底部，需要时一键展开
+    secondaryCategories.forEach { category ->
+        item(key = "secondary_toggle_${category.id}") {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pressSpringClickable(pressedScale = 0.985f, onClick = onToggleSecondaryCampus),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 13.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        NexioText(
+                            text = "${category.title}（${category.venues.size}）",
+                            style = NexioTheme.textStyles.body2,
+                            fontWeight = FontWeight.Medium,
+                            color = NexioTheme.colorScheme.onSurface,
+                        )
+                        NexioText(
+                            text = if (uiState.secondaryCampusExpanded) "点击收起" else "主校区以外场馆，点击展开查看",
+                            fontSize = 11.sp,
+                            color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                    NexioText(
+                        text = if (uiState.secondaryCampusExpanded) "收起 ▲" else "展开 ▼",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = NexioTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+        if (uiState.secondaryCampusExpanded) {
+            items(category.venues, key = { "sec_${it.eventId}" }) { venue ->
+                VenueCatalogCard(
+                    venue = venue,
+                    preview = uiState.venuePreviews[venue.eventId],
+                    onClick = { onSelectVenue(venue) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PendingBookingQuickBanner(
+    item: BookingMineItem,
+    extraCount: Int,
+    onOpenDetail: () -> Unit,
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .pressSpringClickable(pressedScale = 0.98f, onClick = onOpenDetail),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(BookingGreen.copy(alpha = 0.10f))
+                .padding(horizontal = 15.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(9.dp)
+                    .clip(CircleShape)
+                    .background(BookingGreen),
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                NexioText(
+                    text = buildString {
+                        append("待使用 · ")
+                        append(item.eventName)
+                        if (extraCount > 0) append(" 等 ${extraCount + 1} 条")
+                    },
+                    style = NexioTheme.textStyles.body2,
+                    fontWeight = FontWeight.SemiBold,
+                    color = NexioTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val info = listOf(item.displayResourceSummary, item.displayTimeSummary)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · ")
+                if (info.isNotBlank()) {
+                    NexioText(
+                        text = info,
+                        fontSize = 12.sp,
+                        color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(BookingGreen)
+                    .padding(horizontal = 11.dp, vertical = 6.dp),
+            ) {
+                NexioText(
+                    text = "出示签到码",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                )
+            }
         }
     }
 }
@@ -419,19 +483,11 @@ private fun androidx.compose.foundation.lazy.LazyListScope.venueCatalogItems(
 @Composable
 private fun VenueCatalogCard(
     venue: BookingVenuePreset,
+    preview: BookingVenueAvailabilityPreview?,
     onClick: () -> Unit,
 ) {
     val primary = NexioTheme.colorScheme.primary
-    val badgeBg = when {
-        venue.isTeacherOnlyHint -> NexioTheme.colorScheme.secondaryContainer
-        venue.badge.contains("审核") -> BookingAmber.copy(alpha = 0.14f)
-        else -> primary.copy(alpha = 0.12f)
-    }
-    val badgeFg = when {
-        venue.isTeacherOnlyHint -> NexioTheme.colorScheme.onSurfaceVariantSummary
-        venue.badge.contains("审核") -> BookingAmber
-        else -> primary
-    }
+    val previewBadge = preview?.badgeText.orEmpty()
 
     Card(
         modifier = Modifier
@@ -441,17 +497,17 @@ private fun VenueCatalogCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 16.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
                     NexioText(
                         text = venue.name,
@@ -463,17 +519,21 @@ private fun VenueCatalogCard(
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     if (venue.badge.isNotBlank()) {
+                        val tagBg = if (venue.badge.contains("审核")) BookingAmber.copy(alpha = 0.14f)
+                        else NexioTheme.colorScheme.secondaryContainer
+                        val tagFg = if (venue.badge.contains("审核")) BookingAmber
+                        else NexioTheme.colorScheme.onSurfaceVariantSummary
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(badgeBg)
-                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                                .background(tagBg)
+                                .padding(horizontal = 7.dp, vertical = 2.dp),
                         ) {
                             NexioText(
                                 text = venue.badge,
-                                fontSize = 11.sp,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = badgeFg,
+                                color = tagFg,
                             )
                         }
                     }
@@ -488,6 +548,28 @@ private fun VenueCatalogCard(
                     )
                 }
             }
+
+            if (previewBadge.isNotBlank()) {
+                val (pBg, pFg) = when {
+                    preview?.hasImmediateAvailability == true -> BookingGreen.copy(alpha = 0.14f) to BookingGreen
+                    preview?.hasNextDayAvailability == true -> primary.copy(alpha = 0.13f) to primary
+                    else -> NexioTheme.colorScheme.secondaryContainer to NexioTheme.colorScheme.onSurfaceVariantSummary
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(pBg)
+                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                ) {
+                    NexioText(
+                        text = previewBadge,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = pFg,
+                    )
+                }
+            }
+
             Icon(
                 imageVector = NexioIcons.ChevronForward,
                 contentDescription = null,
@@ -498,19 +580,25 @@ private fun VenueCatalogCard(
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.venueDetailItems(
+// ---------------------------------------------------------------------------
+// 场馆详情页：日期条贴顶 → 单行规则条 → 时段/视角筛选 → 空余时段优先展示
+// ---------------------------------------------------------------------------
+
+private fun LazyListScope.venueDetailItems(
     uiState: CampusBookingUiState,
     onSelectDate: (String) -> Unit,
-    onSelectCourt: (String?) -> Unit,
-    onToggleOnlyAvailable: () -> Unit,
+    onSelectViewMode: (VenueViewMode) -> Unit,
+    onSelectPeriod: (BookingDayPeriod) -> Unit,
+    onToggleShowUnavailable: () -> Unit,
+    onOpenRulesSheet: () -> Unit,
     onSlotClick: (BookingSlotSelection) -> Unit,
     onRetry: () -> Unit,
 ) {
     if (uiState.venueLoading) {
         item(key = "venue_loading") {
             StatusInfoCard(
-                title = "正在加载场馆实时信息…",
-                subtitle = "正在拉取开放日期、预约规则与当前时段余量",
+                title = "正在加载实时余量…",
+                subtitle = "正在拉取开放日期与各时段空余场地",
             )
         }
         return
@@ -529,10 +617,32 @@ private fun androidx.compose.foundation.lazy.LazyListScope.venueDetailItems(
     val snapshot = uiState.venueSnapshot ?: return
     val detail = snapshot.detail
 
-    item(key = "venue_header_info") {
-        VenueHeaderCard(snapshot = snapshot)
+    // 1. 日期切换条直接贴顶（用户第一时间选日期、看余量）
+    if (snapshot.visibleDates.isNotEmpty()) {
+        item(key = "venue_date_strip") {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(snapshot.visibleDates, key = { it }) { date ->
+                    DateChip(
+                        date = date,
+                        selected = snapshot.selectedDate == date,
+                        availableCount = uiState.dayAvailableCounts[date],
+                        onClick = { onSelectDate(date) },
+                    )
+                }
+            }
+        }
     }
 
+    // 2. 紧凑单行规则与须知条（释放首屏空间，点开看完整内容）
+    item(key = "venue_compact_rules_strip") {
+        CompactRulesStrip(
+            summary = snapshot.compactRuleSummary,
+            canDirectBook = detail.canDirectBook,
+            onClick = onOpenRulesSheet,
+        )
+    }
+
+    // 3. 仅在受限时展示紧凑提醒
     detail.restrictionNotice?.let { notice ->
         item(key = "venue_restriction_notice") {
             Card(modifier = Modifier.fillMaxWidth()) {
@@ -540,31 +650,14 @@ private fun androidx.compose.foundation.lazy.LazyListScope.venueDetailItems(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(BookingAmber.copy(alpha = 0.12f))
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                 ) {
                     NexioText(
                         text = notice,
-                        style = NexioTheme.textStyles.footnote1,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         color = BookingAmber,
                     )
-                }
-            }
-        }
-    }
-
-    if (snapshot.visibleDates.isNotEmpty()) {
-        item(key = "venue_date_selector") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SmallTitle(text = "选择日期")
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(snapshot.visibleDates, key = { it }) { date ->
-                        DateChip(
-                            date = date,
-                            selected = snapshot.selectedDate == date,
-                            onClick = { onSelectDate(date) },
-                        )
-                    }
                 }
             }
         }
@@ -582,7 +675,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.venueDetailItems(
     if (uiState.venueDayLoading) {
         item(key = "venue_day_loading") {
             StatusInfoCard(
-                title = "正在刷新当天时段…",
+                title = "正在刷新当天空余时段…",
                 subtitle = "请稍候",
             )
         }
@@ -593,102 +686,206 @@ private fun androidx.compose.foundation.lazy.LazyListScope.venueDetailItems(
     if (dayData == null) {
         item(key = "venue_no_dates") {
             StatusInfoCard(
-                title = "当前暂无可查看日期",
-                subtitle = "该场馆可能暂未开放预约时段，请稍后刷新查看",
+                title = "当前暂无开放预约日期",
+                subtitle = "该场馆可能暂未放号或休馆中，可稍后刷新查看",
             )
         }
         return
     }
 
+    // 4. 若当日 0 余量且有下一天，主动展示一键跳到下一天引导卡
+    val nextDate = snapshot.visibleDates.firstOrNull { it != snapshot.selectedDate }
+    if (dayData.totalAvailableCount == 0 && !nextDate.isNullOrBlank()) {
+        val nextCount = uiState.dayAvailableCounts[nextDate]
+        item(key = "next_day_shortcut") {
+            NextDayShortcutBanner(
+                currentDate = dayData.date,
+                nextDate = nextDate,
+                nextAvailableCount = nextCount,
+                onSwitchToNext = { onSelectDate(nextDate) },
+            )
+        }
+    }
+
     if (dayData.bookWay == 1) {
-        val spaces = dayData.spaceResources
-        if (spaces.isEmpty()) {
+        // 空间预约：同样优先按时段过滤 + 有空余排最前
+        val sortedSpaces = CampusBookingAggregator.sortSpacesByAvailability(
+            spaces = dayData.spaceResources,
+            period = uiState.selectedPeriod,
+        )
+        item(key = "space_period_bar") {
+            PeriodFilterBar(
+                selectedPeriod = uiState.selectedPeriod,
+                availableSummary = "可约 ${dayData.totalAvailableCount} 时段",
+                onSelectPeriod = onSelectPeriod,
+            )
+        }
+        if (sortedSpaces.isEmpty()) {
             item(key = "space_empty") {
                 StatusInfoCard(
                     title = "当天暂无可用空间",
-                    subtitle = "可切换其他日期查看",
+                    subtitle = "可切换上方日期查看其他开放日",
                 )
             }
         } else {
-            item(key = "space_title") {
-                SmallTitle(text = "可选空间（${spaces.size} 间）")
-            }
-            items(spaces, key = { it.id }) { space ->
+            items(sortedSpaces, key = { it.id }) { space ->
                 SpaceResourceCard(
                     space = space,
                     detail = detail,
                     selectedDate = dayData.date,
+                    selectedPeriod = uiState.selectedPeriod,
                     onSlotClick = onSlotClick,
                 )
             }
         }
-    } else {
-        val allCourts = dayData.courtResources
-        val totalAvailable = allCourts.sumOf { it.availableCount }
+        return
+    }
 
-        if (allCourts.isEmpty()) {
-            item(key = "court_empty") {
-                StatusInfoCard(
-                    title = "当天暂无开放场地时段",
-                    subtitle = "可能尚未到放号时间或当日休馆，可切换其他日期查看",
+    // 5. 体育/球类场馆（bookWay == 2）：默认「按时段看空场」，一键切换「按场地看」
+    val allCourts = dayData.courtResources
+    if (allCourts.isEmpty()) {
+        item(key = "court_empty") {
+            StatusInfoCard(
+                title = "当天暂无开放时段",
+                subtitle = "可能尚未到放号时间或当日休馆，可切换上方日期查看",
+            )
+        }
+        return
+    }
+
+    item(key = "venue_controls_bar") {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ViewModeToggle(
+                    mode = uiState.venueViewMode,
+                    onSelectMode = onSelectViewMode,
+                )
+                val countColor = if (dayData.totalAvailableCount > 0) BookingGreen
+                else NexioTheme.colorScheme.onSurfaceVariantSummary
+                NexioText(
+                    text = if (dayData.totalAvailableCount > 0) "共 ${dayData.totalAvailableCount} 个空余" else "当日已满",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = countColor,
                 )
             }
-        } else {
-            item(key = "court_toolbar") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        SmallTitle(text = "场地与时段（可约 $totalAvailable 个）")
-                        FilterPill(
-                            text = if (uiState.onlyShowAvailable) "仅看可约 ✓" else "仅看可约",
-                            selected = uiState.onlyShowAvailable,
-                            onClick = onToggleOnlyAvailable,
-                        )
-                    }
-                    if (allCourts.size > 1) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            item(key = "court_all") {
-                                FilterPill(
-                                    text = "全部场地",
-                                    selected = uiState.selectedCourtId == null,
-                                    onClick = { onSelectCourt(null) },
-                                )
-                            }
-                            items(allCourts, key = { it.id }) { court ->
-                                FilterPill(
-                                    text = "${court.name} (${court.availableCount})",
-                                    selected = uiState.selectedCourtId == court.id,
-                                    onClick = { onSelectCourt(court.id) },
-                                )
-                            }
-                        }
-                    }
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(BookingDayPeriod.entries, key = { it.name }) { period ->
+                    FilterPill(
+                        text = period.label,
+                        selected = uiState.selectedPeriod == period,
+                        onClick = { onSelectPeriod(period) },
+                    )
                 }
             }
+        }
+    }
 
-            val filteredCourts = allCourts
-                .filter { uiState.selectedCourtId == null || it.id == uiState.selectedCourtId }
-                .filter { !uiState.onlyShowAvailable || it.availableCount > 0 }
+    when (uiState.venueViewMode) {
+        VenueViewMode.BY_TIME -> {
+            val allGroups = CampusBookingAggregator.groupByTimeSlot(allCourts)
+            val periodGroups = if (uiState.selectedPeriod == BookingDayPeriod.ALL) {
+                allGroups
+            } else {
+                allGroups.filter { it.period == uiState.selectedPeriod }
+            }
+            val availableGroups = periodGroups.filter { it.hasAvailable }
+            val unavailableGroups = periodGroups.filterNot { it.hasAvailable }
 
-            if (filteredCourts.isEmpty()) {
-                item(key = "court_filtered_empty") {
+            if (availableGroups.isEmpty()) {
+                item(key = "time_no_available") {
                     StatusInfoCard(
-                        title = "当前筛选下暂无可约时段",
-                        subtitle = "关闭「仅看可约」或切换日期可查看全部时段状态",
+                        title = if (uiState.selectedPeriod == BookingDayPeriod.ALL) "当天暂无空余时段"
+                        else "${uiState.selectedPeriod.label}暂无空余时段",
+                        subtitle = if (uiState.selectedPeriod != BookingDayPeriod.ALL) {
+                            "可切回「全部」或切换日期查看其他可约时段"
+                        } else {
+                            "可展开下方已过/已约满时段确认，或切换上方日期查看"
+                        },
                     )
                 }
             } else {
-                items(filteredCourts, key = { "${dayData.date}_${it.id}" }) { court ->
+                items(availableGroups, key = { "${dayData.date}_avail_${it.slotKey}" }) { group ->
+                    TimeSlotGroupCard(
+                        group = group,
+                        detail = detail,
+                        selectedDate = dayData.date,
+                        onSlotClick = onSlotClick,
+                    )
+                }
+            }
+
+            if (unavailableGroups.isNotEmpty()) {
+                item(key = "toggle_unavailable_slots") {
+                    UnavailableCollapseBar(
+                        expanded = uiState.showUnavailableSlots,
+                        label = "已过 / 已约满时段（${unavailableGroups.size} 个）",
+                        onClick = onToggleShowUnavailable,
+                    )
+                }
+                if (uiState.showUnavailableSlots) {
+                    item(key = "unavailable_slots_grid") {
+                        UnavailableSlotGroupsCard(groups = unavailableGroups)
+                    }
+                }
+            }
+        }
+
+        VenueViewMode.BY_COURT -> {
+            val sortedCourts = CampusBookingAggregator.sortCourtsByAvailability(allCourts)
+            val availableCourts = sortedCourts.filter { court ->
+                CampusBookingAggregator.filterSlotsByPeriod(court.slots, uiState.selectedPeriod)
+                    .any { it.isAvailable }
+            }
+            val unavailableCourts = sortedCourts.filterNot { court ->
+                CampusBookingAggregator.filterSlotsByPeriod(court.slots, uiState.selectedPeriod)
+                    .any { it.isAvailable }
+            }
+
+            if (availableCourts.isEmpty()) {
+                item(key = "court_no_available") {
+                    StatusInfoCard(
+                        title = if (uiState.selectedPeriod == BookingDayPeriod.ALL) "当天暂无空余场地"
+                        else "${uiState.selectedPeriod.label}暂无空余场地",
+                        subtitle = "可切回「全部」或切换上方日期查看",
+                    )
+                }
+            } else {
+                items(availableCourts, key = { "${dayData.date}_court_${it.id}" }) { court ->
                     CourtSlotsCard(
                         court = court,
                         detail = detail,
                         selectedDate = dayData.date,
-                        onlyShowAvailable = uiState.onlyShowAvailable,
+                        selectedPeriod = uiState.selectedPeriod,
+                        onlyAvailableSlots = !uiState.showUnavailableSlots,
                         onSlotClick = onSlotClick,
                     )
+                }
+            }
+
+            if (unavailableCourts.isNotEmpty()) {
+                item(key = "toggle_unavailable_courts") {
+                    UnavailableCollapseBar(
+                        expanded = uiState.showUnavailableSlots,
+                        label = "无空余场地（${unavailableCourts.size} 片）",
+                        onClick = onToggleShowUnavailable,
+                    )
+                }
+                if (uiState.showUnavailableSlots) {
+                    items(unavailableCourts, key = { "${dayData.date}_full_${it.id}" }) { court ->
+                        CourtSlotsCard(
+                            court = court,
+                            detail = detail,
+                            selectedDate = dayData.date,
+                            selectedPeriod = uiState.selectedPeriod,
+                            onlyAvailableSlots = false,
+                            onSlotClick = onSlotClick,
+                        )
+                    }
                 }
             }
         }
@@ -696,78 +893,372 @@ private fun androidx.compose.foundation.lazy.LazyListScope.venueDetailItems(
 }
 
 @Composable
-private fun VenueHeaderCard(snapshot: BookingVenueSnapshot) {
-    val detail = snapshot.detail
-    var expandDesc by remember(detail.id) { mutableStateOf(false) }
+private fun CompactRulesStrip(
+    summary: String,
+    canDirectBook: Boolean,
+    onClick: () -> Unit,
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .pressSpringClickable(pressedScale = 0.985f, onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(if (canDirectBook) BookingGreen else BookingAmber),
+            )
+            NexioText(
+                text = summary,
+                modifier = Modifier.weight(1f),
+                fontSize = 12.sp,
+                color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            NexioText(
+                text = "规则与须知",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                color = NexioTheme.colorScheme.primary,
+            )
+            Icon(
+                imageVector = NexioIcons.ChevronForward,
+                contentDescription = null,
+                tint = NexioTheme.colorScheme.primary,
+                modifier = Modifier.size(14.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun NextDayShortcutBanner(
+    currentDate: String,
+    nextDate: String,
+    nextAvailableCount: Int?,
+    onSwitchToNext: () -> Unit,
+) {
+    val primary = NexioTheme.colorScheme.primary
+    val (_, curLabel) = remember(currentDate) { splitDateLabel(currentDate) }
+    val (_, nextLabel) = remember(nextDate) { splitDateLabel(nextDate) }
+    val actionText = when {
+        nextAvailableCount != null && nextAvailableCount > 0 -> "查看$nextLabel（余 $nextAvailableCount 个）"
+        else -> "查看$nextLabel"
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .pressSpringClickable(pressedScale = 0.98f, onClick = onSwitchToNext),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(primary.copy(alpha = 0.10f))
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                NexioText(
+                    text = "${curLabel}已无空余场地",
+                    style = NexioTheme.textStyles.body2,
+                    fontWeight = FontWeight.SemiBold,
+                    color = NexioTheme.colorScheme.onSurface,
+                )
+                NexioText(
+                    text = if (nextAvailableCount != null && nextAvailableCount > 0) {
+                        "${nextLabel}还有 $nextAvailableCount 个可约时段，点击直达"
+                    } else {
+                        "一键切换到${nextLabel}查看空余场地"
+                    },
+                    fontSize = 11.sp,
+                    color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(primary)
+                    .padding(horizontal = 11.dp, vertical = 6.dp),
+            ) {
+                NexioText(
+                    text = actionText,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = NexioTheme.colorScheme.onPrimary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ViewModeToggle(
+    mode: VenueViewMode,
+    onSelectMode: (VenueViewMode) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(NexioTheme.colorScheme.secondaryContainer)
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        VenueViewMode.entries.forEach { item ->
+            val selected = mode == item
+            val bg by animateColorAsState(
+                targetValue = if (selected) NexioTheme.colorScheme.surface else Color.Transparent,
+                label = "viewModeBg",
+            )
+            val fg by animateColorAsState(
+                targetValue = if (selected) NexioTheme.colorScheme.onSurface
+                else NexioTheme.colorScheme.onSurfaceVariantSummary,
+                label = "viewModeFg",
+            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(bg)
+                    .clickable { onSelectMode(item) }
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+            ) {
+                NexioText(
+                    text = item.label,
+                    fontSize = 12.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = fg,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PeriodFilterBar(
+    selectedPeriod: BookingDayPeriod,
+    availableSummary: String,
+    onSelectPeriod: (BookingDayPeriod) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SmallTitle(text = "按时段筛选")
+            NexioText(
+                text = availableSummary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = BookingGreen,
+            )
+        }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(BookingDayPeriod.entries, key = { it.name }) { period ->
+                FilterPill(
+                    text = period.label,
+                    selected = selectedPeriod == period,
+                    onClick = { onSelectPeriod(period) },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 核心卡片：以「时间段」为主角，下方直接铺开所有空余场地胶囊，点一下直接进入预约确认。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TimeSlotGroupCard(
+    group: BookingTimeSlotGroup,
+    detail: BookingEventDetail,
+    selectedDate: String,
+    onSlotClick: (BookingSlotSelection) -> Unit,
+) {
+    val primary = NexioTheme.colorScheme.primary
+    val quickPick = group.availableCourts.firstOrNull()
 
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                NexioText(
-                    text = detail.name.ifBlank { snapshot.preset.name },
-                    style = NexioTheme.textStyles.title4,
-                    fontWeight = FontWeight.SemiBold,
-                    color = NexioTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                val permBg = if (detail.canDirectBook) BookingGreen.copy(alpha = 0.14f)
-                else if (detail.hasPermission) BookingAmber.copy(alpha = 0.14f)
-                else NexioTheme.colorScheme.secondaryContainer
-                val permFg = if (detail.canDirectBook) BookingGreen
-                else if (detail.hasPermission) BookingAmber
-                else NexioTheme.colorScheme.onSurfaceVariantSummary
-                val permLabel = when {
-                    detail.canDirectBook -> "支持直约"
-                    !detail.hasPermission -> "无预约权限"
-                    detail.needApproval || detail.needForm -> "需审批"
-                    detail.needPay -> "需缴费"
-                    else -> "只读"
-                }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(permBg)
-                        .padding(horizontal = 9.dp, vertical = 3.dp),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     NexioText(
-                        text = permLabel,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = permFg,
+                        text = group.displayTimeRange,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = NexioTheme.colorScheme.onSurface,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(BookingGreen.copy(alpha = 0.14f))
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    ) {
+                        NexioText(
+                            text = "余 ${group.availableCount} 场",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = BookingGreen,
+                        )
+                    }
+                }
+
+                if (detail.canDirectBook && quickPick != null && group.availableCount > 1) {
+                    NexioText(
+                        text = "任选一场 ›",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                onSlotClick(
+                                    BookingSlotSelection(
+                                        eventId = detail.id,
+                                        eventName = detail.name,
+                                        resourceId = quickPick.resourceId,
+                                        resourceName = quickPick.resourceName,
+                                        date = selectedDate,
+                                        slot = quickPick.slot,
+                                    ),
+                                )
+                            }
+                            .padding(horizontal = 6.dp, vertical = 3.dp),
                     )
                 }
             }
 
-            if (snapshot.rules.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    snapshot.rules.take(6).forEach { rule ->
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                group.availableCourts.forEach { option ->
+                    val pillBg = if (detail.canDirectBook) primary.copy(alpha = 0.10f)
+                    else BookingGreen.copy(alpha = 0.10f)
+                    val pillBorder = if (detail.canDirectBook) primary.copy(alpha = 0.34f)
+                    else BookingGreen.copy(alpha = 0.30f)
+                    val pillFg = if (detail.canDirectBook) primary else BookingGreen
+
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(pillBg)
+                            .border(1.dp, pillBorder, RoundedCornerShape(10.dp))
+                            .then(
+                                if (detail.canDirectBook) {
+                                    Modifier.pressSpringClickable(pressedScale = 0.94f) {
+                                        onSlotClick(
+                                            BookingSlotSelection(
+                                                eventId = detail.id,
+                                                eventName = detail.name,
+                                                resourceId = option.resourceId,
+                                                resourceName = option.resourceName,
+                                                date = selectedDate,
+                                                slot = option.slot,
+                                            ),
+                                        )
+                                    }
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                    ) {
                         NexioText(
-                            text = "• ${rule.summary}",
-                            fontSize = 12.sp,
-                            color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                            text = option.resourceName,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = pillFg,
                         )
                     }
                 }
             }
+        }
+    }
+}
 
-            if (detail.content.isNotBlank()) {
-                NexioText(
-                    text = detail.content,
-                    fontSize = 12.sp,
-                    color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                    maxLines = if (expandDesc) Int.MAX_VALUE else 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clickable { expandDesc = !expandDesc },
-                )
+@Composable
+private fun UnavailableCollapseBar(
+    expanded: Boolean,
+    label: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(NexioTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        NexioText(
+            text = label,
+            fontSize = 12.sp,
+            color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+        )
+        NexioText(
+            text = if (expanded) "收起 ▲" else "展开 ▼",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+        )
+    }
+}
+
+@Composable
+private fun UnavailableSlotGroupsCard(groups: List<BookingTimeSlotGroup>) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            groups.forEach { group ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    NexioText(
+                        text = group.displayTimeRange,
+                        fontSize = 13.sp,
+                        color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                    NexioText(
+                        text = group.unavailableStatusLabel,
+                        fontSize = 11.sp,
+                        color = NexioTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.78f),
+                    )
+                }
             }
         }
     }
@@ -778,11 +1269,16 @@ private fun CourtSlotsCard(
     court: BookingResourceSlots,
     detail: BookingEventDetail,
     selectedDate: String,
-    onlyShowAvailable: Boolean,
+    selectedPeriod: BookingDayPeriod,
+    onlyAvailableSlots: Boolean,
     onSlotClick: (BookingSlotSelection) -> Unit,
 ) {
-    val visibleSlots = remember(court.slots, onlyShowAvailable) {
-        if (onlyShowAvailable) court.slots.filter { it.isAvailable } else court.slots
+    val visibleSlots = remember(court.slots, selectedPeriod, onlyAvailableSlots) {
+        val byPeriod = CampusBookingAggregator.filterSlotsByPeriod(court.slots, selectedPeriod)
+        if (onlyAvailableSlots) byPeriod.filter { it.isAvailable } else byPeriod
+    }
+    val availableInView = remember(court.slots, selectedPeriod) {
+        CampusBookingAggregator.filterSlotsByPeriod(court.slots, selectedPeriod).count { it.isAvailable }
     }
 
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -804,41 +1300,49 @@ private fun CourtSlotsCard(
                     color = NexioTheme.colorScheme.onSurface,
                 )
                 NexioText(
-                    text = if (court.availableCount > 0) "余 ${court.availableCount} 时段" else "已约满",
+                    text = if (availableInView > 0) "余 $availableInView 时段" else "已约满",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
-                    color = if (court.availableCount > 0) BookingGreen
+                    color = if (availableInView > 0) BookingGreen
                     else NexioTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                visibleSlots.chunked(2).forEach { rowSlots ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        rowSlots.forEach { slot ->
-                            SlotTile(
-                                slot = slot,
-                                canDirectBook = detail.canDirectBook,
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    onSlotClick(
-                                        BookingSlotSelection(
-                                            eventId = detail.id,
-                                            eventName = detail.name,
-                                            resourceId = court.id,
-                                            resourceName = court.name,
-                                            date = selectedDate,
-                                            slot = slot,
-                                        ),
-                                    )
-                                },
-                            )
-                        }
-                        if (rowSlots.size == 1) {
-                            Spacer(modifier = Modifier.weight(1f))
+            if (visibleSlots.isEmpty()) {
+                NexioText(
+                    text = "该时间段暂无可约槽位",
+                    fontSize = 12.sp,
+                    color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    visibleSlots.chunked(2).forEach { rowSlots ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            rowSlots.forEach { slot ->
+                                SlotTile(
+                                    slot = slot,
+                                    canDirectBook = detail.canDirectBook,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        onSlotClick(
+                                            BookingSlotSelection(
+                                                eventId = detail.id,
+                                                eventName = detail.name,
+                                                resourceId = court.id,
+                                                resourceName = court.name,
+                                                date = selectedDate,
+                                                slot = slot,
+                                            ),
+                                        )
+                                    },
+                                )
+                            }
+                            if (rowSlots.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
                         }
                     }
                 }
@@ -853,8 +1357,13 @@ private fun SpaceResourceCard(
     space: BookingSpaceResource,
     detail: BookingEventDetail,
     selectedDate: String,
+    selectedPeriod: BookingDayPeriod,
     onSlotClick: (BookingSlotSelection) -> Unit,
 ) {
+    val filteredSlots = remember(space.slots, selectedPeriod) {
+        CampusBookingAggregator.filterSlotsByPeriod(space.slots, selectedPeriod)
+    }
+
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
@@ -925,9 +1434,9 @@ private fun SpaceResourceCard(
                 }
             }
 
-            if (space.slots.isNotEmpty()) {
+            if (filteredSlots.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    space.slots.chunked(2).forEach { rowSlots ->
+                    filteredSlots.chunked(2).forEach { rowSlots ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1022,7 +1531,11 @@ private fun SlotTile(
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.myBookingsItems(
+// ---------------------------------------------------------------------------
+// 我的预约 Tab
+// ---------------------------------------------------------------------------
+
+private fun LazyListScope.myBookingsItems(
     uiState: CampusBookingUiState,
     onSelectFilter: (MyBookingFilter) -> Unit,
     onItemClick: (BookingMineItem) -> Unit,
@@ -1065,7 +1578,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.myBookingsItems(
             StatusInfoCard(
                 title = "暂无预约记录",
                 subtitle = if (uiState.myBookingFilter == MyBookingFilter.ALL) {
-                    "在「场馆预约」中选择合适的场馆与时段即可提交预约"
+                    "在「场馆预约」中选好时间与空余场地即可一键提交预约"
                 } else {
                     "当前筛选条件下没有记录，可切换「全部」查看"
                 },
@@ -1137,28 +1650,133 @@ private fun MyBookingCard(
                 }
             }
 
-            if (item.displayResourceSummary.isNotBlank()) {
+            if (item.displayTimeSummary.isNotBlank()) {
                 NexioText(
-                    text = "场地：${item.displayResourceSummary}",
-                    style = NexioTheme.textStyles.footnote1,
+                    text = item.displayTimeSummary,
+                    style = NexioTheme.textStyles.body2,
+                    fontWeight = FontWeight.Medium,
                     color = NexioTheme.colorScheme.onSurface,
                 )
             }
 
-            if (item.displayTimeSummary.isNotBlank()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 NexioText(
-                    text = "时段：${item.displayTimeSummary}",
-                    style = NexioTheme.textStyles.footnote1,
+                    text = listOfNotNull(
+                        item.displayResourceSummary.takeIf { it.isNotBlank() },
+                        item.bookCode.takeIf { it.isNotBlank() }?.let { "码 $it" },
+                    ).joinToString(" · "),
+                    fontSize = 12.sp,
                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (item.isPendingUse) {
+                    NexioText(
+                        text = "亮码 / 取消 ›",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = NexioTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 弹窗：场馆规则与须知 / 预约确认 / 预约详情与签到码
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun VenueRulesBottomSheet(
+    viewModel: CampusBookingViewModel,
+    onDismiss: () -> Unit,
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    BlurBottomSheet(
+        show = uiState.showRulesSheet && uiState.venueSnapshot != null,
+        title = "规则与入场须知",
+        dimBackground = true,
+        onDismissRequest = onDismiss,
+        startAction = {
+            val backdrop = LocalSheetContentBackdrop.current
+            val material = LocalSheetTopBarMaterial.current
+            if (backdrop != null) {
+                IconButton(
+                    onClick = onDismiss,
+                    backdrop = backdrop,
+                    icon = NexioIcons.Close,
+                    contentDescription = "关闭",
+                    backdropAlpha = material.backdropAlpha,
+                    shadowAlpha = material.shadowAlpha,
+                    modifier = Modifier.padding(start = 16.dp),
                 )
             }
+        },
+    ) {
+        val innerState by viewModel.uiState.collectAsStateWithLifecycle()
+        val snapshot = innerState.venueSnapshot ?: return@BlurBottomSheet
+        val detail = snapshot.detail
+        val scrollState = rememberScrollState()
 
-            if (item.bookCode.isNotBlank()) {
-                NexioText(
-                    text = "预约码 ${item.bookCode}  ·  点击查看签到码与详情",
-                    fontSize = 11.sp,
-                    color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (LocalBlurBottomSheetContentExpanded.current) Modifier.fillMaxHeight()
+                    else Modifier,
                 )
+                .overScrollVertical()
+                .verticalScroll(scrollState)
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    bottom = statusBarTop + navBarBottom + 36.dp,
+                ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Spacer(modifier = Modifier.height(68.dp))
+
+            if (snapshot.rules.isNotEmpty()) {
+                SmallTitle(text = "开放与限约规则")
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        snapshot.rules.forEach { rule ->
+                            NexioText(
+                                text = "• ${rule.summary}",
+                                style = NexioTheme.textStyles.footnote1,
+                                color = NexioTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (detail.content.isNotBlank()) {
+                SmallTitle(text = "场馆入场须知")
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    NexioText(
+                        text = detail.content,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        style = NexioTheme.textStyles.footnote1,
+                        color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
             }
         }
     }
@@ -1239,10 +1857,9 @@ private fun BookingConfirmBottomSheet(
                                 .padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            BookingMetaRow("场馆", sel.eventName)
+                            BookingMetaRow("时间", "${formatDateDisplay(sel.date)}  ${sel.slot.displayTimeRange}")
                             BookingMetaRow("场地", sel.resourceName)
-                            BookingMetaRow("日期", formatDateDisplay(sel.date))
-                            BookingMetaRow("时段", sel.slot.displayTimeRange)
+                            BookingMetaRow("场馆", sel.eventName)
                             BookingMetaRow("费用", sel.slot.price.ifBlank { "免费" })
                         }
                     }
@@ -1368,11 +1985,11 @@ private fun BookingMineDetailBottomSheet(
                                 color = NexioTheme.colorScheme.onSurface,
                             )
                             BookingMetaRow("状态", mine.statusDesc)
-                            if (mine.displayResourceSummary.isNotBlank()) {
-                                BookingMetaRow("场地", mine.displayResourceSummary)
-                            }
                             if (mine.displayTimeSummary.isNotBlank()) {
                                 BookingMetaRow("时段", mine.displayTimeSummary)
+                            }
+                            if (mine.displayResourceSummary.isNotBlank()) {
+                                BookingMetaRow("场地", mine.displayResourceSummary)
                             }
                             if (mine.bookCode.isNotBlank()) {
                                 Row(
@@ -1473,7 +2090,7 @@ private fun BookingMineDetailBottomSheet(
 private fun BookingSuccessStage(
     title: String,
     subtitle: String,
-    bottomInset: androidx.compose.ui.unit.Dp,
+    bottomInset: Dp,
     onFinished: () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
@@ -1653,6 +2270,7 @@ private fun FilterPill(
 private fun DateChip(
     date: String,
     selected: Boolean,
+    availableCount: Int?,
     onClick: () -> Unit,
 ) {
     val bg by animateColorAsState(
@@ -1692,6 +2310,19 @@ private fun DateChip(
             fontWeight = FontWeight.SemiBold,
             color = fg,
         )
+        if (availableCount != null) {
+            val countColor = when {
+                selected -> NexioTheme.colorScheme.onPrimary
+                availableCount > 0 -> BookingGreen
+                else -> NexioTheme.colorScheme.onSurfaceVariantSummary
+            }
+            NexioText(
+                text = if (availableCount > 0) "余 $availableCount" else "已满",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = countColor,
+            )
+        }
     }
 }
 
@@ -1745,15 +2376,6 @@ private fun ErrorRetryCard(
             )
         }
     }
-}
-
-private fun shortCategoryTitle(id: String, fallback: String): String = when (id) {
-    "sports" -> "体育场地"
-    "activity_student" -> "活动中心(学生)"
-    "space" -> "空间预约"
-    "jinniuhu" -> "金牛湖"
-    "activity_teacher" -> "活动中心(教师)"
-    else -> fallback
 }
 
 private fun splitDateLabel(date: String): Pair<String, String> = runCatching {

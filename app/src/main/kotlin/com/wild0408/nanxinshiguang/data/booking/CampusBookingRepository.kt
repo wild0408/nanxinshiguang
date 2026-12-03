@@ -13,6 +13,7 @@ import org.koin.core.annotation.Single
 class CampusBookingRepository(
     private val client: CampusBookingClient,
     private val credentialRepository: PortalCredentialRepository,
+    private val preferences: CampusBookingPreferences,
 ) {
     fun isPortalBound(): Boolean =
         credentialRepository.state.value is PortalBindingState.Bound
@@ -21,11 +22,66 @@ class CampusBookingRepository(
         client.clearSession()
     }
 
+    fun loadPreferredViewMode(): VenueViewMode = preferences.loadPreferredViewMode()
+
+    fun savePreferredViewMode(mode: VenueViewMode) = preferences.savePreferredViewMode(mode)
+
     suspend fun fetchLoginUser(): BookingResult<BookingUser> {
         if (!isPortalBound()) {
             return BookingResult.NotLoggedIn("尚未绑定南信大统一门户")
         }
         return client.getLoginUser()
+    }
+
+    /**
+     * 轻量并发预读单个常用场馆的今/明两天余量，用于首页快捷区徽标展示。
+     */
+    suspend fun fetchVenueQuickPreview(preset: BookingVenuePreset): BookingVenueAvailabilityPreview {
+        if (!isPortalBound()) {
+            return BookingVenueAvailabilityPreview(eventId = preset.eventId)
+        }
+        val datesResult = client.getVisibleDates(preset.eventId)
+        val dates = (datesResult as? BookingResult.Success)?.data.orEmpty()
+        if (dates.isEmpty()) {
+            return BookingVenueAvailabilityPreview(
+                eventId = preset.eventId,
+                isClosed = datesResult is BookingResult.Success,
+            )
+        }
+        val primaryDate = dates.first()
+        val secondaryDate = dates.getOrNull(1)
+        return coroutineScope {
+            val primaryDeferred = async {
+                fetchVenueDay(
+                    eventId = preset.eventId,
+                    bookWay = preset.defaultBookWay,
+                    date = primaryDate,
+                    presetResourceId = preset.presetResourceId,
+                )
+            }
+            val secondaryDeferred = secondaryDate?.let { nextDate ->
+                async {
+                    fetchVenueDay(
+                        eventId = preset.eventId,
+                        bookWay = preset.defaultBookWay,
+                        date = nextDate,
+                        presetResourceId = preset.presetResourceId,
+                    )
+                }
+            }
+
+            val primaryAvailable = (primaryDeferred.await() as? BookingResult.Success)?.data?.totalAvailableCount ?: 0
+            val secondaryAvailable = (secondaryDeferred?.await() as? BookingResult.Success)?.data?.totalAvailableCount ?: 0
+            BookingVenueAvailabilityPreview(
+                eventId = preset.eventId,
+                loading = false,
+                primaryDate = primaryDate,
+                primaryAvailable = primaryAvailable,
+                secondaryDate = secondaryDate.orEmpty(),
+                secondaryAvailable = secondaryAvailable,
+                isClosed = false,
+            )
+        }
     }
 
     /**

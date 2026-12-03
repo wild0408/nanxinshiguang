@@ -320,10 +320,66 @@ class CampusBookingParserTest {
     }
 
     @Test
-    fun catalog_containsAll13VerifiedVenuesAndNeverUsesRootUrl() {
-        assertEquals(5, CampusBookingCatalog.categories.size)
-        assertEquals(13, CampusBookingCatalog.allVenues.size)
+    fun catalog_onlyContainsStudentAccessibleVenuesAndNeverUsesRootUrl() {
+        assertEquals(4, CampusBookingCatalog.categories.size)
+        assertEquals(10, CampusBookingCatalog.allVenues.size)
+        // 已移除仅面向教职工的会议室与教职工团体场地
+        assertNull(CampusBookingCatalog.findByEventId("1d1fe1fffafad7a5509d4b448f594685"))
+        assertNull(CampusBookingCatalog.findByEventId("3824fa77e833eaa03ac6b93668389132"))
+        assertNull(CampusBookingCatalog.findByEventId("a81e92fd76c50409b35d37324ac2428b"))
+        assertTrue(CampusBookingCatalog.categories.last().collapsedByDefault)
         assertTrue(CampusBookingCatalog.PORTAL_ENTRY_URL.endsWith("/wechat/bookingPortal/portal.html"))
         assertFalse(CampusBookingCatalog.PORTAL_ENTRY_URL.endsWith("meeting.nuist.edu.cn/"))
+    }
+
+    @Test
+    fun aggregator_groupsByTimeSlotAndSortsCourtsNaturally() {
+        val slotMorningClosed = BookingTimeSlot(
+            scheduleId = "s1", slotId = "sl1", slotOrder = "1",
+            startTime = "08:30", endTime = "09:30", slotName = "",
+            capacity = 1, status = -1, reason = "", bookedNums = 0, reserveNums = 0,
+            price = "", startDate = "", endDate = "",
+        )
+        val slotEveningFree = BookingTimeSlot(
+            scheduleId = "s1", slotId = "sl2", slotOrder = "2",
+            startTime = "18:30", endTime = "19:30", slotName = "",
+            capacity = 1, status = 0, reason = "", bookedNums = 0, reserveNums = 1,
+            price = "", startDate = "", endDate = "",
+        )
+        val slotAfternoonBooked = BookingTimeSlot(
+            scheduleId = "s1", slotId = "sl3", slotOrder = "3",
+            startTime = "14:30", endTime = "15:30", slotName = "",
+            capacity = 1, status = 1, reason = "", bookedNums = 1, reserveNums = 0,
+            price = "", startDate = "", endDate = "",
+        )
+
+        val courts = listOf(
+            BookingResourceSlots("c10", "场地10", 1, listOf(slotMorningClosed, slotEveningFree, slotAfternoonBooked)),
+            BookingResourceSlots("c2", "场地2", 1, listOf(slotMorningClosed, slotEveningFree, slotAfternoonBooked)),
+            BookingResourceSlots("c1", "场地1", 1, listOf(slotMorningClosed, slotAfternoonBooked)),
+        )
+
+        val groups = CampusBookingAggregator.groupByTimeSlot(courts)
+        assertEquals(3, groups.size)
+        // 按开始时间排序：08:30 -> 14:30 -> 18:30
+        assertEquals("08:30-09:30", groups[0].displayTimeRange)
+        assertEquals(BookingDayPeriod.MORNING, groups[0].period)
+        assertFalse(groups[0].hasAvailable)
+        assertEquals("已过/未开放", groups[0].unavailableStatusLabel)
+
+        assertEquals("14:30-15:30", groups[1].displayTimeRange)
+        assertEquals(BookingDayPeriod.AFTERNOON, groups[1].period)
+        assertFalse(groups[1].hasAvailable)
+        assertEquals("已约满", groups[1].unavailableStatusLabel)
+
+        assertEquals("18:30-19:30", groups[2].displayTimeRange)
+        assertEquals(BookingDayPeriod.EVENING, groups[2].period)
+        assertTrue(groups[2].hasAvailable)
+        // 场地自然序：场地2 排在 场地10 前面
+        assertEquals(listOf("场地2", "场地10"), groups[2].availableCourts.map { it.resourceName })
+
+        // 按场地排序：有空余的场地排在已约满场地前
+        val sortedCourts = CampusBookingAggregator.sortCourtsByAvailability(courts)
+        assertEquals(listOf("场地2", "场地10", "场地1"), sortedCourts.map { it.name })
     }
 }

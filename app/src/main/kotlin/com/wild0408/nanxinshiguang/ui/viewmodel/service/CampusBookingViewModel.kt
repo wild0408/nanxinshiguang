@@ -2,15 +2,21 @@ package com.wild0408.nanxinshiguang.ui.viewmodel.service
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.wild0408.nanxinshiguang.data.booking.BookingDayPeriod
 import com.wild0408.nanxinshiguang.data.booking.BookingMineDetail
 import com.wild0408.nanxinshiguang.data.booking.BookingMineItem
 import com.wild0408.nanxinshiguang.data.booking.BookingResult
 import com.wild0408.nanxinshiguang.data.booking.BookingSlotSelection
 import com.wild0408.nanxinshiguang.data.booking.BookingUser
+import com.wild0408.nanxinshiguang.data.booking.BookingVenueAvailabilityPreview
 import com.wild0408.nanxinshiguang.data.booking.BookingVenuePreset
 import com.wild0408.nanxinshiguang.data.booking.BookingVenueSnapshot
+import com.wild0408.nanxinshiguang.data.booking.CampusBookingCatalog
 import com.wild0408.nanxinshiguang.data.booking.CampusBookingRepository
+import com.wild0408.nanxinshiguang.data.booking.VenueViewMode
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -51,14 +57,18 @@ data class CampusBookingUiState(
     val activeTab: CampusBookingTab = CampusBookingTab.VENUES,
     val portalBound: Boolean = true,
     val loginUser: BookingUser? = null,
-    val selectedCategoryId: String? = null,
+    val venuePreviews: Map<String, BookingVenueAvailabilityPreview> = emptyMap(),
+    val secondaryCampusExpanded: Boolean = false,
     val selectedVenue: BookingVenuePreset? = null,
     val venueLoading: Boolean = false,
     val venueDayLoading: Boolean = false,
     val venueError: String? = null,
     val venueSnapshot: BookingVenueSnapshot? = null,
-    val selectedCourtId: String? = null,
-    val onlyShowAvailable: Boolean = false,
+    val dayAvailableCounts: Map<String, Int> = emptyMap(),
+    val venueViewMode: VenueViewMode = VenueViewMode.BY_TIME,
+    val selectedPeriod: BookingDayPeriod = BookingDayPeriod.ALL,
+    val showUnavailableSlots: Boolean = false,
+    val showRulesSheet: Boolean = false,
     val confirmSheet: BookingConfirmSheetState? = null,
     val myBookingsLoading: Boolean = false,
     val myBookingsLoaded: Boolean = false,
@@ -66,13 +76,17 @@ data class CampusBookingUiState(
     val myBookings: List<BookingMineItem> = emptyList(),
     val myBookingFilter: MyBookingFilter = MyBookingFilter.ALL,
     val mineDetailSheet: BookingMineDetailSheetState? = null,
-    val feedbackBanner: String? = null,
 ) {
+    val pendingBookings: List<BookingMineItem>
+        get() = myBookings.filter { it.isPendingUse }
+
     val filteredMyBookings: List<BookingMineItem>
-        get() = when (myBookingFilter) {
-            MyBookingFilter.ALL -> myBookings
-            MyBookingFilter.PENDING -> myBookings.filter { it.isPendingUse }
-            MyBookingFilter.HISTORY -> myBookings.filter { !it.isPendingUse }
+        get() {
+            return when (myBookingFilter) {
+                MyBookingFilter.ALL -> myBookings.sortedByDescending { it.isPendingUse }
+                MyBookingFilter.PENDING -> myBookings.filter { it.isPendingUse }
+                MyBookingFilter.HISTORY -> myBookings.filter { !it.isPendingUse }
+            }
         }
 }
 
@@ -82,33 +96,61 @@ class CampusBookingViewModel(
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
-        CampusBookingUiState(portalBound = repository.isPortalBound()),
+        CampusBookingUiState(
+            portalBound = repository.isPortalBound(),
+            venueViewMode = repository.loadPreferredViewMode(),
+        ),
     )
     val uiState: StateFlow<CampusBookingUiState> = _uiState.asStateFlow()
 
     private var venueJob: Job? = null
     private var dayJob: Job? = null
+    private var nextDayProbeJob: Job? = null
     private var myBookingsJob: Job? = null
     private var detailJob: Job? = null
+    private var previewJob: Job? = null
+    private var homePreloaded = false
 
     fun syncBindingState() {
         val bound = repository.isPortalBound()
         val wasBound = _uiState.value.portalBound
         _uiState.update { it.copy(portalBound = bound) }
-        if (bound && (!wasBound || _uiState.value.loginUser == null)) {
-            loadLoginUserSilently()
+        if (bound && (!wasBound || !homePreloaded)) {
+            homePreloaded = true
+            preloadHomeSignals()
         }
     }
 
     fun selectTab(tab: CampusBookingTab) {
-        _uiState.update { it.copy(activeTab = tab, feedbackBanner = null) }
+        _uiState.update { it.copy(activeTab = tab) }
         if (tab == CampusBookingTab.MY_BOOKINGS && !_uiState.value.myBookingsLoaded && _uiState.value.portalBound) {
             loadMyBookings()
         }
     }
 
-    fun selectCategory(categoryId: String?) {
-        _uiState.update { it.copy(selectedCategoryId = categoryId) }
+    fun toggleSecondaryCampus() {
+        _uiState.update { it.copy(secondaryCampusExpanded = !it.secondaryCampusExpanded) }
+    }
+
+    fun selectViewMode(mode: VenueViewMode) {
+        repository.savePreferredViewMode(mode)
+        _uiState.update { it.copy(venueViewMode = mode) }
+    }
+
+    fun selectPeriod(period: BookingDayPeriod) {
+        _uiState.update { it.copy(selectedPeriod = period) }
+    }
+
+    fun toggleShowUnavailableSlots() {
+        _uiState.update { it.copy(showUnavailableSlots = !it.showUnavailableSlots) }
+    }
+
+    fun openRulesSheet() {
+        _uiState.update { it.copy(showRulesSheet = true) }
+    }
+
+    fun dismissRulesSheet() {
+        _uiState.update { it.copy(showRulesSheet = false) }
     }
 
     fun openVenue(preset: BookingVenuePreset) {
@@ -118,6 +160,7 @@ class CampusBookingViewModel(
         }
         venueJob?.cancel()
         dayJob?.cancel()
+        nextDayProbeJob?.cancel()
         _uiState.update {
             it.copy(
                 activeTab = CampusBookingTab.VENUES,
@@ -126,24 +169,38 @@ class CampusBookingViewModel(
                 venueDayLoading = false,
                 venueError = null,
                 venueSnapshot = null,
-                selectedCourtId = null,
-                onlyShowAvailable = false,
-                feedbackBanner = null,
+                dayAvailableCounts = emptyMap(),
+                selectedPeriod = BookingDayPeriod.ALL,
+                showUnavailableSlots = false,
+                showRulesSheet = false,
             )
         }
         venueJob = viewModelScope.launch {
             when (val res = repository.fetchVenueSnapshot(preset)) {
                 is BookingResult.Success -> {
+                    val snapshot = res.data
+                    val initialCounts = buildMap {
+                        val date = snapshot.selectedDate
+                        val day = snapshot.dayData
+                        if (!date.isNullOrBlank() && day != null) {
+                            put(date, day.totalAvailableCount)
+                        }
+                    }
                     _uiState.update {
                         it.copy(
                             portalBound = true,
                             venueLoading = false,
                             venueError = null,
-                            venueSnapshot = res.data,
+                            venueSnapshot = snapshot,
+                            dayAvailableCounts = initialCounts,
                         )
                     }
-                    if (_uiState.value.loginUser == null) {
-                        loadLoginUserSilently()
+                    // 若当日已无空余且存在下一天，静默探测次日余量以便直接展示「查看明天（余 X 场）」
+                    if ((snapshot.dayData?.totalAvailableCount ?: 0) == 0 && snapshot.visibleDates.size > 1) {
+                        val nextDate = snapshot.visibleDates.firstOrNull { it != snapshot.selectedDate }
+                        if (!nextDate.isNullOrBlank()) {
+                            probeAdditionalDateCount(snapshot, nextDate)
+                        }
                     }
                 }
                 is BookingResult.NotLoggedIn -> {
@@ -168,6 +225,7 @@ class CampusBookingViewModel(
     fun closeVenue() {
         venueJob?.cancel()
         dayJob?.cancel()
+        nextDayProbeJob?.cancel()
         _uiState.update {
             it.copy(
                 selectedVenue = null,
@@ -175,8 +233,10 @@ class CampusBookingViewModel(
                 venueDayLoading = false,
                 venueError = null,
                 venueSnapshot = null,
-                selectedCourtId = null,
-                onlyShowAvailable = false,
+                dayAvailableCounts = emptyMap(),
+                selectedPeriod = BookingDayPeriod.ALL,
+                showUnavailableSlots = false,
+                showRulesSheet = false,
             )
         }
     }
@@ -190,7 +250,7 @@ class CampusBookingViewModel(
                 venueDayLoading = true,
                 venueError = null,
                 venueSnapshot = snapshot.copy(selectedDate = date),
-                selectedCourtId = null,
+                showUnavailableSlots = false,
             )
         }
         dayJob = viewModelScope.launch {
@@ -203,12 +263,14 @@ class CampusBookingViewModel(
                 )
             ) {
                 is BookingResult.Success -> {
+                    val day = res.data
                     _uiState.update { state ->
                         val cur = state.venueSnapshot
                         state.copy(
                             venueDayLoading = false,
                             venueError = null,
-                            venueSnapshot = cur?.copy(selectedDate = date, dayData = res.data),
+                            venueSnapshot = cur?.copy(selectedDate = date, dayData = day),
+                            dayAvailableCounts = state.dayAvailableCounts + (date to day.totalAvailableCount),
                         )
                     }
                 }
@@ -231,20 +293,9 @@ class CampusBookingViewModel(
         }
     }
 
-    fun selectCourtFilter(courtId: String?) {
-        _uiState.update { it.copy(selectedCourtId = courtId) }
-    }
-
-    fun toggleOnlyAvailable() {
-        _uiState.update { it.copy(onlyShowAvailable = !it.onlyShowAvailable) }
-    }
-
     fun openConfirmSheet(selection: BookingSlotSelection) {
         _uiState.update {
-            it.copy(
-                confirmSheet = BookingConfirmSheetState(selection = selection),
-                feedbackBanner = null,
-            )
+            it.copy(confirmSheet = BookingConfirmSheetState(selection = selection))
         }
     }
 
@@ -273,6 +324,7 @@ class CampusBookingViewModel(
                     }
                     refreshVenueDaySilently()
                     loadMyBookings(silent = true)
+                    refreshQuickPreviews(silent = true)
                 }
                 is BookingResult.NotLoggedIn -> {
                     _uiState.update {
@@ -327,15 +379,25 @@ class CampusBookingViewModel(
                         it.copy(
                             portalBound = repository.isPortalBound(),
                             myBookingsLoading = false,
-                            myBookingsError = res.message,
+                            myBookingsError = if (silent) it.myBookingsError else res.message,
                         )
                     }
                 }
                 is BookingResult.NetworkError -> {
-                    _uiState.update { it.copy(myBookingsLoading = false, myBookingsError = res.message) }
+                    _uiState.update {
+                        it.copy(
+                            myBookingsLoading = false,
+                            myBookingsError = if (silent) it.myBookingsError else res.message,
+                        )
+                    }
                 }
                 is BookingResult.Error -> {
-                    _uiState.update { it.copy(myBookingsLoading = false, myBookingsError = res.message) }
+                    _uiState.update {
+                        it.copy(
+                            myBookingsLoading = false,
+                            myBookingsError = if (silent) it.myBookingsError else res.message,
+                        )
+                    }
                 }
             }
         }
@@ -425,6 +487,7 @@ class CampusBookingViewModel(
                     }
                     loadMyBookings(silent = true)
                     refreshVenueDaySilently()
+                    refreshQuickPreviews(silent = true)
                 }
                 is BookingResult.NotLoggedIn -> {
                     _uiState.update { state ->
@@ -465,9 +528,10 @@ class CampusBookingViewModel(
     }
 
     fun refreshCurrentView() {
-        syncBindingState()
+        val bound = repository.isPortalBound()
+        _uiState.update { it.copy(portalBound = bound) }
+        if (!bound) return
         val state = _uiState.value
-        if (!state.portalBound) return
         when (state.activeTab) {
             CampusBookingTab.MY_BOOKINGS -> loadMyBookings()
             CampusBookingTab.VENUES -> {
@@ -476,15 +540,21 @@ class CampusBookingViewModel(
                     val keepDate = state.venueSnapshot?.selectedDate
                     venueJob?.cancel()
                     dayJob?.cancel()
+                    nextDayProbeJob?.cancel()
                     _uiState.update { it.copy(venueLoading = true, venueError = null) }
                     venueJob = viewModelScope.launch {
                         when (val res = repository.fetchVenueSnapshot(preset, preferredDate = keepDate)) {
                             is BookingResult.Success -> {
+                                val snapshot = res.data
+                                val countUpdate = snapshot.selectedDate?.let { d ->
+                                    snapshot.dayData?.let { mapOf(d to it.totalAvailableCount) }
+                                }.orEmpty()
                                 _uiState.update {
                                     it.copy(
                                         venueLoading = false,
                                         venueError = null,
-                                        venueSnapshot = res.data,
+                                        venueSnapshot = snapshot,
+                                        dayAvailableCounts = it.dayAvailableCounts + countUpdate,
                                     )
                                 }
                             }
@@ -506,14 +576,70 @@ class CampusBookingViewModel(
                         }
                     }
                 } else {
-                    loadLoginUserSilently()
+                    loadMyBookings(silent = true)
+                    refreshQuickPreviews(silent = false)
                 }
             }
         }
     }
 
-    fun dismissFeedbackBanner() {
-        _uiState.update { it.copy(feedbackBanner = null) }
+    private fun preloadHomeSignals() {
+        loadLoginUserSilently()
+        loadMyBookings(silent = true)
+        refreshQuickPreviews(silent = false)
+    }
+
+    private fun refreshQuickPreviews(silent: Boolean) {
+        if (!repository.isPortalBound()) return
+        val targets = CampusBookingCatalog.previewTargetVenues
+        if (targets.isEmpty()) return
+        previewJob?.cancel()
+        if (!silent) {
+            _uiState.update { state ->
+                val loadingMap = state.venuePreviews.toMutableMap()
+                targets.forEach { preset ->
+                    loadingMap[preset.eventId] = (loadingMap[preset.eventId]
+                        ?: BookingVenueAvailabilityPreview(eventId = preset.eventId))
+                        .copy(loading = true)
+                }
+                state.copy(venuePreviews = loadingMap)
+            }
+        }
+        previewJob = viewModelScope.launch {
+            val results = targets.map { preset ->
+                async { repository.fetchVenueQuickPreview(preset) }
+            }.awaitAll()
+            _uiState.update { state ->
+                val updated = state.venuePreviews.toMutableMap()
+                results.forEach { preview ->
+                    updated[preview.eventId] = preview
+                }
+                state.copy(venuePreviews = updated)
+            }
+        }
+    }
+
+    private fun probeAdditionalDateCount(snapshot: BookingVenueSnapshot, targetDate: String) {
+        nextDayProbeJob?.cancel()
+        nextDayProbeJob = viewModelScope.launch {
+            val res = repository.fetchVenueDay(
+                eventId = snapshot.preset.eventId,
+                bookWay = snapshot.detail.bookWay,
+                date = targetDate,
+                presetResourceId = snapshot.preset.presetResourceId,
+            )
+            if (res is BookingResult.Success) {
+                _uiState.update { state ->
+                    if (state.venueSnapshot?.preset?.eventId == snapshot.preset.eventId) {
+                        state.copy(
+                            dayAvailableCounts = state.dayAvailableCounts + (targetDate to res.data.totalAvailableCount),
+                        )
+                    } else {
+                        state
+                    }
+                }
+            }
+        }
     }
 
     private fun refreshVenueDaySilently() {
@@ -527,10 +653,14 @@ class CampusBookingViewModel(
                 presetResourceId = snapshot.preset.presetResourceId,
             )
             if (res is BookingResult.Success) {
+                val day = res.data
                 _uiState.update { state ->
                     val cur = state.venueSnapshot
                     if (cur != null && cur.preset.eventId == snapshot.preset.eventId && cur.selectedDate == date) {
-                        state.copy(venueSnapshot = cur.copy(dayData = res.data))
+                        state.copy(
+                            venueSnapshot = cur.copy(dayData = day),
+                            dayAvailableCounts = state.dayAvailableCounts + (date to day.totalAvailableCount),
+                        )
                     } else {
                         state
                     }

@@ -1,7 +1,7 @@
 package com.wild0408.nanxinshiguang.data.booking
 
 /**
- * 场馆预约目录条目（来源于微信预约门户静态清单，均指向合法的 eventId）。
+ * 场馆预约目录条目（仅保留面向学生开放的场馆与空间，均指向合法 eventId）。
  */
 data class BookingVenuePreset(
     val eventId: String,
@@ -11,7 +11,7 @@ data class BookingVenuePreset(
     val subtitle: String = "",
     val defaultBookWay: Int = 2,
     val presetResourceId: String? = null,
-    val isTeacherOnlyHint: Boolean = false,
+    val isSecondaryCampus: Boolean = false,
 )
 
 data class BookingVenueCategory(
@@ -19,10 +19,11 @@ data class BookingVenueCategory(
     val title: String,
     val subtitle: String,
     val venues: List<BookingVenuePreset>,
+    val collapsedByDefault: Boolean = false,
 )
 
 /**
- * 校园场馆与空间预约静态目录（与门户 `portal.html` 保持一致）。
+ * 校园场馆与空间预约目录（已剔除仅教职工开放的会议室与团体场馆）。
  */
 object CampusBookingCatalog {
     const val PORTAL_ENTRY_URL = "http://meeting.nuist.edu.cn/wechat/bookingPortal/portal.html"
@@ -39,7 +40,7 @@ object CampusBookingCatalog {
                     name = "体育馆二楼羽毛球",
                     categoryId = "sports",
                     badge = "体育馆",
-                    subtitle = "多片标准羽毛球场地，按时段直约",
+                    subtitle = "标准室内羽毛球场，按时段直约",
                     defaultBookWay = 2,
                 ),
                 BookingVenuePreset(
@@ -71,8 +72,8 @@ object CampusBookingCatalog {
         ),
         BookingVenueCategory(
             id = "activity_student",
-            title = "教职工活动中心（个人-学生）",
-            subtitle = "面向学生个人开放的活动中心球馆",
+            title = "教职工活动中心（学生个人）",
+            subtitle = "面向学生个人开放的乒乓球与羽毛球场地",
             venues = listOf(
                 BookingVenuePreset(
                     eventId = "9e70366e2360d1f729b199fe4a12c513",
@@ -94,81 +95,51 @@ object CampusBookingCatalog {
         ),
         BookingVenueCategory(
             id = "space",
-            title = "空间预约",
-            subtitle = "社区功能室与校内会议室",
+            title = "学生社区空间",
+            subtitle = "一站式学生社区研讨室与活动功能室",
             venues = listOf(
                 BookingVenuePreset(
                     eventId = "a3aa7308ba253b84ba309911f4d3807d",
                     name = "“一站式”学生社区功能室",
                     categoryId = "space",
                     badge = "需审核",
-                    subtitle = "各社区研讨室、活动室查询",
+                    subtitle = "各社区研讨室、活动室实时空余查询",
                     defaultBookWay = 1,
-                ),
-                BookingVenuePreset(
-                    eventId = "1d1fe1fffafad7a5509d4b448f594685",
-                    name = "会议室预约",
-                    categoryId = "space",
-                    badge = "仅教职工",
-                    subtitle = "校内行政及学院会议室",
-                    defaultBookWay = 1,
-                    isTeacherOnlyHint = true,
                 ),
             ),
         ),
         BookingVenueCategory(
             id = "jinniuhu",
-            title = "金牛湖校园体育场馆",
-            subtitle = "金牛湖校区体育场馆在线预约",
+            title = "金牛湖校区体育场馆",
+            subtitle = "金牛湖校区羽毛球、乒乓球与台球",
+            collapsedByDefault = true,
             venues = listOf(
                 BookingVenuePreset(
                     eventId = "62f53d6cedb864fa1d58ae63e4e33f8e",
-                    name = "羽毛球场",
+                    name = "金牛湖羽毛球场",
                     categoryId = "jinniuhu",
                     badge = "金牛湖",
                     subtitle = "金牛湖校区羽毛球场",
                     defaultBookWay = 2,
+                    isSecondaryCampus = true,
                 ),
                 BookingVenuePreset(
                     eventId = "7c2ce998c296ce13f4e163ad5a51728d",
-                    name = "乒乓球台",
+                    name = "金牛湖乒乓球台",
                     categoryId = "jinniuhu",
                     badge = "金牛湖",
                     subtitle = "金牛湖校区乒乓球台",
                     defaultBookWay = 2,
+                    isSecondaryCampus = true,
                 ),
                 BookingVenuePreset(
                     eventId = "7f31e5e7e204d839ae8db819a1c8b83a",
-                    name = "台球房",
+                    name = "金牛湖台球房",
                     categoryId = "jinniuhu",
                     badge = "金牛湖",
                     subtitle = "金牛湖校区台球房",
                     defaultBookWay = 2,
-                ),
-            ),
-        ),
-        BookingVenueCategory(
-            id = "activity_teacher",
-            title = "教职工活动中心（团体-教师）",
-            subtitle = "面向教职工团体的专属场地",
-            venues = listOf(
-                BookingVenuePreset(
-                    eventId = "3824fa77e833eaa03ac6b93668389132",
-                    name = "多功能厅",
-                    categoryId = "activity_teacher",
-                    badge = "仅教职工",
-                    subtitle = "教职工团体多功能厅",
-                    defaultBookWay = 2,
-                    isTeacherOnlyHint = true,
-                ),
-                BookingVenuePreset(
-                    eventId = "a81e92fd76c50409b35d37324ac2428b",
-                    name = "羽毛球（团体）",
-                    categoryId = "activity_teacher",
-                    badge = "仅教职工",
-                    subtitle = "教职工团体羽毛球场",
-                    defaultBookWay = 2,
-                    isTeacherOnlyHint = true,
+                    isSecondaryCampus = true,
                 ),
             ),
         ),
@@ -176,8 +147,70 @@ object CampusBookingCatalog {
 
     val allVenues: List<BookingVenuePreset> = categories.flatMap { it.venues }
 
+    /** 主校区支持直约的固定体育/活动场馆，首页进入时静默预读今/明余量。 */
+    val previewTargetVenues: List<BookingVenuePreset> = categories
+        .filterNot { it.collapsedByDefault }
+        .flatMap { it.venues }
+        .filter { it.defaultBookWay == 2 }
+
     fun findByEventId(eventId: String): BookingVenuePreset? =
         allVenues.firstOrNull { it.eventId == eventId }
+}
+
+enum class BookingDayPeriod(val label: String) {
+    ALL("全部"),
+    MORNING("上午"),
+    AFTERNOON("下午"),
+    EVENING("晚上"),
+}
+
+enum class VenueViewMode(val label: String) {
+    BY_TIME("按时段看"),
+    BY_COURT("按场地看"),
+}
+
+data class BookingCourtSlotOption(
+    val resourceId: String,
+    val resourceName: String,
+    val slot: BookingTimeSlot,
+)
+
+data class BookingTimeSlotGroup(
+    val slotKey: String,
+    val displayTimeRange: String,
+    val startTime: String,
+    val endTime: String,
+    val sortOrder: Int,
+    val period: BookingDayPeriod,
+    val availableCourts: List<BookingCourtSlotOption>,
+    val totalCourts: Int,
+    val unavailableStatusLabel: String,
+) {
+    val hasAvailable: Boolean get() = availableCourts.isNotEmpty()
+    val availableCount: Int get() = availableCourts.size
+}
+
+data class BookingVenueAvailabilityPreview(
+    val eventId: String,
+    val loading: Boolean = false,
+    val primaryDate: String = "",
+    val primaryAvailable: Int = 0,
+    val secondaryDate: String = "",
+    val secondaryAvailable: Int = 0,
+    val isClosed: Boolean = false,
+) {
+    val badgeText: String
+        get() = when {
+            loading -> "查询中…"
+            isClosed -> "暂未开放"
+            primaryAvailable > 0 -> "今余 $primaryAvailable"
+            secondaryAvailable > 0 -> "明余 $secondaryAvailable"
+            primaryDate.isNotBlank() -> "今日约满"
+            else -> ""
+        }
+
+    val hasImmediateAvailability: Boolean get() = !loading && !isClosed && primaryAvailable > 0
+    val hasNextDayAvailability: Boolean get() = !loading && !isClosed && primaryAvailable == 0 && secondaryAvailable > 0
 }
 
 data class BookingUser(
@@ -254,6 +287,7 @@ data class BookingTimeSlot(
         get() = when {
             reason.isNotBlank() -> reason
             status == 1 -> "已约"
+            status == -1 -> "已过/未开放"
             else -> "不可约"
         }
 }
@@ -285,7 +319,14 @@ data class BookingDayData(
     val bookWay: Int,
     val courtResources: List<BookingResourceSlots> = emptyList(),
     val spaceResources: List<BookingSpaceResource> = emptyList(),
-)
+) {
+    val totalAvailableCount: Int
+        get() = if (bookWay == 1) {
+            spaceResources.sumOf { it.availableCount }
+        } else {
+            courtResources.sumOf { it.availableCount }
+        }
+}
 
 data class BookingVenueSnapshot(
     val preset: BookingVenuePreset,
@@ -294,7 +335,20 @@ data class BookingVenueSnapshot(
     val visibleDates: List<String>,
     val selectedDate: String?,
     val dayData: BookingDayData?,
-)
+) {
+    /** 提炼最关键的 1-2 条规则做单行摘要（放号规则 + 每日开放时间），完整规则折叠进弹窗。 */
+    val compactRuleSummary: String
+        get() {
+            val openDate = rules.firstOrNull { it.definitionCode == "openDate" }?.summary
+            val daily = rules.firstOrNull { it.definitionCode == "openTimeEveryDay" }?.summary
+            val picked = listOfNotNull(openDate, daily)
+            return when {
+                picked.isNotEmpty() -> picked.joinToString(" · ")
+                rules.isNotEmpty() -> rules.take(2).joinToString(" · ") { it.summary }
+                else -> "查看开放规则与入场须知"
+            }
+        }
+}
 
 data class BookingSlotSelection(
     val eventId: String,
