@@ -20,9 +20,11 @@ import com.wild0408.nanxinshiguang.data.api.icard.SecureNumberKeyboard
 import com.wild0408.nanxinshiguang.data.repository.CampusCardRepository
 import com.wild0408.nanxinshiguang.data.repository.ElectricityConfig
 import com.wild0408.nanxinshiguang.data.repository.ElectricityRepository
+import com.wild0408.nanxinshiguang.tool.AppLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -220,25 +222,32 @@ class CampusCardViewModel(
             }
 
             _state.update { it.copy(notLoggedIn = false, loadingOverview = true, error = null) }
+            val t0 = System.currentTimeMillis()
             try {
-                val cardDeferred = async { repository.loadCardOverview() }
-                val typesDeferred = async { runCatching { repository.getTurnoverTypes() }.getOrDefault(emptyList()) }
-                val card = cardDeferred.await()
-                val types = typesDeferred.await()
+                // 先拉核心卡面信息，并并行拉取账单/统计；低优的交易类型与充值档位错峰加载，避免瞬时高并发打爆网关
+                loadBills(reset = true)
+                if (_state.value.activeTab == CampusCardTab.STATS) {
+                    loadStats()
+                }
+                val card = repository.loadCardOverview()
+                AppLog.d("CampusCardVM", "card overview ready in ${System.currentTimeMillis() - t0}ms")
                 _state.update {
                     it.copy(
                         initialized = true,
                         loadingOverview = false,
                         card = card,
-                        turnoverTypes = if (types.isNotEmpty()) types else it.turnoverTypes,
                         error = null,
                     )
                 }
-                loadBills(reset = true)
-                preloadRechargeFeeConfigs()
-                if (_state.value.activeTab == CampusCardTab.STATS) {
-                    loadStats()
+                if (_state.value.turnoverTypes.isEmpty()) {
+                    viewModelScope.launch {
+                        val types = runCatching { repository.getTurnoverTypes() }.getOrDefault(emptyList())
+                        if (types.isNotEmpty()) {
+                            _state.update { it.copy(turnoverTypes = types) }
+                        }
+                    }
                 }
+                preloadRechargeFeeConfigs()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -320,31 +329,32 @@ class CampusCardViewModel(
                 else it.copy(loadingMoreBills = true)
             }
             try {
-                val pageDeferred = async {
-                    repository.getBillPage(
-                        current = targetPage,
-                        size = 20,
-                        timeFrom = timeFrom,
-                        timeTo = timeTo,
-                        turnoverType = if (keyword == null) current.selectedTypeId else null,
-                        searchKeyword = keyword,
-                    )
-                }
-                val countDeferred = if (reset) {
-                    async {
-                        runCatching {
-                            repository.getTurnoverCount(
-                                timeFrom = timeFrom,
-                                timeTo = timeTo,
-                                turnoverType = if (keyword == null) current.selectedTypeId else null,
-                            )
-                        }.getOrNull()
+                val (page, count) = coroutineScope {
+                    val pageDeferred = async {
+                        repository.getBillPage(
+                            current = targetPage,
+                            size = 20,
+                            timeFrom = timeFrom,
+                            timeTo = timeTo,
+                            turnoverType = if (keyword == null) current.selectedTypeId else null,
+                            searchKeyword = keyword,
+                        )
                     }
-                } else {
-                    null
+                    val countDeferred = if (reset) {
+                        async {
+                            runCatching {
+                                repository.getTurnoverCount(
+                                    timeFrom = timeFrom,
+                                    timeTo = timeTo,
+                                    turnoverType = if (keyword == null) current.selectedTypeId else null,
+                                )
+                            }.getOrNull()
+                        }
+                    } else {
+                        null
+                    }
+                    pageDeferred.await() to countDeferred?.await()
                 }
-                val page = pageDeferred.await()
-                val count = countDeferred?.await()
                 _state.update { state ->
                     val merged = if (reset) {
                         page.records.distinctBy { it.orderId }
@@ -427,15 +437,18 @@ class CampusCardViewModel(
         statsJob = viewModelScope.launch {
             _state.update { it.copy(statsLoading = true) }
             try {
-                val countDeferred = async { repository.getTurnoverCount(timeFrom, timeTo) }
-                val trendDeferred = async { repository.getTurnoverTrend(dateStr, cur.statsYearly) }
-                val catDeferred = async { repository.getTurnoverCategoryStats(timeFrom, timeTo, type = 2) }
+                val (summary, trend, categories) = coroutineScope {
+                    val countDeferred = async { repository.getTurnoverCount(timeFrom, timeTo) }
+                    val trendDeferred = async { repository.getTurnoverTrend(dateStr, cur.statsYearly) }
+                    val catDeferred = async { repository.getTurnoverCategoryStats(timeFrom, timeTo, type = 2) }
+                    Triple(countDeferred.await(), trendDeferred.await(), catDeferred.await())
+                }
                 _state.update {
                     it.copy(
                         statsLoading = false,
-                        statsSummary = countDeferred.await(),
-                        trendPoints = trendDeferred.await(),
-                        expenseCategories = catDeferred.await(),
+                        statsSummary = summary,
+                        trendPoints = trend,
+                        expenseCategories = categories,
                     )
                 }
             } catch (e: CancellationException) {
@@ -621,6 +634,7 @@ class CampusCardViewModel(
         if (cachedElecAccountFeeConfig != null && cachedElectricityFeeConfig != null) return
         feeConfigPreloadJob?.cancel()
         feeConfigPreloadJob = viewModelScope.launch {
+            delay(400L)
             if (cachedElecAccountFeeConfig == null) {
                 cachedElecAccountFeeConfig = runCatching {
                     repository.getRechargeFeeConfig(CampusCardApi.RECHARGE_FEE_ITEM_ID)
@@ -713,27 +727,31 @@ class CampusCardViewModel(
                 ),
             )
         }
+        val needsLoadBound = !electricityConfigLoaded
         viewModelScope.launch {
             // 只读读取电费页已绑定宿舍作为默认值，绝不修改电费页配置
-            val boundElecDeferred = if (electricityConfigLoaded) {
-                null
-            } else {
-                async { runCatching { electricityRepository.configFlow.first() }.getOrNull() }
-            }
-            val cfgDeferred = if (cachedCfg == null) {
-                async {
-                    runCatching {
-                        repository.getRechargeFeeConfig(CampusCardApi.ELECTRICITY_FEE_ITEM_ID)
-                    }.getOrNull()
+            val (boundElec, cfg) = coroutineScope {
+                val boundElecDeferred = if (!needsLoadBound) {
+                    null
+                } else {
+                    async { runCatching { electricityRepository.configFlow.first() }.getOrNull() }
                 }
-            } else {
-                null
+                val cfgDeferred = if (cachedCfg == null) {
+                    async {
+                        runCatching {
+                            repository.getRechargeFeeConfig(CampusCardApi.ELECTRICITY_FEE_ITEM_ID)
+                        }.getOrNull()
+                    }
+                } else {
+                    null
+                }
+                val resolvedBound = boundElecDeferred?.await()?.also {
+                    cachedBoundElectricity = it
+                    electricityConfigLoaded = true
+                } ?: preBound
+                val resolvedCfg = cfgDeferred?.await()?.also { cachedElectricityFeeConfig = it } ?: cachedCfg
+                resolvedBound to resolvedCfg
             }
-            val boundElec = boundElecDeferred?.await()?.also {
-                cachedBoundElectricity = it
-                electricityConfigLoaded = true
-            } ?: preBound
-            val cfg = cfgDeferred?.await()?.also { cachedElectricityFeeConfig = it } ?: cachedCfg
 
             val defaultCampus = boundElec?.let { ElecLocationOption(it.campus.name, it.campus.value) }
             val defaultBuilding = boundElec?.let { ElecLocationOption(it.building.name, it.building.value) }
@@ -742,7 +760,7 @@ class CampusCardViewModel(
                 "当前约余 ${String.format(Locale.US, "%.2f", it)} 度"
             }
 
-            if (boundElecDeferred != null || cfgDeferred != null) {
+            if (needsLoadBound || cachedCfg == null) {
                 _state.update { state ->
                     if (!state.rechargeSheet.visible || state.rechargeSheet.mode != RechargeMode.ELECTRICITY) {
                         return@update state

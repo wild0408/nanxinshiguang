@@ -24,6 +24,7 @@ import com.wild0408.nanxinshiguang.data.api.icard.SecureNumberKeyboard
 import com.wild0408.nanxinshiguang.data.portal.PortalLoginResult
 import com.wild0408.nanxinshiguang.data.portal.PortalService
 import com.wild0408.nanxinshiguang.data.portal.PortalSession
+import com.wild0408.nanxinshiguang.tool.AppLog
 import com.wild0408.nanxinshiguang.tool.SecureCrypto
 import io.ktor.http.Url
 import kotlinx.coroutines.flow.Flow
@@ -63,6 +64,12 @@ class CampusCardRepository(
 
     private val json = Json { ignoreUnknownKeys = true }
     private val authMutex = Mutex()
+    @Volatile private var memoryStudentId: String? = null
+    @Volatile private var memoryToken: String? = null
+
+    private companion object {
+        const val TAG = "CampusCardRepo"
+    }
 
     val summaryCacheFlow: Flow<CampusCardSummaryCache?> = store.data.map { prefs ->
         prefs[Keys.summaryCache]?.let { raw ->
@@ -71,67 +78,106 @@ class CampusCardRepository(
     }
 
     suspend fun currentPortalStudentId(): String? {
-        portalCredentialRepository.load()
+        if (portalCredentialRepository.state.value is PortalBindingState.Loading) {
+            portalCredentialRepository.load()
+        }
         return (portalCredentialRepository.state.value as? PortalBindingState.Bound)?.bundle?.studentId
     }
 
-    private suspend fun ensureToken(forceRefresh: Boolean = false): Pair<String, String> = authMutex.withLock {
-        portalCredentialRepository.load()
-        val bound = portalCredentialRepository.state.value as? PortalBindingState.Bound
-            ?: error("请先绑定统一身份认证")
-        val studentId = bound.bundle.studentId?.takeIf { it.isNotBlank() }
-            ?: error("统一认证凭据中缺少学号，请重新绑定")
-
-        if (!forceRefresh) {
-            val prefs = store.data.first()
-            val cachedStudent = prefs[Keys.tokenStudent]
-            val cipher = prefs[Keys.tokenCipher]
-            val iv = prefs[Keys.tokenIv]
-            val cachedToken = if (!cipher.isNullOrBlank() && !iv.isNullOrBlank()) {
-                secureCrypto.decrypt(cipher, iv)
-            } else {
-                null
-            }
-            if (!cachedToken.isNullOrBlank() && cachedStudent == studentId) {
-                return@withLock studentId to cachedToken
+    private suspend fun ensureToken(
+        forceRefresh: Boolean = false,
+        failedToken: String? = null,
+    ): Pair<String, String> {
+        val currentState = portalCredentialRepository.state.value
+        val boundStudent = (currentState as? PortalBindingState.Bound)?.bundle?.studentId?.takeIf { it.isNotBlank() }
+        if (!forceRefresh && boundStudent != null) {
+            val memTok = memoryToken
+            if (!memTok.isNullOrBlank() && memoryStudentId == boundStudent) {
+                return boundStudent to memTok
             }
         }
 
-        var lastMessage = "一卡通统一认证未返回登录票据"
-        for (shouldForce in listOf(forceRefresh, true).distinct()) {
-            when (val result = if (shouldForce) {
-                portalSession.verifyCredential(PortalService.ICARD)
-            } else {
-                portalSession.ensureLoggedIn(PortalService.ICARD)
-            }) {
-                is PortalLoginResult.Success -> {
-                    val ticket = extractCampusCardJwt(result.landingUrl)
-                    if (ticket != null) {
-                        val encrypted = secureCrypto.encrypt(ticket)
-                        store.edit { prefs ->
-                            prefs.remove(Keys.legacyPlainToken)
-                            if (encrypted != null) {
-                                prefs[Keys.tokenCipher] = encrypted.encryptedData
-                                prefs[Keys.tokenIv] = encrypted.iv
-                                prefs[Keys.tokenStudent] = studentId
-                            } else {
-                                prefs.remove(Keys.tokenCipher)
-                                prefs.remove(Keys.tokenIv)
-                                prefs.remove(Keys.tokenStudent)
-                            }
-                        }
-                        return@withLock studentId to ticket
-                    }
-                    lastMessage = "一卡通统一认证未返回登录票据"
+        return authMutex.withLock {
+            val t0 = System.currentTimeMillis()
+            if (portalCredentialRepository.state.value is PortalBindingState.Loading) {
+                portalCredentialRepository.load()
+            }
+            val bound = portalCredentialRepository.state.value as? PortalBindingState.Bound
+                ?: error("请先绑定统一身份认证")
+            val studentId = bound.bundle.studentId?.takeIf { it.isNotBlank() }
+                ?: error("统一认证凭据中缺少学号，请重新绑定")
+
+            // 并发 401 去重：若前一个协程已刷新出新 Token，直接复用，避免重复走 CAS 登录
+            if (forceRefresh && failedToken != null) {
+                val latest = memoryToken
+                if (!latest.isNullOrBlank() && memoryStudentId == studentId && latest != failedToken) {
+                    AppLog.d(TAG, "ensureToken: 复用并发已刷新 Token (${System.currentTimeMillis() - t0}ms)")
+                    return@withLock studentId to latest
                 }
-                is PortalLoginResult.CredentialInvalid -> error(result.message)
-                is PortalLoginResult.NetworkError -> error(result.message)
-                is PortalLoginResult.LoginError -> error(result.message)
-                is PortalLoginResult.MultiFactorRequired ->
-                    error("新设备登录需要短信验证，请先在门户账号页完成一次验证")
             }
+
+            if (!forceRefresh) {
+                val memTok = memoryToken
+                if (!memTok.isNullOrBlank() && memoryStudentId == studentId) {
+                    return@withLock studentId to memTok
+                }
+                val prefs = store.data.first()
+                val cachedStudent = prefs[Keys.tokenStudent]
+                val cipher = prefs[Keys.tokenCipher]
+                val iv = prefs[Keys.tokenIv]
+                val cachedToken = if (!cipher.isNullOrBlank() && !iv.isNullOrBlank()) {
+                    secureCrypto.decrypt(cipher, iv)
+                } else {
+                    null
+                }
+                if (!cachedToken.isNullOrBlank() && cachedStudent == studentId) {
+                    memoryStudentId = studentId
+                    memoryToken = cachedToken
+                    AppLog.d(TAG, "ensureToken: 命中本地加密缓存 (${System.currentTimeMillis() - t0}ms)")
+                    return@withLock studentId to cachedToken
+                }
+            }
+
+            var lastMessage = "一卡通统一认证未返回登录票据"
+            for (shouldForce in listOf(forceRefresh, true).distinct()) {
+                val casT0 = System.currentTimeMillis()
+                when (val result = if (shouldForce) {
+                    portalSession.verifyCredential(PortalService.ICARD)
+                } else {
+                    portalSession.ensureLoggedIn(PortalService.ICARD)
+                }) {
+                    is PortalLoginResult.Success -> {
+                        val ticket = extractCampusCardJwt(result.landingUrl)
+                        if (ticket != null) {
+                            memoryStudentId = studentId
+                            memoryToken = ticket
+                            val encrypted = secureCrypto.encrypt(ticket)
+                            store.edit { prefs ->
+                                prefs.remove(Keys.legacyPlainToken)
+                                if (encrypted != null) {
+                                    prefs[Keys.tokenCipher] = encrypted.encryptedData
+                                    prefs[Keys.tokenIv] = encrypted.iv
+                                    prefs[Keys.tokenStudent] = studentId
+                                } else {
+                                    prefs.remove(Keys.tokenCipher)
+                                    prefs.remove(Keys.tokenIv)
+                                    prefs.remove(Keys.tokenStudent)
+                                }
+                            }
+                            AppLog.d(TAG, "ensureToken: CAS 换取成功 force=$shouldForce (${System.currentTimeMillis() - casT0}ms)")
+                            return@withLock studentId to ticket
+                        }
+                        lastMessage = "一卡通统一认证未返回登录票据"
+                    }
+                    is PortalLoginResult.CredentialInvalid -> error(result.message)
+                    is PortalLoginResult.NetworkError -> error(result.message)
+                    is PortalLoginResult.LoginError -> error(result.message)
+                    is PortalLoginResult.MultiFactorRequired ->
+                        error("新设备登录需要短信验证，请先在门户账号页完成一次验证")
+                }
+            }
+            error(lastMessage)
         }
-        error(lastMessage)
     }
 
     private suspend fun <T> withValidToken(block: suspend (studentId: String, token: String) -> T): T {
@@ -139,17 +185,29 @@ class CampusCardRepository(
         return try {
             block(studentId, token)
         } catch (_: IcardUnauthorizedException) {
-            val (refreshedStudent, refreshedToken) = ensureToken(forceRefresh = true)
+            AppLog.d(TAG, "withValidToken: 收到 401，触发静默刷新重试")
+            val (refreshedStudent, refreshedToken) = ensureToken(forceRefresh = true, failedToken = token)
             block(refreshedStudent, refreshedToken)
         }
     }
 
     suspend fun loadCardOverview(): CampusCardAccount = withValidToken { studentId, token ->
+        val t0 = System.currentTimeMillis()
         val cards = api.getCampusCards(token)
+        val tCards = System.currentTimeMillis() - t0
         val primary = cards.firstOrNull { it.accStatus == 0 }
             ?: cards.firstOrNull()
             ?: error("未查询到校园卡信息")
-        val detail = runCatching { api.queryCardDetail(token, primary.account) }.getOrNull() ?: primary
+        // getCampusCards 已包含完整 accinfo 子账户时不再多发一次串行 queryCardDetail
+        val detail = if (primary.subAccounts.isNotEmpty()) {
+            primary
+        } else {
+            val tDetail0 = System.currentTimeMillis()
+            val d = runCatching { api.queryCardDetail(token, primary.account) }.getOrNull() ?: primary
+            AppLog.d(TAG, "queryCardDetail 补查完成 (${System.currentTimeMillis() - tDetail0}ms)")
+            d
+        }
+        AppLog.d(TAG, "loadCardOverview 完成 getCampusCards=${tCards}ms total=${System.currentTimeMillis() - t0}ms")
         saveSummaryCache(studentId, detail)
         detail
     }
@@ -320,6 +378,8 @@ class CampusCardRepository(
     }
 
     suspend fun clear() = authMutex.withLock {
+        memoryStudentId = null
+        memoryToken = null
         store.edit { prefs ->
             prefs.remove(Keys.legacyPlainToken)
             prefs.remove(Keys.tokenCipher)

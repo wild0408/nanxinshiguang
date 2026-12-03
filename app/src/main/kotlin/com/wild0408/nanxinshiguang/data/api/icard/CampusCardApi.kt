@@ -2,6 +2,7 @@ package com.wild0408.nanxinshiguang.data.api.icard
 
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
+import io.ktor.client.engine.cio.endpoint
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.forms.submitForm
@@ -65,6 +66,8 @@ class CampusCardApi(
         header("synaccesssource", "pc")
         header("Origin", BASE)
         header("Referer", "$BASE/campus-card-pc/")
+        // 避免 Ktor CIO 复用 icard 反代网关已半关闭的 Keep-Alive 连接触发 EOFException 或长卡顿
+        header(HttpHeaders.Connection, "close")
     }
 
     private suspend fun parseJsonResponse(response: HttpResponse): JsonObject {
@@ -963,11 +966,17 @@ private val icardTrustAll = object : X509TrustManager {
 fun createCampusCardApi(): CampusCardApi {
     val standardClient = HttpClient(CIO) {
         install(HttpTimeout) {
-            requestTimeoutMillis = 20_000
-            connectTimeoutMillis = 12_000
-            socketTimeoutMillis = 20_000
+            requestTimeoutMillis = 12_000
+            connectTimeoutMillis = 8_000
+            socketTimeoutMillis = 12_000
         }
-        engine { https { trustManager = icardTrustAll } }
+        engine {
+            endpoint {
+                keepAliveTime = 1_000
+                connectAttempts = 2
+            }
+            https { trustManager = icardTrustAll }
+        }
     }
     // 复用同一 CIO 引擎，避免创建两套独立的连接池与线程池
     val noRedirectClient = standardClient.config {
