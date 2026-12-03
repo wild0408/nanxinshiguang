@@ -2,6 +2,7 @@ package com.wild0408.nanxinshiguang.data.network.tunnel
 
 import android.util.Log
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * 一条隧道上多路复用多条 TCP 连接。
@@ -23,6 +24,8 @@ internal class TunnelMultiplexer(val tunnel: TunnelConnection) {
     @Volatile
     private var closed = false
 
+    private val deadNotified = AtomicBoolean(false)
+
     private var readerThread: Thread? = null
     private var heartbeatThread: Thread? = null
 
@@ -39,6 +42,7 @@ internal class TunnelMultiplexer(val tunnel: TunnelConnection) {
         startHeartbeat()
         readerThread = Thread({
             val decoder = TunnelFrame.Decoder()
+            var stopReason = "reader eof"
             try {
                 while (!closed) {
                     val packets = tunnel.readPackets(decoder) ?: break
@@ -51,10 +55,12 @@ internal class TunnelMultiplexer(val tunnel: TunnelConnection) {
                     }
                 }
             } catch (e: Throwable) {
+                stopReason = "reader error: ${e::class.simpleName}: ${e.message}"
                 if (!closed) Log.w(TAG, "reader stopped: ${e::class.simpleName}: ${e.message}")
             } finally {
-                // 隧道断开：通知所有在途连接，避免 read() 永久阻塞
-                connections.values.forEach { it.onTransportClosed() }
+                // 隧道断开（例如系统休眠中断 TLS Socket）：必须立刻通知网关失效，
+                // 否则网关会继续复用这条僵尸隧道，导致下次请求直接撞 Broken pipe。
+                failTunnel(stopReason)
             }
         }, "vpn-mux-reader").apply {
             isDaemon = true
@@ -69,11 +75,19 @@ internal class TunnelMultiplexer(val tunnel: TunnelConnection) {
      * 网关断开，继续复用只会让后续请求逐个等到超时。
      */
     fun markDead() {
-        if (closed) return
-        Log.w(TAG, "tunnel marked dead by caller")
+        failTunnel("marked dead by caller")
+    }
+
+    /** 统一收敛隧道死亡状态（幂等），确保只通知网关一次。 */
+    private fun failTunnel(reason: String) {
+        if (!deadNotified.compareAndSet(false, true)) return
+        val wasClosed = closed
         closed = true
         connections.values.forEach { it.onTransportClosed() }
-        runCatching { onDead?.invoke() }
+        if (!wasClosed) {
+            Log.w(TAG, "tunnel dead ($reason)")
+            runCatching { onDead?.invoke() }
+        }
         runCatching { tunnel.close() }
     }
 
@@ -101,8 +115,12 @@ internal class TunnelMultiplexer(val tunnel: TunnelConnection) {
                 }
                 if (closed) break
                 counter++
-                runCatching { tunnel.sendHeartbeat(counter) }
-                    .onFailure { break }
+                val hbResult = runCatching { tunnel.sendHeartbeat(counter) }
+                if (hbResult.isFailure) {
+                    val err = hbResult.exceptionOrNull()
+                    failTunnel("heartbeat failed: ${err?.javaClass?.simpleName}: ${err?.message}")
+                    break
+                }
 
                 // 有新鲜入站数据说明链路健康；连续多次完全无数据则认为已死
                 if (dispatchedPackets != lastDispatched) {
@@ -111,10 +129,7 @@ internal class TunnelMultiplexer(val tunnel: TunnelConnection) {
                 } else {
                     idleTicks++
                     if (idleTicks >= DEAD_AFTER_IDLE_TICKS) {
-                        Log.w(TAG, "tunnel idle too long, marking dead")
-                        closed = true
-                        connections.values.forEach { it.onTransportClosed() }
-                        runCatching { onDead?.invoke() }
+                        failTunnel("idle too long")
                         break
                     }
                 }
@@ -149,6 +164,7 @@ internal class TunnelMultiplexer(val tunnel: TunnelConnection) {
 
     fun shutdown() {
         closed = true
+        deadNotified.set(true)
         runCatching { readerThread?.interrupt() }
         runCatching { heartbeatThread?.interrupt() }
         connections.values.forEach { it.close() }

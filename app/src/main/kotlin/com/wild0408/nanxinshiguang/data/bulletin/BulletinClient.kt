@@ -242,48 +242,80 @@ class BulletinClient(
         throw IOException("附件重定向次数过多")
     }
 
+    private data class HtmlHopResponse(
+        val code: Int,
+        val location: String?,
+        val contentType: String?,
+        val bytes: ByteArray?,
+    )
+
     private fun fetchHtml(url: String): Pair<String, String> {
         var currentUrl = url
         var hops = 0
         while (hops < 5) {
             validateAllowedHost(currentUrl)
-            val conn = open(currentUrl).apply {
-                requestMethod = "GET"
-                instanceFollowRedirects = false
-                setRequestProperty("User-Agent", USER_AGENT)
-                setRequestProperty("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8")
-                setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9")
-            }
-            try {
+            val hop = com.wild0408.nanxinshiguang.data.network.CampusRequest.executeWithConnection(
+                url = currentUrl,
+                gateway = vpnGateway,
+                detector = campusDetector,
+                timeoutMs = READ_TIMEOUT_MS,
+            ) { conn ->
+                conn.connectTimeout = CONNECT_TIMEOUT_MS
+                conn.readTimeout = READ_TIMEOUT_MS
+                conn.requestMethod = "GET"
+                conn.instanceFollowRedirects = false
+                conn.setRequestProperty("User-Agent", USER_AGENT)
+                conn.setRequestProperty("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8")
+                conn.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9")
+
                 val code = conn.responseCode
                 if (code in 300..399) {
-                    val loc = conn.getHeaderField("Location")
-                        ?: throw IOException("页面重定向缺少目标地址")
-                    currentUrl = URI(currentUrl).resolve(loc).toString()
-                    hops++
-                    continue
-                }
-                if (code !in 200..299) {
-                    throw IOException("请求失败（HTTP $code）")
-                }
-                val charset = parseCharset(conn.contentType)
-                val bytes = conn.inputStream.use { stream ->
-                    val buffer = ByteArray(8192)
-                    val out = java.io.ByteArrayOutputStream()
-                    var total = 0
-                    while (true) {
-                        val n = stream.read(buffer)
-                        if (n < 0) break
-                        total += n
-                        if (total > MAX_HTML_BYTES) break
-                        out.write(buffer, 0, n)
+                    HtmlHopResponse(
+                        code = code,
+                        location = conn.getHeaderField("Location"),
+                        contentType = null,
+                        bytes = null,
+                    )
+                } else if (code !in 200..299) {
+                    HtmlHopResponse(
+                        code = code,
+                        location = null,
+                        contentType = null,
+                        bytes = null,
+                    )
+                } else {
+                    val bytes = conn.inputStream.use { stream ->
+                        val buffer = ByteArray(8192)
+                        val out = java.io.ByteArrayOutputStream()
+                        var total = 0
+                        while (true) {
+                            val n = stream.read(buffer)
+                            if (n < 0) break
+                            total += n
+                            if (total > MAX_HTML_BYTES) break
+                            out.write(buffer, 0, n)
+                        }
+                        out.toByteArray()
                     }
-                    out.toByteArray()
+                    HtmlHopResponse(
+                        code = code,
+                        location = null,
+                        contentType = conn.contentType,
+                        bytes = bytes,
+                    )
                 }
-                return currentUrl to String(bytes, charset)
-            } finally {
-                conn.disconnect()
             }
+            if (hop.code in 300..399) {
+                val loc = hop.location ?: throw IOException("页面重定向缺少目标地址")
+                currentUrl = URI(currentUrl).resolve(loc).toString()
+                hops++
+                continue
+            }
+            if (hop.code !in 200..299) {
+                throw IOException("请求失败（HTTP ${hop.code}）")
+            }
+            val charset = parseCharset(hop.contentType)
+            return currentUrl to String(hop.bytes ?: ByteArray(0), charset)
         }
         throw IOException("页面重定向次数过多")
     }

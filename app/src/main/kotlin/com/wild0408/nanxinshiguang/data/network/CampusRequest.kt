@@ -41,6 +41,49 @@ object CampusRequest {
         timeoutMs: Int = 15_000,
     ): HttpURLConnection = openConnectionInternal(url, gateway, detector, timeoutMs)
 
+    /**
+     * 在校园路由连接上执行一次请求，并在「命中死隧道」时同步失效旧引擎后自动重试 1 次。
+     *
+     * 适用场景：应用从后台唤醒瞬间底层隧道恰好已断，首次代理请求会抛出 [IOException]；
+     * 若只依赖异步 `onDead` 回调，调用方仍会失败一次。这里同步 `invalidate(engineId)`
+     * 后再建新隧道重试，消除首刷必败问题。
+     *
+     * 注意：[block] 仅应在传输层异常（连接/读写失败）时抛出 [IOException]；
+     * 业务 HTTP 状态码错误（如 404/500）建议通过返回值在外部处理，避免误杀健康隧道。
+     */
+    fun <T> executeWithConnection(
+        url: String,
+        gateway: CampusVpnGateway,
+        detector: CampusNetworkDetector? = null,
+        timeoutMs: Int = 15_000,
+        block: (HttpURLConnection) -> T,
+    ): T {
+        val firstRoute = decideRoute(url, gateway, detector)
+        val firstConn = newConnection(url, (firstRoute as? Route.Tunnel)?.session, timeoutMs)
+        try {
+            return block(firstConn)
+        } catch (e: IOException) {
+            if (firstRoute !is Route.Tunnel) throw e
+            Log.w(
+                TAG,
+                "tunnel request failed (${e::class.simpleName}: ${e.message}), invalidating engine=${firstRoute.session.engineId} and retrying once",
+            )
+            // 同步失效旧引擎，避免与异步 onDead 回调竞态导致重试仍拿到同一条死隧道。
+            runCatching {
+                kotlinx.coroutines.runBlocking { gateway.invalidate(firstRoute.session.engineId) }
+            }
+            val retryRoute = decideRoute(url, gateway, detector)
+            val retryConn = newConnection(url, (retryRoute as? Route.Tunnel)?.session, timeoutMs)
+            return try {
+                block(retryConn)
+            } finally {
+                retryConn.disconnect()
+            }
+        } finally {
+            firstConn.disconnect()
+        }
+    }
+
     private fun openConnectionInternal(
         url: String,
         gateway: CampusVpnGateway,

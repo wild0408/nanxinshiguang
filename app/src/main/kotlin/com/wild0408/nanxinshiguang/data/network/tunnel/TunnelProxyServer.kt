@@ -111,6 +111,7 @@ internal class TunnelProxyServer(
             } catch (e: IOException) {
                 Log.w(TAG, "tunnel tcp connect failed, marking tunnel dead: ${e.message}")
                 mux.markDead()
+                runCatching { writeResponse(output, 502, "Bad Gateway") }
                 throw e
             }
 
