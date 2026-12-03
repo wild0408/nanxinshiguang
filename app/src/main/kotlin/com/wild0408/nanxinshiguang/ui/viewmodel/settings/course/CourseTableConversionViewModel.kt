@@ -1,6 +1,7 @@
 package com.wild0408.nanxinshiguang.ui.viewmodel.settings.course
 
 import com.wild0408.nanxinshiguang.R
+import com.wild0408.nanxinshiguang.tool.CalendarSyncReport
 import com.wild0408.nanxinshiguang.tool.AppStrings
 
 import androidx.lifecycle.ViewModel
@@ -320,12 +321,13 @@ class CourseTableConversionViewModel(
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true)
             try {
-                val success = courseConversionRepository.syncCurrentTableToSystemCalendar()
-                val message = if (success) {
+                val report = courseConversionRepository.syncCurrentTableToSystemCalendarReport()
+                _uiState.value = _uiState.value.copy(calendarSyncReport = report)
+                val message = if (report.verified) {
                     val romHint = com.wild0408.nanxinshiguang.platform.oem.RomDetector.current().calendarSyncHint
-                    "${AppStrings.get(R.string.toast_sync_calendar_success)}：$romHint"
+                    "已校验 ${report.inserted} 个日历事件，删除旧事件 ${report.deleted} 个：$romHint"
                 } else {
-                    AppStrings.get(R.string.error_sync_calendar_failed)
+                    "日历写入后回读校验失败，请检查日历权限和账户显示"
                 }
                 _events.send(ConversionEvent.ShowMessage(message))
             } catch (_: Exception) {
@@ -352,6 +354,7 @@ data class ConversionUiState(
     val lastScheduleAutoSyncDate: String = "",
     val syncDiffSummary: ScheduleSyncDiff? = null,
     val syncDiffSemesterName: String = "",
+    val calendarSyncReport: CalendarSyncReport? = null,
 )
 
 /**

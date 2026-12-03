@@ -18,6 +18,7 @@ import com.wild0408.nanxinshiguang.data.model.CourseImportExport.ExportCourseJso
 import com.wild0408.nanxinshiguang.data.model.CourseImportExport.ImportCourseJsonModel
 import com.wild0408.nanxinshiguang.data.model.CourseImportExport.TimeSlotJsonModel
 import com.wild0408.nanxinshiguang.tool.CalendarAccountManager
+import com.wild0408.nanxinshiguang.tool.CalendarSyncReport
 import com.wild0408.nanxinshiguang.tool.IcsExportTool
 import kotlinx.coroutines.flow.first
 import kotlinx.datetime.LocalDate
@@ -609,26 +610,35 @@ class CourseConversionRepository(
     }
 
     /**
-     * 一键同步当前课表到系统日历
+     * 一键同步当前课表到系统日历，保留 Boolean 兼容入口。
      */
     suspend fun syncCurrentTableToSystemCalendar(): Boolean {
+        return syncCurrentTableToSystemCalendarReport().verified
+    }
+
+    suspend fun syncCurrentTableToSystemCalendarReport(): CalendarSyncReport {
         val appSettings = appSettingsRepository.getAppSettingsOnce()
         val currentTableId = appSettings.currentCourseTableId
-        if (currentTableId.isEmpty()) return true
+        if (currentTableId.isEmpty()) {
+            return CalendarSyncReport(0, 0, 0, 0, true, null)
+        }
 
         val courses = courseDao.getCoursesWithWeeksByTableId(currentTableId).first()
         val alarmMinutes = appSettings.remindBeforeMinutes
         val courseConfig = appSettingsRepository.getCourseConfigOnce(currentTableId)
-
         val semesterStartDate = courseConfig?.semesterStartDate?.let {
-            try { LocalDate.parse(it) } catch (_: Exception) { null }
-        } ?: return true
+            try {
+                LocalDate.parse(it)
+            } catch (_: Exception) {
+                null
+            }
+        } ?: return CalendarSyncReport(0, 0, 0, 0, true, null)
 
         if (courseConfig.semesterTotalWeeks <= 0 || courses.isEmpty()) {
-            return true
+            return CalendarSyncReport(0, 0, 0, 0, true, null)
         }
 
-        return CalendarAccountManager.syncCurrentTableToSystemCalendar(
+        return CalendarAccountManager.syncCurrentTableToSystemCalendarReport(
             courses = courses,
             getTimeSlotsForDate = { date ->
                 timeScheduleRepository.getEffectiveTimeSlotsOnce(currentTableId, date)
@@ -637,7 +647,7 @@ class CourseConversionRepository(
             semesterTotalWeeks = courseConfig.semesterTotalWeeks,
             firstDayOfWeekInt = courseConfig.firstDayOfWeek,
             alarmMinutes = alarmMinutes,
-            skippedDates = appSettings.skippedDates
+            skippedDates = appSettings.skippedDates,
         )
     }
 }

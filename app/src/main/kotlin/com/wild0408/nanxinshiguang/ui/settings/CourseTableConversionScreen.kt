@@ -311,6 +311,22 @@ fun CourseTableConversionScreen(
                         enabled = !uiState.isLoading,
                         onClick = { triggerSyncToCalendarWithPermission() },
                     )
+                    uiState.calendarSyncReport?.let { report ->
+                        NexioText(
+                            text = if (report.verified) {
+                                "最近同步已校验：写入 ${report.inserted} 个事件，清理 ${report.deleted} 个旧事件"
+                            } else {
+                                "最近同步未通过回读校验，请检查日历权限与账户显示"
+                            },
+                            style = NexioTheme.textStyles.footnote1,
+                            color = if (report.verified) {
+                                NexioTheme.colorScheme.primary
+                            } else {
+                                NexioTheme.colorScheme.error
+                            },
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
                 }
             }
         }

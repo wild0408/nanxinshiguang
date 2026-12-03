@@ -24,6 +24,18 @@ import org.koin.core.component.inject
 
 private const val TAG = "CalendarAccountManager"
 
+/**
+ * 系统日历同步后的实际写入与回读校验结果。
+ */
+data class CalendarSyncReport(
+    val inserted: Int,
+    val updated: Int,
+    val deleted: Int,
+    val failed: Int,
+    val verified: Boolean,
+    val accountName: String?,
+)
+
 object CalendarAccountManager : KoinComponent {
 
     private const val ACCOUNT_TYPE = CalendarContract.ACCOUNT_TYPE_LOCAL
@@ -81,22 +93,53 @@ object CalendarAccountManager : KoinComponent {
         semesterTotalWeeks: Int,
         firstDayOfWeekInt: Int,
         alarmMinutes: Int?,
-        skippedDates: Set<String>?
-    ): Boolean {
+        skippedDates: Set<String>?,
+    ): Boolean = syncCurrentTableToSystemCalendarReport(
+        courses = courses,
+        getTimeSlotsForDate = getTimeSlotsForDate,
+        semesterStartDate = semesterStartDate,
+        semesterTotalWeeks = semesterTotalWeeks,
+        firstDayOfWeekInt = firstDayOfWeekInt,
+        alarmMinutes = alarmMinutes,
+        skippedDates = skippedDates,
+    ).verified
+
+    /**
+     * 同步系统日历并回读校验写入结果。
+     */
+    suspend fun syncCurrentTableToSystemCalendarReport(
+        courses: List<CourseWithWeeks>,
+        getTimeSlotsForDate: suspend (LocalDate) -> List<TimeSlot>,
+        semesterStartDate: LocalDate,
+        semesterTotalWeeks: Int,
+        firstDayOfWeekInt: Int,
+        alarmMinutes: Int?,
+        skippedDates: Set<String>?,
+    ): CalendarSyncReport {
         return withContext(Dispatchers.IO) {
             try {
                 val calendarId = getOrCreateCalendarId()
-                if (calendarId == -1L) return@withContext false
+                if (calendarId == -1L) {
+                    return@withContext CalendarSyncReport(0, 0, 0, 1, false, null)
+                }
 
                 val resolver = context.contentResolver
-                resolver.delete(
+                val accountName = "${context.packageName}.account"
+                val deleted = resolver.delete(
                     CalendarContract.Events.CONTENT_URI,
                     "${CalendarContract.Events.CALENDAR_ID} = ?",
-                    arrayOf(calendarId.toString())
+                    arrayOf(calendarId.toString()),
                 )
 
                 if (semesterTotalWeeks <= 0 || courses.isEmpty()) {
-                    return@withContext true
+                    return@withContext CalendarSyncReport(
+                        inserted = 0,
+                        updated = 0,
+                        deleted = deleted,
+                        failed = 0,
+                        verified = verifyEventCount(calendarId, 0),
+                        accountName = accountName,
+                    )
                 }
 
                 val ops = ArrayList<ContentProviderOperation>()
@@ -108,12 +151,11 @@ object CalendarAccountManager : KoinComponent {
                     semesterStartDate = semesterStartDate,
                     semesterTotalWeeks = semesterTotalWeeks,
                     firstDayOfWeekInt = firstDayOfWeekInt,
-                    skippedDates = skippedDates
+                    skippedDates = skippedDates,
                 ) { course, start, end, _ ->
                     val startMillis = start.toInstant(timeZone).toEpochMilliseconds()
                     val endMillis = end.toInstant(timeZone).toEpochMilliseconds()
                     val eventOpIndex = ops.size
-
                     val teacherDescription = if (course.teacher.isNotBlank()) {
                         AppStrings.get(R.string.course_teacher_prefix, course.teacher)
                     } else ""
@@ -138,14 +180,41 @@ object CalendarAccountManager : KoinComponent {
                     }
                 }
 
+                val expectedEvents = ops.count { it.uri == CalendarContract.Events.CONTENT_URI }
                 if (ops.isNotEmpty()) {
                     resolver.applyBatch(CalendarContract.AUTHORITY, ops)
                 }
-                true
+                val verified = verifyEventCount(calendarId, expectedEvents)
+                CalendarSyncReport(
+                    inserted = expectedEvents,
+                    updated = 0,
+                    deleted = deleted,
+                    failed = if (verified) 0 else expectedEvents,
+                    verified = verified,
+                    accountName = accountName,
+                )
             } catch (e: Exception) {
-                AppLog.e(TAG, "获取日历账户失败", e)
-                false
+                AppLog.e(TAG, "同步系统日历失败", e)
+                CalendarSyncReport(0, 0, 0, 1, false, null)
             }
+        }
+    }
+
+    private fun verifyEventCount(calendarId: Long, expectedCount: Int): Boolean {
+        val projection = arrayOf(CalendarContract.Events._ID)
+        val selection = "${CalendarContract.Events.CALENDAR_ID} = ?"
+        val args = arrayOf(calendarId.toString())
+        val cursor = context.contentResolver.query(
+            CalendarContract.Events.CONTENT_URI,
+            projection,
+            selection,
+            args,
+            null,
+        ) ?: return false
+        cursor.use {
+            var actualCount = 0
+            while (it.moveToNext()) actualCount++
+            return actualCount == expectedCount
         }
     }
 }
