@@ -1063,7 +1063,12 @@ private class AndroidPortalSession(
                 ensureBrowserFingerprint()
                 val loginUrl = "$AUTH_SERVER$LOGIN_PATH?service=${encodeService(service.landingUrl)}"
                 val stopAtBookingTicket = service == PortalService.BOOKING
-                val loginPage = follow(HttpRequest.get(loginUrl), stopAtTicket = stopAtBookingTicket)
+                val stopAtIcardJwt = service == PortalService.ICARD
+                val loginPage = follow(
+                    HttpRequest.get(loginUrl),
+                    stopAtTicket = stopAtBookingTicket,
+                    stopAtIcardJwt = stopAtIcardJwt,
+                )
                 Log.d(LOG_TAG, "login page status=${loginPage.status} redirected=${!loginPage.url.contains(LOGIN_PATH)}")
                 if (loginPage.status >= 400) {
                     return@withContext PortalLoginResult.LoginError("统一门户认证页返回 HTTP ${loginPage.status}")
@@ -1219,7 +1224,11 @@ private class AndroidPortalSession(
         }.sign()
     }
 
-    private fun follow(initial: HttpRequest, stopAtTicket: Boolean = false): HttpResponse {
+    private fun follow(
+        initial: HttpRequest,
+        stopAtTicket: Boolean = false,
+        stopAtIcardJwt: Boolean = false,
+    ): HttpResponse {
         var response = request(initial)
         // 去重键使用**完整 URL（含 query）**。
         //
@@ -1234,8 +1243,9 @@ private class AndroidPortalSession(
         repeat(10) {
             if (response.status !in 300..399) return response
             val location = response.headers["location"] ?: return response
-            val nextUrl = URI(response.url).resolve(location).toString()
-            if (stopAtTicket && containsTicket(nextUrl)) {
+            val rawNextUrl = URI(response.url).resolve(location).toString()
+            val nextUrl = normalizeLeakedInternalRedirect(response.url, rawNextUrl)
+            if ((stopAtTicket && containsTicket(nextUrl)) || (stopAtIcardJwt && containsIcardJwt(nextUrl))) {
                 Log.d(LOG_TAG, "captured service ticket before final landing")
                 return response.copy(url = nextUrl)
             }
@@ -1301,6 +1311,35 @@ private class AndroidPortalSession(
             val decoded = URLDecoder.decode(url, StandardCharsets.UTF_8.name())
             Regex("(?:[?&#]|%3f|%26)(?:ticket|synjones-auth)(?:=|%3d)", RegexOption.IGNORE_CASE).containsMatchIn(decoded)
         }.getOrDefault(false)
+
+    private fun containsIcardJwt(url: String): Boolean =
+        runCatching {
+            val decoded = URLDecoder.decode(url, StandardCharsets.UTF_8.name())
+            Regex("(?:[?&#]|%3f|%26)synjones-auth(?:=|%3d)", RegexOption.IGNORE_CASE).containsMatchIn(decoded)
+        }.getOrDefault(false)
+
+    /**
+     * 一卡通反向代理偶发在 302 Location 中泄漏上游内网明文地址（如 http://172.16.39.83:60021/cas/callback/wisedu），
+     * 若直接跟随会被 Android 全局禁明文策略拦截；此处将其规范回公网 HTTPS 入口。
+     */
+    private fun normalizeLeakedInternalRedirect(currentUrl: String, nextUrl: String): String =
+        runCatching {
+            val currentUri = URI(currentUrl)
+            val nextUri = URI(nextUrl)
+            val isFromIcard = currentUri.host.equals("icard.nuist.edu.cn", ignoreCase = true)
+            val host = nextUri.host.orEmpty()
+            val isPrivateHttp = nextUri.scheme.equals("http", ignoreCase = true) &&
+                (host.startsWith("172.") || host.startsWith("10.") || host.startsWith("192.168."))
+            if (!isFromIcard || !isPrivateHttp) return nextUrl
+
+            val rawPath = nextUri.rawPath.orEmpty()
+            val normalizedPath = if (rawPath.startsWith("/cas/")) "/berserker-auth$rawPath" else rawPath
+            val querySuffix = nextUri.rawQuery?.let { "?$it" }.orEmpty()
+            val fragmentSuffix = nextUri.rawFragment?.let { "#$it" }.orEmpty()
+            val rewritten = "https://icard.nuist.edu.cn$normalizedPath$querySuffix$fragmentSuffix"
+            Log.w(LOG_TAG, "rewrote leaked icard internal redirect -> https://icard.nuist.edu.cn$normalizedPath")
+            rewritten
+        }.getOrDefault(nextUrl)
 
     private fun queryKeys(url: String): String =
         runCatching {

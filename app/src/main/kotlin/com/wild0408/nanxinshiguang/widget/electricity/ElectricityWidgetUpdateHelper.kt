@@ -61,14 +61,34 @@ object ElectricityWidgetUpdateHelper {
                 return
             }
 
-            val auth = repository.authenticateWithPortal(force = false)
-            val result = repository.query(config, auth.token)
+            var activeConfig: ElectricityConfig = config
+            val result = runCatching {
+                val cachedToken = activeConfig.token
+                if (cachedToken.isNotBlank()) {
+                    repository.query(activeConfig, cachedToken)
+                } else {
+                    val auth = repository.authenticateWithPortal(force = false)
+                    activeConfig = activeConfig.copy(studentId = auth.studentId, token = auth.token)
+                    repository.query(activeConfig, auth.token)
+                }
+            }.getOrElse {
+                val auth = repository.authenticateWithPortal(force = true)
+                activeConfig = activeConfig.copy(studentId = auth.studentId, token = auth.token)
+                repository.query(activeConfig, auth.token)
+            }
+
+            // 回写最新 token 与余额快照，确保下次刷新可直接复用有效 token
+            repository.save(
+                activeConfig.copy(
+                    cachedBalance = result.balance,
+                    lastUpdated = result.queriedAt,
+                ),
+            )
 
             showToast(
                 context,
                 "刷新成功：最新电量 ${String.format("%.2f", result.balance)} 度",
             )
-            // repository.query 已触发一次 updateWidgets，此处保持幂等兜底
             updateWidgets(context)
         } catch (e: Exception) {
             Log.e(TAG, "手动刷新电费异常", e)
