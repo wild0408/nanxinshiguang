@@ -4,6 +4,7 @@ import com.wild0408.nanxinshiguang.data.bulletin.BulletinCategory
 import com.wild0408.nanxinshiguang.data.bulletin.BulletinRepository
 import com.wild0408.nanxinshiguang.data.repository.AcademicSummaryRepository
 import com.wild0408.nanxinshiguang.data.repository.AppSettingsRepository
+import com.wild0408.nanxinshiguang.data.repository.CampusCardRepository
 import com.wild0408.nanxinshiguang.data.repository.CourseConversionRepository
 import com.wild0408.nanxinshiguang.data.repository.CourseTableRepository
 import com.wild0408.nanxinshiguang.data.repository.DailyQuoteRepository
@@ -29,6 +30,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import org.koin.core.annotation.Single
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -37,6 +39,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 enum class OnboardingSyncModule {
     PROFILE,
     SCHEDULE,
+    CAMPUS_CARD,
     BULLETIN,
     ACADEMIC,
     GRADES,
@@ -65,6 +68,7 @@ data class OnboardingSyncSnapshot(
     val semesterName: String? = null,
     val courseCount: Int = 0,
     val previewCourses: List<OnboardingPreviewCourse> = emptyList(),
+    val cardBalanceText: String? = null,
     val activeLabel: String = "",
     val syncedModules: Set<OnboardingSyncModule> = emptySet(),
 )
@@ -88,6 +92,7 @@ class OnboardingBackgroundSyncer(
     private val bulletinRepository: BulletinRepository,
     private val dailyQuoteRepository: DailyQuoteRepository,
     private val academicSummaryRepository: AcademicSummaryRepository,
+    private val campusCardRepository: CampusCardRepository,
     private val gradeRepository: GradeRepository,
     private val examScheduleRepository: ExamScheduleRepository,
     private val laborScoreRepository: LaborScoreRepository,
@@ -133,13 +138,13 @@ class OnboardingBackgroundSyncer(
                     // P0：优先同步资料与课表，让介绍页与首页秒见真实数据
                     syncProfileAndSchedule()
 
-                    // P1：限流并发补全二级校园服务缓存（学业、成绩、考试、劳动、创新）
+                    // P1：限流并发补全一卡通与二级校园服务缓存（一卡通、学业、成绩、考试、劳动、创新）
                     _snapshot.update {
                         it.copy(
                             activeLabel = if (it.courseCount > 0) {
-                                "课表已就绪 · 正在同步成绩与考试…"
+                                "课表已就绪 · 正在同步一卡通与成绩…"
                             } else {
-                                "正在同步成绩与考试信息…"
+                                "正在同步一卡通、成绩与考试…"
                             },
                         )
                     }
@@ -277,6 +282,21 @@ class OnboardingBackgroundSyncer(
     private suspend fun syncSecondaryCampusModules() = coroutineScope {
         val gate = Semaphore(2)
         val tasks = listOf(
+            // 优先同步校园一卡通余额与卡状态，让服务页资产卡与引导页 Bento 秒出真实余额
+            async {
+                gate.withPermit {
+                    runCatching {
+                        val account = campusCardRepository.loadCardOverview()
+                        val balanceText = String.format(Locale.US, "¥%.2f", account.primaryDisplayBalanceYuan)
+                        _snapshot.update {
+                            it.copy(
+                                cardBalanceText = balanceText,
+                                syncedModules = it.syncedModules + OnboardingSyncModule.CAMPUS_CARD,
+                            )
+                        }
+                    }
+                }
+            },
             async {
                 gate.withPermit {
                     runCatching {

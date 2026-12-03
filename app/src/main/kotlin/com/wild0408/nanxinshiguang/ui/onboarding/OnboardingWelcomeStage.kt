@@ -170,7 +170,7 @@ fun OnboardingWelcomeStage(
                 // 下方浮岛：校园服务
                 FloatingPreviewChip(
                     dotColor = primary.copy(alpha = 0.85f),
-                    label = "教务 · 公告 · 电费 · 自动隧道",
+                    label = "一卡通 · 场馆 · 电费 · 自动隧道",
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .offset(y = (-14).dp)

@@ -445,20 +445,20 @@ private fun ShowcaseCampusBentoPage(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 BentoFeatureCard(
-                    title = "教务自动同步",
-                    subtitle = "课表、成绩、考试与学业概览一键更新",
+                    title = "教务与第二课堂",
+                    subtitle = "课表、成绩、考试、空教室与 PU 二课一站统管",
                     statusTag = if (OnboardingSyncModule.SCHEDULE in modules) {
                         if (syncSnapshot.courseCount > 0) "已导入 ${syncSnapshot.courseCount} 门" else "已同步"
                     } else {
-                        "统一门户"
+                        "学业教务"
                     },
                     highlighted = OnboardingSyncModule.SCHEDULE in modules,
                     heightDp = 154,
                 )
                 BentoFeatureCard(
-                    title = "宿舍电费微件",
-                    subtitle = "余额趋势与桌面小组件，低电量一目了然",
-                    statusTag = "桌面卡片",
+                    title = "场馆、班车与图书",
+                    subtitle = "球类场馆在线直约、实时校车、地图与馆藏借阅",
+                    statusTag = "校园出行",
                     highlighted = false,
                     heightDp = 136,
                 )
@@ -473,16 +473,17 @@ private fun ShowcaseCampusBentoPage(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 BentoFeatureCard(
-                    title = "校园公告订阅",
-                    subtitle = "按分类与关键词自动巡检，新通知直达详情",
-                    statusTag = if (OnboardingSyncModule.BULLETIN in modules) "公告已就绪" else "后台巡检",
-                    highlighted = OnboardingSyncModule.BULLETIN in modules,
+                    title = "一卡通与宿舍电费",
+                    subtitle = "校园卡余额账单与原生充值、宿舍电费桌面微件",
+                    statusTag = syncSnapshot.cardBalanceText?.let { "余额 $it" }
+                        ?: if (OnboardingSyncModule.CAMPUS_CARD in modules) "一卡通已就绪" else "校园资产",
+                    highlighted = OnboardingSyncModule.CAMPUS_CARD in modules,
                     heightDp = 136,
                 )
                 BentoFeatureCard(
-                    title = "校外自动隧道",
-                    subtitle = "校内直连、校外按需穿透，查询图书馆与公告零配置",
-                    statusTag = "智能路由",
+                    title = "公告订阅与隧道",
+                    subtitle = "分类关键词后台巡检推送，校外无感穿透校内服务",
+                    statusTag = if (OnboardingSyncModule.BULLETIN in modules) "公告已就绪" else "智能路由",
                     highlighted = true,
                     heightDp = 154,
                 )
@@ -499,7 +500,7 @@ private fun ShowcaseCampusBentoPage(
         )
         Spacer(modifier = Modifier.height(8.dp))
         NexioText(
-            text = "成绩、考试、公告、电费、空教室与校园地图都在一处顺手完成，无需反复登录网页。",
+            text = "一卡通充值、场馆直约、PU 二课、电费、公告与校内班车，都在同一处顺手完成。",
             style = NexioTheme.textStyles.body2,
             color = NexioTheme.colorScheme.onSurfaceVariantSummary,
             modifier = Modifier.padding(horizontal = 8.dp),
