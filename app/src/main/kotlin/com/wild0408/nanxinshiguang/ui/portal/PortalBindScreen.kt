@@ -98,6 +98,7 @@ import com.wild0408.nanxinshiguang.data.model.PortalPasskeyBundle
 import com.wild0408.nanxinshiguang.data.portal.NativeLoginOutcome
 import com.wild0408.nanxinshiguang.data.portal.NativeMultiFactorCodeSent
 import com.wild0408.nanxinshiguang.data.portal.NativeMultiFactorSubmitResult
+import com.wild0408.nanxinshiguang.data.portal.NativeRecheckSubmitResult
 import com.wild0408.nanxinshiguang.data.portal.PortalNativeBinder
 import com.wild0408.nanxinshiguang.data.portal.PortalProfileResult
 import com.wild0408.nanxinshiguang.data.portal.PortalSession
@@ -116,6 +117,7 @@ import org.koin.compose.koinInject
 
 private const val PORTAL_HOST = "authserver.nuist.edu.cn"
 private const val PORTAL_URL = "https://$PORTAL_HOST/authserver/login"
+private const val PERSON_CENTER_SECURITY_URL = "https://$PORTAL_HOST/personalInfo/personCenter/index.html#/accountsecurity"
 private const val DESKTOP_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/128.0.0.0 Safari/537.36"
 private val BindSuccessGreen = Color(0xFF2E9E5B)
 
@@ -218,7 +220,8 @@ fun PortalBindScreen(
     var mfaStatus by remember { mutableStateOf<String?>(null) }
     var mfaTrustDevice by remember { mutableStateOf(true) }
 
-    // 二次图形动态码状态（自动复用内存中的登录密码）
+    // 二次图形动态码状态（自动复用内存中的登录密码；isNativeRecheck=true 时全程零 WebView）
+    var isNativeRecheck by remember { mutableStateOf(false) }
     var recheckCaptcha by remember { mutableStateOf("") }
     var recheckCaptchaBytes by remember { mutableStateOf<ByteArray?>(null) }
     var isSubmittingRecheck by remember { mutableStateOf(false) }
@@ -266,6 +269,7 @@ fun PortalBindScreen(
         mfaVerifying = false
         mfaError = null
         mfaStatus = null
+        isNativeRecheck = false
         recheckCaptcha = ""
         recheckCaptchaBytes = null
         isSubmittingRecheck = false
@@ -340,7 +344,20 @@ fun PortalBindScreen(
         enterMultiFactor()
     }
 
-    fun openNativeRecheck(targetUrl: String) {
+    fun openPureNativeRecheck(initialCaptchaBytes: ByteArray) {
+        destroyWebView()
+        isNativeRecheck = true
+        recheckCaptcha = ""
+        recheckCaptchaBytes = initialCaptchaBytes
+        isSubmittingRecheck = false
+        recheckError = null
+        recheckStatus = null
+        webStartUrl = PERSON_CENTER_SECURITY_URL
+        stage = PortalBindStage.Recheck
+    }
+
+    fun openWebRecheck(targetUrl: String) {
+        isNativeRecheck = false
         recheckCaptcha = ""
         recheckCaptchaBytes = null
         isSubmittingRecheck = false
@@ -351,6 +368,28 @@ fun PortalBindScreen(
         progress = 0f
         status = PortalStatus.Navigating
         stage = PortalBindStage.Recheck
+    }
+
+    fun refreshRecheckCaptchaImage() {
+        recheckError = null
+        recheckStatus = "正在刷新…"
+        if (isNativeRecheck) {
+            scope.launch {
+                val bytes = nativeBinder.refreshRecheckCaptcha()
+                recheckStatus = null
+                if (bytes != null && bytes.isNotEmpty()) {
+                    recheckCaptchaBytes = bytes
+                    recheckCaptcha = ""
+                } else {
+                    recheckError = "图形动态码刷新失败，请重试"
+                }
+            }
+        } else {
+            webView?.evaluateJavascript(
+                "window.__nuistRefreshRecheckCaptcha && window.__nuistRefreshRecheckCaptcha();",
+                null,
+            )
+        }
     }
 
     fun openWebViewFallback(
@@ -425,14 +464,7 @@ fun PortalBindScreen(
     fun handleRefreshAction() {
         when (stage) {
             PortalBindStage.Login -> prepareNativeForm()
-            PortalBindStage.Recheck -> {
-                recheckError = null
-                recheckStatus = "正在刷新动态码…"
-                webView?.evaluateJavascript(
-                    "window.__nuistRefreshRecheckCaptcha && window.__nuistRefreshRecheckCaptcha();",
-                    null,
-                )
-            }
+            PortalBindStage.Recheck -> refreshRecheckCaptchaImage()
             PortalBindStage.WebFallback -> loadPortal(clearCookies = webError == null)
             PortalBindStage.MultiFactor, PortalBindStage.Success -> Unit
         }
@@ -450,12 +482,19 @@ fun PortalBindScreen(
                 }
                 enterSuccess()
             }
+            is NativeLoginOutcome.NeedsNativeRecheck -> {
+                if (password.isNotBlank()) {
+                    pendingRecheckPassword = password
+                    password = ""
+                }
+                openPureNativeRecheck(initialCaptchaBytes = outcome.captchaImageBytes)
+            }
             is NativeLoginOutcome.NeedsWebRecheck -> {
                 if (password.isNotBlank()) {
                     pendingRecheckPassword = password
                     password = ""
                 }
-                openNativeRecheck(targetUrl = outcome.targetUrl)
+                openWebRecheck(targetUrl = outcome.targetUrl)
             }
             is NativeLoginOutcome.NeedsMultiFactor -> {
                 if (password.isNotBlank()) {
@@ -513,7 +552,7 @@ fun PortalBindScreen(
         }
     }
 
-    val keepWebViewAlive = stage == PortalBindStage.Recheck || stage == PortalBindStage.WebFallback
+    val keepWebViewAlive = (stage == PortalBindStage.Recheck && !isNativeRecheck) || stage == PortalBindStage.WebFallback
     DisposableEffect(keepWebViewAlive) {
         onDispose {
             if (!keepWebViewAlive) {
@@ -1097,12 +1136,7 @@ fun PortalBindScreen(
                                                 .clip(RoundedCornerShape(12.dp))
                                                 .background(NexioTheme.colorScheme.surfaceContainerHigh)
                                                 .clickable(enabled = !isSubmittingRecheck) {
-                                                    recheckError = null
-                                                    recheckStatus = "正在刷新…"
-                                                    webView?.evaluateJavascript(
-                                                        "window.__nuistRefreshRecheckCaptcha && window.__nuistRefreshRecheckCaptcha();",
-                                                        null,
-                                                    )
+                                                    refreshRecheckCaptchaImage()
                                                 },
                                             contentAlignment = Alignment.Center,
                                         ) {
@@ -1145,9 +1179,45 @@ fun PortalBindScreen(
                                             isSubmittingRecheck = true
                                             recheckError = null
                                             recheckStatus = null
-                                            val js = "window.__nuistSubmitRecheck && window.__nuistSubmitRecheck(" +
-                                                "${JSONObject.quote(pendingRecheckPassword)}, ${JSONObject.quote(recheckCaptcha.trim())});"
-                                            webView?.evaluateJavascript(js, null)
+                                            if (isNativeRecheck) {
+                                                scope.launch {
+                                                    val res = nativeBinder.submitNativeRecheck(
+                                                        password = pendingRecheckPassword,
+                                                        captcha = recheckCaptcha,
+                                                    )
+                                                    when (res) {
+                                                        is NativeRecheckSubmitResult.Bound -> {
+                                                            clearSecrets()
+                                                            recheckStatus = "正在同步账号信息…"
+                                                            repository.save(res.bundle)
+                                                            val profileResult = portalSession.fetchUserProfile(force = true)
+                                                            if (profileResult is PortalProfileResult.Success) {
+                                                                repository.saveProfile(profileResult.profile)
+                                                            }
+                                                            isSubmittingRecheck = false
+                                                            enterSuccess()
+                                                        }
+                                                        is NativeRecheckSubmitResult.Rejected -> {
+                                                            isSubmittingRecheck = false
+                                                            recheckStatus = null
+                                                            recheckError = res.message
+                                                            recheckCaptcha = ""
+                                                            res.freshCaptchaBytes?.takeIf { it.isNotEmpty() }?.let {
+                                                                recheckCaptchaBytes = it
+                                                            }
+                                                        }
+                                                        is NativeRecheckSubmitResult.NetworkError -> {
+                                                            isSubmittingRecheck = false
+                                                            recheckStatus = null
+                                                            recheckError = res.message
+                                                        }
+                                                    }
+                                                }
+                                            } else {
+                                                val js = "window.__nuistSubmitRecheck && window.__nuistSubmitRecheck(" +
+                                                    "${JSONObject.quote(pendingRecheckPassword)}, ${JSONObject.quote(recheckCaptcha.trim())});"
+                                                webView?.evaluateJavascript(js, null)
+                                            }
                                         },
                                         enabled = !isSubmittingRecheck && recheckBitmap != null && recheckCaptcha.isNotBlank(),
                                         primary = true,
@@ -1157,8 +1227,11 @@ fun PortalBindScreen(
                                     NexioTextButton(
                                         text = "网页完成",
                                         onClick = {
-                                            webFallbackReturnStage = PortalBindStage.Recheck
-                                            stage = PortalBindStage.WebFallback
+                                            openWebViewFallback(
+                                                targetUrl = PERSON_CENTER_SECURITY_URL,
+                                                clearCookies = false,
+                                                returnTo = PortalBindStage.Recheck,
+                                            )
                                         },
                                         enabled = !isSubmittingRecheck,
                                         primary = false,

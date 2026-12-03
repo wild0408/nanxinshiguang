@@ -39,7 +39,10 @@ private const val IDS_CHECK_CAPTCHA_URL = "$IDS_ORIGIN/authserver/checkNeedCaptc
 private const val IDS_GET_CAPTCHA_URL = "$IDS_ORIGIN/authserver/getCaptcha.htl"
 private const val PERSON_CENTER_SECURITY_URL = "$IDS_ORIGIN/personalInfo/personCenter/index.html#/accountsecurity"
 private const val PERSONAL_API_BASE = "$IDS_ORIGIN/personalInfo"
+private const val PERSONAL_CAPTCHA_URL = "$PERSONAL_API_BASE/captcha/checkCode"
 private const val BFP_COOKIE_NAME = "MULTIFACTOR_BROWSER_FINGERPRINT"
+private const val WIS_PER_ENC_COOKIE = "WIS_PER_ENC"
+private const val REFERER_TOKEN_COOKIE = "REFERERCE_TOKEN"
 private const val NATIVE_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/128.0.0.0 Safari/537.36"
 private const val LOG_TAG = "PortalNativeBinder"
 
@@ -125,10 +128,24 @@ sealed interface NativeMultiFactorSubmitResult {
     data class NetworkError(val message: String) : NativeMultiFactorSubmitResult
 }
 
+/** 原生二次安全验证提交结果：通过后立即完成 Passkey 注册。 */
+sealed interface NativeRecheckSubmitResult {
+    /** 二次验证通过并已原生注册 Passkey */
+    data class Bound(val bundle: PortalPasskeyBundle) : NativeRecheckSubmitResult
+
+    /** 图形动态码或密码校验未通过，附带刷新后的最新验证码图片 */
+    data class Rejected(val message: String, val freshCaptchaBytes: ByteArray?) : NativeRecheckSubmitResult
+
+    /** 网络异常，可原地重试 */
+    data class NetworkError(val message: String) : NativeRecheckSubmitResult
+}
+
 sealed interface NativeLoginOutcome {
     /** 全程原生完成登录与 Passkey 注册 */
     data class BoundNative(val bundle: PortalPasskeyBundle) : NativeLoginOutcome
-    /** 已登录成功，但学校要求二次身份校验：已将 Cookie 同步至 WebView，直达安全页完成校验 */
+    /** 已登录成功，需要原生二次图形验证（零 WebView，直接持图展示并原生提交） */
+    data class NeedsNativeRecheck(val captchaImageBytes: ByteArray, val message: String) : NativeLoginOutcome
+    /** 已登录成功，但非密码类二次校验或原生拉图失败：同步 Cookie 至 WebView 兜底 */
     data class NeedsWebRecheck(val targetUrl: String, val message: String) : NativeLoginOutcome
     /** 登录被拒（密码/验证码错误等），保留原生表单并刷新验证码 */
     data class Failed(val message: String, val captchaImageBytes: ByteArray?) : NativeLoginOutcome
@@ -207,6 +224,63 @@ class PortalNativeBinder {
 
     suspend fun refreshCaptcha(): ByteArray? = withContext(Dispatchers.IO) {
         runCatching { fetchCaptchaBytes() }.getOrNull()
+    }
+
+    /** 原生刷新第三步二次验证图形动态码。 */
+    suspend fun refreshRecheckCaptcha(): ByteArray? = withContext(Dispatchers.IO) {
+        runCatching { fetchRecheckCaptchaBytes() }.getOrNull()
+    }
+
+    /**
+     * 原生提交个人中心二次安全验证（`/personalInfo/common/recheckUserInfo`），
+     * 校验通过后立即原地完成 Passkey 注册（全程零 WebView）。
+     */
+    suspend fun submitNativeRecheck(
+        password: String,
+        captcha: String,
+    ): NativeRecheckSubmitResult = withContext(Dispatchers.IO) {
+        try {
+            val pwdKey = findCookieValue(WIS_PER_ENC_COOKIE)
+            if (pwdKey.isBlank()) {
+                return@withContext NativeRecheckSubmitResult.Rejected(
+                    message = "缺少加密参数，请返回重新登录或切到网页完成",
+                    freshCaptchaBytes = null,
+                )
+            }
+            val encryptedPwd = IdsPasswordEncryptor.encrypt(password, pwdKey)
+            val reqBody = buildJsonObject {
+                put("reauthType", "password")
+                put("password", encryptedPwd)
+                put("captcha", captcha.trim())
+                put("n", randomNonce())
+            }.toString()
+
+            val resp = requestApiJson("$PERSONAL_API_BASE/common/recheckUserInfo", "POST", reqBody)
+                ?: return@withContext NativeRecheckSubmitResult.Rejected(
+                    message = "验证响应异常，请重试",
+                    freshCaptchaBytes = runCatching { fetchRecheckCaptchaBytes() }.getOrNull(),
+                )
+            val code = resp["code"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val message = resp["message"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            Log.i(LOG_TAG, "native recheckUserInfo code=$code")
+            if (code != "0") {
+                val freshBytes = runCatching { fetchRecheckCaptchaBytes() }.getOrNull()
+                return@withContext NativeRecheckSubmitResult.Rejected(
+                    message = message.ifBlank { "图形动态码错误，请重试" },
+                    freshCaptchaBytes = freshBytes,
+                )
+            }
+            val bundle = registerPasskeyNatively()
+            NativeRecheckSubmitResult.Bound(bundle)
+        } catch (e: IOException) {
+            NativeRecheckSubmitResult.NetworkError("网络连接异常，请检查网络后重试")
+        } catch (e: Exception) {
+            Log.w(LOG_TAG, "submitNativeRecheck failed: ${e.message}")
+            NativeRecheckSubmitResult.Rejected(
+                message = e.message ?: "二次验证失败，请重试",
+                freshCaptchaBytes = runCatching { fetchRecheckCaptchaBytes() }.getOrNull(),
+            )
+        }
     }
 
     suspend fun loginAndRegisterPasskey(
@@ -334,6 +408,31 @@ class PortalNativeBinder {
         Log.d(LOG_TAG, "finishAfterAuthentication recheckCode=$recheckCode")
         if (recheckCode != "0") {
             syncCookiesToWebView()
+            val approachBody = buildJsonObject {
+                put("n", randomNonce())
+            }.toString()
+            val approachResp = requestApiJson("$PERSONAL_API_BASE/common/recheckApproach", "POST", approachBody)
+            val approachCode = approachResp?.get("code")?.jsonPrimitive?.contentOrNull.orEmpty()
+            val approachName = (approachResp?.get("datas") as? JsonObject)
+                ?.get("approachName")?.jsonPrimitive?.contentOrNull.orEmpty()
+            val hasEncKey = findCookieValue(WIS_PER_ENC_COOKIE).isNotBlank()
+            Log.d(
+                LOG_TAG,
+                "recheckApproach code=$approachCode approachName=$approachName hasEncKey=$hasEncKey",
+            )
+            if (approachCode == "0" &&
+                (approachName.equals("password", ignoreCase = true) || approachName.isBlank()) &&
+                hasEncKey
+            ) {
+                val captchaBytes = runCatching { fetchRecheckCaptchaBytes() }.getOrNull()
+                if (captchaBytes != null && captchaBytes.isNotEmpty()) {
+                    Log.d(LOG_TAG, "native recheck captcha ready bytes=${captchaBytes.size}")
+                    return NativeLoginOutcome.NeedsNativeRecheck(
+                        captchaImageBytes = captchaBytes,
+                        message = "需要完成二次图形验证",
+                    )
+                }
+            }
             return NativeLoginOutcome.NeedsWebRecheck(
                 targetUrl = PERSON_CENTER_SECURITY_URL,
                 message = "需要完成二次图形验证",
@@ -343,7 +442,8 @@ class PortalNativeBinder {
     }
 
     private fun registerPasskeyNatively(): PortalPasskeyBundle {
-        val startJson = requestApiJson("$PERSONAL_API_BASE/accountSecurity/startRegister", "POST", "{}")
+        val startBody = buildJsonObject { put("n", randomNonce()) }.toString()
+        val startJson = requestApiJson("$PERSONAL_API_BASE/accountSecurity/startRegister", "POST", startBody)
             ?: error("startRegister 未返回有效 JSON")
         val reqObj = (startJson["datas"] as? JsonObject)?.get("request") as? JsonObject
             ?: error("startRegister 缺少注册请求参数")
@@ -594,15 +694,51 @@ class PortalNativeBinder {
         return ""
     }
 
+    private fun fetchRecheckCaptchaBytes(): ByteArray {
+        val url = "$PERSONAL_CAPTCHA_URL?data=${System.currentTimeMillis()}"
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.connectTimeout = 15_000
+        conn.readTimeout = 15_000
+        conn.requestMethod = "GET"
+        conn.setRequestProperty("User-Agent", NATIVE_UA)
+        conn.setRequestProperty("Referer", PERSON_CENTER_SECURITY_URL)
+        conn.setRequestProperty("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+        attachCookies(conn, url)
+        captureCookies(conn, url)
+        return conn.inputStream.use { it.readBytes() }
+    }
+
+    private fun findCookieValue(name: String): String =
+        cookies.values
+            .filter { it.name.equals(name, ignoreCase = true) }
+            .maxByOrNull { it.path.length }
+            ?.value
+            .orEmpty()
+
+    private fun randomNonce(): String = SecureRandom().nextDouble().toString()
+
     private fun requestApiJson(url: String, method: String, jsonBody: String?): JsonObject? {
+        val finalUrl = if (method.equals("GET", ignoreCase = true) && !url.contains("t=")) {
+            val sep = if (url.contains('?')) '&' else '?'
+            "$url${sep}t=${System.currentTimeMillis() / 1000L}"
+        } else {
+            url
+        }
+        val refererToken = findCookieValue(REFERER_TOKEN_COOKIE)
+        val extraHeaders = if (refererToken.isNotBlank()) {
+            mapOf("refererToken" to refererToken)
+        } else {
+            emptyMap()
+        }
         val resp = rawRequest(
             method = method,
-            url = url,
+            url = finalUrl,
             body = jsonBody,
             contentType = "application/json; charset=UTF-8",
             referer = PERSON_CENTER_SECURITY_URL,
             accept = "application/json",
             xhr = true,
+            extraHeaders = extraHeaders,
         )
         return runCatching { json.parseToJsonElement(resp.body).jsonObject }.getOrNull()
     }
@@ -942,6 +1078,7 @@ class PortalNativeBinder {
         referer: String? = null,
         accept: String = "text/html,application/xhtml+xml,*/*",
         xhr: Boolean = false,
+        extraHeaders: Map<String, String> = emptyMap(),
     ): SimpleResp {
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.instanceFollowRedirects = false
@@ -952,6 +1089,7 @@ class PortalNativeBinder {
         conn.setRequestProperty("Accept", accept)
         if (xhr) conn.setRequestProperty("X-Requested-With", "XMLHttpRequest")
         if (!referer.isNullOrBlank()) conn.setRequestProperty("Referer", referer)
+        extraHeaders.forEach { (k, v) -> conn.setRequestProperty(k, v) }
         attachCookies(conn, url)
         if (body != null) {
             conn.doOutput = true
