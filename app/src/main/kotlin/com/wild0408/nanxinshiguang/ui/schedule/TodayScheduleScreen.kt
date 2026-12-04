@@ -26,30 +26,42 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haooz.nexioui.card.Card
+import com.haooz.nexioui.dropdown.DropdownImpl
+import com.haooz.nexioui.dropdown.DropdownItem
 import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.extended.Add
+import com.haooz.nexioui.icon.extended.More
 import com.haooz.nexioui.iconbutton.IconButton
+import com.haooz.nexioui.material.NexioMaterial
+import com.haooz.nexioui.overlaydialog.LocalOverlayDialogBackdrop
+import com.haooz.nexioui.overlaypopup.OverlayPopup
+import com.haooz.nexioui.overlaypopup.PopupAlignment
+import com.haooz.nexioui.overlaypopup.PopupColumn
 import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.text.NexioText
@@ -63,6 +75,7 @@ import com.wild0408.nanxinshiguang.data.repository.ExamScheduleRepository
 import com.wild0408.nanxinshiguang.ui.components.MainTabScaffold
 import com.wild0408.nanxinshiguang.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.ui.components.pressSpringClickable
+import com.wild0408.nanxinshiguang.ui.components.rememberDropdownMenuColors
 import com.wild0408.nanxinshiguang.ui.viewmodel.today.CourseDisplayModel
 import com.wild0408.nanxinshiguang.ui.viewmodel.today.TodayScheduleViewModel
 import com.wild0408.nanxinshiguang.ui.viewmodel.today.TodayStatus
@@ -112,6 +125,7 @@ fun TodayScheduleScreen(
             ?.minByOrNull { it.second }
     }
     val haptic = LocalHapticFeedback.current
+    var showQuickMenu by remember { mutableStateOf(false) }
 
     var nowTime by remember {
         mutableStateOf(Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).time)
@@ -129,14 +143,94 @@ fun TodayScheduleScreen(
         title = stringResource(R.string.nav_today_schedule),
         contentBackdrop = contentBackdrop,
         endAction = { backdropAlpha, shadowAlpha, backdrop ->
-            IconButton(
-                onClick = { onNavigate(Destination.AddEditCourse(null)) },
-                backdrop = backdrop,
-                icon = NexioIcons.Add,
-                contentDescription = stringResource(R.string.action_add),
-                backdropAlpha = backdropAlpha,
-                shadowAlpha = shadowAlpha,
+            val menuBackdrop = if (NexioMaterial.isNone()) {
+                null
+            } else {
+                LocalOverlayDialogBackdrop.current ?: contentBackdrop
+            }
+            val menuColors = rememberDropdownMenuColors(useGlass = menuBackdrop != null)
+            val buttonDiameterPx = with(LocalDensity.current) { 42.dp.roundToPx() }
+            val collapseBtnSize = remember(buttonDiameterPx) {
+                IntSize(buttonDiameterPx, buttonDiameterPx)
+            }
+            var menuFullyDismissed by remember { mutableStateOf(true) }
+            LaunchedEffect(showQuickMenu) {
+                if (showQuickMenu) {
+                    withFrameNanos { }
+                    menuFullyDismissed = false
+                }
+            }
+            val quickMenuItems = listOf(
+                DropdownItem(
+                    text = stringResource(R.string.action_add),
+                    onClick = { onNavigate(Destination.AddEditCourse(null)) },
+                ),
+                DropdownItem(
+                    text = stringResource(R.string.item_course_table_conversion),
+                    onClick = { onNavigate(Destination.CourseTableConversion) },
+                ),
+                DropdownItem(
+                    text = stringResource(R.string.item_style_settings),
+                    onClick = { onNavigate(Destination.StyleSettings) },
+                ),
+                DropdownItem(
+                    text = stringResource(R.string.item_manage_course_tables),
+                    onClick = { onNavigate(Destination.ManageCourseTables) },
+                ),
             )
+
+            Box {
+                IconButton(
+                    onClick = { showQuickMenu = true },
+                    backdrop = backdrop,
+                    icon = NexioIcons.More,
+                    contentDescription = stringResource(R.string.action_more),
+                    backdropAlpha = backdropAlpha,
+                    shadowAlpha = shadowAlpha,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = if (menuFullyDismissed) 1f else 0f
+                    },
+                )
+                OverlayPopup(
+                    show = showQuickMenu,
+                    alignment = PopupAlignment.End,
+                    anchorOffsetX = 0.dp,
+                    anchorOffsetY = 0.dp,
+                    onDismissRequest = { showQuickMenu = false },
+                    onDismissFinished = { menuFullyDismissed = true },
+                    liquidGlassBackdrop = menuBackdrop,
+                    collapseSize = collapseBtnSize,
+                    collapseContent = {
+                        Box(
+                            modifier = Modifier.size(42.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = NexioIcons.More,
+                                contentDescription = null,
+                                tint = NexioTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    },
+                ) {
+                    PopupColumn {
+                        quickMenuItems.forEachIndexed { idx, item ->
+                            DropdownImpl(
+                                item = item,
+                                optionSize = quickMenuItems.size,
+                                isSelected = false,
+                                index = idx,
+                                dropdownColors = menuColors,
+                                onSelectedIndexChange = {
+                                    showQuickMenu = false
+                                    item.onClick?.invoke()
+                                },
+                            )
+                        }
+                    }
+                }
+            }
         },
     ) { contentPadding, scrollBehavior, _ ->
         when (val state = uiState) {
