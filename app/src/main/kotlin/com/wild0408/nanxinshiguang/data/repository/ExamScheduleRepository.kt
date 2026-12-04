@@ -111,19 +111,33 @@ class ExamScheduleRepository(
         _state.value = _state.value.copy(loading = true, error = null)
         when (val result = session.fetchExamSchedule()) {
             is ExamScheduleResult.Success -> {
-                saveCache(studentId, result.snapshot)
-                if (prev == result.snapshot) {
+                val remoteSnapshot = result.snapshot
+                val shouldKeepCachedSnapshot =
+                    prev != null &&
+                        prev.exams.isNotEmpty() &&
+                        remoteSnapshot.exams.isEmpty() &&
+                        prev.semesterName == remoteSnapshot.semesterName
+                if (shouldKeepCachedSnapshot) {
                     _state.value = _state.value.copy(
                         loading = false,
-                        error = null,
-                        status = if (result.snapshot.exams.isEmpty()) ExamScheduleStatus.Empty else ExamScheduleStatus.Success,
+                        error = "暂未获取到最新考试安排，已保留本地缓存",
+                        status = ExamScheduleStatus.Success,
                     )
                 } else {
-                    _state.value = ExamScheduleState(
-                        snapshot = result.snapshot,
-                        loading = false,
-                        status = if (result.snapshot.exams.isEmpty()) ExamScheduleStatus.Empty else ExamScheduleStatus.Success,
-                    )
+                    saveCache(studentId, remoteSnapshot)
+                    if (prev == remoteSnapshot) {
+                        _state.value = _state.value.copy(
+                            loading = false,
+                            error = null,
+                            status = if (remoteSnapshot.exams.isEmpty()) ExamScheduleStatus.Empty else ExamScheduleStatus.Success,
+                        )
+                    } else {
+                        _state.value = ExamScheduleState(
+                            snapshot = remoteSnapshot,
+                            loading = false,
+                            status = if (remoteSnapshot.exams.isEmpty()) ExamScheduleStatus.Empty else ExamScheduleStatus.Success,
+                        )
+                    }
                 }
             }
             is ExamScheduleResult.NotLoggedIn -> {
