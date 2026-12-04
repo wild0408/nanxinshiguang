@@ -92,23 +92,18 @@ class ExamScheduleRepository(
         }
     }
 
-    suspend fun refresh() {
-        if (!mutex.tryLock()) return
-        try {
-            val studentId = currentAccount()
-            if (studentId.isNullOrBlank()) {
-                _state.value = ExamScheduleState(status = ExamScheduleStatus.NotLoggedIn)
-                return
-            }
-            if (account != studentId) {
-                account = studentId
-                initialized = true
-                _state.value = ExamScheduleState()
-            }
-            refreshAccount(studentId)
-        } finally {
-            mutex.unlock()
+    suspend fun refresh() = mutex.withLock {
+        val studentId = currentAccount()
+        if (studentId.isNullOrBlank()) {
+            _state.value = ExamScheduleState(status = ExamScheduleStatus.NotLoggedIn)
+            return@withLock
         }
+        if (account != studentId) {
+            account = studentId
+            initialized = true
+            _state.value = ExamScheduleState()
+        }
+        refreshAccount(studentId)
     }
 
     private suspend fun refreshAccount(studentId: String) {
@@ -117,11 +112,19 @@ class ExamScheduleRepository(
         when (val result = session.fetchExamSchedule()) {
             is ExamScheduleResult.Success -> {
                 saveCache(studentId, result.snapshot)
-                _state.value = ExamScheduleState(
-                    snapshot = result.snapshot,
-                    loading = false,
-                    status = if (result.snapshot.exams.isEmpty()) ExamScheduleStatus.Empty else ExamScheduleStatus.Success,
-                )
+                if (prev == result.snapshot) {
+                    _state.value = _state.value.copy(
+                        loading = false,
+                        error = null,
+                        status = if (result.snapshot.exams.isEmpty()) ExamScheduleStatus.Empty else ExamScheduleStatus.Success,
+                    )
+                } else {
+                    _state.value = ExamScheduleState(
+                        snapshot = result.snapshot,
+                        loading = false,
+                        status = if (result.snapshot.exams.isEmpty()) ExamScheduleStatus.Empty else ExamScheduleStatus.Success,
+                    )
+                }
             }
             is ExamScheduleResult.NotLoggedIn -> {
                 _state.value = ExamScheduleState(
