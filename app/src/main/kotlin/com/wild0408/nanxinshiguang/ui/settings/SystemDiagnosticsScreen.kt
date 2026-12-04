@@ -2,25 +2,23 @@ package com.wild0408.nanxinshiguang.ui.settings
 
 import android.Manifest
 import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -41,7 +39,6 @@ import com.wild0408.nanxinshiguang.platform.oem.RomDetector
 import com.wild0408.nanxinshiguang.service.notification.NotificationChannels
 import com.wild0408.nanxinshiguang.service.notification.NotificationDeliveryGuard
 import com.wild0408.nanxinshiguang.ui.components.DocumentPageScaffold
-import com.wild0408.nanxinshiguang.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.widget.compact.CompactNativeProvider
 import com.wild0408.nanxinshiguang.widget.double_days.DoubleDaysNativeProvider
 import com.wild0408.nanxinshiguang.widget.tiny.TinyNativeProvider
@@ -71,7 +68,7 @@ fun SystemDiagnosticsScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val items = remember(context, refreshToken) { buildDiagnosticItems(context) }
+    val diagnosticItems = remember(context, refreshToken) { buildDiagnosticItems(context) }
 
     DocumentPageScaffold(
         title = "系统适配诊断",
@@ -90,10 +87,13 @@ fun SystemDiagnosticsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item {
+            item(key = "environment") {
                 SmallTitle(text = "设备环境")
                 Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         NexioText(
                             text = romInfo.formattedLabel,
                             style = NexioTheme.textStyles.body1,
@@ -113,25 +113,54 @@ fun SystemDiagnosticsScreen(
                     }
                 }
             }
-            item {
+
+            item(key = "capabilities") {
                 SmallTitle(text = "能力状态")
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    diagnosticItems.forEach { item ->
+                        if (item.onClick != null) {
+                            ArrowPreference(
+                                title = item.label,
+                                summary = item.value,
+                                onClick = item.onClick,
+                            )
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 13.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                NexioText(
+                                    text = item.label,
+                                    style = NexioTheme.textStyles.body2,
+                                    fontWeight = FontWeight.Medium,
+                                    color = NexioTheme.colorScheme.onSurface,
+                                )
+                                NexioText(
+                                    text = item.value,
+                                    style = NexioTheme.textStyles.footnote1,
+                                    color = statusColor(item.healthy),
+                                )
+                            }
+                        }
+                    }
+                }
             }
-            items(items, key = { it.label }) { item ->
-                DiagnosticStatusCard(item)
-            }
-            item {
-                ArrowPreference(
-                    title = "通知详细设置",
-                    summary = "查看通知渠道、精准闹钟和后台运行状态",
-                    onClick = { onNavigate(Destination.NotificationSettings) },
-                )
-            }
-            item {
+
+            item(key = "details") {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    ArrowPreference(
+                        title = "通知详细设置",
+                        summary = "查看通知渠道、精准闹钟和后台运行状态",
+                        onClick = { onNavigate(Destination.NotificationSettings) },
+                    )
+                }
                 NexioText(
-                    text = "厂商专属角标、实况通知和桌面能力不可用时，应用会继续使用 Android 标准通知、日历和小组件能力。",
+                    text = "厂商专属能力不可用时，应用会继续使用 Android 标准通知、日历和小组件能力。",
                     style = NexioTheme.textStyles.footnote1,
                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(horizontal = 4.dp),
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
                 )
             }
         }
@@ -139,43 +168,10 @@ fun SystemDiagnosticsScreen(
 }
 
 @Composable
-private fun DiagnosticStatusCard(item: DiagnosticItem) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 13.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                NexioText(
-                    text = item.label,
-                    style = NexioTheme.textStyles.body2,
-                    fontWeight = FontWeight.Medium,
-                    color = NexioTheme.colorScheme.onSurface,
-                )
-                NexioText(
-                    text = item.value,
-                    style = NexioTheme.textStyles.footnote1,
-                    color = if (item.healthy) {
-                        NexioTheme.colorScheme.primary
-                    } else {
-                        NexioTheme.colorScheme.error
-                    },
-                )
-            }
-            if (item.onClick != null) {
-                NexioText(
-                    text = "设置",
-                    style = NexioTheme.textStyles.footnote1,
-                    fontWeight = FontWeight.SemiBold,
-                    color = NexioTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 12.dp),
-                )
-            }
-        }
-    }
+private fun statusColor(healthy: Boolean) = if (healthy) {
+    NexioTheme.colorScheme.primary
+} else {
+    NexioTheme.colorScheme.error
 }
 
 private fun buildDiagnosticItems(context: Context): List<DiagnosticItem> {
@@ -184,20 +180,23 @@ private fun buildDiagnosticItems(context: Context): List<DiagnosticItem> {
         NotificationChannels.COURSE_REMINDER,
     )
     val exactAlarm = NotificationDeliveryGuard.canScheduleExactAlarms(context)
-    val calendar = ContextCompat.checkSelfPermission(
+    val batteryOptimizationIgnored = NotificationDeliveryGuard.isIgnoringBatteryOptimizations(context)
+    val calendarPermissionGranted = ContextCompat.checkSelfPermission(
         context,
         Manifest.permission.READ_CALENDAR,
     ) == PackageManager.PERMISSION_GRANTED && ContextCompat.checkSelfPermission(
         context,
         Manifest.permission.WRITE_CALENDAR,
     ) == PackageManager.PERMISSION_GRANTED
+    val promotedAvailable = Build.VERSION.SDK_INT < 36 ||
+        NotificationDeliveryGuard.canPostPromotedNotifications(context)
     val widgetCount = listOf(
         TinyNativeProvider::class.java,
         CompactNativeProvider::class.java,
         DoubleDaysNativeProvider::class.java,
     ).sumOf { provider ->
         AppWidgetManager.getInstance(context).getAppWidgetIds(
-            android.content.ComponentName(context, provider),
+            ComponentName(context, provider),
         ).size
     }
 
@@ -206,7 +205,12 @@ private fun buildDiagnosticItems(context: Context): List<DiagnosticItem> {
             label = "课程通知渠道",
             value = notificationStatus.name,
             healthy = notificationStatus.name == "READY",
-            onClick = { NotificationDeliveryGuard.openChannelNotificationSettings(context, NotificationChannels.COURSE_REMINDER) },
+            onClick = {
+                NotificationDeliveryGuard.openChannelNotificationSettings(
+                    context,
+                    NotificationChannels.COURSE_REMINDER,
+                )
+            },
         ),
         DiagnosticItem(
             label = "精准闹钟",
@@ -216,24 +220,24 @@ private fun buildDiagnosticItems(context: Context): List<DiagnosticItem> {
         ),
         DiagnosticItem(
             label = "电池优化",
-            value = if (NotificationDeliveryGuard.isIgnoringBatteryOptimizations(context)) "不受限制" else "可能限制后台运行",
-            healthy = NotificationDeliveryGuard.isIgnoringBatteryOptimizations(context),
+            value = if (batteryOptimizationIgnored) "不受限制" else "可能限制后台运行",
+            healthy = batteryOptimizationIgnored,
             onClick = { NotificationDeliveryGuard.openBatteryOptimizationSettings(context) },
         ),
         DiagnosticItem(
             label = "系统日历权限",
-            value = if (calendar) "读写权限已授予" else "未授予读写权限",
-            healthy = calendar,
+            value = if (calendarPermissionGranted) "读写权限已授予" else "未授予读写权限",
+            healthy = calendarPermissionGranted,
             onClick = { NotificationDeliveryGuard.openOemPermissionSettings(context) },
         ),
         DiagnosticItem(
             label = "Promoted 实况通知",
-            value = if (Build.VERSION.SDK_INT >= 36) {
-                if (NotificationDeliveryGuard.canPostPromotedNotifications(context)) "可用" else "未开启"
-            } else {
-                "当前系统版本不支持"
+            value = when {
+                Build.VERSION.SDK_INT < 36 -> "当前系统版本不支持"
+                promotedAvailable -> "可用"
+                else -> "未开启"
             },
-            healthy = Build.VERSION.SDK_INT < 36 || NotificationDeliveryGuard.canPostPromotedNotifications(context),
+            healthy = promotedAvailable,
             onClick = if (Build.VERSION.SDK_INT >= 36) {
                 { NotificationDeliveryGuard.openPromotedNotificationSettings(context) }
             } else null,
