@@ -9,6 +9,7 @@
     android:targetCellHeight="2"
     android:updatePeriodMillis="3600000"
     android:initialLayout="@layout/widget_loading_electricity"
+    android:previewImage="@drawable/widget_preview_electricity_compact"
     android:previewLayout="@layout/widget_preview_electricity_compact_layout"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
