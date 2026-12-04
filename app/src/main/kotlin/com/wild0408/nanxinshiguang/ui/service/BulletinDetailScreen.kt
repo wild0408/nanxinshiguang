@@ -8,8 +8,10 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,10 +37,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,6 +77,7 @@ import com.wild0408.nanxinshiguang.ui.viewmodel.service.BulletinDetailViewModel
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import java.io.File
+import kotlinx.coroutines.delay
 
 @Composable
 fun BulletinDetailScreen(
@@ -84,9 +90,38 @@ fun BulletinDetailScreen(
     val vpnState by campusVpnGateway.stateFlow.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var previewImageFile by remember { mutableStateOf<File?>(null) }
+    var focusedImageFile by remember { mutableStateOf<File?>(null) }
+    var focusedImageBounds by remember { mutableStateOf<ImageFocusBounds?>(null) }
+    var imageFocusVisible by remember { mutableStateOf(false) }
     var attachmentPreview by remember { mutableStateOf<AttachmentPreview?>(null) }
+    val focusBlur by animateDpAsState(
+        targetValue = if (imageFocusVisible) 18.dp else 0.dp,
+        label = "公告图片背景模糊",
+    )
+
+    fun openFocusedImage(file: File, bounds: ImageFocusBounds?) {
+        focusedImageFile = file
+        focusedImageBounds = bounds
+        imageFocusVisible = true
+    }
+
+    fun dismissFocusedImage() {
+        imageFocusVisible = false
+    }
+
+    LaunchedEffect(imageFocusVisible) {
+        if (!imageFocusVisible) {
+            delay(420)
+            focusedImageFile = null
+            focusedImageBounds = null
+        }
+    }
 
     LaunchedEffect(item.url) {
+        previewImageFile = null
+        focusedImageFile = null
+        focusedImageBounds = null
+        imageFocusVisible = false
         viewModel.load(item)
     }
 
@@ -97,8 +132,19 @@ fun BulletinDetailScreen(
         }
     }
 
-    DocumentPageScaffold(
-        title = "公告详情",
+    Box(modifier = Modifier.fillMaxSize()) {
+        DocumentPageScaffold(
+            underlayBlur = focusBlur,
+            overlayContent = { backdrop ->
+                BulletinImageFocusOverlay(
+                    file = focusedImageFile,
+                    visible = imageFocusVisible,
+                    sourceBounds = focusedImageBounds,
+                    backdrop = backdrop,
+                    onDismiss = ::dismissFocusedImage,
+                )
+            },
+            title = "公告详情",
         onBack = onBack,
         endAction = { backdropAlpha, shadowAlpha, backdrop ->
             IconButton(
@@ -371,6 +417,11 @@ fun BulletinDetailScreen(
                                                     val failed = block.url in uiState.failedImageUrls
                                                     when {
                                                         localFile != null -> {
+                                                            var imageBounds by remember(block.url) {
+                                                                mutableStateOf<ImageFocusBounds?>(null)
+                                                            }
+                                                            val isFocusedSource =
+                                                                imageFocusVisible && focusedImageFile == localFile
                                                             AsyncImage(
                                                                 model = localFile,
                                                                 contentDescription = block.alt.ifBlank { "公告图片" },
@@ -379,7 +430,24 @@ fun BulletinDetailScreen(
                                                                     .fillMaxWidth()
                                                                     .clip(ContinuousRoundedRectangle(12.dp))
                                                                     .background(NexioTheme.colorScheme.secondaryContainer)
-                                                                    .clickable { previewImageFile = localFile },
+                                                                    .onGloballyPositioned { coordinates ->
+                                                                        val position = coordinates.positionInRoot()
+                                                                        imageBounds = ImageFocusBounds(
+                                                                            left = position.x,
+                                                                            top = position.y,
+                                                                            width = coordinates.size.width.toFloat(),
+                                                                            height = coordinates.size.height.toFloat(),
+                                                                        )
+                                                                    }
+                                                                    .alpha(if (isFocusedSource) 0f else 1f)
+                                                                    .combinedClickable(
+                                                                        onClick = { previewImageFile = localFile },
+                                                                        onLongClick = {
+                                                                            previewImageFile = null
+                                                                            openFocusedImage(localFile, imageBounds)
+                                                                        },
+                                                                        onLongClickLabel = "聚焦图片并保存",
+                                                                    ),
                                                             )
                                                         }
 
@@ -508,6 +576,8 @@ fun BulletinDetailScreen(
                 )
             }
         }
+    }
+
     }
 }
 

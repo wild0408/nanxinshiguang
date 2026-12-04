@@ -21,9 +21,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.icon.NexioIcons
@@ -63,6 +65,8 @@ fun DocumentPageScaffold(
     floatingActionButton: (@Composable (GlassBackdrop) -> Unit)? = null,
     fabAlignment: Alignment = Alignment.BottomEnd,
     fabPadding: PaddingValues = PaddingValues(end = 24.dp, bottom = 88.dp),
+    underlayBlur: Dp = 0.dp,
+    overlayContent: (@Composable (GlassBackdrop) -> Unit)? = null,
     content: @Composable (
         paddingValues: PaddingValues,
         scrollBehavior: SharedScrollBehavior,
@@ -105,77 +109,84 @@ fun DocumentPageScaffold(
                 LocalOverlayDialogBackdrop provides if (NexioMaterial.isNone()) null else liquidGlassBackdrop,
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
+                    // 内容与顶栏在聚焦时一起柔和退焦；浮层在其后绘制且保持清晰。
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .then(
-                                if (NexioMaterial.isNone()) {
-                                    Modifier
-                                } else {
-                                    Modifier.layerBackdrop(
-                                        backdrop = liquidGlassBackdrop,
-                                        mustRecord = rememberScrollRecordPredicate(scrollBehavior, pageOverScroll),
-                                    )
-                                },
-                            )
-                            .background(surfaceColor),
+                            .then(if (underlayBlur > 0.dp) Modifier.blur(underlayBlur) else Modifier),
                     ) {
-                        AdaptiveContentContainer(metrics = windowMetrics) {
-                            content(
-                                PaddingValues(
-                                    top = totalTopInset,
-                                    bottom = paddingValues.calculateBottomPadding(),
-                                ),
-                                scrollBehavior,
-                                liquidGlassBackdrop,
-                            )
-                        }
-                    }
-
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        ProgressiveBlurTopBar(backdrop = liquidGlassBackdrop) {
-                            CollapsibleTopAppBar(
-                                title = title,
-                                largeTitle = title,
-                                showLargeTitle = if (effectiveCollapsedOnly) false else null,
-                                showSmallTitle = if (effectiveCollapsedOnly) true else null,
-                                scrollBehavior = scrollBehavior,
-                                materialState = material,
-                                contentPadding = { h -> measuredBarHeight = h },
-                                startAction = { backdropAlpha, shadowAlpha ->
-                                    IconButton(
-                                        onClick = onBack,
-                                        backdrop = liquidGlassBackdrop,
-                                        icon = NexioIcons.ChevronBackward,
-                                        contentDescription = stringResource(R.string.a11y_back),
-                                        performHapticFeedback = false,
-                                        iconSize = 25.dp,
-                                        iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
-                                        backdropAlpha = backdropAlpha,
-                                        shadowAlpha = shadowAlpha,
-                                    )
-                                },
-                                endAction = endAction?.let { action ->
-                                    { backdropAlpha, shadowAlpha ->
-                                        action(backdropAlpha, shadowAlpha, liquidGlassBackdrop)
-                                    }
-                                },
-                            )
-                        }
-                    }
-
-                    // 悬浮按钮：直接叠在页面内容之上（顶栏之后绘制，保证在最上层）。
-                    // 不复用 Scaffold 的 FAB 槽位——该槽位会用 contentWindowInsets 收缩约束，
-                    // 在二级页里实测被压成 0 尺寸而完全不布局。
-                    floatingActionButton?.let { fab ->
                         Box(
                             modifier = Modifier
-                                .align(fabAlignment)
-                                .padding(fabPadding),
+                                .fillMaxSize()
+                                .then(
+                                    if (NexioMaterial.isNone()) {
+                                        Modifier
+                                    } else {
+                                        Modifier.layerBackdrop(
+                                            backdrop = liquidGlassBackdrop,
+                                            mustRecord = rememberScrollRecordPredicate(scrollBehavior, pageOverScroll),
+                                        )
+                                    },
+                                )
+                                .background(surfaceColor),
                         ) {
-                            fab(liquidGlassBackdrop)
+                            AdaptiveContentContainer(metrics = windowMetrics) {
+                                content(
+                                    PaddingValues(
+                                        top = totalTopInset,
+                                        bottom = paddingValues.calculateBottomPadding(),
+                                    ),
+                                    scrollBehavior,
+                                    liquidGlassBackdrop,
+                                )
+                            }
+                        }
+
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            ProgressiveBlurTopBar(backdrop = liquidGlassBackdrop) {
+                                CollapsibleTopAppBar(
+                                    title = title,
+                                    largeTitle = title,
+                                    showLargeTitle = if (effectiveCollapsedOnly) false else null,
+                                    showSmallTitle = if (effectiveCollapsedOnly) true else null,
+                                    scrollBehavior = scrollBehavior,
+                                    materialState = material,
+                                    contentPadding = { h -> measuredBarHeight = h },
+                                    startAction = { backdropAlpha, shadowAlpha ->
+                                        IconButton(
+                                            onClick = onBack,
+                                            backdrop = liquidGlassBackdrop,
+                                            icon = NexioIcons.ChevronBackward,
+                                            contentDescription = stringResource(R.string.a11y_back),
+                                            performHapticFeedback = false,
+                                            iconSize = 25.dp,
+                                            iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
+                                            backdropAlpha = backdropAlpha,
+                                            shadowAlpha = shadowAlpha,
+                                        )
+                                    },
+                                    endAction = endAction?.let { action ->
+                                        { backdropAlpha, shadowAlpha ->
+                                            action(backdropAlpha, shadowAlpha, liquidGlassBackdrop)
+                                        }
+                                    },
+                                )
+                            }
+                        }
+
+                        // 原有悬浮按钮仍绘制在内容和顶栏之上。
+                        floatingActionButton?.let { fab ->
+                            Box(
+                                modifier = Modifier
+                                    .align(fabAlignment)
+                                    .padding(fabPadding),
+                            ) {
+                                fab(liquidGlassBackdrop)
+                            }
                         }
                     }
+
+                    overlayContent?.invoke(liquidGlassBackdrop)
                 }
             }
         }
