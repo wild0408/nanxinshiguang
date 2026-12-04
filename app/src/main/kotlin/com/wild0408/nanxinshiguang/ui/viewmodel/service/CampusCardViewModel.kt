@@ -113,8 +113,11 @@ data class CampusCardUiState(
     val bills: List<CampusCardBillItem> = emptyList(),
     val billsTotal: Int = 0,
     val billsPage: Int = 1,
+    val billsNextPage: Int = 2,
     val loadingBills: Boolean = false,
     val loadingMoreBills: Boolean = false,
+    val billSyncing: Boolean = false,
+    val billLastSyncedAt: Long? = null,
     val billSummary: CampusCardTurnoverCount = CampusCardTurnoverCount(0L, 0L),
 
     // 消费统计
@@ -182,7 +185,10 @@ class CampusCardViewModel(
     init {
         viewModelScope.launch {
             repository.summaryCacheFlow.collect { cached ->
-                _state.update { it.copy(cachedSummary = cached) }
+                val studentId = repository.currentPortalStudentId()
+                _state.update { state ->
+                    state.copy(cachedSummary = cached?.takeIf { studentId != null && it.studentId == studentId })
+                }
             }
         }
         viewModelScope.launch {
@@ -205,7 +211,7 @@ class CampusCardViewModel(
         }
     }
 
-    fun refreshAll() {
+    fun refreshAll(forceNetwork: Boolean = false) {
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
             val studentId = repository.currentPortalStudentId()
@@ -215,22 +221,56 @@ class CampusCardViewModel(
                         initialized = true,
                         notLoggedIn = true,
                         loadingOverview = false,
+                        cachedSummary = null,
+                        card = null,
+                        bills = emptyList(),
+                        billsTotal = 0,
+                        billsPage = 1,
+                        billsNextPage = 2,
+                        billLastSyncedAt = null,
                         error = null,
                     )
                 }
                 return@launch
             }
 
+            val previous = _state.value
+            val persistedSummary = previous.cachedSummary ?: repository.readSummaryCache()
+            val currentSummary = persistedSummary?.takeIf { it.studentId == studentId }
+            val hasMatchingCache = previous.cachedSummary?.studentId == studentId
+            if (!hasMatchingCache) {
+                billsJob?.cancel()
+                _state.update {
+                    it.copy(
+                        cachedSummary = currentSummary,
+                        card = null,
+                        bills = emptyList(),
+                        billsTotal = 0,
+                        billsPage = 1,
+                        billsNextPage = 2,
+                        loadingBills = false,
+                        loadingMoreBills = false,
+                        billSyncing = false,
+                        billLastSyncedAt = null,
+                        billSummary = CampusCardTurnoverCount(0L, 0L),
+                    )
+                }
+            }
             _state.update { it.copy(notLoggedIn = false, loadingOverview = true, error = null) }
+            val cachedAccount = _state.value.card?.account
+                ?: _state.value.cachedSummary?.takeIf { it.studentId == studentId }?.account
+            if (!cachedAccount.isNullOrBlank()) {
+                loadBills(reset = true, forceNetwork = forceNetwork)
+            }
+            if (_state.value.activeTab == CampusCardTab.STATS) {
+                loadStats()
+            }
+
             val t0 = System.currentTimeMillis()
             try {
-                // 先拉核心卡面信息，并并行拉取账单/统计；低优的交易类型与充值档位错峰加载，避免瞬时高并发打爆网关
-                loadBills(reset = true)
-                if (_state.value.activeTab == CampusCardTab.STATS) {
-                    loadStats()
-                }
                 val card = repository.loadCardOverview()
                 AppLog.d("CampusCardVM", "card overview ready in ${System.currentTimeMillis() - t0}ms")
+                val accountChanged = cachedAccount != card.account
                 _state.update {
                     it.copy(
                         initialized = true,
@@ -238,6 +278,9 @@ class CampusCardViewModel(
                         card = card,
                         error = null,
                     )
+                }
+                if (cachedAccount.isNullOrBlank() || accountChanged) {
+                    loadBills(reset = true, forceNetwork = forceNetwork)
                 }
                 if (_state.value.turnoverTypes.isEmpty()) {
                     viewModelScope.launch {
@@ -306,38 +349,109 @@ class CampusCardViewModel(
         loadBills(reset = true)
     }
 
-    fun loadBills(reset: Boolean) {
+    fun loadBills(reset: Boolean, forceNetwork: Boolean = false) {
         val current = _state.value
         if (current.notLoggedIn) return
-        if (!reset && (current.loadingBills || current.loadingMoreBills || current.bills.size >= current.billsTotal)) {
-            return
-        }
-        val targetPage = if (reset) 1 else current.billsPage + 1
+        if (!reset && (
+                current.loadingBills ||
+                    current.loadingMoreBills ||
+                    current.billsNextPage <= 0 ||
+                    current.bills.size >= current.billsTotal
+            )
+        ) return
+
+        val account = current.card?.account ?: current.cachedSummary?.account
+        if (account.isNullOrBlank()) return
+
         val keyword = current.searchQuery.trim().takeIf { it.isNotEmpty() }
         val (timeFrom, timeTo) = if (current.filterByMonth && keyword == null) {
             monthDateBounds(current.selectedYearMonth)
         } else {
             null to null
         }
+        val query = CampusCardRepository.BillQuery(
+            from = timeFrom,
+            to = timeTo,
+            type = if (keyword == null) current.selectedTypeId else null,
+            keyword = keyword,
+        )
+        val targetPage = if (reset) 1 else current.billsNextPage
 
-        if (reset) {
-            billsJob?.cancel()
-        }
+        if (reset) billsJob?.cancel()
         billsJob = viewModelScope.launch {
             _state.update {
-                if (reset) it.copy(loadingBills = true, loadingMoreBills = false)
+                if (reset) it.copy(loadingBills = true, loadingMoreBills = false, billSyncing = false)
                 else it.copy(loadingMoreBills = true)
             }
             try {
-                val (page, count) = coroutineScope {
-                    val pageDeferred = async {
-                        repository.getBillPage(
-                            current = targetPage,
-                            size = 20,
-                            timeFrom = timeFrom,
-                            timeTo = timeTo,
-                            turnoverType = if (keyword == null) current.selectedTypeId else null,
-                            searchKeyword = keyword,
+                val studentId = repository.currentPortalStudentId()
+                    ?.takeIf { it.isNotBlank() }
+                    ?: error("请先绑定统一身份认证")
+
+                val cached = repository.readCachedBills(studentId, account, query)
+                if (reset) {
+                    _state.update { state ->
+                        if (!isCurrentBillQuery(state, query, account)) {
+                            state
+                        } else if (cached != null) {
+                            state.copy(
+                                bills = cached.page.records,
+                                billsTotal = cached.page.total,
+                                billsPage = (cached.nextPage - 1).coerceAtLeast(1),
+                                billsNextPage = cached.nextPage,
+                                loadingBills = false,
+                                loadingMoreBills = false,
+                                billSyncing = false,
+                                billLastSyncedAt = cached.updatedAt.takeIf { it > 0L },
+                                billSummary = cached.summary,
+                            )
+                        } else {
+                            // 新筛选条件没有缓存时，清掉上一条件的流水，避免旧账单留在当前列表中。
+                            state.copy(
+                                bills = emptyList(),
+                                billsTotal = 0,
+                                billsPage = 1,
+                                billsNextPage = 2,
+                                billLastSyncedAt = null,
+                                billSummary = CampusCardTurnoverCount(0L, 0L),
+                            )
+                        }
+                    }
+                }
+
+                val now = System.currentTimeMillis()
+                val currentMonthStart = monthDateBounds(currentYearMonthString()).first
+                val freshnessWindow = when {
+                    keyword != null -> 2 * 60 * 1000L
+                    timeFrom == currentMonthStart -> 2 * 60 * 1000L
+                    else -> 12 * 60 * 60 * 1000L
+                }
+                val cacheIsFresh = cached != null &&
+                    cached.updatedAt > 0L &&
+                    now - cached.updatedAt < freshnessWindow
+                if (reset && cacheIsFresh && !forceNetwork) {
+                    _state.update { state ->
+                        if (!isCurrentBillQuery(state, query, account)) state
+                        else state.copy(loadingBills = false, billSyncing = false)
+                    }
+                    return@launch
+                }
+
+                _state.update {
+                    it.copy(
+                        loadingBills = reset && it.bills.isEmpty(),
+                        loadingMoreBills = !reset,
+                        billSyncing = true,
+                    )
+                }
+
+                val (synced, count) = coroutineScope {
+                    val syncDeferred = async {
+                        repository.syncBills(
+                            studentId = studentId,
+                            account = account,
+                            query = query,
+                            startPage = targetPage,
                         )
                     }
                     val countDeferred = if (reset) {
@@ -346,28 +460,29 @@ class CampusCardViewModel(
                                 repository.getTurnoverCount(
                                     timeFrom = timeFrom,
                                     timeTo = timeTo,
-                                    turnoverType = if (keyword == null) current.selectedTypeId else null,
+                                    turnoverType = query.type,
                                 )
                             }.getOrNull()
                         }
-                    } else {
-                        null
-                    }
-                    pageDeferred.await() to countDeferred?.await()
+                    } else null
+                    syncDeferred.await() to countDeferred?.await()
+                }
+
+                if (reset && count != null) {
+                    repository.saveCachedBillSummary(studentId, account, query, count)
                 }
                 _state.update { state ->
-                    val merged = if (reset) {
-                        page.records.distinctBy { it.orderId }
-                    } else {
-                        (state.bills + page.records).distinctBy { it.orderId }
-                    }
-                    state.copy(
+                    if (!isCurrentBillQuery(state, query, account)) state
+                    else state.copy(
                         loadingBills = false,
                         loadingMoreBills = false,
-                        bills = merged,
-                        billsTotal = page.total,
-                        billsPage = targetPage,
-                        billSummary = count ?: state.billSummary,
+                        billSyncing = false,
+                        bills = synced.page.records,
+                        billsTotal = synced.page.total,
+                        billsPage = (synced.nextPage - 1).coerceAtLeast(1),
+                        billsNextPage = synced.nextPage,
+                        billSummary = count ?: synced.summary,
+                        billLastSyncedAt = synced.updatedAt.takeIf { it > 0L },
                     )
                 }
             } catch (e: CancellationException) {
@@ -377,11 +492,38 @@ class CampusCardViewModel(
                     it.copy(
                         loadingBills = false,
                         loadingMoreBills = false,
-                        toastMessage = e.message ?: "账单加载失败",
+                        billSyncing = false,
+                        toastMessage = if (it.bills.isNotEmpty()) {
+                            "账单同步失败，当前显示本地缓存"
+                        } else {
+                            e.message ?: "账单加载失败"
+                        },
                     )
                 }
             }
         }
+    }
+
+    private fun isCurrentBillQuery(
+        state: CampusCardUiState,
+        query: CampusCardRepository.BillQuery,
+        account: String,
+    ): Boolean {
+        val keyword = state.searchQuery.trim().takeIf { it.isNotEmpty() }
+        val (from, to) = if (state.filterByMonth && keyword == null) {
+            monthDateBounds(state.selectedYearMonth)
+        } else {
+            null to null
+        }
+        val currentQuery = CampusCardRepository.BillQuery(
+            from = from,
+            to = to,
+            type = if (keyword == null) state.selectedTypeId else null,
+            keyword = keyword,
+        )
+        val currentAccount = state.card?.account
+            ?: state.cachedSummary?.account
+        return currentQuery == query && currentAccount == account
     }
 
     // ==================== 消费统计 ====================

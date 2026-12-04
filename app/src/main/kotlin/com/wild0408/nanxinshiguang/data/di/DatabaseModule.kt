@@ -50,6 +50,9 @@ class DatabaseModule {
     @Factory
     fun provideElectricityHistoryDao(db: MainAppDatabase): ElectricityHistoryDao = db.electricityHistoryDao()
 
+    @Factory
+    fun provideCampusCardCacheDao(db: MainAppDatabase): CampusCardCacheDao = db.campusCardCacheDao()
+
     // Widget 数据库 DAO
     @Factory
     fun provideWidgetCourseDao(db: WidgetDatabase): WidgetCourseDao = db.widgetCourseDao()

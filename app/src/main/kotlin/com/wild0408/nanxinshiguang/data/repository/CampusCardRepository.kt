@@ -26,7 +26,13 @@ import com.wild0408.nanxinshiguang.data.portal.PortalService
 import com.wild0408.nanxinshiguang.data.portal.PortalSession
 import com.wild0408.nanxinshiguang.tool.AppLog
 import com.wild0408.nanxinshiguang.tool.SecureCrypto
+import com.wild0408.nanxinshiguang.data.db.main.CampusCardCacheDao
+import com.wild0408.nanxinshiguang.data.db.main.CampusCardSyncStateEntity
+import com.wild0408.nanxinshiguang.data.db.main.toBill
+import com.wild0408.nanxinshiguang.data.db.main.toCache
 import io.ktor.http.Url
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -53,6 +59,7 @@ class CampusCardRepository(
     private val portalCredentialRepository: PortalCredentialRepository,
     private val portalSession: PortalSession,
     private val secureCrypto: SecureCrypto,
+    private val billCache: CampusCardCacheDao,
 ) {
     private object Keys {
         val legacyPlainToken = stringPreferencesKey("icard_campus_token")
@@ -64,6 +71,9 @@ class CampusCardRepository(
 
     private val json = Json { ignoreUnknownKeys = true }
     private val authMutex = Mutex()
+    private val billCacheMutex = Mutex()
+    private var billCacheGeneration = 0L
+    private var billCacheStudentId: String? = null
     @Volatile private var memoryStudentId: String? = null
     @Volatile private var memoryToken: String? = null
 
@@ -76,6 +86,8 @@ class CampusCardRepository(
             runCatching { json.decodeFromString<CampusCardSummaryCache>(raw) }.getOrNull()
         }
     }
+
+    suspend fun readSummaryCache(): CampusCardSummaryCache? = summaryCacheFlow.first()
 
     suspend fun currentPortalStudentId(): String? {
         if (portalCredentialRepository.state.value is PortalBindingState.Loading) {
@@ -237,6 +249,150 @@ class CampusCardRepository(
         )
     }
 
+    data class BillQuery(
+        val from: String?,
+        val to: String?,
+        val type: String?,
+        val keyword: String?,
+    ) {
+        val key: String
+            get() = listOf(from, to, type, keyword).joinToString("") {
+                if (it == null) "-:" else "${it.length}:$it"
+            }
+    }
+
+    data class CachedBills(
+        val page: CampusCardBillPage,
+        val nextPage: Int,
+        val updatedAt: Long,
+        val summary: CampusCardTurnoverCount,
+    )
+
+    private suspend fun prepareCacheStudentLocked(studentId: String) {
+        check(currentPortalStudentId() == studentId) { "一卡通账号已切换" }
+        if (billCacheStudentId != studentId) {
+            billCache.clearExceptStudent(studentId)
+            billCacheGeneration++
+            billCacheStudentId = studentId
+        }
+    }
+
+    suspend fun readCachedBills(
+        studentId: String,
+        account: String,
+        query: BillQuery,
+    ): CachedBills? = billCacheMutex.withLock {
+        if (currentPortalStudentId() != studentId) return@withLock null
+        prepareCacheStudentLocked(studentId)
+        val metadata = billCache.getSyncState(studentId, account, query.key) ?: return@withLock null
+        val records = billCache.loadBills(studentId, account, query.key).map { it.toBill() }
+        CachedBills(
+            page = CampusCardBillPage(metadata.total, records),
+            nextPage = metadata.nextPage,
+            updatedAt = metadata.lastSuccessfulSyncAt,
+            summary = CampusCardTurnoverCount(metadata.expensesFen, metadata.incomeFen),
+        )
+    }
+
+    suspend fun syncBills(
+        studentId: String,
+        account: String,
+        query: BillQuery,
+        startPage: Int,
+        full: Boolean = false,
+    ): CachedBills {
+        val cached = readCachedBills(studentId, account, query)
+        val generation = billCacheMutex.withLock {
+            prepareCacheStudentLocked(studentId)
+            billCacheGeneration
+        }
+        val known = cached?.page?.records.orEmpty().mapTo(HashSet()) { it.orderId }
+        val fetched = mutableListOf<com.wild0408.nanxinshiguang.data.api.icard.CampusCardBillItem>()
+        var pageNumber = startPage
+        var total: Int
+        var exhausted: Boolean
+        while (true) {
+            val fetchedPage = pageNumber
+            val page = withValidToken { authenticatedStudent, token ->
+                check(authenticatedStudent == studentId) { "一卡通账号已切换" }
+                api.getBillList(
+                    token = token,
+                    current = fetchedPage,
+                    size = 20,
+                    account = account,
+                    timeFrom = query.from,
+                    timeTo = query.to,
+                    turnoverType = query.type,
+                    searchKeyword = query.keyword,
+                )
+            }
+            total = page.total
+            fetched += page.records
+            exhausted = page.records.isEmpty() || fetchedPage.toLong() * 20 >= total
+            pageNumber = fetchedPage + 1
+
+            val overlapFound = page.records.takeLast(3).let { tail ->
+                tail.isNotEmpty() && tail.all { it.orderId in known }
+            }
+            val cappedIncrementalSync = !full && startPage == 1 && pageNumber > 5
+            if (exhausted || startPage > 1 || (!full && startPage == 1 &&
+                    (cached == null || overlapFound || cappedIncrementalSync))
+            ) break
+        }
+
+        val updatedAt = if (startPage == 1) Clock.System.now().toEpochMilliseconds()
+            else cached?.updatedAt ?: 0L
+        val nextPage = when {
+            exhausted -> 0
+            startPage > 1 -> pageNumber
+            cached?.nextPage == 0 -> 0
+            else -> maxOf(cached?.nextPage ?: 1, pageNumber)
+        }
+        return billCacheMutex.withLock {
+            currentCoroutineContext().ensureActive()
+            prepareCacheStudentLocked(studentId)
+            check(generation == billCacheGeneration) { "一卡通账号已切换" }
+            val currentState = billCache.getSyncState(studentId, account, query.key)
+            val state = CampusCardSyncStateEntity(
+                studentId = studentId,
+                account = account,
+                filterKey = query.key,
+                total = total,
+                nextPage = nextPage,
+                lastSuccessfulSyncAt = updatedAt,
+                expensesFen = currentState?.expensesFen ?: 0L,
+                incomeFen = currentState?.incomeFen ?: 0L,
+            )
+            billCache.save(
+                items = fetched.map { it.toCache(studentId, account, query.key) },
+                state = state,
+            )
+            CachedBills(
+                page = CampusCardBillPage(
+                    total,
+                    billCache.loadBills(studentId, account, query.key).map { it.toBill() },
+                ),
+                nextPage = nextPage,
+                updatedAt = updatedAt,
+                summary = CampusCardTurnoverCount(state.expensesFen, state.incomeFen),
+            )
+        }
+    }
+
+    suspend fun saveCachedBillSummary(
+        studentId: String,
+        account: String,
+        query: BillQuery,
+        summary: CampusCardTurnoverCount,
+    ) = billCacheMutex.withLock {
+        if (currentPortalStudentId() != studentId) return@withLock
+        prepareCacheStudentLocked(studentId)
+        val cached = billCache.getSyncState(studentId, account, query.key) ?: return@withLock
+        billCache.upsertSyncState(
+            cached.copy(expensesFen = summary.expensesFen, incomeFen = summary.incomeFen)
+        )
+    }
+
     suspend fun getTurnoverCount(
         timeFrom: String? = null,
         timeTo: String? = null,
@@ -378,6 +534,11 @@ class CampusCardRepository(
     }
 
     suspend fun clear() = authMutex.withLock {
+        billCacheMutex.withLock {
+            billCacheGeneration++
+            billCacheStudentId = null
+            billCache.clear()
+        }
         memoryStudentId = null
         memoryToken = null
         store.edit { prefs ->

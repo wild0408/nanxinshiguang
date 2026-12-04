@@ -75,7 +75,12 @@ import com.wild0408.nanxinshiguang.ui.viewmodel.service.CampusCardTab
 import com.wild0408.nanxinshiguang.ui.viewmodel.service.CampusCardUiState
 import com.wild0408.nanxinshiguang.ui.viewmodel.service.CampusCardViewModel
 import org.koin.compose.viewmodel.koinViewModel
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
+
+private fun formatBillSyncTime(timestamp: Long): String =
+    SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(timestamp))
 
 private val IncomeGreen = Color(0xFF2E9E5B)
 private val DangerRed = Color(0xFFD93F3C)
@@ -114,7 +119,7 @@ fun CampusCardScreen(
             onBack = onBack,
             endAction = { backdropAlpha, shadowAlpha, backdrop ->
                 IconButton(
-                    onClick = viewModel::refreshAll,
+                    onClick = { viewModel.refreshAll(forceNetwork = true) },
                     backdrop = backdrop,
                     icon = NexioIcons.Refresh,
                     contentDescription = "刷新一卡通数据",
@@ -209,7 +214,7 @@ fun CampusCardScreen(
                                     fontWeight = FontWeight.SemiBold,
                                     color = NexioTheme.colorScheme.primary,
                                     modifier = Modifier
-                                        .clickable(onClick = viewModel::refreshAll)
+                                        .clickable(onClick = { viewModel.refreshAll(forceNetwork = true) })
                                         .padding(start = 12.dp),
                                 )
                             }
@@ -237,6 +242,33 @@ fun CampusCardScreen(
                                 onShiftMonth = viewModel::shiftBillMonth,
                                 onToggleMonthFilter = viewModel::toggleFilterByMonth,
                             )
+                        }
+
+                        if (state.billSyncing || state.billLastSyncedAt != null) {
+                            item(key = "bill_sync_status") {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (state.billSyncing) {
+                                        CircularProgressIndicator(size = 14.dp)
+                                    }
+                                    val syncText = when {
+                                        state.billSyncing && state.billLastSyncedAt != null ->
+                                            "正在更新，当前显示本地账单"
+                                        state.billSyncing -> "正在同步账单"
+                                        else -> "上次更新 ${formatBillSyncTime(state.billLastSyncedAt!!)}"
+                                    }
+                                    NexioText(
+                                        text = syncText,
+                                        fontSize = 12.sp,
+                                        color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                                    )
+                                }
+                            }
                         }
 
                         if (state.loadingBills && state.bills.isEmpty()) {
@@ -275,7 +307,7 @@ fun CampusCardScreen(
                                 )
                             }
 
-                            if (state.bills.size < state.billsTotal) {
+                            if (state.billsNextPage > 0 && state.bills.size < state.billsTotal) {
                                 item(key = "load_more") {
                                     LaunchedEffect(state.bills.size) {
                                         if (!state.loadingBills && !state.loadingMoreBills) {

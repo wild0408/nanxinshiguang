@@ -322,9 +322,52 @@ val MIGRATION_5_6 = object : Migration(5, 6) {
     }
 }
 
+val MIGRATION_7_8 = object : Migration(7, 8) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `campus_card_bills` (
+                `studentId` TEXT NOT NULL,
+                `account` TEXT NOT NULL,
+                `filterKey` TEXT NOT NULL,
+                `orderId` TEXT NOT NULL,
+                `resume` TEXT NOT NULL,
+                `tranAmtFen` INTEGER NOT NULL,
+                `isIncome` INTEGER NOT NULL,
+                `payName` TEXT NOT NULL,
+                `jnDateTime` TEXT NOT NULL,
+                `effectDate` TEXT NOT NULL,
+                `remark` TEXT NOT NULL,
+                `fromAccount` TEXT NOT NULL,
+                `toAccount` TEXT NOT NULL,
+                `posCode` TEXT NOT NULL,
+                `cardBalanceFen` INTEGER,
+                PRIMARY KEY(`studentId`, `account`, `filterKey`, `orderId`)
+            )
+            """.trimIndent()
+        )
+        connection.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `campus_card_sync_state` (
+                `studentId` TEXT NOT NULL,
+                `account` TEXT NOT NULL,
+                `filterKey` TEXT NOT NULL,
+                `total` INTEGER NOT NULL,
+                `nextPage` INTEGER NOT NULL,
+                `lastSuccessfulSyncAt` INTEGER NOT NULL,
+                `expensesFen` INTEGER NOT NULL,
+                `incomeFen` INTEGER NOT NULL,
+                PRIMARY KEY(`studentId`, `account`, `filterKey`)
+            )
+            """.trimIndent()
+        )
+    }
+}
+
 // 【集中管理所有迁移对象】
 val ALL_MIGRATIONS = arrayOf(
     MIGRATION_1_2,
     MIGRATION_2_3,
-    MIGRATION_5_6
+    MIGRATION_5_6,
+    MIGRATION_7_8
 )

@@ -19,9 +19,11 @@ import com.wild0408.nanxinshiguang.data.di.AppStorage
         TimeTableCombo::class,
         TimeTableComboRule::class,
         GradeEntity::class,
-        ElectricityHistory::class
+        ElectricityHistory::class,
+        CampusCardBillEntity::class,
+        CampusCardSyncStateEntity::class
     ],
-    version = 7,
+    version = 8,
     autoMigrations = [
         AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5, spec = MainAppDatabase.RemoveAppSettingsSpec::class),
@@ -43,6 +45,7 @@ abstract class MainAppDatabase : RoomDatabase() {
     abstract fun courseTimeBindingDao(): CourseTimeBindingDao
     abstract fun timeTableComboDao(): TimeTableComboDao
     abstract fun gradeDao(): GradeDao
+    abstract fun campusCardCacheDao(): CampusCardCacheDao
     abstract fun electricityHistoryDao(): ElectricityHistoryDao
 
     companion object {
