@@ -100,6 +100,15 @@ private data class CompactServiceItem(
     val badgeColor: Color = accent,
 )
 
+private data class ServiceAlert(
+    val title: String,
+    val summary: String,
+    val actionLabel: String,
+    @DrawableRes val iconRes: Int,
+    val color: Color,
+    val destination: Destination,
+)
+
 private data class UpcomingExamBrief(
     val record: ExamRecord,
     val daysUntil: Int,
@@ -133,8 +142,8 @@ fun ServiceScreen(
     var networkState by remember { mutableStateOf(CampusNetworkState.Unknown) }
     var networkManualRefreshTick by remember { mutableIntStateOf(0) }
     var networkProbing by remember { mutableStateOf(false) }
-    val primary = NexioTheme.colorScheme.primary
     var showQrScanSheet by remember { mutableStateOf(false) }
+    val primary = NexioTheme.colorScheme.primary
 
     // 仅加载本地缓存，不触发额外业务网络请求
     LaunchedEffect(Unit) {
@@ -282,6 +291,46 @@ fun ServiceScreen(
             destination = Destination.Library,
         ),
     )
+
+    val portalBound = portalState is PortalBindingState.Bound
+    val serviceAlerts = buildList {
+        if (cardSummary?.isLost == true) {
+            add(ServiceAlert(
+                title = "校园卡已挂失",
+                summary = "查看卡片状态与后续处理",
+                actionLabel = "查看",
+                iconRes = R.drawable.credit_card_24px,
+                color = AlertRed,
+                destination = Destination.CampusCard,
+            ))
+        }
+        electricityConfig?.cachedBalance?.takeIf { it < 15.0 }?.let { balance ->
+            add(ServiceAlert(
+                title = "宿舍电费偏低 · ${String.format(Locale.US, "%.1f", balance)} 度",
+                summary = "及时充值，避免影响用电",
+                actionLabel = "充值",
+                iconRes = R.drawable.electricity_24px,
+                color = WarmAmber,
+                destination = Destination.ElectricityCenter,
+            ))
+        }
+        upcomingExam?.takeIf { it.daysUntil <= 7 }?.let { exam ->
+            val whenText = when (exam.daysUntil) {
+                0 -> "今天"
+                1 -> "明天"
+                else -> "${exam.daysUntil} 天后"
+            }
+            add(ServiceAlert(
+                title = whenText + "考试 · " + exam.record.courseName,
+                summary = listOf(exam.record.date, exam.record.startTime, exam.record.location)
+                    .filter(String::isNotBlank).joinToString(" · "),
+                actionLabel = "查看",
+                iconRes = R.drawable.calendar_today_24px,
+                color = if (exam.daysUntil <= 3) AlertRed else ExamViolet,
+                destination = Destination.ExamSchedule,
+            ))
+        }
+    }.take(2)
 
     Box(modifier = Modifier.fillMaxSize()) {
         MainTabScaffold(
@@ -605,6 +654,74 @@ private fun StatusPill(
             color = color,
             maxLines = 1,
         )
+    }
+}
+
+@Composable
+private fun ServiceAlertCard(
+    alert: ServiceAlert,
+    onClick: () -> Unit,
+) {
+    val iconShape = remember { ContinuousRoundedRectangle(9.dp) }
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .pressSpringClickable(pressedScale = 0.98f, onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 13.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(iconShape)
+                    .background(alert.color.copy(alpha = 0.13f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = ImageVector.vectorResource(alert.iconRes),
+                    contentDescription = null,
+                    tint = alert.color,
+                    modifier = Modifier.size(19.dp),
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                NexioText(
+                    text = alert.title,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = alert.color,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                NexioText(
+                    text = alert.summary,
+                    fontSize = 11.5.sp,
+                    color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            NexioText(
+                text = alert.actionLabel,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = alert.color,
+            )
+            Icon(
+                imageVector = NexioIcons.ChevronForward,
+                contentDescription = null,
+                tint = alert.color.copy(alpha = 0.8f),
+                modifier = Modifier.size(16.dp),
+            )
+        }
     }
 }
 
