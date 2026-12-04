@@ -58,7 +58,10 @@ class BulletinRepository(
         get() = File(context.cacheDir, "bulletin_images")
 
     private val lock = Mutex()
+    private val subscribedFeedLock = Mutex()
     private var state: BulletinPersistedState = loadInitialState()
+    private var lastSubscribedFeedConfig: BulletinSubscriptionConfig? = null
+    private var lastSubscribedFeedItems: List<BulletinItem> = emptyList()
 
     private val _subscription = MutableStateFlow(state.subscription)
     val subscription: StateFlow<BulletinSubscriptionConfig> = _subscription.asStateFlow()
@@ -102,17 +105,39 @@ class BulletinRepository(
     suspend fun fetchSubscribedFeed(): List<BulletinItem> =
         fetchSubscribedFeedWithReport().items
 
-    suspend fun fetchSubscribedFeedWithReport(): SubscribedFeedFetchResult = coroutineScope {
-        val cfg = state.subscription
-        if (!cfg.hasRules) {
-            return@coroutineScope SubscribedFeedFetchResult(
-                items = emptyList(),
-                fetchedCategoryIds = emptySet(),
-                failedCategoryIds = emptySet(),
-            )
-        }
+    suspend fun fetchSubscribedFeedWithReport(): SubscribedFeedFetchResult =
+        subscribedFeedLock.withLock {
+            coroutineScope {
+                val cfg = state.subscription
+                if (!cfg.hasRules) {
+                    lastSubscribedFeedConfig = cfg
+                    lastSubscribedFeedItems = emptyList()
+                    return@coroutineScope SubscribedFeedFetchResult(
+                        items = emptyList(),
+                        fetchedCategoryIds = emptySet(),
+                        failedCategoryIds = emptySet(),
+                    )
+                }
 
-        val categoriesToFetch = buildList {
+                // 关键词订阅只请求“全部公告”第一页，分类页也只请求各自第一页。
+                // 先保留已有缓存中的命中项，避免刷新时把跨页缓存瞬间收缩成第一页结果。
+                val cachedMatches = linkedMapOf<String, BulletinItem>()
+                if (lastSubscribedFeedConfig == cfg) {
+                    lastSubscribedFeedItems.forEach { item ->
+                        if (cfg.matches(item)) {
+                            cachedMatches[item.id] = item
+                        }
+                    }
+                }
+                state.cachedPages.values.forEach { page ->
+                    page.items.forEach { item ->
+                        if (cfg.matches(item)) {
+                            cachedMatches[item.id] = item
+                        }
+                    }
+                }
+
+                val categoriesToFetch = buildList {
             if (cfg.keywords.isNotEmpty() || cfg.categoryIds.isEmpty()) {
                 add(BulletinCategory.ALL)
             }
@@ -140,18 +165,26 @@ class BulletinRepository(
                 fetchedIds += catId
                 page.items.forEach { item ->
                     if (cfg.matches(item)) {
-                        merged.putIfAbsent(item.id, item)
+                        // 最新网络结果优先于同 ID 的旧缓存记录。
+                        merged[item.id] = item
                     }
                 }
             }
         }
+        cachedMatches.forEach { (id, item) ->
+            merged.putIfAbsent(id, item)
+        }
 
-        SubscribedFeedFetchResult(
-            items = merged.values.sortedByDescending { it.publishDate },
-            fetchedCategoryIds = fetchedIds,
-            failedCategoryIds = failedIds,
-        )
-    }
+                val result = SubscribedFeedFetchResult(
+                    items = merged.values.sortedByDescending { it.publishDate },
+                    fetchedCategoryIds = fetchedIds,
+                    failedCategoryIds = failedIds,
+                )
+                lastSubscribedFeedConfig = cfg
+                lastSubscribedFeedItems = result.items
+                result
+            }
+        }
 
     suspend fun search(
         keyword: String,
