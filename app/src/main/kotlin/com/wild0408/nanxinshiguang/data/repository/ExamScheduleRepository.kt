@@ -60,6 +60,7 @@ class ExamScheduleRepository(
     private val mutex = Mutex()
     private var initialized = false
     private var account: String? = null
+    private var legacyAccount: String? = null
 
     private val cachePath: Path get() = filesDir / CACHE_FILE_NAME
 
@@ -67,16 +68,17 @@ class ExamScheduleRepository(
         _newExamCount.value = null
     }
 
-    suspend fun initialize(studentId: String?) = mutex.withLock {
+    suspend fun initialize(studentId: String?, legacyStudentId: String? = null) = mutex.withLock() {
         if (initialized && account == studentId) return@withLock
         initialized = true
         account = studentId
+        legacyAccount = legacyStudentId
         if (studentId.isNullOrBlank()) {
             _state.value = ExamScheduleState(status = ExamScheduleStatus.NotLoggedIn)
             return@withLock
         }
         try {
-            val cached = loadCache(studentId)
+            val cached = loadCache(studentId, legacyAccount)
             if (cached != null) {
                 _state.value = ExamScheduleState(
                     snapshot = cached,
@@ -107,7 +109,7 @@ class ExamScheduleRepository(
         if (!initialized || account != studentId) {
             initialized = true
             account = studentId
-            val cached = loadCache(studentId)
+            val cached = loadCache(studentId, legacyAccount)
             if (cached != null) {
                 _state.value = ExamScheduleState(
                     snapshot = cached,
@@ -197,17 +199,29 @@ class ExamScheduleRepository(
 
     private suspend fun currentAccount(): String? {
         credentials.load()
-        return (credentials.state.value as? PortalBindingState.Bound)?.bundle?.userId
+        val bundle = (credentials.state.value as? PortalBindingState.Bound)?.bundle
+        legacyAccount = bundle?.userId
+        return bundle?.studentId ?: bundle?.userId
     }
 
-    private suspend fun loadCache(studentId: String): ExamScheduleSnapshot? = withContext(Dispatchers.IO) {
+    private suspend fun loadCache(studentId: String, legacyStudentId: String?): ExamScheduleSnapshot? = withContext(Dispatchers.IO) {
         runCatching {
             if (!fileSystem.exists(cachePath)) return@runCatching null
             val raw = fileSystem.read(cachePath) { readUtf8() }
             val env = json.decodeFromString<EncryptedExamCacheEnvelope>(raw)
             val plain = secureCrypto.decrypt(env.data, env.iv) ?: return@runCatching null
             val payload = json.decodeFromString<CachedExamPayload>(plain)
-            payload.snapshot.takeIf { payload.studentId == studentId }
+            when {
+                payload.studentId == studentId || payload.studentId == legacyStudentId -> payload.snapshot
+                studentId.matches(Regex("\\d{6,20}")) && !payload.studentId.matches(Regex("\\d{6,20}")) -> {
+                    AppLog.w(TAG, "loaded legacy exam cache after account rebind")
+                    payload.snapshot
+                }
+                else -> {
+                    AppLog.w(TAG, "exam cache account mismatch, cached data was kept on disk")
+                    null
+                }
+            }
         }.getOrNull()
     }
 

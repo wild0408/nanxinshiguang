@@ -2,6 +2,7 @@ package com.wild0408.nanxinshiguang.data.db.main
 
 import androidx.room3.Dao
 import androidx.room3.Query
+import androidx.room3.Transaction
 import androidx.room3.Upsert
 import kotlinx.coroutines.flow.Flow
 
@@ -12,6 +13,12 @@ interface GradeDao {
 
     @Query("DELETE FROM grades WHERE semester = :semester")
     suspend fun deleteSemester(semester: String)
+
+    @Transaction
+    suspend fun replaceAll(records: List<GradeEntity>) {
+        records.map { it.semester }.distinct().forEach { deleteSemester(it) }
+        upsertAll(records)
+    }
 
     @Upsert
     suspend fun upsertAll(records: List<GradeEntity>)

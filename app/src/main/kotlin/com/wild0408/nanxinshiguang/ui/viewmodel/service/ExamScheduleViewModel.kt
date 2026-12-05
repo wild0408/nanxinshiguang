@@ -22,8 +22,9 @@ class ExamScheduleViewModel(
         viewModelScope.launch {
             credentials.load()
             credentials.state.collect { binding ->
-                val studentId = (binding as? PortalBindingState.Bound)?.bundle?.userId
-                repository.initialize(studentId)
+                val bundle = (binding as? PortalBindingState.Bound)?.bundle
+                val studentId = bundle?.studentId ?: bundle?.userId
+                repository.initialize(studentId, legacyStudentId = bundle?.userId)
             }
         }
     }

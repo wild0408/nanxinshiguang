@@ -12,7 +12,6 @@ class GradeRepository(private val gradeDao: GradeDao) {
     fun observeAll(): Flow<List<GradeRecord>> = gradeDao.observeAll().map { rows -> rows.map { it.toModel() } }
 
     suspend fun replaceAll(records: List<GradeRecord>) {
-        records.map { it.semester }.distinct().forEach { gradeDao.deleteSemester(it) }
-        gradeDao.upsertAll(records.map { it.toEntity() })
+        gradeDao.replaceAll(records.map { it.toEntity() })
     }
 }

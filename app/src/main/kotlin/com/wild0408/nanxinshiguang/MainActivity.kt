@@ -3,12 +3,16 @@ package com.wild0408.nanxinshiguang
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import com.wild0408.nanxinshiguang.data.portal.DailyScheduleAutoSync
 import com.wild0408.nanxinshiguang.platform.oem.ExternalFileImportBus
 import com.wild0408.nanxinshiguang.platform.oem.IncomingFileKind
 import com.wild0408.nanxinshiguang.service.BulletinNotificationScheduler
+import com.wild0408.nanxinshiguang.tool.RealtimeServiceRefreshCoordinator
 import com.wild0408.nanxinshiguang.tool.UpdateCoordinator
 import com.wild0408.nanxinshiguang.ui.NanxinApp
 import com.wild0408.nanxinshiguang.ui.components.ToastManager
@@ -23,6 +27,7 @@ class MainActivity : AppCompatActivity() {
     private val targetDestinationFlow = MutableStateFlow<Destination?>(null)
     private val dailyScheduleAutoSync: DailyScheduleAutoSync by inject()
     private val updateCoordinator: UpdateCoordinator by inject()
+    private val realtimeServiceRefreshCoordinator: RealtimeServiceRefreshCoordinator by inject()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -41,6 +46,9 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         dailyScheduleAutoSync.triggerIfDue()
+        lifecycleScope.launch(Dispatchers.IO) {
+            realtimeServiceRefreshCoordinator.refreshOnAppStart()
+        }
         updateCoordinator.triggerAutoCheckIfDue(BuildConfig.VERSION_NAME)
         com.wild0408.nanxinshiguang.service.CourseAlarmReceiver.reconcileActiveLiveNotification(this)
         com.wild0408.nanxinshiguang.widget.WidgetMidnightRefreshReceiver.scheduleNextMidnight(this)
