@@ -69,7 +69,6 @@ class ExamScheduleRepository(
             _state.value = ExamScheduleState(status = ExamScheduleStatus.NotLoggedIn)
             return@withLock
         }
-        _state.value = _state.value.copy(loading = true, error = null)
         try {
             val cached = loadCache(studentId)
             if (cached != null) {
@@ -79,6 +78,7 @@ class ExamScheduleRepository(
                     status = if (cached.exams.isEmpty()) ExamScheduleStatus.Empty else ExamScheduleStatus.Success,
                 )
             } else {
+                _state.value = _state.value.copy(loading = true, error = null)
                 refreshAccount(studentId)
             }
         } catch (e: CancellationException) {
