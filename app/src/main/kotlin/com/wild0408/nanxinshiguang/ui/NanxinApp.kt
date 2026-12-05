@@ -49,6 +49,7 @@ import com.wild0408.nanxinshiguang.Destination
 import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.data.model.StartScreen
 import com.wild0408.nanxinshiguang.data.portal.OnboardingBackgroundSyncer
+import com.wild0408.nanxinshiguang.data.repository.ExamScheduleRepository
 import com.wild0408.nanxinshiguang.data.repository.PortalCredentialRepository
 import com.wild0408.nanxinshiguang.tool.UpdateDownloadState
 import com.wild0408.nanxinshiguang.ui.components.AppBottomBar
@@ -104,8 +105,21 @@ fun NanxinApp(
     val haptic = LocalHapticFeedback.current
     val onboardingSyncer: OnboardingBackgroundSyncer = koinInject()
     val portalCredentialRepo: PortalCredentialRepository = koinInject()
+    val examScheduleRepository: ExamScheduleRepository = koinInject()
     val onboardingSyncSnap by onboardingSyncer.snapshot.collectAsStateWithLifecycle()
     val portalProfile by portalCredentialRepo.profile.collectAsStateWithLifecycle()
+    val newExamCount by examScheduleRepository.newExamCount.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) {
+        examScheduleRepository.refresh()
+    }
+
+    LaunchedEffect(newExamCount) {
+        newExamCount?.let { count ->
+            ToastManager.show("最近新增了 $count 场考试")
+            examScheduleRepository.consumeNewExamNotice()
+        }
+    }
 
     LaunchedEffect(needsOnboarding) {
         if (needsOnboarding && !showOnboardingOverlay && !showFinaleOverlay) {

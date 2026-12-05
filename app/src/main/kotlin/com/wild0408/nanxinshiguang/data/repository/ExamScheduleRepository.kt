@@ -55,11 +55,17 @@ class ExamScheduleRepository(
     private val json = Json { ignoreUnknownKeys = true }
     private val _state = MutableStateFlow(ExamScheduleState())
     val state = _state.asStateFlow()
+    private val _newExamCount = MutableStateFlow<Int?>(null)
+    val newExamCount = _newExamCount.asStateFlow()
     private val mutex = Mutex()
     private var initialized = false
     private var account: String? = null
 
     private val cachePath: Path get() = filesDir / CACHE_FILE_NAME
+
+    fun consumeNewExamNotice() {
+        _newExamCount.value = null
+    }
 
     suspend fun initialize(studentId: String?) = mutex.withLock {
         if (initialized && account == studentId) return@withLock
@@ -132,21 +138,24 @@ class ExamScheduleRepository(
                         error = "暂未获取到最新考试安排，已保留本地缓存",
                         status = ExamScheduleStatus.Success,
                     )
+                } else if (hasSameExamData(prev, remoteSnapshot)) {
+                    _state.value = _state.value.copy(
+                        loading = false,
+                        error = null,
+                        status = if (remoteSnapshot.exams.isEmpty()) ExamScheduleStatus.Empty else ExamScheduleStatus.Success,
+                    )
                 } else {
+                    val newExamCount = prev?.let { previous ->
+                        val previousIds = previous.exams.mapTo(hashSetOf()) { it.id }
+                        remoteSnapshot.exams.count { it.id !in previousIds }
+                    } ?: 0
+                    if (newExamCount > 0) _newExamCount.value = newExamCount
                     saveCache(studentId, remoteSnapshot)
-                    if (prev == remoteSnapshot) {
-                        _state.value = _state.value.copy(
-                            loading = false,
-                            error = null,
-                            status = if (remoteSnapshot.exams.isEmpty()) ExamScheduleStatus.Empty else ExamScheduleStatus.Success,
-                        )
-                    } else {
-                        _state.value = ExamScheduleState(
-                            snapshot = remoteSnapshot,
-                            loading = false,
-                            status = if (remoteSnapshot.exams.isEmpty()) ExamScheduleStatus.Empty else ExamScheduleStatus.Success,
-                        )
-                    }
+                    _state.value = ExamScheduleState(
+                        snapshot = remoteSnapshot,
+                        loading = false,
+                        status = if (remoteSnapshot.exams.isEmpty()) ExamScheduleStatus.Empty else ExamScheduleStatus.Success,
+                    )
                 }
             }
             is ExamScheduleResult.NotLoggedIn -> {
@@ -174,6 +183,16 @@ class ExamScheduleRepository(
                 )
             }
         }
+    }
+
+    private fun hasSameExamData(
+        previous: ExamScheduleSnapshot?,
+        remote: ExamScheduleSnapshot,
+    ): Boolean {
+        return previous != null &&
+            previous.semesterCode == remote.semesterCode &&
+            previous.semesterName == remote.semesterName &&
+            previous.exams == remote.exams
     }
 
     private suspend fun currentAccount(): String? {
