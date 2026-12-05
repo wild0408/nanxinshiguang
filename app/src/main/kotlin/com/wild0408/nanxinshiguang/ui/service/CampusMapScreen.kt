@@ -2882,6 +2882,7 @@ private fun CampusPoiDetailContent(
                 text = if (isRouting) "正在规划校内步行路线..." else "到这里去（校内步行路线）",
                 onClick = { onPlanRoute(currentPoi) },
                 enabled = !isRouting,
+                primary = true,
                 modifier = Modifier.fillMaxWidth(),
             )
             
