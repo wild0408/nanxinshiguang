@@ -67,6 +67,7 @@ data class RechargeTargetOption(
 /**
  * 账单交易类型筛选项。
  */
+@Serializable
 data class CampusCardTurnoverType(
     val id: String,
     val name: String,

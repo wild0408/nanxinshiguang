@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -168,6 +169,7 @@ class CampusCardViewModel(
     private val _state = MutableStateFlow(CampusCardUiState())
     val state: StateFlow<CampusCardUiState> = _state.asStateFlow()
 
+    private var turnoverTypesStudentId: String? = null
     private var refreshJob: Job? = null
     private var billsJob: Job? = null
     private var statsJob: Job? = null
@@ -215,6 +217,10 @@ class CampusCardViewModel(
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
             val studentId = repository.currentPortalStudentId()
+            if (turnoverTypesStudentId != studentId) {
+                turnoverTypesStudentId = studentId
+                _state.update { it.copy(turnoverTypes = emptyList(), selectedTypeId = null) }
+            }
             if (studentId.isNullOrBlank()) {
                 _state.update {
                     it.copy(
@@ -257,6 +263,15 @@ class CampusCardViewModel(
                 }
             }
             _state.update { it.copy(notLoggedIn = false, loadingOverview = true, error = null) }
+            launch {
+                repository.turnoverTypes(studentId, forceNetwork)
+                    .catch { AppLog.d("CampusCardVM", "Transaction types refresh failed") }
+                    .collect { types ->
+                        if (repository.currentPortalStudentId() == studentId) {
+                            _state.update { it.copy(turnoverTypes = types) }
+                        }
+                    }
+            }
             val cachedAccount = _state.value.card?.account
                 ?: _state.value.cachedSummary?.takeIf { it.studentId == studentId }?.account
             if (!cachedAccount.isNullOrBlank()) {
@@ -281,14 +296,6 @@ class CampusCardViewModel(
                 }
                 if (cachedAccount.isNullOrBlank() || accountChanged) {
                     loadBills(reset = true, forceNetwork = forceNetwork)
-                }
-                if (_state.value.turnoverTypes.isEmpty()) {
-                    viewModelScope.launch {
-                        val types = runCatching { repository.getTurnoverTypes() }.getOrDefault(emptyList())
-                        if (types.isNotEmpty()) {
-                            _state.update { it.copy(turnoverTypes = types) }
-                        }
-                    }
                 }
                 preloadRechargeFeeConfigs()
             } catch (e: CancellationException) {

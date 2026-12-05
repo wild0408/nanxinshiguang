@@ -35,9 +35,11 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.koin.core.annotation.Named
@@ -66,10 +68,12 @@ class CampusCardRepository(
         val tokenCipher = stringPreferencesKey("icard_campus_token_cipher")
         val tokenIv = stringPreferencesKey("icard_campus_token_iv")
         val tokenStudent = stringPreferencesKey("icard_campus_token_student")
+        val turnoverTypesCache = stringPreferencesKey("icard_campus_turnover_types")
         val summaryCache = stringPreferencesKey("icard_campus_summary_cache")
     }
 
     private val json = Json { ignoreUnknownKeys = true }
+    private var turnoverTypesGeneration = 0L
     private val authMutex = Mutex()
     private val billCacheMutex = Mutex()
     private var billCacheGeneration = 0L
@@ -78,6 +82,7 @@ class CampusCardRepository(
     @Volatile private var memoryToken: String? = null
 
     private companion object {
+        const val TURNOVER_TYPES_TTL_MS = 7 * 24 * 60 * 60 * 1000L
         const val TAG = "CampusCardRepo"
     }
 
@@ -224,8 +229,35 @@ class CampusCardRepository(
         detail
     }
 
-    suspend fun getTurnoverTypes(): List<CampusCardTurnoverType> = withValidToken { _, token ->
-        api.getTurnoverTypes(token)
+    @Serializable
+    private data class TurnoverTypesCache(
+        val studentId: String,
+        val updatedAt: Long,
+        val types: List<CampusCardTurnoverType>,
+    )
+
+    fun turnoverTypes(studentId: String, forceRefresh: Boolean): Flow<List<CampusCardTurnoverType>> = flow {
+        val generation = authMutex.withLock { turnoverTypesGeneration }
+        val cached = store.data.first()[Keys.turnoverTypesCache]?.let { raw ->
+            runCatching { json.decodeFromString<TurnoverTypesCache>(raw) }.getOrNull()
+        }?.takeIf { it.studentId == studentId }
+        if (currentPortalStudentId() != studentId) return@flow
+        if (cached != null) {
+            emit(cached.types)
+            val age = Clock.System.now().toEpochMilliseconds() - cached.updatedAt
+            if (!forceRefresh && age in 0 until TURNOVER_TYPES_TTL_MS) return@flow
+        }
+        val types = withValidToken { authenticatedStudent, token ->
+            check(authenticatedStudent == studentId)
+            api.getTurnoverTypes(token)
+        }
+        val saved = authMutex.withLock {
+            if (generation != turnoverTypesGeneration || currentPortalStudentId() != studentId) return@withLock false
+            val snapshot = TurnoverTypesCache(studentId, Clock.System.now().toEpochMilliseconds(), types)
+            store.edit { it[Keys.turnoverTypesCache] = json.encodeToString(snapshot) }
+            true
+        }
+        if (saved) emit(types)
     }
 
     suspend fun getBillPage(
@@ -534,6 +566,7 @@ class CampusCardRepository(
     }
 
     suspend fun clear() = authMutex.withLock {
+        turnoverTypesGeneration++
         billCacheMutex.withLock {
             billCacheGeneration++
             billCacheStudentId = null
@@ -546,6 +579,7 @@ class CampusCardRepository(
             prefs.remove(Keys.tokenCipher)
             prefs.remove(Keys.tokenIv)
             prefs.remove(Keys.tokenStudent)
+            prefs.remove(Keys.turnoverTypesCache)
             prefs.remove(Keys.summaryCache)
         }
     }

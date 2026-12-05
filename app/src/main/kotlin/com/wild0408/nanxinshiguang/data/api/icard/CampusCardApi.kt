@@ -121,8 +121,8 @@ class CampusCardApi(
             applyIcardHeaders(token)
         }
         val obj = parseJsonResponse(resp)
-        if (obj.intField("code") != 200) return emptyList()
-        val arr = obj["data"] as? JsonArray ?: return emptyList()
+        check(obj.intField("code") == 200) { "Unable to load transaction types" }
+        val arr = obj["data"] as? JsonArray ?: error("Missing transaction types")
         return arr.mapNotNull { elem ->
             val item = elem as? JsonObject ?: return@mapNotNull null
             val id = item.stringField("id") ?: return@mapNotNull null
