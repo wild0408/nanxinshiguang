@@ -98,10 +98,19 @@ class ExamScheduleRepository(
             _state.value = ExamScheduleState(status = ExamScheduleStatus.NotLoggedIn)
             return@withLock
         }
-        if (account != studentId) {
-            account = studentId
+        if (!initialized || account != studentId) {
             initialized = true
-            _state.value = ExamScheduleState()
+            account = studentId
+            val cached = loadCache(studentId)
+            if (cached != null) {
+                _state.value = ExamScheduleState(
+                    snapshot = cached,
+                    loading = false,
+                    status = if (cached.exams.isEmpty()) ExamScheduleStatus.Empty else ExamScheduleStatus.Success,
+                )
+            } else {
+                _state.value = ExamScheduleState()
+            }
         }
         refreshAccount(studentId)
     }
