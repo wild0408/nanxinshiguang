@@ -454,4 +454,18 @@
     <string name="library_holdings_empty">暂无馆藏副本记录。</string>
     <string name="library_holding_unknown_place">馆藏位置未知</string>
     <string name="library_holding_shelf_format">架位 %1$s</string>
+
+    <!-- Settings IA & Secondary Pages -->
+    <string name="title_schedule_display_options">课表显示</string>
+    <string name="title_appearance_and_personalization">外观与个性化</string>
+    <string name="title_reminders_widgets_data">提醒、小组件与数据</string>
+    <string name="title_about_and_support">关于与支持</string>
+    <string name="item_about_app">关于</string>
+    <string name="item_schedule_tools">调课与作息工具</string>
+    <string name="item_schedule_tools_summary">一键调课、快捷批量删除与作息方案</string>
+    <string name="item_style_settings_wallpaper">课表壁纸与网格样式</string>
+    <string name="item_system_diagnostics">系统适配诊断</string>
+    <string name="item_system_diagnostics_summary">查看通知、闹钟、电池、日历与小组件能力</string>
+    <string name="item_add_widget">添加桌面小组件</string>
+    <string name="item_add_widget_summary">一键固定课表、宿舍电费或校园公告卡片到桌面</string>
 </resources>

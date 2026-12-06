@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -639,6 +640,18 @@ fun NotificationSettingsScreen(
                             )
                         }
                     }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .height(0.5.dp)
+                            .background(NexioTheme.colorScheme.outline.copy(alpha = 0.16f)),
+                    )
+                    ArrowPreference(
+                        title = stringResource(R.string.item_system_diagnostics),
+                        summary = stringResource(R.string.item_system_diagnostics_summary),
+                        onClick = { onNavigate(Destination.SystemDiagnostics) },
+                    )
                 }
             }
         }

@@ -35,7 +35,6 @@ sealed interface Destination {
     @Serializable data object StyleSettings : Destination
     @Serializable data object ThemeSettings : Destination
     @Serializable data object BackupAndRestore : Destination
-    @Serializable data object LanguageSettings : Destination
     @Serializable data object GradeCenter : Destination
     @Serializable data object GradeDetails : Destination
     @Serializable data object LaborScoreDetails : Destination

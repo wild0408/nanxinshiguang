@@ -1,6 +1,5 @@
 package com.wild0408.nanxinshiguang.feature.settings.ui
 
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -28,9 +27,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,7 +37,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.dropdown.DropdownEntry
@@ -65,17 +60,6 @@ fun ThemeSettingsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val settings = uiState.appSettings
-    val languageOptions = remember {
-        listOf(
-            "" to "跟随系统 / Follow System",
-            "zh-CN" to "简体中文",
-            "zh-TW" to "繁體中文",
-            "en" to "English",
-        )
-    }
-    var selectedLanguageTag by remember {
-        mutableStateOf(AppCompatDelegate.getApplicationLocales().toLanguageTags())
-    }
 
     DocumentPageScaffold(
         title = stringResource(R.string.item_theme_settings),
@@ -169,31 +153,6 @@ fun ThemeSettingsScreen(
                         checked = settings.hapticFeedbackEnabled,
                         onCheckedChange = viewModel::onHapticFeedbackEnabledChanged,
                         title = stringResource(R.string.nexio_haptic_feedback),
-                    )
-                    OverlayDropdownMenu(
-                        title = stringResource(R.string.item_language_settings),
-                        entry = DropdownEntry(
-                            items = languageOptions.map { (tag, label) ->
-                                val isSelected = if (tag.isEmpty()) {
-                                    selectedLanguageTag.isBlank()
-                                } else {
-                                    selectedLanguageTag.equals(tag, ignoreCase = true)
-                                }
-                                DropdownItem(
-                                    text = label,
-                                    selected = isSelected,
-                                    onClick = {
-                                        selectedLanguageTag = tag
-                                        val locales = if (tag.isEmpty()) {
-                                            LocaleListCompat.getEmptyLocaleList()
-                                        } else {
-                                            LocaleListCompat.forLanguageTags(tag)
-                                        }
-                                        AppCompatDelegate.setApplicationLocales(locales)
-                                    },
-                                )
-                            },
-                        ),
                     )
                 }
             }

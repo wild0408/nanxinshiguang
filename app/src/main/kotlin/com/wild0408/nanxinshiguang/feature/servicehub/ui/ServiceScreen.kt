@@ -86,7 +86,6 @@ fun ServiceScreen(
     overviewViewModel: ServiceOverviewViewModel = koinViewModel(),
 ) {
     val portalState by portalViewModel.state.collectAsStateWithLifecycle()
-    val profile by portalViewModel.profile.collectAsStateWithLifecycle()
     val bulletinPreview by bulletinViewModel.previewState.collectAsStateWithLifecycle()
     val overviewState by overviewViewModel.uiState.collectAsStateWithLifecycle()
     val puAuthState = overviewState.puAuthState
@@ -95,9 +94,6 @@ fun ServiceScreen(
     val electricityConfig = overviewState.electricityConfig
     val academicSummary = overviewState.academicSummary
     val examState = overviewState.examState
-    val networkState = overviewState.networkState
-    val networkProbing = overviewState.networkProbing
-    val vpnState = overviewState.vpnState
     var showQrScanSheet by remember { mutableStateOf(false) }
 
     // 仅加载本地缓存，不触发额外业务网络请求
@@ -313,20 +309,7 @@ fun ServiceScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    // 1. 统一门户身份条（紧凑护照风格 + 网络链路态胶囊）
-                    item(key = "portal_passport_strip") {
-                        PortalPassportCard(
-                            portalState = portalState,
-                            profile = profile,
-                            networkState = networkState,
-                            networkProbing = networkProbing,
-                            vpnState = vpnState,
-                            onOpenPortalAccount = { onNavigate(Destination.PortalAccount) },
-                            onRefreshNetworkProbe = { overviewViewModel.refreshNetworkProbe(force = true) },
-                        )
-                    }
-
-                    // 2. 高频校园资产双栏数据卡（一卡通余额 + 寝室电费，首屏一眼可见）
+                    // 1. 高频校园资产双栏数据卡（一卡通余额 + 寝室电费，首屏一眼可见）
                     item(key = "campus_assets_row") {
                         CampusAssetsRow(
                             portalState = portalState,

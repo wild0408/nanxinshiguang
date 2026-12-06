@@ -23,7 +23,7 @@ fun QuickActionsScreen(
     onBack: () -> Unit,
 ) {
     DocumentPageScaffold(
-        title = stringResource(R.string.item_quick_actions),
+        title = stringResource(R.string.item_schedule_tools),
         onBack = onBack,
     ) { paddingValues, scrollBehavior, _ ->
         LazyColumn(
@@ -50,6 +50,11 @@ fun QuickActionsScreen(
                         title = "快捷批量删除",
                         summary = "按周次、星期或日期范围批量清理课程",
                         onClick = { onNavigate(Destination.QuickDelete) },
+                    )
+                    ArrowPreference(
+                        title = stringResource(R.string.item_time_schedule_management),
+                        summary = "手动维护课表作息时间方案",
+                        onClick = { onNavigate(Destination.TimeScheduleManagement) },
                     )
                 }
             }

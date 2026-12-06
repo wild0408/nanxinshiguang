@@ -453,4 +453,18 @@
     <string name="library_holdings_empty">No holding records available.</string>
     <string name="library_holding_unknown_place">Unknown location</string>
     <string name="library_holding_shelf_format">Shelf %1$s</string>
+
+    <!-- Settings IA & Secondary Pages -->
+    <string name="title_schedule_display_options">Display Options</string>
+    <string name="title_appearance_and_personalization">Appearance &amp; Personalization</string>
+    <string name="title_reminders_widgets_data">Reminders, Widgets &amp; Data</string>
+    <string name="title_about_and_support">About &amp; Support</string>
+    <string name="item_about_app">About</string>
+    <string name="item_schedule_tools">Schedule &amp; Bell Tools</string>
+    <string name="item_schedule_tools_summary">Batch tweak, quick delete &amp; bell schedules</string>
+    <string name="item_style_settings_wallpaper">Wallpaper &amp; Grid Style</string>
+    <string name="item_system_diagnostics">System Diagnostics</string>
+    <string name="item_system_diagnostics_summary">Inspect notifications, alarms, battery, calendar &amp; widgets</string>
+    <string name="item_add_widget">Add Home Widgets</string>
+    <string name="item_add_widget_summary">Pin schedule, electricity or bulletin widgets</string>
 </resources>

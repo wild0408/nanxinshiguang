@@ -6,9 +6,13 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.haooz.nexioui.material.NexioMaterialLevel
+import com.wild0408.nanxinshiguang.core.network.CampusNetworkDetector
+import com.wild0408.nanxinshiguang.core.network.CampusNetworkState
+import com.wild0408.nanxinshiguang.core.network.CampusVpnGateway
 import com.wild0408.nanxinshiguang.core.storage.db.main.CourseTableConfig
 import com.wild0408.nanxinshiguang.feature.settings.data.AppSettingsModel
 import com.wild0408.nanxinshiguang.feature.settings.data.AppThemeMode
+import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalUserProfile
 import com.wild0408.nanxinshiguang.feature.settings.data.StartScreen
 import com.wild0408.nanxinshiguang.feature.settings.data.UpdateSource
@@ -21,9 +25,14 @@ import com.wild0408.nanxinshiguang.core.sync.AppStartupPreloader
 import com.wild0408.nanxinshiguang.feature.settings.data.UpdateCoordinator
 import com.wild0408.nanxinshiguang.feature.settings.data.UpdateDownloadState
 import com.wild0408.nanxinshiguang.feature.settings.data.UpdateStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -48,6 +57,8 @@ data class SettingsUiState(
     val isReady: Boolean = false
 )
 
+private const val NETWORK_CHANGE_DEBOUNCE_MILLIS = 450L
+
 @KoinViewModel
 class SettingsViewModel(
     private val appSettingsRepository: AppSettingsRepository,
@@ -56,6 +67,8 @@ class SettingsViewModel(
     private val onboardingBackgroundSyncer: OnboardingBackgroundSyncer,
     private val portalCredentialRepository: PortalCredentialRepository,
     private val examScheduleRepository: ExamScheduleRepository,
+    private val campusNetworkDetector: CampusNetworkDetector,
+    private val campusVpnGateway: CampusVpnGateway,
 ) : ViewModel() {
 
     val updateStatus: StateFlow<UpdateStatus> = updateCoordinator.updateStatus
@@ -63,11 +76,65 @@ class SettingsViewModel(
     val autoPromptUpdate: StateFlow<UpdateStatus.Found?> = updateCoordinator.autoPromptUpdate
     val badgeUpdate: StateFlow<UpdateStatus.Found?> = updateCoordinator.badgeUpdate
     val onboardingSyncSnapshot: StateFlow<OnboardingSyncSnapshot> = onboardingBackgroundSyncer.snapshot
+    val portalBindingState: StateFlow<PortalBindingState> = portalCredentialRepository.state
     val portalProfile: StateFlow<PortalUserProfile?> = portalCredentialRepository.profile
     val newExamCount: StateFlow<Int?> = examScheduleRepository.newExamCount
 
-    private val _replayOnboarding = kotlinx.coroutines.flow.MutableStateFlow(false)
+    private val _networkState = MutableStateFlow<CampusNetworkState>(CampusNetworkState.Unknown)
+    val networkState: StateFlow<CampusNetworkState> = _networkState.asStateFlow()
+
+    private val _networkProbing = MutableStateFlow(false)
+    val networkProbing: StateFlow<Boolean> = _networkProbing.asStateFlow()
+
+    val vpnState: StateFlow<CampusVpnGateway.State> = campusVpnGateway.stateFlow
+
+    private var networkProbeJob: Job? = null
+
+    private val _replayOnboarding = MutableStateFlow(false)
     val replayOnboarding: StateFlow<Boolean> = _replayOnboarding
+
+    init {
+        viewModelScope.launch {
+            portalCredentialRepository.load()
+        }
+        viewModelScope.launch {
+            campusNetworkDetector.networkChangeVersion.collect { version ->
+                launchNetworkProbe(
+                    force = version > 0L,
+                    debounceMillis = if (version > 0L) NETWORK_CHANGE_DEBOUNCE_MILLIS else 0L,
+                )
+            }
+        }
+    }
+
+    /** 手动或按需重探校园网状态。 */
+    fun refreshNetworkProbe(force: Boolean = false) {
+        launchNetworkProbe(force = force, debounceMillis = 0L)
+    }
+
+    private fun launchNetworkProbe(force: Boolean, debounceMillis: Long) {
+        networkProbeJob?.cancel()
+        networkProbeJob = viewModelScope.launch {
+            _networkProbing.value = true
+            try {
+                if (debounceMillis > 0L) {
+                    delay(debounceMillis)
+                }
+                val detected = try {
+                    if (force) campusNetworkDetector.refresh()
+                    else campusNetworkDetector.detect()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    CampusNetworkState.Unknown
+                }
+                _networkState.value = detected
+                _networkProbing.value = false
+            } catch (e: CancellationException) {
+                throw e
+            }
+        }
+    }
 
     // 1. 基础配置流 (DataStore)
     private val appSettingsFlow = appSettingsRepository.getAppSettings()

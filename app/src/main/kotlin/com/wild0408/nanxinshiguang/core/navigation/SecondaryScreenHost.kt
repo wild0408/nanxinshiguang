@@ -33,7 +33,6 @@ import com.wild0408.nanxinshiguang.feature.settings.ui.ComboScheduleEditScreen
 import com.wild0408.nanxinshiguang.feature.settings.ui.CourseInstanceListScreen
 import com.wild0408.nanxinshiguang.feature.settings.ui.CourseNameListScreen
 import com.wild0408.nanxinshiguang.feature.settings.ui.CourseTableConversionScreen
-import com.wild0408.nanxinshiguang.feature.settings.ui.LanguageSettingsScreen
 import com.wild0408.nanxinshiguang.feature.settings.ui.ManageCourseTablesScreen
 import com.wild0408.nanxinshiguang.feature.settings.ui.MoreOptionsScreen
 import com.wild0408.nanxinshiguang.feature.settings.ui.NotificationSettingsScreen
@@ -116,7 +115,6 @@ internal fun SecondaryScreenHost(
             onBack = onBack,
         )
         Destination.CourseTableConversion -> CourseTableConversionScreen(onNavigate, onBack)
-        Destination.LanguageSettings -> LanguageSettingsScreen(onBack)
         Destination.ThemeSettings -> ThemeSettingsScreen(onBack, settingsViewModel)
         Destination.MoreOptions -> MoreOptionsScreen(onNavigate, onBack, settingsViewModel)
         Destination.OpenSourceLicenses -> OpenSourceLicensesScreen(onBack)
