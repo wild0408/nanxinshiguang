@@ -377,7 +377,6 @@ private fun MainShell(
     val selectedIndex = tabs.indexOf(router.activeTab).coerceAtLeast(0)
     val pageSwitchState = rememberPageSwitchState(initialPage = selectedIndex)
     val scope = rememberCoroutineScope()
-    val haptic = LocalHapticFeedback.current
     val tabReselectFlow = remember {
         MutableSharedFlow<Destination.MainDestination>(extraBufferCapacity = 1)
     }
@@ -443,7 +442,6 @@ private fun MainShell(
                         onTabSelected = { index ->
                             val target = index.coerceIn(0, tabs.lastIndex)
                             if (tabs[target] == router.activeTab && !router.hasOverlay) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 tabReselectFlow.tryEmit(tabs[target])
                             } else {
                                 router.selectTab(tabs[target])

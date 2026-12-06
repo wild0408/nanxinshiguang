@@ -100,7 +100,7 @@ data class AppSettingsModel(
     val highPriorityAlarmEnabled: Boolean = false,
     val showNonCurrentWeekCourses: Boolean = false,
     /** 是否在周课表、今日课表、桌面小组件及提醒中显示已同步的考试安排 */
-    val showExamsInSchedule: Boolean = false,
+    val showExamsInSchedule: Boolean = true,
     val startScreen: StartScreen = StartScreen.COURSE_SCHEDULE,
     val themeMode: AppThemeMode = AppThemeMode.FOLLOW_SYSTEM,
     val useDynamicColor: Boolean = false,
