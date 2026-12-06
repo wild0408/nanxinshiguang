@@ -4,6 +4,7 @@ import com.wild0408.nanxinshiguang.data.portal.GradeQueryResult
 import com.wild0408.nanxinshiguang.data.portal.PortalSession
 import com.wild0408.nanxinshiguang.data.repository.CampusCardRepository
 import com.wild0408.nanxinshiguang.data.repository.ElectricityRepository
+import com.wild0408.nanxinshiguang.data.repository.ExamScheduleRepository
 import com.wild0408.nanxinshiguang.data.repository.GradeImportStore
 import com.wild0408.nanxinshiguang.data.repository.GradeRepository
 import kotlinx.coroutines.CancellationException
@@ -21,6 +22,7 @@ import org.koin.core.annotation.Single
 class RealtimeServiceRefreshCoordinator(
     private val campusCardRepository: CampusCardRepository,
     private val electricityRepository: ElectricityRepository,
+    private val examScheduleRepository: ExamScheduleRepository,
     private val gradeRepository: GradeRepository,
     private val portalSession: PortalSession,
 ) {
@@ -32,6 +34,7 @@ class RealtimeServiceRefreshCoordinator(
             refreshCampusCard()
             refreshElectricity()
             refreshGrades()
+            refreshExamSchedule()
         } finally {
             refreshMutex.unlock()
         }
@@ -48,6 +51,12 @@ class RealtimeServiceRefreshCoordinator(
             val config = electricityRepository.configFlow.first() ?: return@runRefresh
             val auth = electricityRepository.authenticateWithPortal()
             electricityRepository.query(config, auth.token)
+        }
+    }
+
+    private suspend fun refreshExamSchedule() {
+        runRefresh("exam schedule") {
+            examScheduleRepository.refresh()
         }
     }
 

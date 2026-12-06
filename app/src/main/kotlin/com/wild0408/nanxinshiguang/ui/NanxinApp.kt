@@ -110,10 +110,6 @@ fun NanxinApp(
     val portalProfile by portalCredentialRepo.profile.collectAsStateWithLifecycle()
     val newExamCount by examScheduleRepository.newExamCount.collectAsStateWithLifecycle()
 
-    LaunchedEffect(Unit) {
-        examScheduleRepository.refresh()
-    }
-
     LaunchedEffect(newExamCount) {
         newExamCount?.let { count ->
             ToastManager.show("最近新增了 $count 场考试")
