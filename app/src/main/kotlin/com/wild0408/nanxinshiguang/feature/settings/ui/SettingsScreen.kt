@@ -16,11 +16,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +55,7 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.backdrops.LayerBackdrop
 import com.wild0408.nanxinshiguang.core.navigation.Destination
+import com.wild0408.nanxinshiguang.core.navigation.LocalTabReselectFlow
 import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.feature.settings.data.StartScreen
 import com.wild0408.nanxinshiguang.core.platform.oem.OemSettingsNavigator
@@ -85,8 +88,19 @@ fun SettingsScreen(
         title = stringResource(R.string.nav_settings),
         contentBackdrop = contentBackdrop,
     ) { contentPadding, scrollBehavior, _ ->
+        val listState = rememberLazyListState()
+        val tabReselectFlow = LocalTabReselectFlow.current
+        LaunchedEffect(tabReselectFlow, scrollBehavior, listState) {
+            tabReselectFlow.collect { tab ->
+                if (tab == Destination.Settings) {
+                    scrollBehavior.state.heightOffset = 0f
+                    listState.animateScrollToItem(0)
+                }
+            }
+        }
         com.wild0408.nanxinshiguang.core.ui.components.AdaptiveContentContainer {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .overScrollVertical()
@@ -130,6 +144,12 @@ fun SettingsScreen(
                         checked = settings.showNonCurrentWeekCourses,
                         onCheckedChange = viewModel::onShowNonCurrentWeekChanged,
                         title = stringResource(R.string.item_show_non_current_week),
+                    )
+                    SwitchPreference(
+                        checked = settings.showExamsInSchedule,
+                        onCheckedChange = viewModel::onShowExamsInScheduleChanged,
+                        title = stringResource(R.string.item_show_exams_in_schedule),
+                        summary = stringResource(R.string.item_show_exams_in_schedule_summary),
                     )
                 }
             }

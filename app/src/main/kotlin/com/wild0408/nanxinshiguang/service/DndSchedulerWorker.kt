@@ -113,9 +113,11 @@ class DndSchedulerWorker(
         var nextEndAlarm: LocalDateTime? = null
 
         for (course in courses) {
-            val courseDate = LocalDate.parse(course.date, DATE_FORMATTER)
-            val startDateTime = courseDate.atTime(LocalTime.parse(course.startTime))
-            val endDateTime = courseDate.atTime(LocalTime.parse(course.endTime))
+            val courseDate = runCatching { LocalDate.parse(course.date, DATE_FORMATTER) }.getOrNull() ?: continue
+            val parsedStart = runCatching { LocalTime.parse(course.startTime) }.getOrNull() ?: continue
+            val parsedEnd = runCatching { LocalTime.parse(course.endTime) }.getOrNull() ?: continue
+            val startDateTime = courseDate.atTime(parsedStart)
+            val endDateTime = courseDate.atTime(parsedEnd)
 
             if (startDateTime.isAfter(now)) {
                 if (nextStartAlarm == null || startDateTime.isBefore(nextStartAlarm)) nextStartAlarm = startDateTime
@@ -134,8 +136,8 @@ class DndSchedulerWorker(
             .filter { !it.isSkipped }
         val nowTime = now.toLocalTime()
         for (course in courses) {
-            val startTime = LocalTime.parse(course.startTime)
-            val endTime = LocalTime.parse(course.endTime)
+            val startTime = runCatching { LocalTime.parse(course.startTime) }.getOrNull() ?: continue
+            val endTime = runCatching { LocalTime.parse(course.endTime) }.getOrNull() ?: continue
             if (!nowTime.isBefore(startTime) && nowTime.isBefore(endTime)) return true
         }
         return false

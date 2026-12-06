@@ -46,6 +46,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -64,8 +66,11 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
+import com.wild0408.nanxinshiguang.core.ui.components.NexioPullRefreshBox
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSkeletonListCard
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.core.ui.components.OverlayDropdownMenu
+import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import org.koin.compose.viewmodel.koinViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -150,35 +155,46 @@ fun ElectricityCenterScreen(
             }
         },
     ) { paddingValues, scrollBehavior, _ ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .overScrollVertical()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = paddingValues.calculateTopPadding() + 8.dp,
-                bottom = paddingValues.calculateBottomPadding() + 24.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        NexioPullRefreshBox(
+            isRefreshing = state.isLoading && state.isConfigured && !state.editing,
+            onRefresh = { if (state.isConfigured && !state.editing) viewModel.refresh() },
+            indicatorTopPadding = paddingValues.calculateTopPadding(),
+            modifier = Modifier.fillMaxSize(),
         ) {
-            state.errorMessage?.let { err ->
-                item(key = "err") {
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        NexioText(
-                            text = err,
-                            style = NexioTheme.textStyles.body2,
-                            color = NexioTheme.colorScheme.error,
-                            modifier = Modifier.padding(16.dp),
-                        )
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .overScrollVertical()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = paddingValues.calculateTopPadding() + 8.dp,
+                    bottom = paddingValues.calculateBottomPadding() + 24.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                state.errorMessage?.let { err ->
+                    item(key = "err") {
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            NexioText(
+                                text = err,
+                                style = NexioTheme.textStyles.body2,
+                                color = NexioTheme.colorScheme.error,
+                                modifier = Modifier.padding(16.dp),
+                            )
+                        }
                     }
                 }
-            }
 
-            if (state.isConfigured && !state.editing) {
-                // L1 决策层：余额状态主卡（大字号余额 + 状态徽章 + 电量健康进度条 + 3 项核心结论）
-                item(key = "balance_card") {
+                if (state.isConfigured && !state.editing) {
+                    if (state.isLoading && state.balance == null && state.history.isEmpty()) {
+                        item(key = "initial_skeleton") {
+                            NexioSkeletonListCard(rows = 3)
+                        }
+                    } else {
+                    // L1 决策层：余额状态主卡（大字号余额 + 状态徽章 + 电量健康进度条 + 3 项核心结论）
+                    item(key = "balance_card") {
                     val balance = state.balance
                     val (statusText, statusColor) = when {
                         balance == null -> "未查询" to NexioTheme.colorScheme.onSurfaceVariantSummary
@@ -235,14 +251,18 @@ fun ElectricityCenterScreen(
                             }
 
                             Row(
+                                modifier = Modifier.semantics(mergeDescendants = true) {},
                                 verticalAlignment = Alignment.Bottom,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 NexioText(
                                     text = balance?.let { String.format("%.2f", it) } ?: "--",
-                                    fontSize = 44.sp,
-                                    lineHeight = 48.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    style = TextStyle(
+                                        fontSize = 44.sp,
+                                        lineHeight = 48.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFeatureSettings = TabularNumberFontFeature,
+                                    ),
                                     color = when {
                                         balance != null && balance < 10.0 -> NexioTheme.colorScheme.error
                                         balance != null && balance < 25.0 -> StatusAmber
@@ -345,6 +365,7 @@ fun ElectricityCenterScreen(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .semantics(mergeDescendants = true) {}
                                             .padding(horizontal = 16.dp, vertical = 13.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -371,7 +392,10 @@ fun ElectricityCenterScreen(
                                                 )
                                                 NexioText(
                                                     text = timeFmt.format(Date(ts)),
-                                                    fontSize = 11.sp,
+                                                    style = TextStyle(
+                                                        fontSize = 11.sp,
+                                                        fontFeatureSettings = TabularNumberFontFeature,
+                                                    ),
                                                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                                                 )
                                             }
@@ -393,15 +417,20 @@ fun ElectricityCenterScreen(
                                                 ) {
                                                     NexioText(
                                                         text = String.format("%+.2f", diff),
-                                                        fontSize = 11.sp,
-                                                        fontWeight = FontWeight.Medium,
+                                                        style = TextStyle(
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.Medium,
+                                                            fontFeatureSettings = TabularNumberFontFeature,
+                                                        ),
                                                         color = badgeColor,
                                                     )
                                                 }
                                             }
                                             NexioText(
                                                 text = String.format("%.2f 度", value),
-                                                style = NexioTheme.textStyles.body1,
+                                                style = NexioTheme.textStyles.body1.copy(
+                                                    fontFeatureSettings = TabularNumberFontFeature,
+                                                ),
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = NexioTheme.colorScheme.onSurface,
                                             )
@@ -435,8 +464,11 @@ fun ElectricityCenterScreen(
                                     ) {
                                         NexioText(
                                             text = if (expandHistory) "收起历史记录" else "展开全部 ${distinctHistory.size} 条记录",
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Medium,
+                                            style = TextStyle(
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                fontFeatureSettings = TabularNumberFontFeature,
+                                            ),
                                             color = NexioTheme.colorScheme.primary,
                                         )
                                     }
@@ -444,6 +476,7 @@ fun ElectricityCenterScreen(
                             }
                         }
                     }
+                }
                 }
             } else {
                 // 未绑定 / 更换宿舍向导卡
@@ -522,6 +555,7 @@ fun ElectricityCenterScreen(
                     }
                 }
             }
+            }
         }
     }
 }
@@ -533,14 +567,17 @@ private fun HeroMetricItem(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier,
+        modifier = modifier.semantics(mergeDescendants = true) {},
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         NexioText(
             text = value,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
+            style = TextStyle(
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFeatureSettings = TabularNumberFontFeature,
+            ),
             color = NexioTheme.colorScheme.onSurface,
         )
         NexioText(
@@ -684,26 +721,38 @@ private fun ElectricityTrendChartCard(
                         val pt = dailyUsagePoints[activeIdx]
                         NexioText(
                             text = "${dateFmt.format(Date(pt.time))}  日耗电",
-                            fontSize = 13.sp,
+                            style = TextStyle(
+                                fontSize = 13.sp,
+                                fontFeatureSettings = TabularNumberFontFeature,
+                            ),
                             color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                         )
                         NexioText(
                             text = String.format("%.2f 度（余 %.1f）", pt.usedKwh, pt.endBalance),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            style = TextStyle(
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = TabularNumberFontFeature,
+                            ),
                             color = primary,
                         )
                     } else {
                         val pt = balancePoints[activeIdx]
                         NexioText(
                             text = dateFmt.format(Date(pt.time)) + if (pt.isRecharge) " · 含充值" else " · 剩余电量",
-                            fontSize = 13.sp,
+                            style = TextStyle(
+                                fontSize = 13.sp,
+                                fontFeatureSettings = TabularNumberFontFeature,
+                            ),
                             color = if (pt.isRecharge) StatusGreen else NexioTheme.colorScheme.onSurfaceVariantSummary,
                         )
                         NexioText(
                             text = String.format("%.2f 度", pt.balance),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            style = TextStyle(
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = TabularNumberFontFeature,
+                            ),
                             color = if (pt.isRecharge) StatusGreen else primary,
                         )
                     }
@@ -762,17 +811,26 @@ private fun ElectricityTrendChartCard(
                 ) {
                     NexioText(
                         text = String.format("%.0f", yMax),
-                        fontSize = 10.sp,
+                        style = TextStyle(
+                            fontSize = 10.sp,
+                            fontFeatureSettings = TabularNumberFontFeature,
+                        ),
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.75f),
                     )
                     NexioText(
                         text = String.format("%.0f", (yMax + yMin) / 2.0),
-                        fontSize = 10.sp,
+                        style = TextStyle(
+                            fontSize = 10.sp,
+                            fontFeatureSettings = TabularNumberFontFeature,
+                        ),
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.75f),
                     )
                     NexioText(
                         text = String.format("%.0f", yMin),
-                        fontSize = 10.sp,
+                        style = TextStyle(
+                            fontSize = 10.sp,
+                            fontFeatureSettings = TabularNumberFontFeature,
+                        ),
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.75f),
                     )
                 }
@@ -944,20 +1002,26 @@ private fun ElectricityTrendChartCard(
                 if (xTimes.isNotEmpty()) {
                     NexioText(
                         text = dateFmt.format(Date(xTimes.first())),
-                        style = NexioTheme.textStyles.footnote1,
+                        style = NexioTheme.textStyles.footnote1.copy(
+                            fontFeatureSettings = TabularNumberFontFeature,
+                        ),
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                     )
                     if (xTimes.size >= 3) {
                         NexioText(
                             text = dateFmt.format(Date(xTimes[xTimes.size / 2])),
-                            style = NexioTheme.textStyles.footnote1,
+                            style = NexioTheme.textStyles.footnote1.copy(
+                                fontFeatureSettings = TabularNumberFontFeature,
+                            ),
                             color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                         )
                     }
                     if (xTimes.size > 1) {
                         NexioText(
                             text = dateFmt.format(Date(xTimes.last())),
-                            style = NexioTheme.textStyles.footnote1,
+                            style = NexioTheme.textStyles.footnote1.copy(
+                                fontFeatureSettings = TabularNumberFontFeature,
+                            ),
                             color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                         )
                     }
@@ -978,14 +1042,18 @@ private fun TrendStatTile(
         modifier = modifier
             .clip(ContinuousRoundedRectangle(12.dp))
             .background(NexioTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f))
+            .semantics(mergeDescendants = true) {}
             .padding(horizontal = 8.dp, vertical = 9.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         NexioText(
             text = value,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
+            style = TextStyle(
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFeatureSettings = TabularNumberFontFeature,
+            ),
             color = valueColor,
         )
         NexioText(

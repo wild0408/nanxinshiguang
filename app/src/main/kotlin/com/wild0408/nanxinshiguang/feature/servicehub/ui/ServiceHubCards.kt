@@ -6,10 +6,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -23,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,8 +47,12 @@ import com.wild0408.nanxinshiguang.core.network.CampusNetworkState
 import com.wild0408.nanxinshiguang.core.network.CampusVpnGateway
 import com.wild0408.nanxinshiguang.feature.electricity.data.ElectricityConfig
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
+import com.wild0408.nanxinshiguang.core.ui.components.AdaptiveWindowMetrics
+import com.wild0408.nanxinshiguang.core.ui.components.AdaptiveWindowTier
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
+import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
+import com.wild0408.nanxinshiguang.core.ui.components.rememberAdaptiveWindowMetrics
 import java.util.Locale
 
 private val HubBoundGreen = Color(0xFF2E9E5B)
@@ -89,22 +97,24 @@ internal fun PortalPassportCard(
     }
     val displaySub = when {
         bound != null -> listOfNotNull(
-            bound.bundle.studentId?.takeIf { it.isNotBlank() }?.let { "学号 $it" },
+            bound.bundle.studentId?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.service_portal_student_id_format, it) },
             profile?.departmentName?.takeIf { it.isNotBlank() },
-        ).joinToString(" · ").ifBlank { "统一身份认证已绑定" }
-        portalState == PortalBindingState.Loading -> "正在读取认证状态..."
-        else -> "未绑定，点击登录南信大统一门户"
+        ).joinToString(" · ").ifBlank { stringResource(R.string.service_portal_bound_fallback) }
+        portalState == PortalBindingState.Loading -> stringResource(R.string.service_portal_loading_subtitle)
+        else -> stringResource(R.string.service_portal_unbound_subtitle)
     }
     val avatarText = displayName.firstOrNull()?.uppercaseChar()?.toString() ?: "N"
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .semantics(mergeDescendants = true) {}
             .pressSpringClickable(pressedScale = 0.975f, onClick = onOpenPortalAccount),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 64.dp)
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -138,6 +148,7 @@ internal fun PortalPassportCard(
                         color = NexioTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
                     Box(
                         modifier = Modifier
@@ -151,11 +162,11 @@ internal fun PortalPassportCard(
                     if (bound != null && (networkProbing || networkState != CampusNetworkState.Unknown || vpnState !is CampusVpnGateway.State.Disconnected)) {
                         val isOnCampus = networkState == CampusNetworkState.OnCampus
                         val pillText = when {
-                            vpnState is CampusVpnGateway.State.Connecting -> "连接校园通道..."
-                            vpnState is CampusVpnGateway.State.Ready && !isOnCampus -> "校园通道已连接"
-                            networkProbing && networkState == CampusNetworkState.Unknown -> "检测网络..."
-                            isOnCampus -> "校内直连"
-                            else -> "校外通道"
+                            vpnState is CampusVpnGateway.State.Connecting -> stringResource(R.string.service_net_vpn_connecting)
+                            vpnState is CampusVpnGateway.State.Ready && !isOnCampus -> stringResource(R.string.service_net_vpn_ready)
+                            networkProbing && networkState == CampusNetworkState.Unknown -> stringResource(R.string.service_net_probing)
+                            isOnCampus -> stringResource(R.string.service_net_on_campus)
+                            else -> stringResource(R.string.service_net_off_campus)
                         }
                         val pillColor = when {
                             vpnState is CampusVpnGateway.State.Connecting -> primary
@@ -174,9 +185,10 @@ internal fun PortalPassportCard(
                 }
                 NexioText(
                     text = displaySub,
+                    style = TextStyle(fontFeatureSettings = TabularNumberFontFeature),
                     fontSize = 12.sp,
                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -202,43 +214,46 @@ internal fun CampusAssetsRow(
     val cardIsLost = activeCardSummary?.isLost == true
     val cardValue = when {
         activeCardSummary != null -> "¥${String.format(Locale.US, "%.2f", activeCardSummary.elecBalanceYuan)}"
-        else -> "查看余额"
+        else -> stringResource(R.string.service_card_view_balance)
     }
     val cardSub = when {
-        cardIsLost -> "卡片已挂失，点击处理"
-        activeCardSummary?.maskedBankAcc != null -> "农行 ${activeCardSummary.maskedBankAcc} · 充值/账单"
-        else -> "余额、账单流水与原生充值"
+        cardIsLost -> stringResource(R.string.service_card_lost_subtitle)
+        activeCardSummary?.maskedBankAcc != null -> stringResource(R.string.service_card_bank_subtitle, activeCardSummary.maskedBankAcc)
+        else -> stringResource(R.string.service_card_default_subtitle)
     }
     val cardAccent = if (cardIsLost) HubAlertRed else HubBoundGreen
 
     val elecBalance = electricityConfig?.cachedBalance
     val elecLow = elecBalance != null && elecBalance < 15.0
     val elecValue = when {
-        elecBalance != null -> "${String.format(Locale.US, "%.1f", elecBalance)} 度"
-        electricityConfig != null -> "查询电量"
-        else -> "绑定寝室"
+        elecBalance != null -> stringResource(R.string.service_elec_value_format, String.format(Locale.US, "%.1f", elecBalance))
+        electricityConfig != null -> stringResource(R.string.service_elec_query_action)
+        else -> stringResource(R.string.service_elec_bind_action)
     }
+    val elecDefaultSub = stringResource(R.string.service_elec_default_subtitle)
     val elecSub = when {
         electricityConfig != null -> listOf(
             electricityConfig.building.name,
             electricityConfig.room.name,
-        ).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "实时余额与日耗趋势" }
-        else -> "实时余额与日耗趋势"
+        ).filter { it.isNotBlank() }.joinToString(" ").ifBlank { elecDefaultSub }
+        else -> elecDefaultSub
     }
     val elecAccent = if (elecLow) HubAlertRed else HubWarmAmber
 
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         AssetMetricCard(
-            title = "校园一卡通",
+            title = stringResource(R.string.service_card_title),
             value = cardValue,
             isNumericValue = activeCardSummary != null,
             subtitle = cardSub,
             iconRes = R.drawable.credit_card_24px,
             accent = cardAccent,
-            badgeText = if (cardIsLost) "已挂失" else null,
+            badgeText = if (cardIsLost) stringResource(R.string.service_card_badge_lost) else null,
             modifier = Modifier.weight(1f),
             onClick = onOpenCampusCard,
         )
@@ -249,7 +264,7 @@ internal fun CampusAssetsRow(
             subtitle = elecSub,
             iconRes = R.drawable.electricity_24px,
             accent = elecAccent,
-            badgeText = if (elecLow) "偏低" else null,
+            badgeText = if (elecLow) stringResource(R.string.service_elec_badge_low) else null,
             modifier = Modifier.weight(1f),
             onClick = onOpenElectricityCenter,
         )
@@ -270,6 +285,7 @@ internal fun StatusPill(
     ) {
         NexioText(
             text = text,
+            style = TextStyle(fontFeatureSettings = TabularNumberFontFeature),
             fontSize = 10.5.sp,
             fontWeight = FontWeight.Medium,
             color = color,
@@ -287,6 +303,7 @@ internal fun ServiceAlertCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .semantics(mergeDescendants = true) {}
             .pressSpringClickable(pressedScale = 0.98f, onClick = onClick),
     ) {
         Row(
@@ -360,12 +377,16 @@ internal fun AssetMetricCard(
 ) {
     val iconShape = remember { ContinuousRoundedRectangle(10.dp) }
     Card(
-        modifier = modifier.pressSpringClickable(pressedScale = 0.96f, onClick = onClick),
+        modifier = modifier
+            .fillMaxHeight()
+            .semantics(mergeDescendants = true) {}
+            .pressSpringClickable(pressedScale = 0.96f, onClick = onClick),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(106.dp)
+                .fillMaxHeight()
+                .heightIn(min = 106.dp)
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -388,7 +409,7 @@ internal fun AssetMetricCard(
                     ) {
                         NexioIcon(
                             imageVector = ImageVector.vectorResource(iconRes),
-                            contentDescription = title,
+                            contentDescription = null,
                             tint = accent,
                             modifier = Modifier.size(16.dp),
                         )
@@ -407,13 +428,15 @@ internal fun AssetMetricCard(
                 }
             }
 
+            Spacer(modifier = Modifier.height(8.dp))
+
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 NexioText(
                     text = value,
                     style = TextStyle(
                         fontSize = if (isNumericValue) 21.sp else 16.sp,
                         fontWeight = FontWeight.Bold,
-                        fontFeatureSettings = "tnum",
+                        fontFeatureSettings = TabularNumberFontFeature,
                     ),
                     color = if (badgeText != null) accent else NexioTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -421,9 +444,10 @@ internal fun AssetMetricCard(
                 )
                 NexioText(
                     text = subtitle,
+                    style = TextStyle(fontFeatureSettings = TabularNumberFontFeature),
                     fontSize = 11.5.sp,
                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -435,11 +459,23 @@ internal fun AssetMetricCard(
 internal fun CompactServiceGrid(
     items: List<CompactServiceItem>,
     onNavigate: (Destination) -> Unit,
+    windowMetrics: AdaptiveWindowMetrics = rememberAdaptiveWindowMetrics(),
 ) {
+    val columns = when (windowMetrics.tier) {
+        AdaptiveWindowTier.FREEFORM_COMPACT,
+        AdaptiveWindowTier.PHONE,
+        -> 2
+        AdaptiveWindowTier.MEDIUM_EXPANDED -> {
+            if (items.size == 4 && windowMetrics.widthDp >= 700) 4 else 3
+        }
+        AdaptiveWindowTier.LARGE_TABLET -> 4
+    }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        items.chunked(2).forEach { rowItems ->
+        items.chunked(columns).forEach { rowItems ->
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 rowItems.forEach { item ->
@@ -449,7 +485,7 @@ internal fun CompactServiceGrid(
                         onClick = { onNavigate(item.destination) },
                     )
                 }
-                if (rowItems.size == 1) {
+                repeat(columns - rowItems.size) {
                     Spacer(modifier = Modifier.weight(1f))
                 }
             }
@@ -465,12 +501,16 @@ private fun CompactServiceCard(
 ) {
     val iconShape = remember { ContinuousRoundedRectangle(10.dp) }
     Card(
-        modifier = modifier.pressSpringClickable(pressedScale = 0.96f, onClick = onClick),
+        modifier = modifier
+            .fillMaxHeight()
+            .semantics(mergeDescendants = true) {}
+            .pressSpringClickable(pressedScale = 0.96f, onClick = onClick),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(92.dp)
+                .fillMaxHeight()
+                .heightIn(min = 92.dp)
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -488,7 +528,7 @@ private fun CompactServiceCard(
                 ) {
                     NexioIcon(
                         imageVector = ImageVector.vectorResource(item.iconRes),
-                        contentDescription = item.title,
+                        contentDescription = null,
                         tint = item.accent,
                         modifier = Modifier.size(19.dp),
                     )
@@ -498,21 +538,24 @@ private fun CompactServiceCard(
                 }
             }
 
+            Spacer(modifier = Modifier.height(8.dp))
+
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 NexioText(
                     text = item.title,
                     fontSize = 14.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = NexioTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 NexioText(
                     text = item.subtitle,
+                    style = TextStyle(fontFeatureSettings = TabularNumberFontFeature),
                     fontSize = 11.5.sp,
-                    lineHeight = 14.sp,
+                    lineHeight = 15.sp,
                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -566,6 +609,8 @@ internal fun BulletinPreviewCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .semantics(mergeDescendants = true) {}
                         .padding(horizontal = 16.dp, vertical = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -577,7 +622,7 @@ internal fun BulletinPreviewCard(
                         modifier = Modifier.weight(1f),
                     )
                     NexioText(
-                        text = "重试",
+                        text = stringResource(R.string.service_action_retry),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = primary,
@@ -592,11 +637,13 @@ internal fun BulletinPreviewCard(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .semantics(mergeDescendants = true) {}
                         .clickable(onClick = onOpenAll)
                         .padding(horizontal = 16.dp, vertical = 18.dp),
                 ) {
                     NexioText(
-                        text = "点击查看南信大最新校园公告",
+                        text = stringResource(R.string.service_bulletin_empty_hint),
                         fontSize = 13.sp,
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                     )
@@ -610,6 +657,8 @@ internal fun BulletinPreviewCard(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 56.dp)
+                                .semantics(mergeDescendants = true) {}
                                 .clickable { onItemClick(item) }
                                 .padding(horizontal = 16.dp, vertical = 13.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -644,6 +693,8 @@ internal fun BulletinPreviewCard(
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Medium,
                                             color = primary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 }
@@ -653,6 +704,7 @@ internal fun BulletinPreviewCard(
                                 ).joinToString(" · ")
                                 NexioText(
                                     text = meta,
+                                    style = TextStyle(fontFeatureSettings = TabularNumberFontFeature),
                                     fontSize = 12.sp,
                                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                                     maxLines = 1,

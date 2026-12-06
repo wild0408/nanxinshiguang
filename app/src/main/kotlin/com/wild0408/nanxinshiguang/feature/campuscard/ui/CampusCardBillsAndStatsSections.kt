@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,6 +34,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,7 +44,6 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.icon.extended.ChevronForward
-import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
@@ -50,7 +52,9 @@ import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardBillItem
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardCategoryStat
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardTrendPoint
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSkeletonListCard
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
+import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 import java.util.Locale
 
@@ -157,8 +161,11 @@ internal fun CampusCardBillFilterSection(
                 ) {
                     NexioText(
                         text = if (state.filterByMonth) state.selectedYearMonth else "全部时间",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        style = TextStyle(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = TabularNumberFontFeature,
+                        ),
                         color = if (state.filterByMonth) primary else NexioTheme.colorScheme.onSurface,
                     )
                 }
@@ -186,7 +193,10 @@ internal fun CampusCardBillFilterSection(
 
             NexioText(
                 text = "支出 ¥${String.format(Locale.US, "%.2f", state.billSummary.expensesYuan)} · 收入 ¥${String.format(Locale.US, "%.2f", state.billSummary.incomeYuan)}",
-                fontSize = 11.sp,
+                style = TextStyle(
+                    fontSize = 11.sp,
+                    fontFeatureSettings = TabularNumberFontFeature,
+                ),
                 color = NexioTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
@@ -249,6 +259,7 @@ internal fun CampusCardBillRowCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .semantics(mergeDescendants = true) {}
             .pressSpringClickable(pressedScale = 0.98f, onClick = onClick),
     ) {
         Row(
@@ -276,7 +287,10 @@ internal fun CampusCardBillRowCard(
                 ).joinToString(" · ")
                 NexioText(
                     text = meta,
-                    fontSize = 11.sp,
+                    style = TextStyle(
+                        fontSize = 11.sp,
+                        fontFeatureSettings = TabularNumberFontFeature,
+                    ),
                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -287,14 +301,20 @@ internal fun CampusCardBillRowCard(
                 val sign = if (item.isIncome) "+" else "-"
                 NexioText(
                     text = "${sign}¥${String.format(Locale.US, "%.2f", item.tranAmtYuan)}",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    style = TextStyle(
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = TabularNumberFontFeature,
+                    ),
                     color = if (item.isIncome) CampusCardIncomeGreen else NexioTheme.colorScheme.onSurface,
                 )
                 item.cardBalanceYuan?.let { bal ->
                     NexioText(
                         text = "余 ¥${String.format(Locale.US, "%.2f", bal)}",
-                        fontSize = 11.sp,
+                        style = TextStyle(
+                            fontSize = 11.sp,
+                            fontFeatureSettings = TabularNumberFontFeature,
+                        ),
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
@@ -344,8 +364,11 @@ internal fun CampusCardStatsSection(
                 }
                 NexioText(
                     text = periodTitle,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    style = TextStyle(
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = TabularNumberFontFeature,
+                    ),
                     color = NexioTheme.colorScheme.onSurface,
                 )
                 val canGoNextStats = state.canShiftStatsPeriodForward
@@ -381,7 +404,11 @@ internal fun CampusCardStatsSection(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Card(modifier = Modifier.weight(1f)) {
+            Card(
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics(mergeDescendants = true) {},
+            ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -393,13 +420,20 @@ internal fun CampusCardStatsSection(
                     )
                     NexioText(
                         text = "¥${String.format(Locale.US, "%.2f", state.statsSummary.expensesYuan)}",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
+                        style = TextStyle(
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = TabularNumberFontFeature,
+                        ),
                         color = NexioTheme.colorScheme.onSurface,
                     )
                 }
             }
-            Card(modifier = Modifier.weight(1f)) {
+            Card(
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics(mergeDescendants = true) {},
+            ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -411,23 +445,19 @@ internal fun CampusCardStatsSection(
                     )
                     NexioText(
                         text = "¥${String.format(Locale.US, "%.2f", state.statsSummary.incomeYuan)}",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
+                        style = TextStyle(
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = TabularNumberFontFeature,
+                        ),
                         color = CampusCardIncomeGreen,
                     )
                 }
             }
         }
 
-        if (state.statsLoading) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 32.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator()
-            }
+        if (state.statsLoading && state.trendPoints.isEmpty() && state.expenseCategories.isEmpty()) {
+            NexioSkeletonListCard(rows = 3)
             return
         }
 
@@ -466,7 +496,7 @@ private fun ExpenseBarChart(
     var selectedIndex by remember(points) { mutableStateOf<Int?>(null) }
     if (points.isEmpty() || points.all { it.expenseYuan <= 0.0 }) {
         Box(
-            modifier = modifier.height(120.dp),
+            modifier = modifier.heightIn(min = 120.dp),
             contentAlignment = Alignment.Center,
         ) {
             NexioText(
@@ -487,8 +517,11 @@ private fun ExpenseBarChart(
             ) {
                 NexioText(
                     text = selectedPoint.dateKey,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    style = TextStyle(
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = TabularNumberFontFeature,
+                    ),
                     color = NexioTheme.colorScheme.onSurface,
                 )
                 val summary = buildString {
@@ -499,8 +532,11 @@ private fun ExpenseBarChart(
                 }
                 NexioText(
                     text = summary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    style = TextStyle(
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = TabularNumberFontFeature,
+                    ),
                     color = barColor,
                 )
             }
@@ -551,7 +587,10 @@ private fun ExpenseBarChart(
         ) {
             NexioText(
                 text = points.first().label,
-                fontSize = 11.sp,
+                style = TextStyle(
+                    fontSize = 11.sp,
+                    fontFeatureSettings = TabularNumberFontFeature,
+                ),
                 color = NexioTheme.colorScheme.onSurfaceVariantSummary,
             )
             NexioText(
@@ -560,12 +599,18 @@ private fun ExpenseBarChart(
                 } else {
                     "再次点击取消选中"
                 },
-                fontSize = 11.sp,
+                style = TextStyle(
+                    fontSize = 11.sp,
+                    fontFeatureSettings = TabularNumberFontFeature,
+                ),
                 color = NexioTheme.colorScheme.onSurfaceVariantSummary,
             )
             NexioText(
                 text = points.last().label,
-                fontSize = 11.sp,
+                style = TextStyle(
+                    fontSize = 11.sp,
+                    fontFeatureSettings = TabularNumberFontFeature,
+                ),
                 color = NexioTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
@@ -580,7 +625,7 @@ private fun ExpenseCategoryDonutCard(
     val total = remember(categories) { categories.sumOf { it.amountYuan } }
     if (categories.isEmpty() || total <= 0.0) {
         Box(
-            modifier = modifier.height(100.dp),
+            modifier = modifier.heightIn(min = 100.dp),
             contentAlignment = Alignment.Center,
         ) {
             NexioText(
@@ -624,7 +669,9 @@ private fun ExpenseCategoryDonutCard(
             categories.take(6).forEachIndexed { idx, cat ->
                 val pct = (cat.amountYuan / total * 100.0)
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics(mergeDescendants = true) {},
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -649,7 +696,10 @@ private fun ExpenseCategoryDonutCard(
                     }
                     NexioText(
                         text = "¥${String.format(Locale.US, "%.1f", cat.amountYuan)} (${String.format(Locale.US, "%.0f", pct)}%)",
-                        fontSize = 11.sp,
+                        style = TextStyle(
+                            fontSize = 11.sp,
+                            fontFeatureSettings = TabularNumberFontFeature,
+                        ),
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }

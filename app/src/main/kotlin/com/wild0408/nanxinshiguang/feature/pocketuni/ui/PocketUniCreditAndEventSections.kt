@@ -18,6 +18,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -31,6 +33,7 @@ import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniCreditApplyRe
 import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniCreditCategory
 import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniCreditSummary
 import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniUserProfile
+import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 
 @Composable
@@ -93,7 +96,10 @@ internal fun PocketUniCreditHeroCard(
                         if (meta.isNotBlank()) {
                             NexioText(
                                 text = meta,
-                                fontSize = 11.sp,
+                                style = TextStyle(
+                                    fontSize = 11.sp,
+                                    fontFeatureSettings = TabularNumberFontFeature,
+                                ),
                                 color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                             )
                         }
@@ -141,7 +147,10 @@ internal fun PocketUniCreditHeroCard(
                 if (rankInfo.isNotBlank()) {
                     NexioText(
                         text = rankInfo,
-                        fontSize = 12.sp,
+                        style = TextStyle(
+                            fontSize = 12.sp,
+                            fontFeatureSettings = TabularNumberFontFeature,
+                        ),
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
@@ -167,6 +176,7 @@ internal fun PocketUniMetricTile(
 ) {
     Column(
         modifier = modifier
+            .semantics(mergeDescendants = true) {}
             .clip(RoundedCornerShape(12.dp))
             .background(accent.copy(alpha = 0.09f))
             .padding(horizontal = 10.dp, vertical = 12.dp),
@@ -175,8 +185,11 @@ internal fun PocketUniMetricTile(
     ) {
         NexioText(
             text = value,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
+            style = TextStyle(
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                fontFeatureSettings = TabularNumberFontFeature,
+            ),
             color = accent,
             maxLines = 1,
         )
@@ -221,7 +234,11 @@ internal fun PocketUniCreditCategoryFilterRow(
 @Composable
 internal fun PocketUniCreditActivityRecordCard(record: PocketUniCreditActivityRecord) {
     val primary = NexioTheme.colorScheme.primary
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {},
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -250,8 +267,11 @@ internal fun PocketUniCreditActivityRecordCard(record: PocketUniCreditActivityRe
                 ) {
                     NexioText(
                         text = "+${formatPocketUniCredit(record.credit)}",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        style = TextStyle(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = TabularNumberFontFeature,
+                        ),
                         color = primary,
                     )
                 }
@@ -265,7 +285,10 @@ internal fun PocketUniCreditActivityRecordCard(record: PocketUniCreditActivityRe
             if (meta.isNotBlank()) {
                 NexioText(
                     text = meta,
-                    fontSize = 12.sp,
+                    style = TextStyle(
+                        fontSize = 12.sp,
+                        fontFeatureSettings = TabularNumberFontFeature,
+                    ),
                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -283,7 +306,11 @@ internal fun PocketUniCreditApplyRecordCard(record: PocketUniCreditApplyRecord) 
         0 -> PuAmber
         else -> NexioTheme.colorScheme.onSurfaceVariantSummary
     }
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {},
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -312,8 +339,11 @@ internal fun PocketUniCreditApplyRecordCard(record: PocketUniCreditApplyRecord) 
                 ) {
                     NexioText(
                         text = if (record.status == 1) "+${formatPocketUniCredit(record.credit)}" else record.statusText,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        style = TextStyle(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = TabularNumberFontFeature,
+                        ),
                         color = statusColor,
                     )
                 }
@@ -326,7 +356,10 @@ internal fun PocketUniCreditApplyRecordCard(record: PocketUniCreditApplyRecord) 
             }.joinToString(" · ")
             NexioText(
                 text = meta,
-                fontSize = 12.sp,
+                style = TextStyle(
+                    fontSize = 12.sp,
+                    fontFeatureSettings = TabularNumberFontFeature,
+                ),
                 color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -350,6 +383,7 @@ internal fun PocketUniActivityItemCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .semantics(mergeDescendants = true) {}
             .pressSpringClickable(pressedScale = 0.98f, onClick = onClick),
     ) {
         Column(
@@ -401,22 +435,31 @@ internal fun PocketUniActivityItemCard(
                 ) {
                     NexioText(
                         text = "${formatPocketUniCredit(item.credit)} $creditUnit",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
+                        style = TextStyle(
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            fontFeatureSettings = TabularNumberFontFeature,
+                        ),
                         color = primary,
                     )
                 }
                 if (item.allowUserCount > 0) {
                     NexioText(
                         text = "限 ${item.allowUserCount} 人",
-                        fontSize = 12.sp,
+                        style = TextStyle(
+                            fontSize = 12.sp,
+                            fontFeatureSettings = TabularNumberFontFeature,
+                        ),
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
                 if (item.startTimeValue.isNotBlank()) {
                     NexioText(
                         text = item.startTimeValue,
-                        fontSize = 12.sp,
+                        style = TextStyle(
+                            fontSize = 12.sp,
+                            fontFeatureSettings = TabularNumberFontFeature,
+                        ),
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -430,7 +473,10 @@ internal fun PocketUniActivityItemCard(
             if (timeRange.isNotBlank()) {
                 NexioText(
                     text = timeRange,
-                    fontSize = 12.sp,
+                    style = TextStyle(
+                        fontSize = 12.sp,
+                        fontFeatureSettings = TabularNumberFontFeature,
+                    ),
                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }

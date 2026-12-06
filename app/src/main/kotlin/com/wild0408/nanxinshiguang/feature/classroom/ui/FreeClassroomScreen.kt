@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -28,6 +29,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,12 +45,16 @@ import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.core.navigation.Destination
 import com.wild0408.nanxinshiguang.feature.classroom.data.ClassroomOccupancy
 import com.wild0408.nanxinshiguang.feature.classroom.data.ClassroomPeriodGroup
 import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
 import com.wild0408.nanxinshiguang.core.ui.components.NexioDatePickerDialog
+import com.wild0408.nanxinshiguang.core.ui.components.NexioPullRefreshBox
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSkeletonListCard
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
+import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.TimeZone
@@ -71,32 +79,37 @@ fun FreeClassroomScreen(
     val tomorrow = remember(today) { today.plus(1, DateTimeUnit.DAY) }
 
     DocumentPageScaffold(
-        title = "空教室查询",
+        title = stringResource(R.string.classroom_title),
         onBack = onBack,
         endAction = { backdropAlpha, shadowAlpha, backdrop ->
             IconButton(
                 onClick = { if (!state.loadingBuildings && !state.loadingRooms) viewModel.refresh() },
                 backdrop = backdrop,
                 icon = NexioIcons.Refresh,
-                contentDescription = "刷新空教室",
+                contentDescription = stringResource(R.string.classroom_refresh_a11y),
                 backdropAlpha = backdropAlpha,
                 shadowAlpha = shadowAlpha,
             )
         },
     ) { paddingValues, scrollBehavior, _ ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .overScrollVertical()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = paddingValues.calculateTopPadding() + 8.dp,
-                bottom = paddingValues.calculateBottomPadding() + 28.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        NexioPullRefreshBox(
+            isRefreshing = state.loadingBuildings || state.loadingRooms,
+            onRefresh = { if (!state.loadingBuildings && !state.loadingRooms) viewModel.refresh() },
+            indicatorTopPadding = paddingValues.calculateTopPadding(),
         ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .overScrollVertical()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = paddingValues.calculateTopPadding() + 8.dp,
+                    bottom = paddingValues.calculateBottomPadding() + 28.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
             if (state.notLoggedIn) {
                 item(key = "not_logged_in") {
                     Card(modifier = Modifier.fillMaxWidth()) {
@@ -108,18 +121,18 @@ fun FreeClassroomScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             NexioText(
-                                text = "尚未绑定统一门户",
+                                text = stringResource(R.string.exam_unbound_title),
                                 style = NexioTheme.textStyles.title4,
                                 fontWeight = FontWeight.SemiBold,
                                 color = NexioTheme.colorScheme.onSurface,
                             )
                             NexioText(
-                                text = "绑定统一门户后即可按教学楼与时段查询实时空教室",
+                                text = stringResource(R.string.classroom_unbound_desc),
                                 style = NexioTheme.textStyles.footnote1,
                                 color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                             )
                             NexioTextButton(
-                                text = "前往绑定",
+                                text = stringResource(R.string.exam_unbound_action),
                                 primary = true,
                                 onClick = { onNavigate(Destination.PortalAccount) },
                                 modifier = Modifier.fillMaxWidth(),
@@ -146,18 +159,19 @@ fun FreeClassroomScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             FilterPill(
-                                text = "今天",
+                                text = stringResource(R.string.service_day_today),
                                 selected = state.date == today,
                                 onClick = { viewModel.selectDate(today) },
                             )
                             FilterPill(
-                                text = "明天",
+                                text = stringResource(R.string.service_day_tomorrow),
                                 selected = state.date == tomorrow,
                                 onClick = { viewModel.selectDate(tomorrow) },
                             )
+                            val dateLabel = stringResource(R.string.date_format_month_day, state.date.month.number, state.date.day)
+                            val weekSuffix = state.week?.let { stringResource(R.string.classroom_date_week_suffix, it) }.orEmpty()
                             FilterPill(
-                                text = "${state.date.month.number}月${state.date.day}日" +
-                                    (state.week?.let { " · 第${it}周" } ?: ""),
+                                text = dateLabel + weekSuffix,
                                 selected = state.date != today && state.date != tomorrow,
                                 onClick = { showDatePicker = true },
                             )
@@ -179,7 +193,7 @@ fun FreeClassroomScreen(
                         // 大节筛选
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             NexioText(
-                                text = "筛选空闲时段（可多选，不选展示全天状态）",
+                                text = stringResource(R.string.classroom_period_filter_hint),
                                 style = NexioTheme.textStyles.footnote2,
                                 color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                             )
@@ -202,7 +216,7 @@ fun FreeClassroomScreen(
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 item(key = "all_floors") {
                                     FilterPill(
-                                        text = "全部楼层",
+                                        text = stringResource(R.string.classroom_all_floors),
                                         selected = state.selectedFloor == null,
                                         onClick = { viewModel.selectFloor(null) },
                                     )
@@ -233,26 +247,17 @@ fun FreeClassroomScreen(
                 }
             } else if (state.loadingBuildings || state.loadingRooms) {
                 item(key = "loading") {
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 32.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            NexioText(
-                                text = "正在查询教室占用状态...",
-                                style = NexioTheme.textStyles.body2,
-                                color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
-                    }
+                    NexioSkeletonListCard(rows = 4)
                 }
             } else {
                 val filtered = state.filteredClassrooms
                 item(key = "result_count") {
                     SmallTitle(
-                        text = "${state.selectedBuilding?.name.orEmpty()} · 匹配 ${filtered.size} 间教室",
+                        text = stringResource(
+                            R.string.classroom_result_count,
+                            state.selectedBuilding?.name.orEmpty(),
+                            filtered.size,
+                        ),
                     )
                 }
                 if (filtered.isEmpty()) {
@@ -265,7 +270,7 @@ fun FreeClassroomScreen(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 NexioText(
-                                    text = "该筛选条件下暂无空闲教室，可尝试切换楼栋或时段",
+                                    text = stringResource(R.string.classroom_empty_hint),
                                     style = NexioTheme.textStyles.body2,
                                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                                 )
@@ -282,11 +287,12 @@ fun FreeClassroomScreen(
                 }
             }
         }
+        }
     }
 
     NexioDatePickerDialog(
         show = showDatePicker,
-        title = "选择查询日期",
+        title = stringResource(R.string.classroom_pick_date_title),
         initialDate = state.date,
         onConfirm = { viewModel.selectDate(it) },
         onDismiss = { showDatePicker = false },
@@ -298,7 +304,11 @@ private fun ClassroomStatusCard(
     room: ClassroomOccupancy,
     periodGroups: List<ClassroomPeriodGroup>,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {},
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -319,14 +329,17 @@ private fun ClassroomStatusCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                val seatsSuffix = if (room.seats > 0) stringResource(R.string.classroom_seats_format, room.seats) else ""
                 val meta = buildString {
                     append("${room.floor}F")
-                    if (room.seats > 0) append(" · ${room.seats}座")
+                    append(seatsSuffix)
                     if (room.roomType.isNotBlank()) append(" · ${room.roomType}")
                 }
                 NexioText(
                     text = meta,
-                    style = NexioTheme.textStyles.footnote2,
+                    style = NexioTheme.textStyles.footnote2.copy(
+                        fontFeatureSettings = TabularNumberFontFeature,
+                    ),
                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
@@ -351,12 +364,15 @@ private fun ClassroomStatusCard(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             NexioText(
                                 text = "${group.start}-${group.end}",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                style = TextStyle(
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFeatureSettings = TabularNumberFontFeature,
+                                ),
                                 color = if (isFree) FreeGreen else NexioTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.65f),
                             )
                             NexioText(
-                                text = if (isFree) "空" else "占",
+                                text = if (isFree) stringResource(R.string.classroom_status_free) else stringResource(R.string.classroom_status_occupied),
                                 fontSize = 9.sp,
                                 color = if (isFree) FreeGreen else NexioTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f),
                             )
@@ -386,6 +402,7 @@ private fun FilterPill(
     )
     Box(
         modifier = Modifier
+            .heightIn(min = 32.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(bg)
             .pressSpringClickable(
@@ -398,7 +415,9 @@ private fun FilterPill(
     ) {
         NexioText(
             text = text,
-            style = NexioTheme.textStyles.footnote1,
+            style = NexioTheme.textStyles.footnote1.copy(
+                fontFeatureSettings = TabularNumberFontFeature,
+            ),
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = fg,
             maxLines = 1,

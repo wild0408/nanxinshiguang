@@ -25,7 +25,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,13 +46,17 @@ import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.core.navigation.Destination
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardAccount
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardBillItem
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardSummaryCache
 import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
 import com.wild0408.nanxinshiguang.core.ui.components.NexioConfirmDialog
+import com.wild0408.nanxinshiguang.core.ui.components.NexioPullRefreshBox
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSkeletonListCard
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
+import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 import org.koin.compose.viewmodel.koinViewModel
@@ -87,32 +96,38 @@ fun CampusCardScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         DocumentPageScaffold(
-            title = "校园一卡通",
+            title = stringResource(R.string.campus_card_title),
             onBack = onBack,
             endAction = { backdropAlpha, shadowAlpha, backdrop ->
                 IconButton(
                     onClick = { viewModel.refreshAll(forceNetwork = true) },
                     backdrop = backdrop,
                     icon = NexioIcons.Refresh,
-                    contentDescription = "刷新一卡通数据",
+                    contentDescription = stringResource(R.string.campus_card_refresh_a11y),
                     backdropAlpha = backdropAlpha,
                     shadowAlpha = shadowAlpha,
                 )
             },
         ) { contentPadding, scrollBehavior, _ ->
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .overScrollVertical()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = contentPadding.calculateTopPadding() + 8.dp,
-                    bottom = contentPadding.calculateBottomPadding() + 28.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+            NexioPullRefreshBox(
+                isRefreshing = state.loadingOverview || state.billSyncing,
+                onRefresh = { viewModel.refreshAll(forceNetwork = true) },
+                indicatorTopPadding = contentPadding.calculateTopPadding(),
+                modifier = Modifier.fillMaxSize(),
             ) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .overScrollVertical()
+                        .nestedScroll(scrollBehavior.nestedScrollConnection),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = contentPadding.calculateTopPadding() + 8.dp,
+                        bottom = contentPadding.calculateBottomPadding() + 28.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
                 if (state.notLoggedIn) {
                     item(key = "not_logged_in") {
                         Card(modifier = Modifier.fillMaxWidth()) {
@@ -123,19 +138,19 @@ fun CampusCardScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 NexioText(
-                                    text = "未绑定南信大统一认证",
+                                    text = stringResource(R.string.campus_card_unbound_title),
                                     style = NexioTheme.textStyles.title4,
                                     fontWeight = FontWeight.SemiBold,
                                     color = NexioTheme.colorScheme.onSurface,
                                 )
                                 NexioText(
-                                    text = "绑定后可查看校园卡余额、账单流水、消费统计、一键挂失/解挂及银行卡/微信/支付宝原生充值。",
+                                    text = stringResource(R.string.campus_card_unbound_desc),
                                     fontSize = 13.sp,
                                     lineHeight = 19.sp,
                                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                                 )
                                 NexioTextButton(
-                                    text = "前往绑定统一认证",
+                                    text = stringResource(R.string.campus_card_unbound_action),
                                     primary = true,
                                     onClick = { onNavigate(Destination.PortalBind) },
                                     modifier = Modifier.fillMaxWidth(),
@@ -181,7 +196,7 @@ fun CampusCardScreen(
                                     modifier = Modifier.weight(1f),
                                 )
                                 NexioText(
-                                    text = "重试",
+                                    text = stringResource(R.string.service_action_retry),
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = NexioTheme.colorScheme.primary,
@@ -230,29 +245,25 @@ fun CampusCardScreen(
                                     }
                                     val syncText = when {
                                         state.billSyncing && state.billLastSyncedAt != null ->
-                                            "正在更新，当前显示本地账单"
-                                        state.billSyncing -> "正在同步账单"
-                                        else -> "上次更新 ${formatBillSyncTime(state.billLastSyncedAt!!)}"
+                                            stringResource(R.string.campus_card_bill_syncing_cached)
+                                        state.billSyncing -> stringResource(R.string.campus_card_bill_syncing)
+                                        else -> stringResource(R.string.campus_card_bill_last_synced, formatBillSyncTime(state.billLastSyncedAt!!))
                                     }
                                     NexioText(
                                         text = syncText,
-                                        fontSize = 12.sp,
+                                        style = TextStyle(
+                                            fontSize = 12.sp,
+                                            fontFeatureSettings = TabularNumberFontFeature,
+                                        ),
                                         color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                                     )
                                 }
                             }
                         }
 
-                        if (state.loadingBills && state.bills.isEmpty()) {
+                        if ((state.loadingBills || state.billSyncing) && state.bills.isEmpty()) {
                             item(key = "bills_loading") {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 32.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    CircularProgressIndicator()
-                                }
+                                NexioSkeletonListCard(rows = 4)
                             }
                         } else if (state.bills.isEmpty()) {
                             item(key = "bills_empty") {
@@ -264,7 +275,7 @@ fun CampusCardScreen(
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         NexioText(
-                                            text = "当前筛选条件下暂无账单记录",
+                                            text = stringResource(R.string.campus_card_bills_empty),
                                             fontSize = 13.sp,
                                             color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                                         )
@@ -303,12 +314,15 @@ fun CampusCardScreen(
                                         }
                                         NexioText(
                                             text = if (state.loadingMoreBills) {
-                                                "正在加载更多..."
+                                                stringResource(R.string.campus_card_loading_more)
                                             } else {
-                                                "加载更多（${state.bills.size}/${state.billsTotal}）"
+                                                stringResource(R.string.campus_card_load_more_format, state.bills.size, state.billsTotal)
                                             },
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Medium,
+                                            style = TextStyle(
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                fontFeatureSettings = TabularNumberFontFeature,
+                                            ),
                                             color = NexioTheme.colorScheme.onSurface,
                                         )
                                     }
@@ -328,14 +342,15 @@ fun CampusCardScreen(
                     }
                 }
             }
+            }
         }
 
         // 挂失二次确认弹窗（NexioUI 官方 OverlayDialog）
         NexioConfirmDialog(
             show = showLostConfirm,
-            title = "确认挂失校园卡？",
-            summary = "挂失后校园卡（账号 ${state.card?.account.orEmpty()}）将立即暂停刷卡消费，后续可通过本页「安全键盘解挂」恢复使用。",
-            confirmText = "确认挂失",
+            title = stringResource(R.string.campus_card_lost_dialog_title),
+            summary = stringResource(R.string.campus_card_lost_dialog_summary, state.card?.account.orEmpty()),
+            confirmText = stringResource(R.string.campus_card_lost_dialog_confirm),
             onConfirm = viewModel::lostCard,
             onDismiss = { showLostConfirm = false },
         )
@@ -404,7 +419,7 @@ private fun CampusCardHeroSection(
     val balance = card?.primaryDisplayBalanceYuan ?: cached?.elecBalanceYuan ?: cached?.totalCardBalanceYuan
     val isLost = card?.isLost ?: cached?.isLost ?: false
     val isFrozen = card?.isFrozen ?: cached?.isFrozen ?: false
-    val cardName = card?.cardName ?: cached?.cardName ?: "南京信息工程大学校园卡"
+    val cardName = card?.cardName ?: cached?.cardName ?: stringResource(R.string.campus_card_default_name)
     val accountNo = card?.account ?: cached?.account.orEmpty()
     val bankHint = card?.maskedBankAcc ?: cached?.maskedBankAcc
 
@@ -421,6 +436,7 @@ private fun CampusCardHeroSection(
                 .fillMaxWidth()
                 .clip(cardShape)
                 .background(Brush.linearGradient(gradientColors))
+                .semantics(mergeDescendants = true) {}
                 .padding(18.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -438,8 +454,11 @@ private fun CampusCardHeroSection(
                         )
                         if (accountNo.isNotBlank()) {
                             NexioText(
-                                text = "卡号 $accountNo",
-                                fontSize = 12.sp,
+                                text = stringResource(R.string.campus_card_account_no_format, accountNo),
+                                style = TextStyle(
+                                    fontSize = 12.sp,
+                                    fontFeatureSettings = TabularNumberFontFeature,
+                                ),
                                 color = Color.White.copy(alpha = 0.78f),
                             )
                         }
@@ -458,10 +477,10 @@ private fun CampusCardHeroSection(
                     ) {
                         NexioText(
                             text = when {
-                                isLost -> "已挂失"
-                                isFrozen -> "已冻结"
-                                loading -> "同步中"
-                                else -> "正常"
+                                isLost -> stringResource(R.string.campus_card_status_lost)
+                                isFrozen -> stringResource(R.string.campus_card_status_frozen)
+                                loading -> stringResource(R.string.campus_card_status_syncing)
+                                else -> stringResource(R.string.campus_card_status_normal)
                             },
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
@@ -472,14 +491,17 @@ private fun CampusCardHeroSection(
 
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     NexioText(
-                        text = "电子账户余额（元）",
+                        text = stringResource(R.string.campus_card_balance_label),
                         fontSize = 12.sp,
                         color = Color.White.copy(alpha = 0.8f),
                     )
                     NexioText(
                         text = if (balance != null) String.format(Locale.US, "¥%.2f", balance) else "--.--",
-                        fontSize = 32.sp,
-                        fontWeight = FontWeight.Bold,
+                        style = TextStyle(
+                            fontSize = 32.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = TabularNumberFontFeature,
+                        ),
                         color = Color.White,
                     )
                 }
@@ -490,12 +512,15 @@ private fun CampusCardHeroSection(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val subMeta = listOfNotNull(
-                        bankHint?.let { "农行卡 $it" },
-                        "统一身份认证直连",
+                        bankHint?.let { stringResource(R.string.campus_card_bank_hint_format, it) },
+                        stringResource(R.string.campus_card_portal_direct),
                     ).joinToString(" · ")
                     NexioText(
                         text = subMeta,
-                        fontSize = 11.sp,
+                        style = TextStyle(
+                            fontSize = 11.sp,
+                            fontFeatureSettings = TabularNumberFontFeature,
+                        ),
                         color = Color.White.copy(alpha = 0.84f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -510,7 +535,7 @@ private fun CampusCardHeroSection(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             HeroActionPill(
-                label = "充值电子账户",
+                label = stringResource(R.string.campus_card_action_recharge),
                 accent = primary,
                 emphasized = true,
                 enabled = card != null && !isLost && !actionLoading,
@@ -518,7 +543,7 @@ private fun CampusCardHeroSection(
                 onClick = onRecharge,
             )
             HeroActionPill(
-                label = "缴宿舍电费",
+                label = stringResource(R.string.campus_card_action_electricity),
                 accent = CampusCardWarnAmber,
                 emphasized = true,
                 enabled = !actionLoading,
@@ -533,7 +558,7 @@ private fun CampusCardHeroSection(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             HeroActionPill(
-                label = if (isLost) "解挂校园卡" else "挂失校园卡",
+                label = if (isLost) stringResource(R.string.campus_card_action_unlost) else stringResource(R.string.campus_card_action_lost),
                 accent = if (isLost) CampusCardIncomeGreen else CampusCardDangerRed,
                 emphasized = false,
                 enabled = card != null && !actionLoading,
@@ -541,7 +566,7 @@ private fun CampusCardHeroSection(
                 onClick = onLostOrUnlost,
             )
             HeroActionPill(
-                label = "消费限额",
+                label = stringResource(R.string.campus_card_action_limit),
                 accent = NexioTheme.colorScheme.onSurface,
                 emphasized = false,
                 enabled = card != null && !actionLoading,
@@ -595,6 +620,11 @@ private fun CampusCardTabSwitch(
     activeTab: CampusCardTab,
     onSelect: (CampusCardTab) -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
+    val tabs = listOf(
+        CampusCardTab.BILLS to stringResource(R.string.campus_card_tab_bills),
+        CampusCardTab.STATS to stringResource(R.string.campus_card_tab_stats),
+    )
     Card(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -602,7 +632,7 @@ private fun CampusCardTabSwitch(
                 .padding(6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            listOf(CampusCardTab.BILLS to "账单流水", CampusCardTab.STATS to "消费统计").forEach { (tab, title) ->
+            tabs.forEach { (tab, title) ->
                 val selected = tab == activeTab
                 val bg by animateColorAsState(
                     targetValue = if (selected) NexioTheme.colorScheme.primary else Color.Transparent,
@@ -617,7 +647,12 @@ private fun CampusCardTabSwitch(
                         .weight(1f)
                         .clip(RoundedCornerShape(12.dp))
                         .background(bg)
-                        .clickable { onSelect(tab) }
+                        .clickable {
+                            if (!selected) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            onSelect(tab)
+                        }
                         .padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {

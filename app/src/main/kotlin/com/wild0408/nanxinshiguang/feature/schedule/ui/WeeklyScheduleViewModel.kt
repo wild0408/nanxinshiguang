@@ -7,6 +7,9 @@ import com.wild0408.nanxinshiguang.core.storage.db.main.Course
 import com.wild0408.nanxinshiguang.core.storage.db.main.CourseWithWeeks
 import com.wild0408.nanxinshiguang.core.storage.db.main.TimeSlot
 import com.wild0408.nanxinshiguang.feature.settings.data.AppSettingsModel
+import com.wild0408.nanxinshiguang.feature.exam.data.ExamRecord
+import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleRepository
+import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleExamMapper
 import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleGridStyle
 import com.wild0408.nanxinshiguang.feature.settings.data.AppSettingsRepository
 import com.wild0408.nanxinshiguang.feature.schedule.data.CourseTableRepository
@@ -83,6 +86,7 @@ data class WeeklyScheduleUiState(
     val floatingSourceWeek: Int? = null,
     val wallpaperDimAlpha: Float = 0.22f,
     val wallpaperBlurDp: Float = 0f,
+    val examRecordsByCourseId: Map<String, ExamRecord> = emptyMap(),
 )
 
 sealed interface PasteResult {
@@ -142,6 +146,7 @@ class WeeklyScheduleViewModel(
     private val courseTableRepository: CourseTableRepository,
     private val timeScheduleRepository: TimeScheduleRepository,
     private val styleSettingsRepository: StyleSettingsRepository,
+    private val examScheduleRepository: ExamScheduleRepository,
     private val startupPreloader: AppStartupPreloader,
 ) : ViewModel() {
 
@@ -236,37 +241,69 @@ class WeeklyScheduleViewModel(
         )
     }
 
-    // 整学期全周内存缓存：仅在课程/配置/作息/样式变化时在后台线程一次性计算 1..totalWeeks
+    private val examListFlow = examScheduleRepository.state
+        .map { it.snapshot?.exams.orEmpty() }
+        .distinctUntilChanged()
+
+    // 整学期全周内存缓存：仅在课程/考试/配置/作息/样式变化时在后台线程一次性计算 1..totalWeeks 及额外考试周
     private val fullSemesterCourseCacheFlow = combine(
-        allCoursesFlow,
+        combine(allCoursesFlow, examListFlow) { courses, exams -> courses to exams },
         appSettingsFlow,
         courseTableConfigFlow,
         styleFlow,
         timeSlotsFlow,
-    ) { allCourses, settings, config, style, timeSlots ->
-        if (config == null || settings.currentCourseTableId.isEmpty()) {
-            return@combine emptyMap<String, List<MergedCourseBlock>>()
-        }
-        val startDate = config.semesterStartDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-            ?: return@combine emptyMap<String, List<MergedCourseBlock>>()
-        val firstDow = DayOfWeek(config.firstDayOfWeek)
-        val week1Start = startDate.startOfWeek(firstDow)
-        val totalWeeks = config.semesterTotalWeeks.coerceAtLeast(1)
+    ) { (allCourses, exams), settings, config, style, timeSlots ->
+        val tableId = settings.currentCourseTableId
+        val firstDayOfWeekInt = config?.firstDayOfWeek ?: DayOfWeek.MONDAY.isoDayNumber
+        val firstDow = DayOfWeek(firstDayOfWeekInt)
         val mode = style.toComposedStyle().scheduleMode
         val showNonCurrent = settings.showNonCurrentWeekCourses
+        val examsByMonday = if (settings.showExamsInSchedule) {
+            ScheduleExamMapper.examsByWeekMonday(exams, firstDow)
+        } else {
+            emptyMap()
+        }
 
-        val cache = HashMap<String, List<MergedCourseBlock>>(totalWeeks)
-        for (weekNum in 1..totalWeeks) {
-            val weekStartDate = week1Start.plus(weekNum - 1, DateTimeUnit.WEEK)
-            val weekCourses = if (showNonCurrent) {
-                allCourses.filter { cw -> cw.weeks.any { it.weekNumber >= weekNum } }
-            } else {
-                allCourses.filter { cw -> cw.weeks.any { it.weekNumber == weekNum } }
-            }
-            if (weekCourses.isNotEmpty()) {
-                cache[weekStartDate.toString()] = mergeCourses(weekCourses, timeSlots, weekNum, mode)
+        val cache = HashMap<String, List<MergedCourseBlock>>()
+        val coveredMondays = HashSet<LocalDate>()
+
+        if (config != null && tableId.isNotEmpty()) {
+            val startDate = config.semesterStartDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            if (startDate != null) {
+                val week1Start = startDate.startOfWeek(firstDow)
+                val totalWeeks = config.semesterTotalWeeks.coerceAtLeast(1)
+
+                for (weekNum in 1..totalWeeks) {
+                    val weekStartDate = week1Start.plus(weekNum - 1, DateTimeUnit.WEEK)
+                    coveredMondays.add(weekStartDate)
+                    val weekCourses = if (showNonCurrent) {
+                        allCourses.filter { cw -> cw.weeks.any { it.weekNumber >= weekNum } }
+                    } else {
+                        allCourses.filter { cw -> cw.weeks.any { it.weekNumber == weekNum } }
+                    }
+                    val weekExamCourses = examsByMonday[weekStartDate].orEmpty().mapNotNull { exam ->
+                        ScheduleExamMapper.toVirtualCourseWithWeeks(exam, tableId, weekNumber = weekNum)
+                    }
+                    val combined = if (weekExamCourses.isEmpty()) weekCourses else weekCourses + weekExamCourses
+                    if (combined.isNotEmpty()) {
+                        cache[weekStartDate.toString()] = mergeCourses(combined, timeSlots, weekNum, mode)
+                    }
+                }
             }
         }
+
+        if (examsByMonday.isNotEmpty()) {
+            for ((examMonday, weekExams) in examsByMonday) {
+                if (examMonday in coveredMondays) continue
+                val weekExamCourses = weekExams.mapNotNull { exam ->
+                    ScheduleExamMapper.toVirtualCourseWithWeeks(exam, tableId, weekNumber = 0)
+                }
+                if (weekExamCourses.isNotEmpty()) {
+                    cache[examMonday.toString()] = mergeCourses(weekExamCourses, timeSlots, 0, mode)
+                }
+            }
+        }
+
         cache
     }.flowOn(Dispatchers.Default)
 
@@ -290,7 +327,12 @@ class WeeklyScheduleViewModel(
                 ScheduleConfigPackage(settings, config, style, mondayDate)
             }
 
-            combine(configAndTimeFlow, fullSemesterCourseCacheFlow, timeSlotsFlow) { configPkg, cache, timeSlots ->
+            combine(
+                configAndTimeFlow,
+                fullSemesterCourseCacheFlow,
+                timeSlotsFlow,
+                examListFlow,
+            ) { configPkg, cache, timeSlots, exams ->
                 val config = configPkg.config
                 val startDate = config?.semesterStartDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
                 val firstDayOfWeekInt = config?.firstDayOfWeek ?: DayOfWeek.MONDAY.isoDayNumber
@@ -315,6 +357,12 @@ class WeeklyScheduleViewModel(
                     today.daysUntil(startDate).toLong()
                 } else 0L
 
+                val examRecordsByCourseId = if (configPkg.settings.showExamsInSchedule) {
+                    exams.associateBy { "${ScheduleExamMapper.EXAM_COURSE_ID_PREFIX}${it.id}" }
+                } else {
+                    emptyMap()
+                }
+
                 val previousState = _uiState.value
 
                 WeeklyScheduleUiState(
@@ -336,6 +384,7 @@ class WeeklyScheduleViewModel(
                     floatingSourceWeek = previousState.floatingSourceWeek,
                     wallpaperDimAlpha = configPkg.settings.wallpaperDimAlpha,
                     wallpaperBlurDp = configPkg.settings.wallpaperBlurDp,
+                    examRecordsByCourseId = examRecordsByCourseId,
                 )
             }.collect { _uiState.value = it }
         }
@@ -392,6 +441,10 @@ class WeeklyScheduleViewModel(
         mode: ScheduleModeProto,
         onComplete: (PasteResult) -> Unit = {},
     ) {
+        if (ScheduleExamMapper.isExamCourseId(source.course.id)) {
+            onComplete(PasteResult.InvalidTarget)
+            return
+        }
         viewModelScope.launch {
             val result = try {
                 val state = _uiState.value
@@ -602,6 +655,7 @@ class WeeklyScheduleViewModel(
      * 进入跨周移动暂存状态
      */
     fun enterFloatingMode(course: CourseWithWeeks, sourceWeek: Int) {
+        if (ScheduleExamMapper.isExamCourseId(course.course.id)) return
         _uiState.update {
             it.copy(
                 floatingCourse = course,
@@ -636,6 +690,7 @@ class WeeklyScheduleViewModel(
             try {
                 val state = _uiState.value
                 val courseWrapper = state.floatingCourse ?: return@launch
+                if (ScheduleExamMapper.isExamCourseId(courseWrapper.course.id)) return@launch
                 val sourceWeek = state.floatingSourceWeek ?: return@launch
                 val mode = state.style.toComposedStyle().scheduleMode
                 val slots = state.timeSlots
@@ -742,6 +797,7 @@ class WeeklyScheduleViewModel(
         endSection: Float,
         onComplete: () -> Unit = {}
     ) {
+        if (ScheduleExamMapper.isExamCourseId(courseId)) return
         viewModelScope.launch {
             try {
                 val state = _uiState.value
@@ -875,7 +931,9 @@ class WeeklyScheduleViewModel(
             if (dailyCourses.isEmpty()) return@forEach
 
             val sorted = dailyCourses.sortedWith(
-                compareBy<NormalizedCourse> { it.start }.thenByDescending { it.end - it.start }
+                compareBy<NormalizedCourse> { it.start }
+                    .thenByDescending { ScheduleExamMapper.isExamCourseId(it.raw.course.id) }
+                    .thenByDescending { it.end - it.start }
             )
 
             val currentClusters = mutableListOf<MutableList<NormalizedCourse>>()
@@ -914,7 +972,8 @@ class WeeklyScheduleViewModel(
                 }
 
                 val sortedClusterCourses = cluster.sortedWith(
-                    compareBy<NormalizedCourse> { it.start }
+                    compareByDescending<NormalizedCourse> { ScheduleExamMapper.isExamCourseId(it.raw.course.id) }
+                        .thenBy { it.start }
                         .thenBy { itemToColumnIndex[it] ?: 0 }
                 ).map { it.raw }
 
@@ -922,7 +981,8 @@ class WeeklyScheduleViewModel(
 
                 for (item in cluster) {
                     val cw = item.raw
-                    val isCurrentWeekActive = cw.weeks.any { it.weekNumber == currentWeek }
+                    val isExam = ScheduleExamMapper.isExamCourseId(cw.course.id)
+                    val isCurrentWeekActive = isExam || cw.weeks.any { it.weekNumber == currentWeek }
                     val myColumnIndex = itemToColumnIndex[item] ?: 0
 
                     result.add(

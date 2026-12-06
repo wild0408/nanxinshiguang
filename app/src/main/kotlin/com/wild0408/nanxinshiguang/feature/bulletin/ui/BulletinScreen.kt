@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,6 +36,9 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,6 +52,7 @@ import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
+import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.core.navigation.Destination
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinCategory
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinSearchScope
@@ -55,7 +60,9 @@ import com.wild0408.nanxinshiguang.core.network.CampusVpnGateway
 import com.wild0408.nanxinshiguang.core.ui.components.ArrowUpwardIcon
 import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
+import com.wild0408.nanxinshiguang.core.ui.components.NexioPullRefreshBox
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
+import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -82,7 +89,7 @@ fun BulletinScreen(
     }
 
     DocumentPageScaffold(
-        title = "信息公告",
+        title = stringResource(R.string.bulletin_title),
         onBack = onBack,
         endAction = { backdropAlpha, shadowAlpha, backdrop ->
             Row(
@@ -118,7 +125,7 @@ fun BulletinScreen(
                             )
                         }
                         NexioText(
-                            text = "订阅",
+                            text = stringResource(R.string.bulletin_action_subscribe),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = if (uiState.subscription.hasRules) {
@@ -137,7 +144,7 @@ fun BulletinScreen(
                     },
                     backdrop = backdrop,
                     icon = NexioIcons.Refresh,
-                    contentDescription = "刷新",
+                    contentDescription = stringResource(R.string.a11y_refresh),
                     backdropAlpha = backdropAlpha,
                     shadowAlpha = shadowAlpha,
                 )
@@ -159,27 +166,32 @@ fun BulletinScreen(
                     },
                     backdrop = backdrop,
                     icon = ArrowUpwardIcon,
-                    contentDescription = "回到顶部",
+                    contentDescription = stringResource(R.string.bulletin_scroll_top_a11y),
                     backdropAlpha = 1f,
                     shadowAlpha = 1f,
                 )
             }
         },
     ) { paddingValues, scrollBehavior, _ ->
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .overScrollVertical()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = paddingValues.calculateTopPadding() + 8.dp,
-                bottom = paddingValues.calculateBottomPadding() + 28.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+        NexioPullRefreshBox(
+            isRefreshing = uiState.isLoading,
+            onRefresh = viewModel::refreshCurrentTab,
+            indicatorTopPadding = paddingValues.calculateTopPadding(),
         ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .overScrollVertical()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = paddingValues.calculateTopPadding() + 8.dp,
+                    bottom = paddingValues.calculateBottomPadding() + 28.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
             // 1. 官方全站联网搜索栏（支持按标题 / 发布单位搜索全部历史公告）
             item(key = "bulletin_search_bar") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -193,9 +205,9 @@ fun BulletinScreen(
                                 value = uiState.searchQuery,
                                 onValueChange = viewModel::updateSearchQuery,
                                 label = if (uiState.searchScope == BulletinSearchScope.TITLE) {
-                                    "全站搜索公告标题"
+                                    stringResource(R.string.bulletin_search_title_hint)
                                 } else {
-                                    "全站搜索发布单位"
+                                    stringResource(R.string.bulletin_search_publisher_hint)
                                 },
                                 singleLine = true,
                                 trailingIcon = if (uiState.searchQuery.isNotEmpty() || uiState.isSearchMode) {
@@ -213,7 +225,7 @@ fun BulletinScreen(
                                         ) {
                                             NexioIcon(
                                                 imageVector = NexioIcons.Close,
-                                                contentDescription = "清空",
+                                                contentDescription = stringResource(R.string.bulletin_search_clear_a11y),
                                                 tint = NexioTheme.colorScheme.onSurfaceVariantSummary,
                                                 modifier = Modifier.size(16.dp),
                                             )
@@ -237,7 +249,7 @@ fun BulletinScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             NexioText(
-                                text = "搜索",
+                                text = stringResource(R.string.bulletin_action_search),
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = NexioTheme.colorScheme.onPrimary,
@@ -281,7 +293,7 @@ fun BulletinScreen(
                         if (uiState.isSearchMode) {
                             Spacer(modifier = Modifier.weight(1f))
                             NexioText(
-                                text = "退出搜索",
+                                text = stringResource(R.string.bulletin_action_exit_search),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = NexioTheme.colorScheme.primary,
@@ -306,7 +318,7 @@ fun BulletinScreen(
                     ) {
                         item(key = BULLETIN_TAB_SUBSCRIBED) {
                             CategoryFilterPill(
-                                label = "我的订阅",
+                                label = stringResource(R.string.bulletin_tab_subscribed),
                                 selected = uiState.selectedTabId == BULLETIN_TAB_SUBSCRIBED,
                                 showDot = uiState.subscription.hasRules,
                                 onClick = {
@@ -317,7 +329,11 @@ fun BulletinScreen(
                         }
                         items(BulletinCategory.entries, key = { it.id }) { category ->
                             CategoryFilterPill(
-                                label = category.label,
+                                label = if (category == BulletinCategory.ALL) {
+                                    stringResource(R.string.service_bulletin_all)
+                                } else {
+                                    category.label
+                                },
                                 selected = uiState.selectedTabId == category.id,
                                 showDot = category.id in uiState.subscription.categoryIds,
                                 onClick = {
@@ -341,19 +357,19 @@ fun BulletinScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             NexioText(
-                                text = "尚未配置公告订阅",
+                                text = stringResource(R.string.bulletin_sub_empty_title),
                                 style = NexioTheme.textStyles.title4,
                                 fontWeight = FontWeight.SemiBold,
                                 color = NexioTheme.colorScheme.onSurface,
                             )
                             NexioText(
-                                text = "选择你关注的官方分类（如教学考试、校园活动）或自定义关键词（如奖学金、选课），即可在此汇总查看，并开启后台新公告提醒。",
+                                text = stringResource(R.string.bulletin_sub_empty_desc),
                                 fontSize = 13.sp,
                                 lineHeight = 19.sp,
                                 color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                             )
                             NexioTextButton(
-                                text = "立即配置订阅",
+                                text = stringResource(R.string.bulletin_sub_empty_action),
                                 onClick = { viewModel.setSubscriptionSheetVisible(true) },
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -380,7 +396,7 @@ fun BulletinScreen(
                                 )
                                 Spacer(Modifier.width(12.dp))
                                 NexioText(
-                                    text = "重试",
+                                    text = stringResource(R.string.service_action_retry),
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = NexioTheme.colorScheme.primary,
@@ -413,9 +429,9 @@ fun BulletinScreen(
                             ) {
                                 NexioText(
                                     text = if (uiState.isSearchMode) {
-                                        "全站未找到与「${uiState.activeSearchQuery}」相关的公告"
+                                        stringResource(R.string.bulletin_empty_search_format, uiState.activeSearchQuery)
                                     } else {
-                                        "暂无相关公告"
+                                        stringResource(R.string.bulletin_empty_default)
                                     },
                                     fontSize = 14.sp,
                                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
@@ -455,32 +471,37 @@ fun BulletinScreen(
                         ) {
                             if (uiState.nextPageUrl != null) {
                                 NexioTextButton(
-                                    text = if (uiState.isLoadingMore) "正在加载..." else "加载更多公告",
+                                    text = if (uiState.isLoadingMore) {
+                                        stringResource(R.string.bulletin_loading_more)
+                                    } else {
+                                        stringResource(R.string.bulletin_load_more)
+                                    },
                                     onClick = { viewModel.loadMore() },
                                     enabled = !uiState.isLoadingMore,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }
-                            val summary = buildString {
-                                if (uiState.isSearchMode) {
-                                    append("全站搜索「${uiState.activeSearchQuery}」· ")
-                                }
-                                append("已加载 ${visibleItems.size} 条")
-                                uiState.totalCount?.let { total ->
-                                    if (total >= visibleItems.size) {
-                                        append(" / 共 $total 条")
-                                    }
-                                }
-                            }
+                            val searchPrefix = if (uiState.isSearchMode) {
+                                stringResource(R.string.bulletin_footer_search_prefix, uiState.activeSearchQuery)
+                            } else ""
+                            val loadedPart = stringResource(R.string.bulletin_footer_loaded_count, visibleItems.size)
+                            val totalPart = uiState.totalCount?.takeIf { it >= visibleItems.size }?.let { total ->
+                                stringResource(R.string.bulletin_footer_total_count, total)
+                            }.orEmpty()
+                            val summary = searchPrefix + loadedPart + totalPart
                             NexioText(
                                 text = summary,
-                                fontSize = 12.sp,
+                                style = TextStyle(
+                                    fontSize = 12.sp,
+                                    fontFeatureSettings = TabularNumberFontFeature,
+                                ),
                                 color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                             )
                         }
                     }
                 }
             }
+        }
         }
     }
 
@@ -523,10 +544,12 @@ private fun CategoryFilterPill(
     )
     Box(
         modifier = Modifier
+            .heightIn(min = 32.dp)
             .clip(RoundedCornerShape(999.dp))
             .background(bgColor)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -552,10 +575,14 @@ private fun CategoryFilterPill(
 
 @Composable
 internal fun CampusTunnelConnectingHintCard(
-    text: String = "首次访问正在建立校外加密通道，请稍候…",
+    text: String = stringResource(R.string.bulletin_tunnel_connecting_hint),
 ) {
     val primary = NexioTheme.colorScheme.primary
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {},
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()

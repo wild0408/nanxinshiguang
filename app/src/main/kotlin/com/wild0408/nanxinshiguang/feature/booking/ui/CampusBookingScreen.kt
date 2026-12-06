@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,6 +28,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,7 +51,9 @@ import com.wild0408.nanxinshiguang.feature.booking.data.BookingVenuePreset
 import com.wild0408.nanxinshiguang.feature.booking.data.CampusBookingCatalog
 import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
+import com.wild0408.nanxinshiguang.core.ui.components.NexioPullRefreshBox
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
+import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 import org.koin.compose.viewmodel.koinViewModel
 import java.time.DayOfWeek
@@ -102,19 +107,29 @@ fun CampusBookingScreen(
             )
         },
     ) { paddingValues, scrollBehavior, _ ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .overScrollVertical()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = paddingValues.calculateTopPadding() + 8.dp,
-                bottom = paddingValues.calculateBottomPadding() + 28.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        val isRefreshing = when {
+            uiState.activeTab == CampusBookingTab.MY_BOOKINGS -> uiState.myBookingsLoading
+            isViewingVenueDetail -> uiState.venueLoading || uiState.venueDayLoading
+            else -> uiState.venueLoading || uiState.myBookingsLoading
+        }
+        NexioPullRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = viewModel::refreshCurrentView,
+            indicatorTopPadding = paddingValues.calculateTopPadding(),
         ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .overScrollVertical()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = paddingValues.calculateTopPadding() + 8.dp,
+                    bottom = paddingValues.calculateBottomPadding() + 28.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
             if (!isViewingVenueDetail) {
                 item(key = "booking_tab_switcher") {
                     BookingTabSwitcher(
@@ -165,6 +180,7 @@ fun CampusBookingScreen(
                     }
                 }
             }
+        }
         }
     }
 
@@ -218,6 +234,7 @@ private fun BookingTabSwitcher(
                 Box(
                     modifier = Modifier
                         .weight(1f)
+                        .heightIn(min = 40.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(bg)
                         .clickable { onSelectTab(tab) }
@@ -226,7 +243,9 @@ private fun BookingTabSwitcher(
                 ) {
                     NexioText(
                         text = label,
-                        style = NexioTheme.textStyles.body2,
+                        style = NexioTheme.textStyles.body2.copy(
+                            fontFeatureSettings = TabularNumberFontFeature,
+                        ),
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                         color = fg,
                     )
@@ -308,6 +327,7 @@ private fun LazyListScope.venueCatalogItems(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .semantics(mergeDescendants = true) {}
                     .pressSpringClickable(pressedScale = 0.985f, onClick = onToggleSecondaryCampus),
             ) {
                 Row(
@@ -320,7 +340,9 @@ private fun LazyListScope.venueCatalogItems(
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         NexioText(
                             text = "${category.title}（${category.venues.size}）",
-                            style = NexioTheme.textStyles.body2,
+                            style = NexioTheme.textStyles.body2.copy(
+                                fontFeatureSettings = TabularNumberFontFeature,
+                            ),
                             fontWeight = FontWeight.Medium,
                             color = NexioTheme.colorScheme.onSurface,
                         )
@@ -363,6 +385,7 @@ private fun VenueCatalogCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .semantics(mergeDescendants = true) {}
             .pressSpringClickable(pressedScale = 0.98f, onClick = onClick),
     ) {
         Row(
@@ -434,8 +457,11 @@ private fun VenueCatalogCard(
                 ) {
                     NexioText(
                         text = previewBadge,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        style = TextStyle(
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = TabularNumberFontFeature,
+                        ),
                         color = pFg,
                     )
                 }
@@ -473,10 +499,12 @@ internal fun BookingFilterPill(
     )
     Box(
         modifier = Modifier
+            .heightIn(min = 32.dp)
             .clip(RoundedCornerShape(999.dp))
             .background(bg)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
     ) {
         NexioText(
             text = text,
@@ -492,7 +520,11 @@ internal fun StatusInfoCard(
     title: String,
     subtitle: String,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {},
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

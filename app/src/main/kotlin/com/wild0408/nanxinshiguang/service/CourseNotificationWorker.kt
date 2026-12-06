@@ -63,11 +63,13 @@ class CourseNotificationWorker(
 
             val zoneId = ZoneId.systemDefault()
 
-            // 按顺序为未来课程分配槽位并设置闹钟
+            // 按顺序为未来课程（含启用时的考试日程）分配槽位并设置闹钟
             coursesToRemind.take(ALARM_SLOT_COUNT).forEachIndexed { index, course ->
-                val courseDate = LocalDate.parse(course.date)
-                val startDT = LocalDateTime.of(courseDate, LocalTime.parse(course.startTime))
-                var endDT = LocalDateTime.of(courseDate, LocalTime.parse(course.endTime))
+                val courseDate = runCatching { LocalDate.parse(course.date) }.getOrNull() ?: return@forEachIndexed
+                val parsedStart = runCatching { LocalTime.parse(course.startTime) }.getOrNull() ?: return@forEachIndexed
+                val parsedEnd = runCatching { LocalTime.parse(course.endTime) }.getOrNull() ?: return@forEachIndexed
+                val startDT = LocalDateTime.of(courseDate, parsedStart)
+                var endDT = LocalDateTime.of(courseDate, parsedEnd)
                 if (!endDT.isAfter(startDT)) {
                     endDT = endDT.plusDays(1)
                 }

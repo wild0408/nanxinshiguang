@@ -86,9 +86,7 @@ fun MainTabScaffold(
         )
         CompositionLocalProvider(LocalTopBarMaterial provides material) {
             Box(
-                modifier = modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+                modifier = modifier.fillMaxSize(),
             ) {
                 Box(
                     modifier = Modifier
@@ -105,37 +103,49 @@ fun MainTabScaffold(
                         )
                         .background(surfaceColor),
                 ) {
-                    content(
-                        PaddingValues(
-                            top = totalTopInset,
-                            bottom = bottomBarReserve,
-                        ),
-                        scrollBehavior,
-                        totalTopInset,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+                    ) {
+                        content(
+                            PaddingValues(
+                                top = totalTopInset,
+                                bottom = bottomBarReserve,
+                            ),
+                            scrollBehavior,
+                            totalTopInset,
+                        )
+                    }
                 }
 
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        ProgressiveBlurTopBar(backdrop = contentBackdrop) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    ProgressiveBlurTopBar(backdrop = contentBackdrop) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+                        ) {
                             CollapsibleTopAppBar(
                                 title = title,
                                 largeTitle = title,
                                 showLargeTitle = showLargeTitle ?: if (effectiveCollapsedOnly) false else null,
                                 showSmallTitle = if (effectiveCollapsedOnly) true else null,
-                            scrollBehavior = scrollBehavior,
-                            materialState = material,
-                            contentPadding = { h -> measuredBarHeight = h },
-                            startAction = startAction?.let { action ->
-                                { backdropAlpha, shadowAlpha ->
-                                    action(backdropAlpha, shadowAlpha, contentBackdrop)
-                                }
-                            },
-                            endAction = endAction?.let { action ->
-                                { backdropAlpha, shadowAlpha ->
-                                    action(backdropAlpha, shadowAlpha, contentBackdrop)
-                                }
-                            },
-                        )
+                                scrollBehavior = scrollBehavior,
+                                materialState = material,
+                                contentPadding = { h -> measuredBarHeight = h },
+                                startAction = startAction?.let { action ->
+                                    { backdropAlpha, shadowAlpha ->
+                                        action(backdropAlpha, shadowAlpha, contentBackdrop)
+                                    }
+                                },
+                                endAction = endAction?.let { action ->
+                                    { backdropAlpha, shadowAlpha ->
+                                        action(backdropAlpha, shadowAlpha, contentBackdrop)
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
             }

@@ -21,6 +21,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,7 +42,10 @@ import com.wild0408.nanxinshiguang.feature.grade.data.updatedAtText
 import com.wild0408.nanxinshiguang.feature.grade.data.LaborScoreState
 import com.wild0408.nanxinshiguang.feature.grade.data.LaborScoreStatus
 import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
+import com.wild0408.nanxinshiguang.core.ui.components.NexioPullRefreshBox
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSkeletonListCard
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
+import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import org.koin.compose.viewmodel.koinViewModel
 
 private val LaborPositiveGreen = Color(0xFF2E9E5B)
@@ -69,24 +74,34 @@ fun LaborScoreDetailsScreen(
             )
         },
     ) { paddingValues, scrollBehavior, _ ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .overScrollVertical()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = paddingValues.calculateTopPadding() + 8.dp,
-                bottom = paddingValues.calculateBottomPadding() + 24.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+        NexioPullRefreshBox(
+            isRefreshing = state.loading,
+            onRefresh = { viewModel.refresh() },
+            indicatorTopPadding = paddingValues.calculateTopPadding(),
+            modifier = Modifier.fillMaxSize(),
         ) {
-            if (score == null) {
-                item(key = "empty") {
-                    LaborEmptyCard(state = state, onBind = onBind, onRetry = viewModel::refresh)
-                }
-            } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .overScrollVertical()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = paddingValues.calculateTopPadding() + 8.dp,
+                    bottom = paddingValues.calculateBottomPadding() + 24.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                if (score == null && state.loading) {
+                    item(key = "loading_skeleton") {
+                        NexioSkeletonListCard(rows = 4)
+                    }
+                } else if (score == null) {
+                    item(key = "empty") {
+                        LaborEmptyCard(state = state, onBind = onBind, onRetry = viewModel::refresh)
+                    }
+                } else {
                 // 1. 劳动总分主卡
                 item(key = "summary") {
                     LaborSummaryCard(score)
@@ -126,6 +141,7 @@ fun LaborScoreDetailsScreen(
                     }
                 }
             }
+            }
         }
     }
 }
@@ -133,7 +149,11 @@ fun LaborScoreDetailsScreen(
 @Composable
 private fun LaborSummaryCard(score: LaborScore) {
     val primary = NexioTheme.colorScheme.primary
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {},
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -147,9 +167,12 @@ private fun LaborSummaryCard(score: LaborScore) {
             )
             NexioText(
                 text = score.officialTotalDisplay,
-                fontSize = 40.sp,
-                lineHeight = 44.sp,
-                fontWeight = FontWeight.Bold,
+                style = TextStyle(
+                    fontSize = 40.sp,
+                    lineHeight = 44.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = TabularNumberFontFeature,
+                ),
                 color = primary,
             )
             if (!score.hasOfficialData) {
@@ -161,7 +184,9 @@ private fun LaborSummaryCard(score: LaborScore) {
             }
             NexioText(
                 text = stringResource(R.string.labor_score_updated_format, score.updatedAtText()),
-                style = NexioTheme.textStyles.footnote1,
+                style = NexioTheme.textStyles.footnote1.copy(
+                    fontFeatureSettings = TabularNumberFontFeature,
+                ),
                 color = NexioTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
@@ -238,6 +263,7 @@ private fun LaborValueGrid(values: List<Pair<String, String?>>) {
                             .weight(1f)
                             .clip(ContinuousRoundedRectangle(12.dp))
                             .background(NexioTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f))
+                            .semantics(mergeDescendants = true) {}
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
@@ -248,8 +274,11 @@ private fun LaborValueGrid(values: List<Pair<String, String?>>) {
                         )
                         NexioText(
                             text = value?.ifBlank { "--" } ?: "--",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            style = TextStyle(
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = TabularNumberFontFeature,
+                            ),
                             color = NexioTheme.colorScheme.onSurface,
                         )
                     }
@@ -264,7 +293,9 @@ private fun LaborValueGrid(values: List<Pair<String, String?>>) {
 private fun LaborStatusRow(label: String, value: String, positive: Boolean) {
     val chipColor = if (positive) LaborPositiveGreen else NexioTheme.colorScheme.onSurfaceVariantSummary
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -295,7 +326,9 @@ private fun LaborStatusRow(label: String, value: String, positive: Boolean) {
 @Composable
 private fun LaborDetailRow(label: String, value: String) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -306,7 +339,9 @@ private fun LaborDetailRow(label: String, value: String) {
         )
         NexioText(
             text = value,
-            style = NexioTheme.textStyles.body2,
+            style = NexioTheme.textStyles.body2.copy(
+                fontFeatureSettings = TabularNumberFontFeature,
+            ),
             fontWeight = FontWeight.Medium,
             color = NexioTheme.colorScheme.onSurface,
         )

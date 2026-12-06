@@ -72,6 +72,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -120,12 +121,15 @@ import com.wild0408.nanxinshiguang.core.navigation.Destination
 import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.core.storage.db.main.CourseWithWeeks
 import com.wild0408.nanxinshiguang.core.sync.WallpaperPreloader
+import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import com.wild0408.nanxinshiguang.core.ui.components.appBottomBarHeight
 import com.wild0408.nanxinshiguang.core.ui.components.NexioNumberPickerDialog
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 import com.wild0408.nanxinshiguang.core.ui.components.rememberDropdownMenuColors
 import com.wild0408.nanxinshiguang.core.ui.components.rememberScrollRecordPredicate
 import com.wild0408.nanxinshiguang.core.ui.components.rememberTopSystemBarInset
+import com.wild0408.nanxinshiguang.feature.exam.data.ExamRecord
+import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleExamMapper
 import com.wild0408.nanxinshiguang.feature.schedule.ui.ScheduleGridStyleComposed.Companion.toComposedStyle
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
@@ -142,6 +146,12 @@ import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import java.io.File
 import kotlin.time.Clock
+
+private val WeeklyExamAccentLight = Color(0xFFD97706)
+private val WeeklyExamAccentDark = Color(0xFFF59E0B)
+private val WeeklyExamSurfaceLight = Color(0xFFFEEBD0)
+private val WeeklyExamSurfaceDark = Color(0xFF5C2E14)
+private val WeeklyExamBadgeBg = Color(0xFFE05A47)
 
 @Composable
 fun WeeklyScheduleScreen(
@@ -181,6 +191,7 @@ fun WeeklyScheduleScreen(
     val scope = rememberCoroutineScope()
 
     var selectedBlock by remember { mutableStateOf<MergedCourseBlock?>(null) }
+    var selectedExam by remember { mutableStateOf<ExamRecord?>(null) }
     var showQuickMenu by remember { mutableStateOf(false) }
     var showWeekPicker by remember { mutableStateOf(false) }
 
@@ -286,9 +297,7 @@ fun WeeklyScheduleScreen(
         )
         CompositionLocalProvider(LocalTopBarMaterial provides material) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+                modifier = Modifier.fillMaxSize(),
             ) {
                 // 严禁在 Composable 主体里读取 scrollState.value 或 pagerState.currentPageOffsetFraction，
                 // 仅在 mustRecord 回调（绘制/采样阶段）读取，确保滑动期间 0 重组。
@@ -385,6 +394,7 @@ fun WeeklyScheduleScreen(
                     BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxSize()
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                             .overScrollVertical()
                             .nestedScroll(scrollBehavior.nestedScrollConnection)
                             .verticalScroll(scrollState)
@@ -485,17 +495,21 @@ fun WeeklyScheduleScreen(
                                             }
                                         },
                                 ) {
-                                    // 课程块：同日同起止节次的叠加块（如本周+非本周）合并为单张主卡防文字重叠；错峰重叠按子列并排
+                                    // 课程块：同日同起止节次的叠加块（如考试/本周/非本周）合并为单张主卡防文字重叠，考试始终优先展示在顶层；错峰重叠按子列并排
                                     val renderBlocks = remember(pageCourses) {
                                         pageCourses
                                             .groupBy { Triple(it.day, it.startSection, it.endSection) }
                                             .values
                                             .map { group ->
-                                                val primaryBlock = group.firstOrNull { !it.isVisualDemoted } ?: group.first()
-                                                val mergedCluster = (group.flatMap { it.clusterCourses } + group.flatMap { it.courses })
+                                                val primaryBlock = group.firstOrNull { b ->
+                                                    b.courses.firstOrNull()?.let { ScheduleExamMapper.isExamCourseId(it.course.id) } == true
+                                                } ?: group.firstOrNull { !it.isVisualDemoted } ?: group.first()
+                                                val orderedGroup = listOf(primaryBlock) + group.filter { it !== primaryBlock }
+                                                val mergedCluster = (orderedGroup.flatMap { it.clusterCourses } + orderedGroup.flatMap { it.courses })
                                                     .distinctBy { it.course.id }
+                                                    .sortedByDescending { ScheduleExamMapper.isExamCourseId(it.course.id) }
                                                 primaryBlock.copy(
-                                                    courses = group.flatMap { it.courses }.distinctBy { it.course.id },
+                                                    courses = orderedGroup.flatMap { it.courses }.distinctBy { it.course.id },
                                                     clusterCourses = mergedCluster,
                                                 )
                                             }
@@ -506,8 +520,11 @@ fun WeeklyScheduleScreen(
                                         val blockHeight = (style.sectionHeight * (block.endSection - block.startSection))
                                             .coerceAtLeast(24.dp)
                                         val primaryCourse = block.courses.firstOrNull()?.course ?: return@forEach
+                                        val isExamBlock = ScheduleExamMapper.isExamCourseId(primaryCourse.id)
+                                        val examAccent = if (isDark) WeeklyExamAccentDark else WeeklyExamAccentLight
                                         val dual = style.courseColorMaps.getOrNull(primaryCourse.colorInt)
                                         val baseColor = when {
+                                            isExamBlock -> if (isDark) WeeklyExamSurfaceDark else WeeklyExamSurfaceLight
                                             block.isVisualDemoted -> NexioTheme.colorScheme.surfaceContainerHigh
                                             dual != null -> if (isDark) dual.darkColor else dual.lightColor
                                             else -> NexioTheme.colorScheme.primary
@@ -535,17 +552,37 @@ fun WeeklyScheduleScreen(
                                         ScheduleCourseCard(
                                             block = block,
                                             baseColor = baseColor,
-                                            alpha = if (block.isVisualDemoted) 0.45f else style.courseBlockAlpha,
+                                            alpha = when {
+                                                isExamBlock -> style.courseBlockAlpha.coerceAtLeast(0.88f)
+                                                block.isVisualDemoted -> 0.45f
+                                                else -> style.courseBlockAlpha
+                                            },
                                             shape = cardShape,
                                             hasWallpaper = hasWallpaper && !NexioMaterial.isNone(),
                                             style = style,
                                             isOngoing = isOngoing,
+                                            isExam = isExamBlock,
+                                            examAccentColor = examAccent,
                                             modifier = Modifier
                                                 .offset(x = cardX, y = topOffset)
                                                 .width(cardWidth)
                                                 .height(blockHeight)
                                                 .padding(style.courseBlockOuterPadding),
-                                            onClick = { selectedBlock = block },
+                                            onClick = {
+                                                val allInBlock = (block.clusterCourses.ifEmpty { block.courses })
+                                                    .distinctBy { it.course.id }
+                                                val singleCourse = allInBlock.singleOrNull()?.course
+                                                if (singleCourse != null && ScheduleExamMapper.isExamCourseId(singleCourse.id)) {
+                                                    val examRecord = uiState.examRecordsByCourseId[singleCourse.id]
+                                                    if (examRecord != null) {
+                                                        selectedExam = examRecord
+                                                    } else {
+                                                        selectedBlock = block
+                                                    }
+                                                } else {
+                                                    selectedBlock = block
+                                                }
+                                            },
                                         )
                                     }
                                 }
@@ -560,7 +597,11 @@ fun WeeklyScheduleScreen(
                         backdrop = contentBackdrop,
                         height = statusBarTop + measuredBarHeight + style.dayHeaderHeight,
                     ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+                        ) {
                             Box(modifier = Modifier.fillMaxWidth()) {
                                 CollapsibleTopAppBar(
                                     title = "",
@@ -840,15 +881,18 @@ fun WeeklyScheduleScreen(
         ) {
             detailCourses.forEach { item: CourseWithWeeks ->
                 val c = item.course
+                val isExamItem = ScheduleExamMapper.isExamCourseId(c.id)
+                val examRecord = if (isExamItem) uiState.examRecordsByCourseId[c.id] else null
                 val dual = style.courseColorMaps.getOrNull(c.colorInt)
-                val accent = if (dual != null) {
-                    if (isDark) dual.darkColor else dual.lightColor
-                } else {
-                    NexioTheme.colorScheme.primary
+                val accent = when {
+                    isExamItem -> WeeklyExamBadgeBg
+                    dual != null -> if (isDark) dual.darkColor else dual.lightColor
+                    else -> NexioTheme.colorScheme.primary
                 }
                 val weekNums = item.weeks.map { it.weekNumber }.sorted()
-                val isActiveThisWeek = viewingWeek == null || viewingWeek in weekNums
+                val isActiveThisWeek = isExamItem || viewingWeek == null || viewingWeek in weekNums
                 val weekSummary = when {
+                    isExamItem -> ""
                     weekNums.isEmpty() -> ""
                     weekNums.size == 1 -> "第 ${weekNums.first()} 周"
                     else -> "第 ${weekNums.first()}–${weekNums.last()} 周（共 ${weekNums.size} 周）"
@@ -861,7 +905,20 @@ fun WeeklyScheduleScreen(
                     if (s == e) "第 $s 节" else "第 $s-$e 节"
                 }
 
-                Card(modifier = Modifier.fillMaxWidth()) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (isExamItem && examRecord != null) {
+                                Modifier.clickable {
+                                    selectedBlock = null
+                                    selectedExam = examRecord
+                                }
+                            } else {
+                                Modifier
+                            },
+                        ),
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -884,6 +941,21 @@ fun WeeklyScheduleScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
+                                if (isExamItem) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(ContinuousRoundedRectangle(6.dp))
+                                            .background(WeeklyExamBadgeBg)
+                                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    ) {
+                                        NexioText(
+                                            text = stringResource(R.string.exam_badge_short),
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White,
+                                        )
+                                    }
+                                }
                                 NexioText(
                                     text = c.name,
                                     fontSize = 15.sp,
@@ -893,32 +965,35 @@ fun WeeklyScheduleScreen(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false),
                                 )
-                                val primaryColor = NexioTheme.colorScheme.primary
-                                Box(
-                                    modifier = Modifier
-                                        .clip(ContinuousRoundedRectangle(6.dp))
-                                        .background(
-                                            if (isActiveThisWeek) primaryColor.copy(alpha = 0.14f)
-                                            else NexioTheme.colorScheme.surfaceContainerHigh,
+                                if (!isExamItem) {
+                                    val primaryColor = NexioTheme.colorScheme.primary
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(ContinuousRoundedRectangle(6.dp))
+                                            .background(
+                                                if (isActiveThisWeek) primaryColor.copy(alpha = 0.14f)
+                                                else NexioTheme.colorScheme.surfaceContainerHigh,
+                                            )
+                                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    ) {
+                                        NexioText(
+                                            text = if (isActiveThisWeek) "本周" else "非本周",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (isActiveThisWeek) primaryColor else NexioTheme.colorScheme.onSurfaceVariantSummary,
                                         )
-                                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                                ) {
-                                    NexioText(
-                                        text = if (isActiveThisWeek) "本周" else "非本周",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (isActiveThisWeek) primaryColor else NexioTheme.colorScheme.onSurfaceVariantSummary,
-                                    )
+                                    }
                                 }
                             }
                             val compactMeta = buildList {
                                 add(timeDesc)
                                 if (weekSummary.isNotBlank()) add(weekSummary)
                                 if (c.position.isNotBlank()) add(c.position)
-                                if (c.teacher.isNotBlank()) add(c.teacher)
+                                if (!isExamItem && c.teacher.isNotBlank()) add(c.teacher)
                             }.joinToString(" · ")
                             NexioText(
                                 text = compactMeta,
+                                style = TextStyle(fontFeatureSettings = TabularNumberFontFeature),
                                 fontSize = 12.sp,
                                 lineHeight = 16.sp,
                                 color = NexioTheme.colorScheme.onSurfaceVariantSummary,
@@ -935,33 +1010,67 @@ fun WeeklyScheduleScreen(
                                 )
                             }
                         }
-                        val editPrimary = NexioTheme.colorScheme.primary
-                        Box(
-                            modifier = Modifier
-                                .clip(ContinuousRoundedRectangle(10.dp))
-                                .background(
-                                    if (isActiveThisWeek) editPrimary.copy(alpha = 0.14f)
-                                    else NexioTheme.colorScheme.surfaceContainerHigh,
+                        if (isExamItem) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(ContinuousRoundedRectangle(10.dp))
+                                    .background(WeeklyExamBadgeBg.copy(alpha = 0.14f))
+                                    .clickable(enabled = examRecord != null) {
+                                        selectedBlock = null
+                                        selectedExam = examRecord
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                NexioText(
+                                    text = stringResource(R.string.exam_detail_title),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = WeeklyExamBadgeBg,
                                 )
-                                .clickable {
-                                    selectedBlock = null
-                                    onNavigate(Destination.AddEditCourse(c.id))
-                                }
-                                .padding(horizontal = 12.dp, vertical = 7.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            NexioText(
-                                text = stringResource(R.string.action_edit),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (isActiveThisWeek) editPrimary else NexioTheme.colorScheme.onSurface,
-                            )
+                            }
+                        } else {
+                            val editPrimary = NexioTheme.colorScheme.primary
+                            Box(
+                                modifier = Modifier
+                                    .clip(ContinuousRoundedRectangle(10.dp))
+                                    .background(
+                                        if (isActiveThisWeek) editPrimary.copy(alpha = 0.14f)
+                                        else NexioTheme.colorScheme.surfaceContainerHigh,
+                                    )
+                                    .clickable {
+                                        selectedBlock = null
+                                        onNavigate(Destination.AddEditCourse(c.id))
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                NexioText(
+                                    text = stringResource(R.string.action_edit),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isActiveThisWeek) editPrimary else NexioTheme.colorScheme.onSurface,
+                                )
+                            }
                         }
                     }
                 }
             }
         }
     }
+
+    ExamDetailBottomSheet(
+        exam = selectedExam,
+        onDismiss = { selectedExam = null },
+        onNavigateToMap = { q ->
+            selectedExam = null
+            onNavigate(Destination.CampusMap(initialQuery = q))
+        },
+        onOpenAllExams = {
+            selectedExam = null
+            onNavigate(Destination.ExamSchedule)
+        },
+    )
 }
 
 @Composable
@@ -1026,6 +1135,8 @@ private fun ScheduleCourseCard(
     hasWallpaper: Boolean,
     style: ScheduleGridStyleComposed,
     isOngoing: Boolean = false,
+    isExam: Boolean = false,
+    examAccentColor: Color = WeeklyExamAccentLight,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
@@ -1035,15 +1146,24 @@ private fun ScheduleCourseCard(
         baseColor = baseColor,
         alpha = resolvedAlpha,
         backdropColor = NexioTheme.colorScheme.background,
-        explicitTextColor = style.courseTextColor,
-        isVisualDemoted = block.isVisualDemoted,
+        explicitTextColor = if (isExam) null else style.courseTextColor,
+        isVisualDemoted = !isExam && block.isVisualDemoted,
         demotedFallback = NexioTheme.colorScheme.onSurfaceVariantSummary,
     )
     val textColor = textPalette.primaryText
 
-    // 纯净半透表面：与样式预览卡严格使用同一透明度公式（无隐藏衰减、无渐变底纹）
-    val surfaceModifier = if (hasWallpaper) {
-        Modifier
+    // 纯净半透表面：考试块使用醒目暖色 1dp 边框；普通课程保持原有样式透明度公式
+    val surfaceModifier = when {
+        isExam -> Modifier
+            .clip(shape)
+            .background(baseColor.copy(alpha = resolvedAlpha))
+            .border(
+                if (isOngoing) 2.dp else 1.dp,
+                if (isOngoing) WeeklyExamBadgeBg else examAccentColor,
+                shape,
+            )
+
+        hasWallpaper -> Modifier
             .clip(shape)
             .background(baseColor.copy(alpha = resolvedAlpha))
             .border(
@@ -1051,8 +1171,8 @@ private fun ScheduleCourseCard(
                 if (isOngoing) Color(0xFF2F6FED) else if (textPalette.isLightSurface) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.26f),
                 shape,
             )
-    } else {
-        Modifier
+
+        else -> Modifier
             .clip(shape)
             .background(baseColor.copy(alpha = resolvedAlpha))
             .border(
@@ -1077,7 +1197,7 @@ private fun ScheduleCourseCard(
             horizontalAlignment = if (style.textAlignCenterHorizontal) Alignment.CenterHorizontally else Alignment.Start,
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            if (block.isVisualDemoted) {
+            if (!isExam && block.isVisualDemoted) {
                 Box(
                     modifier = Modifier
                         .clip(ContinuousRoundedRectangle(4.dp))
@@ -1103,8 +1223,22 @@ private fun ScheduleCourseCard(
                 textAlign = if (style.textAlignCenterHorizontal) TextAlign.Center else TextAlign.Start,
                 maxLines = if (block.isVisualDemoted) 2 else 3,
                 overflow = TextOverflow.Ellipsis,
+                modifier = if (isExam) Modifier.padding(end = 18.dp) else Modifier,
             )
-            if (!style.hideLocation && primary.position.isNotBlank()) {
+            if (isExam && !primary.customStartTime.isNullOrBlank() && !primary.customEndTime.isNullOrBlank()) {
+                NexioText(
+                    text = "${primary.customStartTime}-${primary.customEndTime}",
+                    style = TextStyle(fontFeatureSettings = TabularNumberFontFeature),
+                    fontSize = (9.5f * style.fontScale).sp,
+                    lineHeight = (11.5f * style.fontScale).sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = textPalette.secondaryText,
+                    textAlign = if (style.textAlignCenterHorizontal) TextAlign.Center else TextAlign.Start,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if ((isExam || !style.hideLocation) && primary.position.isNotBlank()) {
                 val loc = if (style.removeLocationAt) primary.position.removePrefix("@") else "@${primary.position.removePrefix("@")}"
                 NexioText(
                     text = loc,
@@ -1116,13 +1250,32 @@ private fun ScheduleCourseCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (!style.hideTeacher && primary.teacher.isNotBlank()) {
+            if (!isExam && !style.hideTeacher && primary.teacher.isNotBlank()) {
                 NexioText(
                     text = primary.teacher,
                     fontSize = (9.5f * style.fontScale).sp,
                     color = textPalette.tertiaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        if (isExam) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .clip(ContinuousRoundedRectangle(4.dp))
+                    .background(WeeklyExamBadgeBg)
+                    .padding(horizontal = 4.dp, vertical = 1.dp),
+            ) {
+                NexioText(
+                    text = stringResource(R.string.exam_badge_short),
+                    fontSize = 8.5.sp,
+                    lineHeight = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 1,
                 )
             }
         }

@@ -127,6 +127,16 @@ class SettingsViewModel(
     }
 
     /**
+     * 是否在课表、小组件及提醒中显示已同步的考试安排
+     * （DataStore 变更后由 WidgetDataSynchronizer -> SyncManager 自动触发小组件与提醒刷新）
+     */
+    fun onShowExamsInScheduleChanged(enabled: Boolean) {
+        viewModelScope.launch {
+            appSettingsRepository.setShowExamsInSchedule(enabled)
+        }
+    }
+
+    /**
      * 更新周末显示
      */
     fun onShowWeekendsChanged(show: Boolean) {

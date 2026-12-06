@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
@@ -39,6 +40,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,6 +62,7 @@ import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
+import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.core.navigation.Destination
 import com.wild0408.nanxinshiguang.feature.library.data.LibraryBookSummary
 import com.wild0408.nanxinshiguang.feature.library.data.LibraryHolding
@@ -65,7 +70,10 @@ import com.wild0408.nanxinshiguang.feature.library.data.LibraryLoanItem
 import com.wild0408.nanxinshiguang.feature.library.data.LibrarySearchField
 import com.wild0408.nanxinshiguang.core.network.CampusVpnGateway
 import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
+import com.wild0408.nanxinshiguang.core.ui.components.NexioPullRefreshBox
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSkeletonListCard
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
+import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 import org.koin.compose.viewmodel.koinViewModel
 import com.wild0408.nanxinshiguang.feature.bulletin.ui.CampusTunnelConnectingHintCard
@@ -84,7 +92,7 @@ fun LibraryScreen(
     val haptic = LocalHapticFeedback.current
 
     DocumentPageScaffold(
-        title = "图书馆",
+        title = stringResource(R.string.library_title),
         onBack = onBack,
         endAction = { backdropAlpha, shadowAlpha, backdrop ->
             IconButton(
@@ -98,25 +106,41 @@ fun LibraryScreen(
                 },
                 backdrop = backdrop,
                 icon = NexioIcons.Refresh,
-                contentDescription = "刷新",
+                contentDescription = stringResource(R.string.a11y_refresh),
                 backdropAlpha = backdropAlpha,
                 shadowAlpha = shadowAlpha,
             )
         },
     ) { paddingValues, scrollBehavior, _ ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .overScrollVertical()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = paddingValues.calculateTopPadding() + 8.dp,
-                bottom = paddingValues.calculateBottomPadding() + 24.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        val isRefreshing = if (uiState.activeTab == LibraryTab.LOANS) {
+            uiState.loadingLoans
+        } else {
+            uiState.searching
+        }
+        NexioPullRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = {
+                if (uiState.activeTab == LibraryTab.LOANS) {
+                    viewModel.refreshLoans()
+                } else if (uiState.query.isNotBlank()) {
+                    viewModel.submitSearch()
+                }
+            },
+            indicatorTopPadding = paddingValues.calculateTopPadding(),
         ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .overScrollVertical()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = paddingValues.calculateTopPadding() + 8.dp,
+                    bottom = paddingValues.calculateBottomPadding() + 24.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
             // 顶部两栏切换：馆藏检索 / 我的借阅
             item(key = "library_tab_switcher") {
                 Card(modifier = Modifier.fillMaxWidth()) {
@@ -139,14 +163,23 @@ fun LibraryScreen(
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
+                                    .heightIn(min = 40.dp)
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(bg)
-                                    .clickable { viewModel.selectTab(tab) }
+                                    .clickable {
+                                        if (!selected) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                        viewModel.selectTab(tab)
+                                    }
                                     .padding(vertical = 10.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 NexioText(
-                                    text = tab.label,
+                                    text = when (tab) {
+                                        LibraryTab.SEARCH -> stringResource(R.string.library_tab_search)
+                                        LibraryTab.LOANS -> stringResource(R.string.library_tab_loans)
+                                    },
                                     style = NexioTheme.textStyles.body2,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                     color = fg,
@@ -174,13 +207,17 @@ fun LibraryScreen(
                                 TextField(
                                     value = uiState.query,
                                     onValueChange = viewModel::updateQuery,
-                                    label = "输入${uiState.field.label}检索馆藏",
+                                    label = stringResource(R.string.library_search_placeholder, uiState.field.label),
                                     useLabelAsPlaceholder = true,
                                     singleLine = true,
                                     modifier = Modifier.weight(1f),
                                 )
                                 NexioTextButton(
-                                    text = if (uiState.searching) "检索中" else "检索",
+                                    text = if (uiState.searching) {
+                                        stringResource(R.string.library_action_searching)
+                                    } else {
+                                        stringResource(R.string.library_action_search)
+                                    },
                                     onClick = { viewModel.submitSearch() },
                                     enabled = !uiState.searching && uiState.query.isNotBlank(),
                                     primary = true,
@@ -202,10 +239,17 @@ fun LibraryScreen(
                                     )
                                     Box(
                                         modifier = Modifier
+                                            .heightIn(min = 32.dp)
                                             .clip(RoundedCornerShape(10.dp))
                                             .background(bg)
-                                            .clickable { viewModel.selectField(field) }
+                                            .clickable {
+                                                if (!selected) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                }
+                                                viewModel.selectField(field)
+                                            }
                                             .padding(horizontal = 12.dp, vertical = 6.dp),
+                                        contentAlignment = Alignment.Center,
                                     ) {
                                         NexioText(
                                             text = field.label,
@@ -235,7 +279,7 @@ fun LibraryScreen(
 
                 if (uiState.hasSearched && !uiState.searching) {
                     item(key = "library_search_header") {
-                        SmallTitle(text = "检索结果（共 ${uiState.searchTotal} 条）")
+                        SmallTitle(text = stringResource(R.string.library_search_results_header, uiState.searchTotal))
                     }
                 }
 
@@ -246,18 +290,7 @@ fun LibraryScreen(
                         }
                     }
                     item(key = "library_search_loading") {
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            NexioText(
-                                text = if (vpnState is CampusVpnGateway.State.Connecting) {
-                                    "正在建立校外加密通道并检索馆藏…"
-                                } else {
-                                    "正在检索馆藏图书…"
-                                },
-                                modifier = Modifier.padding(16.dp),
-                                style = NexioTheme.textStyles.footnote1,
-                                color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
+                        NexioSkeletonListCard(rows = 4)
                     }
                 } else if (!uiState.hasSearched) {
                     item(key = "library_search_hint") {
@@ -269,13 +302,13 @@ fun LibraryScreen(
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 NexioText(
-                                    text = "南信大馆藏公开检索",
+                                    text = stringResource(R.string.library_search_hint_title),
                                     style = NexioTheme.textStyles.body1,
                                     fontWeight = FontWeight.SemiBold,
                                     color = NexioTheme.colorScheme.onSurface,
                                 )
                                 NexioText(
-                                    text = "支持按关键词、书名、作者或 ISBN 查询馆藏，点击任意书目可查看各分馆阅览室架位与可借状态，无需登录。",
+                                    text = stringResource(R.string.library_search_hint_desc),
                                     style = NexioTheme.textStyles.footnote1,
                                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                                 )
@@ -286,7 +319,7 @@ fun LibraryScreen(
                     item(key = "library_search_empty") {
                         Card(modifier = Modifier.fillMaxWidth()) {
                             NexioText(
-                                text = "未检索到相关馆藏图书，试试换个关键词或切换检索字段。",
+                                text = stringResource(R.string.library_search_empty),
                                 modifier = Modifier.padding(16.dp),
                                 style = NexioTheme.textStyles.footnote1,
                                 color = NexioTheme.colorScheme.onSurfaceVariantSummary,
@@ -307,7 +340,11 @@ fun LibraryScreen(
                     if (uiState.searchResults.size < uiState.searchTotal) {
                         item(key = "library_search_load_more") {
                             NexioTextButton(
-                                text = if (uiState.loadingMoreSearch) "正在加载更多…" else "加载更多（已显示 ${uiState.searchResults.size} / ${uiState.searchTotal}）",
+                                text = if (uiState.loadingMoreSearch) {
+                                    stringResource(R.string.library_loading_more)
+                                } else {
+                                    stringResource(R.string.library_search_load_more, uiState.searchResults.size, uiState.searchTotal)
+                                },
                                 onClick = { viewModel.loadMoreSearch() },
                                 enabled = !uiState.loadingMoreSearch,
                                 primary = false,
@@ -328,18 +365,18 @@ fun LibraryScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 NexioText(
-                                    text = "需要绑定统一身份认证",
+                                    text = stringResource(R.string.library_loans_unbound_title),
                                     style = NexioTheme.textStyles.body1,
                                     fontWeight = FontWeight.SemiBold,
                                     color = NexioTheme.colorScheme.onSurface,
                                 )
                                 NexioText(
-                                    text = uiState.loansError ?: "绑定南信大统一门户后，即可免密查看当前借阅与到期提醒。",
+                                    text = uiState.loansError ?: stringResource(R.string.library_loans_unbound_desc),
                                     style = NexioTheme.textStyles.footnote1,
                                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                                 )
                                 NexioTextButton(
-                                    text = "前往绑定统一门户",
+                                    text = stringResource(R.string.library_loans_unbound_action),
                                     onClick = { onNavigate(Destination.PortalBind) },
                                     primary = true,
                                     modifier = Modifier.fillMaxWidth(),
@@ -363,15 +400,23 @@ fun LibraryScreen(
 
                     item(key = "library_loans_header") {
                         SmallTitle(
-                            text = if (uiState.loadingLoans) "正在读取当前借阅…" else "当前借阅（${uiState.loansTotal} 本）",
+                            text = if (uiState.loadingLoans) {
+                                stringResource(R.string.library_loans_loading)
+                            } else {
+                                stringResource(R.string.library_loans_header, uiState.loansTotal)
+                            },
                         )
                     }
 
-                    if (!uiState.loadingLoans && uiState.loans.isEmpty() && uiState.loansError == null) {
+                    if (uiState.loadingLoans && uiState.loans.isEmpty()) {
+                        item(key = "library_loans_skeleton") {
+                            NexioSkeletonListCard(rows = 4)
+                        }
+                    } else if (!uiState.loadingLoans && uiState.loans.isEmpty() && uiState.loansError == null) {
                         item(key = "library_loans_empty") {
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 NexioText(
-                                    text = "当前没有在借图书。",
+                                    text = stringResource(R.string.library_loans_empty),
                                     modifier = Modifier.padding(16.dp),
                                     style = NexioTheme.textStyles.footnote1,
                                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
@@ -396,7 +441,11 @@ fun LibraryScreen(
                         if (uiState.loans.size < uiState.loansTotal) {
                             item(key = "library_loans_load_more") {
                                 NexioTextButton(
-                                    text = if (uiState.loadingMoreLoans) "正在加载更多…" else "加载更多借阅记录",
+                                    text = if (uiState.loadingMoreLoans) {
+                                        stringResource(R.string.library_loading_more)
+                                    } else {
+                                        stringResource(R.string.library_loans_load_more)
+                                    },
                                     onClick = { viewModel.loadMoreLoans() },
                                     enabled = !uiState.loadingMoreLoans,
                                     primary = false,
@@ -407,6 +456,7 @@ fun LibraryScreen(
                     }
                 }
             }
+        }
         }
     }
 
@@ -432,6 +482,7 @@ private fun LibraryBookCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .semantics(mergeDescendants = true) {}
             .pressSpringClickable(pressedScale = 0.98f, onClick = onClick),
     ) {
         Column(
@@ -463,12 +514,15 @@ private fun LibraryBookCard(
                     ) {
                         NexioText(
                             text = when {
-                                available != null && total != null -> "可借 $available / $total"
-                                available != null -> "可借 $available"
-                                else -> "馆藏 $total"
+                                available != null && total != null -> stringResource(R.string.library_copies_available_total, available, total)
+                                available != null -> stringResource(R.string.library_copies_available, available)
+                                else -> stringResource(R.string.library_copies_total, total ?: 0)
                             },
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
+                            style = TextStyle(
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                fontFeatureSettings = TabularNumberFontFeature,
+                            ),
                             color = badgeFg,
                         )
                     }
@@ -489,8 +543,11 @@ private fun LibraryBookCard(
             }
             if (book.callNumber.isNotBlank()) {
                 NexioText(
-                    text = "索书号 ${book.callNumber}",
-                    fontSize = 12.sp,
+                    text = stringResource(R.string.library_call_number_format, book.callNumber),
+                    style = TextStyle(
+                        fontSize = 12.sp,
+                        fontFeatureSettings = TabularNumberFontFeature,
+                    ),
                     color = NexioTheme.colorScheme.primary,
                 )
             }
@@ -512,6 +569,7 @@ private fun LibraryLoanCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .semantics(mergeDescendants = true) {}
             .pressSpringClickable(pressedScale = 0.98f, onClick = onClick),
     ) {
         Column(
@@ -562,8 +620,15 @@ private fun LibraryLoanCard(
                 )
             }
             NexioText(
-                text = "借出 ${loan.loanDate.ifBlank { "-" }}  ·  应还 ${loan.dueDate.ifBlank { "-" }}",
-                fontSize = 12.sp,
+                text = stringResource(
+                    R.string.library_loan_dates_format,
+                    loan.loanDate.ifBlank { "-" },
+                    loan.dueDate.ifBlank { "-" },
+                ),
+                style = TextStyle(
+                    fontSize = 12.sp,
+                    fontFeatureSettings = TabularNumberFontFeature,
+                ),
                 color = NexioTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
@@ -582,7 +647,7 @@ private fun LibraryDetailBottomSheet(
 
     BlurBottomSheet(
         show = outerSheet != null,
-        title = "书目详情",
+        title = stringResource(R.string.library_detail_title),
         dimBackground = true,
         onDismissRequest = onDismiss,
         startAction = {
@@ -593,7 +658,7 @@ private fun LibraryDetailBottomSheet(
                     onClick = onDismiss,
                     backdrop = backdrop,
                     icon = NexioIcons.Close,
-                    contentDescription = "关闭",
+                    contentDescription = stringResource(R.string.action_close),
                     backdropAlpha = material.backdropAlpha,
                     shadowAlpha = material.shadowAlpha,
                     modifier = Modifier.padding(start = 16.dp),
@@ -628,7 +693,7 @@ private fun LibraryDetailBottomSheet(
             Spacer(modifier = Modifier.height(68.dp))
             if (sheet.loading) {
                 NexioText(
-                    text = "正在加载书目与馆藏副本信息…",
+                    text = stringResource(R.string.library_detail_loading),
                     style = NexioTheme.textStyles.footnote1,
                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                 )
@@ -677,7 +742,11 @@ private fun LibraryDetailBottomSheet(
                                         )
                                     } else {
                                         NexioText(
-                                            text = if (sheet.loadingCover) "封面加载中" else "暂无封面",
+                                            text = if (sheet.loadingCover) {
+                                                stringResource(R.string.library_cover_loading)
+                                            } else {
+                                                stringResource(R.string.library_cover_empty)
+                                            },
                                             fontSize = 11.sp,
                                             color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                                         )
@@ -687,11 +756,11 @@ private fun LibraryDetailBottomSheet(
                                     modifier = Modifier.weight(1f),
                                     verticalArrangement = Arrangement.spacedBy(5.dp),
                                 ) {
-                                    if (detail.author.isNotBlank()) DetailMetaRow("作者", detail.author)
-                                    if (detail.publisher.isNotBlank()) DetailMetaRow("出版", detail.publisher)
-                                    if (detail.isbns.isNotEmpty()) DetailMetaRow("ISBN", detail.isbns.joinToString(" / "))
-                                    if (detail.price.isNotBlank()) DetailMetaRow("定价", detail.price)
-                                    if (!detail.pageCount.isNullOrBlank()) DetailMetaRow("页数", detail.pageCount)
+                                    if (detail.author.isNotBlank()) DetailMetaRow(stringResource(R.string.library_meta_author), detail.author)
+                                    if (detail.publisher.isNotBlank()) DetailMetaRow(stringResource(R.string.library_meta_publisher), detail.publisher)
+                                    if (detail.isbns.isNotEmpty()) DetailMetaRow(stringResource(R.string.library_meta_isbn), detail.isbns.joinToString(" / "))
+                                    if (detail.price.isNotBlank()) DetailMetaRow(stringResource(R.string.library_meta_price), detail.price)
+                                    if (!detail.pageCount.isNullOrBlank()) DetailMetaRow(stringResource(R.string.library_meta_pages), detail.pageCount)
                                 }
                             }
                             if (detail.summary.isNotBlank()) {
@@ -705,11 +774,11 @@ private fun LibraryDetailBottomSheet(
                     }
                 }
 
-                SmallTitle(text = "馆藏分布（${sheet.holdings.size} 册）")
+                SmallTitle(text = stringResource(R.string.library_holdings_header, sheet.holdings.size))
                 if (sheet.holdings.isEmpty()) {
                     Card(modifier = Modifier.fillMaxWidth()) {
                         NexioText(
-                            text = "暂无馆藏副本记录。",
+                            text = stringResource(R.string.library_holdings_empty),
                             modifier = Modifier.padding(14.dp),
                             style = NexioTheme.textStyles.footnote1,
                             color = NexioTheme.colorScheme.onSurfaceVariantSummary,
@@ -741,7 +810,9 @@ private fun DetailMetaRow(label: String, value: String) {
         NexioText(
             text = value,
             modifier = Modifier.weight(1f),
-            style = NexioTheme.textStyles.footnote1,
+            style = NexioTheme.textStyles.footnote1.copy(
+                fontFeatureSettings = TabularNumberFontFeature,
+            ),
             color = NexioTheme.colorScheme.onSurface,
         )
     }
@@ -754,7 +825,11 @@ private fun LibraryHoldingRow(holding: LibraryHolding) {
     val badgeFg = if (holding.isAvailable) AvailableGreen
     else NexioTheme.colorScheme.onSurfaceVariantSummary
 
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {},
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -766,11 +841,12 @@ private fun LibraryHoldingRow(holding: LibraryHolding) {
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
+                val unknownPlace = stringResource(R.string.library_holding_unknown_place)
                 val place = listOf(holding.libraryName, holding.location)
                     .filter { it.isNotBlank() }
                     .distinct()
                     .joinToString(" · ")
-                    .ifBlank { "馆藏位置未知" }
+                    .ifBlank { unknownPlace }
                 NexioText(
                     text = place,
                     style = NexioTheme.textStyles.body2,
@@ -778,13 +854,16 @@ private fun LibraryHoldingRow(holding: LibraryHolding) {
                     color = NexioTheme.colorScheme.onSurface,
                 )
                 val shelfInfo = listOfNotNull(
-                    holding.callNumber.takeIf { it.isNotBlank() }?.let { "索书号 $it" },
-                    holding.shelfMark.takeIf { it.isNotBlank() }?.let { "架位 $it" },
+                    holding.callNumber.takeIf { it.isNotBlank() }?.let { stringResource(R.string.library_call_number_format, it) },
+                    holding.shelfMark.takeIf { it.isNotBlank() }?.let { stringResource(R.string.library_holding_shelf_format, it) },
                 ).joinToString(" · ")
                 if (shelfInfo.isNotBlank()) {
                     NexioText(
                         text = shelfInfo,
-                        fontSize = 12.sp,
+                        style = TextStyle(
+                            fontSize = 12.sp,
+                            fontFeatureSettings = TabularNumberFontFeature,
+                        ),
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }

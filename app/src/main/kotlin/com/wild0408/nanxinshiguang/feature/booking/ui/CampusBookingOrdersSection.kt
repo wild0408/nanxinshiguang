@@ -17,6 +17,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -25,6 +27,8 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.wild0408.nanxinshiguang.feature.booking.data.BookingMineItem
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSkeletonListCard
+import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 
 // ---------------------------------------------------------------------------
@@ -40,6 +44,7 @@ internal fun PendingBookingQuickBanner(
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .semantics(mergeDescendants = true) {}
             .pressSpringClickable(pressedScale = 0.98f, onClick = onOpenDetail),
     ) {
         Row(
@@ -66,7 +71,9 @@ internal fun PendingBookingQuickBanner(
                         append(item.eventName)
                         if (extraCount > 0) append(" 等 ${extraCount + 1} 条")
                     },
-                    style = NexioTheme.textStyles.body2,
+                    style = NexioTheme.textStyles.body2.copy(
+                        fontFeatureSettings = TabularNumberFontFeature,
+                    ),
                     fontWeight = FontWeight.SemiBold,
                     color = NexioTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -78,7 +85,10 @@ internal fun PendingBookingQuickBanner(
                 if (info.isNotBlank()) {
                     NexioText(
                         text = info,
-                        fontSize = 12.sp,
+                        style = TextStyle(
+                            fontSize = 12.sp,
+                            fontFeatureSettings = TabularNumberFontFeature,
+                        ),
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -122,10 +132,7 @@ internal fun LazyListScope.myBookingsItems(
 
     if (uiState.myBookingsLoading && !uiState.myBookingsLoaded) {
         item(key = "my_bookings_loading") {
-            StatusInfoCard(
-                title = "正在加载我的预约…",
-                subtitle = "正在同步预约记录与签到状态",
-            )
+            NexioSkeletonListCard(rows = 4)
         }
         return
     }
@@ -180,6 +187,7 @@ private fun MyBookingCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .semantics(mergeDescendants = true) {}
             .pressSpringClickable(pressedScale = 0.98f, onClick = onClick),
     ) {
         Column(
@@ -220,7 +228,9 @@ private fun MyBookingCard(
             if (item.displayTimeSummary.isNotBlank()) {
                 NexioText(
                     text = item.displayTimeSummary,
-                    style = NexioTheme.textStyles.body2,
+                    style = NexioTheme.textStyles.body2.copy(
+                        fontFeatureSettings = TabularNumberFontFeature,
+                    ),
                     fontWeight = FontWeight.Medium,
                     color = NexioTheme.colorScheme.onSurface,
                 )
@@ -236,7 +246,10 @@ private fun MyBookingCard(
                         item.displayResourceSummary.takeIf { it.isNotBlank() },
                         item.bookCode.takeIf { it.isNotBlank() }?.let { "码 $it" },
                     ).joinToString(" · "),
-                    fontSize = 12.sp,
+                    style = TextStyle(
+                        fontSize = 12.sp,
+                        fontFeatureSettings = TabularNumberFontFeature,
+                    ),
                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

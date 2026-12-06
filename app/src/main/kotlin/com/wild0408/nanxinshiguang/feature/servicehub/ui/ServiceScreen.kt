@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,12 +40,15 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.backdrops.LayerBackdrop
 import com.wild0408.nanxinshiguang.core.navigation.Destination
+import com.wild0408.nanxinshiguang.core.navigation.LocalTabReselectFlow
 import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.feature.exam.data.ExamRecord
 import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniAuthState
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
+import com.wild0408.nanxinshiguang.core.ui.components.AdaptiveContentContainer
 import com.wild0408.nanxinshiguang.core.ui.components.MainTabScaffold
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
+import com.wild0408.nanxinshiguang.core.ui.components.rememberAdaptiveWindowMetrics
 import com.wild0408.nanxinshiguang.feature.portal.ui.PortalQrScanBottomSheet
 import com.wild0408.nanxinshiguang.feature.portal.ui.PortalAccountViewModel
 import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinViewModel
@@ -114,44 +118,45 @@ fun ServiceScreen(
 
     val puLoggedIn = puAuthState is PocketUniAuthState.LoggedIn
 
-    val gradeSubtitle = remember(academicSummary) {
+    val gradeDefaultSubtitle = stringResource(R.string.service_grade_default_subtitle)
+    val gradeSubtitle = run {
         val s = academicSummary
         if (s != null) {
             val parts = buildList {
-                s.gpa.trim().takeIf { it.isNotBlank() }?.let { add("GPA $it") }
-                s.earnedCredits.trim().takeIf { it.isNotBlank() }?.let { add("已修 $it 学分") }
+                s.gpa.trim().takeIf { it.isNotBlank() }?.let { add(stringResource(R.string.service_gpa_format, it)) }
+                s.earnedCredits.trim().takeIf { it.isNotBlank() }?.let { add(stringResource(R.string.service_earned_credits_format, it)) }
             }
-            if (parts.isNotEmpty()) parts.joinToString(" · ") else "成绩、均绩、劳动分与创新学分"
+            if (parts.isNotEmpty()) parts.joinToString(" · ") else gradeDefaultSubtitle
         } else {
-            "成绩、均绩、劳动分与创新学分"
+            gradeDefaultSubtitle
         }
     }
 
-    val examSubtitle = remember(upcomingExam) {
-        upcomingExam?.let { "${it.record.courseName} · ${it.record.location.ifBlank { it.record.date }}" }
-            ?: "排考时间地点与考前倒计时"
-    }
-    val examBadge = remember(upcomingExam) {
-        upcomingExam?.let {
-            when (it.daysUntil) {
-                0 -> "今天"
-                1 -> "明天"
-                else -> "${it.daysUntil}天后"
-            }
+    val examSubtitle = upcomingExam?.let { "${it.record.courseName} · ${it.record.location.ifBlank { it.record.date }}" }
+        ?: stringResource(R.string.service_exam_default_subtitle)
+    val examBadge = upcomingExam?.let {
+        when (it.daysUntil) {
+            0 -> stringResource(R.string.service_day_today)
+            1 -> stringResource(R.string.service_day_tomorrow)
+            else -> stringResource(R.string.service_days_later_compact, it.daysUntil)
         }
     }
 
     val puBadge = when {
         puLoggedIn && puCreditSummary != null ->
-            "${String.format(Locale.US, "%.1f", puCreditSummary.totalCredit)}分"
-        puLoggedIn -> "已登录"
+            stringResource(R.string.service_pu_credit_badge, String.format(Locale.US, "%.1f", puCreditSummary.totalCredit))
+        puLoggedIn -> stringResource(R.string.service_pu_logged_in)
         else -> null
     }
     val puSubtitle = when {
         puLoggedIn && puCreditSummary != null ->
-            "活动 ${String.format(Locale.US, "%.1f", puCreditSummary.activityCredit)} · 成果 ${String.format(Locale.US, "%.1f", puCreditSummary.applyCredit)}"
-        puLoggedIn -> "二课学分明细与校园活动"
-        else -> "二课学分查询与活动报名"
+            stringResource(
+                R.string.service_pu_credit_subtitle,
+                String.format(Locale.US, "%.1f", puCreditSummary.activityCredit),
+                String.format(Locale.US, "%.1f", puCreditSummary.applyCredit),
+            )
+        puLoggedIn -> stringResource(R.string.service_pu_logged_in_subtitle)
+        else -> stringResource(R.string.service_pu_default_subtitle)
     }
 
     val academicItems = listOf(
@@ -163,7 +168,7 @@ fun ServiceScreen(
             destination = Destination.GradeCenter,
         ),
         CompactServiceItem(
-            title = "考试安排",
+            title = stringResource(R.string.service_exam_title),
             subtitle = examSubtitle,
             iconRes = R.drawable.calendar_today_24px,
             accent = ExamViolet,
@@ -172,14 +177,14 @@ fun ServiceScreen(
             badgeColor = if (upcomingExam != null && upcomingExam.daysUntil <= 3) AlertRed else ExamViolet,
         ),
         CompactServiceItem(
-            title = "空教室查询",
-            subtitle = "按教学楼与节次查空闲教室",
+            title = stringResource(R.string.service_free_classroom_title),
+            subtitle = stringResource(R.string.service_free_classroom_subtitle),
             iconRes = R.drawable.class_24px,
             accent = RoomTeal,
             destination = Destination.FreeClassroom,
         ),
         CompactServiceItem(
-            title = "PU 第二课堂",
+            title = stringResource(R.string.service_pocket_uni_title),
             subtitle = puSubtitle,
             iconRes = R.drawable.favorite_24px,
             accent = PocketUniRose,
@@ -191,33 +196,33 @@ fun ServiceScreen(
 
     val campusLifeItems = listOf(
         CompactServiceItem(
-            title = "校园地图",
-            subtitle = "校本部导览与步行路线",
+            title = stringResource(R.string.service_campus_map_title),
+            subtitle = stringResource(R.string.service_campus_map_subtitle),
             iconRes = R.drawable.map_24px,
             accent = BoundGreen,
-            destination = Destination.CampusMap,
-            badgeText = "校本部",
+            destination = Destination.CampusMap(),
+            badgeText = stringResource(R.string.service_campus_map_badge),
             badgeColor = BoundGreen,
         ),
         CompactServiceItem(
             title = stringResource(R.string.title_bus_map),
-            subtitle = "校内班车位置与站点动态",
+            subtitle = stringResource(R.string.service_bus_subtitle),
             iconRes = R.drawable.directions_bus_24px,
             accent = BusBlue,
             destination = Destination.BusMap,
         ),
         CompactServiceItem(
-            title = "场馆预约",
-            subtitle = "球类场地与功能室在线直约",
+            title = stringResource(R.string.service_booking_title),
+            subtitle = stringResource(R.string.service_booking_subtitle),
             iconRes = R.drawable.event_available_24px,
             accent = BookingOrange,
             destination = Destination.CampusBooking,
-            badgeText = "签到码",
+            badgeText = stringResource(R.string.service_booking_badge),
             badgeColor = BookingOrange,
         ),
         CompactServiceItem(
-            title = "图书馆",
-            subtitle = "馆藏图书检索与当前借阅",
+            title = stringResource(R.string.service_library_title),
+            subtitle = stringResource(R.string.service_library_subtitle),
             iconRes = R.drawable.local_library_24px,
             accent = LibraryEmerald,
             destination = Destination.Library,
@@ -225,44 +230,43 @@ fun ServiceScreen(
     )
 
     val portalBound = portalState is PortalBindingState.Bound
-    val serviceAlerts = buildList {
-        if (cardSummary?.isLost == true) {
-            add(ServiceAlert(
-                title = "校园卡已挂失",
-                summary = "查看卡片状态与后续处理",
-                actionLabel = "查看",
-                iconRes = R.drawable.credit_card_24px,
-                color = AlertRed,
-                destination = Destination.CampusCard,
-            ))
+    val cardLostAlert = if (cardSummary?.isLost == true) {
+        ServiceAlert(
+            title = stringResource(R.string.service_alert_card_lost_title),
+            summary = stringResource(R.string.service_alert_card_lost_summary),
+            actionLabel = stringResource(R.string.service_alert_action_view),
+            iconRes = R.drawable.credit_card_24px,
+            color = AlertRed,
+            destination = Destination.CampusCard,
+        )
+    } else null
+    val elecLowAlert = electricityConfig?.cachedBalance?.takeIf { it < 15.0 }?.let { balance ->
+        ServiceAlert(
+            title = stringResource(R.string.service_alert_elec_low_title, String.format(Locale.US, "%.1f", balance)),
+            summary = stringResource(R.string.service_alert_elec_low_summary),
+            actionLabel = stringResource(R.string.service_alert_action_recharge),
+            iconRes = R.drawable.electricity_24px,
+            color = WarmAmber,
+            destination = Destination.ElectricityCenter,
+        )
+    }
+    val examAlert = upcomingExam?.takeIf { it.daysUntil <= 7 }?.let { exam ->
+        val whenText = when (exam.daysUntil) {
+            0 -> stringResource(R.string.service_day_today)
+            1 -> stringResource(R.string.service_day_tomorrow)
+            else -> stringResource(R.string.service_days_later_spaced, exam.daysUntil)
         }
-        electricityConfig?.cachedBalance?.takeIf { it < 15.0 }?.let { balance ->
-            add(ServiceAlert(
-                title = "宿舍电费偏低 · ${String.format(Locale.US, "%.1f", balance)} 度",
-                summary = "及时充值，避免影响用电",
-                actionLabel = "充值",
-                iconRes = R.drawable.electricity_24px,
-                color = WarmAmber,
-                destination = Destination.ElectricityCenter,
-            ))
-        }
-        upcomingExam?.takeIf { it.daysUntil <= 7 }?.let { exam ->
-            val whenText = when (exam.daysUntil) {
-                0 -> "今天"
-                1 -> "明天"
-                else -> "${exam.daysUntil} 天后"
-            }
-            add(ServiceAlert(
-                title = whenText + "考试 · " + exam.record.courseName,
-                summary = listOf(exam.record.date, exam.record.startTime, exam.record.location)
-                    .filter(String::isNotBlank).joinToString(" · "),
-                actionLabel = "查看",
-                iconRes = R.drawable.calendar_today_24px,
-                color = if (exam.daysUntil <= 3) AlertRed else ExamViolet,
-                destination = Destination.ExamSchedule,
-            ))
-        }
-    }.take(2)
+        ServiceAlert(
+            title = stringResource(R.string.service_alert_exam_title, whenText, exam.record.courseName),
+            summary = listOf(exam.record.date, exam.record.startTime, exam.record.location)
+                .filter(String::isNotBlank).joinToString(" · "),
+            actionLabel = stringResource(R.string.service_alert_action_view),
+            iconRes = R.drawable.calendar_today_24px,
+            color = if (exam.daysUntil <= 3) AlertRed else ExamViolet,
+            destination = Destination.ExamSchedule,
+        )
+    }
+    val serviceAlerts = listOfNotNull(cardLostAlert, elecLowAlert, examAlert).take(2)
 
     Box(modifier = Modifier.fillMaxSize()) {
         MainTabScaffold(
@@ -274,7 +278,7 @@ fun ServiceScreen(
                         onClick = { showQrScanSheet = true },
                         backdrop = backdrop,
                         icon = ImageVector.vectorResource(R.drawable.qr_code_scanner_24px),
-                        contentDescription = "扫码登录电脑端",
+                        contentDescription = stringResource(R.string.service_qr_scan_a11y),
                         backdropAlpha = backdropAlpha,
                         shadowAlpha = shadowAlpha,
                     )
@@ -283,128 +287,144 @@ fun ServiceScreen(
                 null
             },
         ) { contentPadding, scrollBehavior, _ ->
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .overScrollVertical()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = contentPadding.calculateTopPadding() + 6.dp,
-                    bottom = contentPadding.calculateBottomPadding(),
-                ),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                // 1. 统一门户身份条（紧凑护照风格 + 网络链路态胶囊）
-                item(key = "portal_passport_strip") {
-                    PortalPassportCard(
-                        portalState = portalState,
-                        profile = profile,
-                        networkState = networkState,
-                        networkProbing = networkProbing,
-                        vpnState = vpnState,
-                        onOpenPortalAccount = { onNavigate(Destination.PortalAccount) },
-                        onRefreshNetworkProbe = { overviewViewModel.refreshNetworkProbe(force = true) },
-                    )
+            val windowMetrics = rememberAdaptiveWindowMetrics()
+            val listState = rememberLazyListState()
+            val tabReselectFlow = LocalTabReselectFlow.current
+            LaunchedEffect(tabReselectFlow, scrollBehavior, listState) {
+                tabReselectFlow.collect { tab ->
+                    if (tab == Destination.Service) {
+                        scrollBehavior.state.heightOffset = 0f
+                        listState.animateScrollToItem(0)
+                    }
                 }
+            }
+            AdaptiveContentContainer(metrics = windowMetrics) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .overScrollVertical()
+                        .nestedScroll(scrollBehavior.nestedScrollConnection),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = contentPadding.calculateTopPadding() + 6.dp,
+                        bottom = contentPadding.calculateBottomPadding(),
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    // 1. 统一门户身份条（紧凑护照风格 + 网络链路态胶囊）
+                    item(key = "portal_passport_strip") {
+                        PortalPassportCard(
+                            portalState = portalState,
+                            profile = profile,
+                            networkState = networkState,
+                            networkProbing = networkProbing,
+                            vpnState = vpnState,
+                            onOpenPortalAccount = { onNavigate(Destination.PortalAccount) },
+                            onRefreshNetworkProbe = { overviewViewModel.refreshNetworkProbe(force = true) },
+                        )
+                    }
 
-                // 2. 高频校园资产双栏数据卡（一卡通余额 + 寝室电费，首屏一眼可见）
-                item(key = "campus_assets_row") {
-                    CampusAssetsRow(
-                        portalState = portalState,
-                        cardSummary = cardSummary,
-                        electricityConfig = electricityConfig,
-                        onOpenCampusCard = { onNavigate(Destination.CampusCard) },
-                        onOpenElectricityCenter = { onNavigate(Destination.ElectricityCenter) },
-                    )
-                }
+                    // 2. 高频校园资产双栏数据卡（一卡通余额 + 寝室电费，首屏一眼可见）
+                    item(key = "campus_assets_row") {
+                        CampusAssetsRow(
+                            portalState = portalState,
+                            cardSummary = cardSummary,
+                            electricityConfig = electricityConfig,
+                            onOpenCampusCard = { onNavigate(Destination.CampusCard) },
+                            onOpenElectricityCenter = { onNavigate(Destination.ElectricityCenter) },
+                        )
+                    }
 
-                // 3. 学业与教务（2×2 紧凑卡）
-                item(key = "academic_services_grid") {
-                    SmallTitle(text = "学业与教务")
-                    Spacer(modifier = Modifier.height(6.dp))
-                    CompactServiceGrid(
-                        items = academicItems,
-                        onNavigate = onNavigate,
-                    )
-                }
+                    // 3. 学业与教务（自适应紧凑网格）
+                    item(key = "academic_services_grid") {
+                        SmallTitle(text = stringResource(R.string.service_section_academic))
+                        Spacer(modifier = Modifier.height(6.dp))
+                        CompactServiceGrid(
+                            items = academicItems,
+                            onNavigate = onNavigate,
+                            windowMetrics = windowMetrics,
+                        )
+                    }
 
-                // 4. 校园与出行（2×2 紧凑卡）
-                item(key = "campus_life_grid") {
-                    SmallTitle(text = "校园与出行")
-                    Spacer(modifier = Modifier.height(6.dp))
-                    CompactServiceGrid(
-                        items = campusLifeItems,
-                        onNavigate = onNavigate,
-                    )
-                }
+                    // 4. 校园与出行（自适应紧凑网格）
+                    item(key = "campus_life_grid") {
+                        SmallTitle(text = stringResource(R.string.service_section_campus_life))
+                        Spacer(modifier = Modifier.height(6.dp))
+                        CompactServiceGrid(
+                            items = campusLifeItems,
+                            onNavigate = onNavigate,
+                            windowMetrics = windowMetrics,
+                        )
+                    }
 
-                // 5. 信息公告实时预览（固定 3 条，支持订阅直达）
-                item(key = "campus_bulletin_preview") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
+                    // 5. 信息公告实时预览（固定 3 条，支持订阅直达）
+                    item(key = "campus_bulletin_preview") {
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            SmallTitle(text = "信息公告")
-                            if (bulletinPreview.hasSubscription) {
-                                StatusPill(
-                                    text = "已订阅",
-                                    color = BoundGreen,
-                                    modifier = Modifier.clickable {
-                                        onNavigate(Destination.Bulletin(initialSubscribedTab = true))
-                                    },
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                SmallTitle(text = stringResource(R.string.service_section_bulletin))
+                                if (bulletinPreview.hasSubscription) {
+                                    StatusPill(
+                                        text = stringResource(R.string.service_bulletin_subscribed),
+                                        color = BoundGreen,
+                                        modifier = Modifier.clickable {
+                                            onNavigate(Destination.Bulletin(initialSubscribedTab = true))
+                                        },
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable { onNavigate(Destination.Bulletin()) }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                NexioText(
+                                    text = stringResource(R.string.service_bulletin_all),
+                                    fontSize = 13.sp,
+                                    color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                                )
+                                NexioIcon(
+                                    imageVector = NexioIcons.ChevronForward,
+                                    contentDescription = stringResource(R.string.service_bulletin_view_all_a11y),
+                                    tint = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                                    modifier = Modifier.size(15.dp),
                                 )
                             }
                         }
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .clickable { onNavigate(Destination.Bulletin()) }
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            NexioText(
-                                text = "全部",
-                                fontSize = 13.sp,
-                                color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                            NexioIcon(
-                                imageVector = NexioIcons.ChevronForward,
-                                contentDescription = "查看全部公告",
-                                tint = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                                modifier = Modifier.size(15.dp),
-                            )
-                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        BulletinPreviewCard(
+                            items = bulletinPreview.items.take(3),
+                            readIds = bulletinPreview.readIds,
+                            isLoading = bulletinPreview.isLoading,
+                            errorMessage = bulletinPreview.errorMessage,
+                            onRetry = bulletinViewModel::refreshPreview,
+                            onItemClick = { item ->
+                                bulletinViewModel.markRead(item.id)
+                                onNavigate(
+                                    Destination.BulletinDetail(
+                                        id = item.id,
+                                        title = item.title,
+                                        url = item.url,
+                                        publisher = item.publisher,
+                                        publishDate = item.publishDate,
+                                        categoryLabel = item.categoryLabel,
+                                    ),
+                                )
+                            },
+                            onOpenAll = { onNavigate(Destination.Bulletin()) },
+                        )
                     }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    BulletinPreviewCard(
-                        items = bulletinPreview.items.take(3),
-                        readIds = bulletinPreview.readIds,
-                        isLoading = bulletinPreview.isLoading,
-                        errorMessage = bulletinPreview.errorMessage,
-                        onRetry = bulletinViewModel::refreshPreview,
-                        onItemClick = { item ->
-                            bulletinViewModel.markRead(item.id)
-                            onNavigate(
-                                Destination.BulletinDetail(
-                                    id = item.id,
-                                    title = item.title,
-                                    url = item.url,
-                                    publisher = item.publisher,
-                                    publishDate = item.publishDate,
-                                    categoryLabel = item.categoryLabel,
-                                ),
-                            )
-                        },
-                        onOpenAll = { onNavigate(Destination.Bulletin()) },
-                    )
                 }
             }
         }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -31,6 +32,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -52,7 +54,10 @@ import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniCreditSummary
 import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniMyActivityType
 import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniUserProfile
 import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
+import com.wild0408.nanxinshiguang.core.ui.components.NexioPullRefreshBox
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSkeletonListCard
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
+import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import org.koin.compose.viewmodel.koinViewModel
 import java.util.Locale
 
@@ -180,19 +185,29 @@ private fun PocketUniDashboardContent(
     viewModel: PocketUniViewModel,
     onOpenAccountSheet: () -> Unit,
 ) {
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .overScrollVertical()
-            .nestedScroll(scrollBehavior.nestedScrollConnection),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = paddingValues.calculateTopPadding() + 8.dp,
-            bottom = paddingValues.calculateBottomPadding() + 28.dp,
-        ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    val isRefreshing = when (uiState.activeTab) {
+        PocketUniTab.CREDIT -> uiState.refreshingOverview || uiState.creditDetailLoading
+        PocketUniTab.ACTIVITIES -> uiState.activitiesLoading
+        PocketUniTab.MY_ACTIVITIES -> uiState.myActivitiesLoading
+    }
+    NexioPullRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = viewModel::refreshCurrentTab,
+        indicatorTopPadding = paddingValues.calculateTopPadding(),
     ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .overScrollVertical()
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = paddingValues.calculateTopPadding() + 8.dp,
+                bottom = paddingValues.calculateBottomPadding() + 28.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
         item(key = "pu_tab_switcher") {
             PocketUniSegmentedCardSwitcher(
                 items = PocketUniTab.entries,
@@ -258,9 +273,11 @@ private fun PocketUniDashboardContent(
                 if (uiState.creditSubTab == PocketUniCreditSubTab.ACTIVITY) {
                     if (uiState.activityCreditRecords.isEmpty()) {
                         item(key = "pu_credit_act_empty") {
-                            PocketUniEmptyStateCard(
-                                text = if (uiState.creditDetailLoading) "正在加载活动学分明细…" else "暂无活动学分记录",
-                            )
+                            if (uiState.creditDetailLoading) {
+                                NexioSkeletonListCard(rows = 4)
+                            } else {
+                                PocketUniEmptyStateCard(text = "暂无活动学分记录")
+                            }
                         }
                     } else {
                         items(
@@ -281,9 +298,11 @@ private fun PocketUniDashboardContent(
                 } else {
                     if (uiState.applyCreditRecords.isEmpty()) {
                         item(key = "pu_credit_apply_empty") {
-                            PocketUniEmptyStateCard(
-                                text = if (uiState.creditDetailLoading) "正在加载成果认定明细…" else "暂无成果认定记录",
-                            )
+                            if (uiState.creditDetailLoading) {
+                                NexioSkeletonListCard(rows = 4)
+                            } else {
+                                PocketUniEmptyStateCard(text = "暂无成果认定记录")
+                            }
                         }
                     } else {
                         items(
@@ -358,9 +377,11 @@ private fun PocketUniDashboardContent(
 
                 if (uiState.activities.isEmpty()) {
                     item(key = "pu_act_empty") {
-                        PocketUniEmptyStateCard(
-                            text = if (uiState.activitiesLoading) "正在加载校园活动…" else "暂无符合条件的校园活动",
-                        )
+                        if (uiState.activitiesLoading) {
+                            NexioSkeletonListCard(rows = 4)
+                        } else {
+                            PocketUniEmptyStateCard(text = "暂无符合条件的校园活动")
+                        }
                     }
                 } else {
                     if (uiState.activitiesTotal > 0) {
@@ -410,13 +431,11 @@ private fun PocketUniDashboardContent(
 
                 if (uiState.myActivities.isEmpty()) {
                     item(key = "pu_my_empty") {
-                        PocketUniEmptyStateCard(
-                            text = if (uiState.myActivitiesLoading) {
-                                "正在加载我的活动…"
-                            } else {
-                                "暂无「${uiState.myActivityType.label}」活动"
-                            },
-                        )
+                        if (uiState.myActivitiesLoading) {
+                            NexioSkeletonListCard(rows = 4)
+                        } else {
+                            PocketUniEmptyStateCard(text = "暂无「${uiState.myActivityType.label}」活动")
+                        }
                     }
                 } else {
                     if (uiState.myActivitiesTotal > 0) {
@@ -445,6 +464,7 @@ private fun PocketUniDashboardContent(
                 }
             }
         }
+    }
     }
 }
 
@@ -475,6 +495,7 @@ internal fun <T> PocketUniSegmentedCardSwitcher(
                 Box(
                     modifier = Modifier
                         .weight(1f)
+                        .heightIn(min = 40.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(bg)
                         .clickable { onSelect(item) }
@@ -504,15 +525,20 @@ internal fun PocketUniFilterPill(
     val fg = if (selected) NexioTheme.colorScheme.onPrimary else NexioTheme.colorScheme.onSurfaceVariantSummary
     Box(
         modifier = Modifier
+            .heightIn(min = 32.dp)
             .clip(RoundedCornerShape(999.dp))
             .background(bg)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
     ) {
         NexioText(
             text = label,
-            fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            style = TextStyle(
+                fontSize = 12.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                fontFeatureSettings = TabularNumberFontFeature,
+            ),
             color = fg,
         )
     }
@@ -532,7 +558,9 @@ internal fun PocketUniDetailRow(label: String, value: String) {
         )
         NexioText(
             text = value,
-            style = NexioTheme.textStyles.footnote1,
+            style = NexioTheme.textStyles.footnote1.copy(
+                fontFeatureSettings = TabularNumberFontFeature,
+            ),
             color = NexioTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )

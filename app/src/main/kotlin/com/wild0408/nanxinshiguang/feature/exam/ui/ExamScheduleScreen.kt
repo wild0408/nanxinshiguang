@@ -22,6 +22,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -35,11 +39,15 @@ import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.core.navigation.Destination
 import com.wild0408.nanxinshiguang.feature.exam.data.ExamRecord
 import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleStatus
 import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
+import com.wild0408.nanxinshiguang.core.ui.components.NexioPullRefreshBox
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSkeletonListCard
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
+import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -73,32 +81,38 @@ fun ExamScheduleScreen(
     }
 
     DocumentPageScaffold(
-        title = "考试安排",
+        title = stringResource(R.string.exam_title),
         onBack = onBack,
         endAction = { backdropAlpha, shadowAlpha, backdrop ->
             IconButton(
                 onClick = { if (!state.loading) viewModel.refresh() },
                 backdrop = backdrop,
                 icon = NexioIcons.Refresh,
-                contentDescription = "刷新考试安排",
+                contentDescription = stringResource(R.string.exam_refresh_a11y),
                 backdropAlpha = backdropAlpha,
                 shadowAlpha = shadowAlpha,
             )
         },
     ) { paddingValues, scrollBehavior, _ ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .overScrollVertical()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = paddingValues.calculateTopPadding() + 8.dp,
-                bottom = paddingValues.calculateBottomPadding() + 28.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        NexioPullRefreshBox(
+            isRefreshing = state.loading,
+            onRefresh = { if (!state.loading) viewModel.refresh() },
+            indicatorTopPadding = paddingValues.calculateTopPadding(),
+            modifier = Modifier.fillMaxSize(),
         ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .overScrollVertical()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = paddingValues.calculateTopPadding() + 8.dp,
+                    bottom = paddingValues.calculateBottomPadding() + 28.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
             if (!state.error.isNullOrBlank()) {
                 item(key = "error_banner") {
                     Card(modifier = Modifier.fillMaxWidth()) {
@@ -132,18 +146,18 @@ fun ExamScheduleScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 NexioText(
-                                    text = "尚未绑定统一门户",
+                                    text = stringResource(R.string.exam_unbound_title),
                                     style = NexioTheme.textStyles.title4,
                                     fontWeight = FontWeight.SemiBold,
                                     color = NexioTheme.colorScheme.onSurface,
                                 )
                                 NexioText(
-                                    text = "绑定一次统一门户后即可查询教务考试安排与考前倒计时",
+                                    text = stringResource(R.string.exam_unbound_desc),
                                     style = NexioTheme.textStyles.footnote1,
                                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                                 )
                                 NexioTextButton(
-                                    text = "前往绑定",
+                                    text = stringResource(R.string.exam_unbound_action),
                                     primary = true,
                                     onClick = { onNavigate(Destination.PortalAccount) },
                                     modifier = Modifier.fillMaxWidth(),
@@ -154,21 +168,8 @@ fun ExamScheduleScreen(
                 }
 
                 state.loading && state.snapshot == null -> {
-                    item(key = "loading") {
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 36.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                NexioText(
-                                    text = "正在从教务同步考试安排...",
-                                    style = NexioTheme.textStyles.body2,
-                                    color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                                )
-                            }
-                        }
+                    item(key = "loading_skeleton") {
+                        NexioSkeletonListCard(rows = 4)
                     }
                 }
 
@@ -183,14 +184,18 @@ fun ExamScheduleScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 NexioText(
-                                    text = "当前学期暂无已发布的考试安排",
+                                    text = stringResource(R.string.exam_empty_title),
                                     style = NexioTheme.textStyles.body1,
                                     fontWeight = FontWeight.Medium,
                                     color = NexioTheme.colorScheme.onSurface,
                                 )
                                 val sem = state.snapshot?.semesterName.orEmpty()
                                 NexioText(
-                                    text = if (sem.isNotBlank()) "$sem · 教务发布排考后点右上角即可刷新" else "教务发布排考后点右上角刷新同步",
+                                    text = if (sem.isNotBlank()) {
+                                        stringResource(R.string.exam_empty_desc_with_sem, sem)
+                                    } else {
+                                        stringResource(R.string.exam_empty_desc_default)
+                                    },
                                     style = NexioTheme.textStyles.footnote1,
                                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                                 )
@@ -215,7 +220,7 @@ fun ExamScheduleScreen(
 
                     if (upcoming.isNotEmpty()) {
                         item(key = "upcoming_title") {
-                            SmallTitle(text = "即将考试（${upcoming.size} 门）")
+                            SmallTitle(text = stringResource(R.string.exam_section_upcoming, upcoming.size))
                         }
                         items(upcoming, key = { "up_${it.first.id}" }) { (exam, daysLeft) ->
                             ExamItemCard(exam = exam, daysLeft = daysLeft, finished = false)
@@ -224,13 +229,14 @@ fun ExamScheduleScreen(
 
                     if (finished.isNotEmpty()) {
                         item(key = "finished_title") {
-                            SmallTitle(text = "已结束（${finished.size} 门）")
+                            SmallTitle(text = stringResource(R.string.exam_section_finished, finished.size))
                         }
                         items(finished, key = { "done_${it.first.id}" }) { (exam, daysLeft) ->
                             ExamItemCard(exam = exam, daysLeft = daysLeft, finished = true)
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -245,12 +251,16 @@ private fun NextExamHeroCard(
 ) {
     val primary = NexioTheme.colorScheme.primary
     val countdownText = when (daysLeft) {
-        0 -> "今天"
-        1 -> "明天"
-        else -> "$daysLeft 天"
+        0 -> stringResource(R.string.service_day_today)
+        1 -> stringResource(R.string.service_day_tomorrow)
+        else -> stringResource(R.string.exam_days_left_format, daysLeft)
     }
 
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {},
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -269,15 +279,21 @@ private fun NextExamHeroCard(
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {
                     NexioText(
-                        text = "下一场考试",
+                        text = stringResource(R.string.exam_next_badge),
                         style = NexioTheme.textStyles.footnote2,
                         fontWeight = FontWeight.SemiBold,
                         color = primary,
                     )
                 }
                 NexioText(
-                    text = if (semesterName.isNotBlank()) "$semesterName · 待考 $remainingCount 门" else "待考 $remainingCount 门",
-                    style = NexioTheme.textStyles.footnote1,
+                    text = if (semesterName.isNotBlank()) {
+                        stringResource(R.string.exam_remaining_with_sem, semesterName, remainingCount)
+                    } else {
+                        stringResource(R.string.exam_remaining_only, remainingCount)
+                    },
+                    style = NexioTheme.textStyles.footnote1.copy(
+                        fontFeatureSettings = TabularNumberFontFeature,
+                    ),
                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
@@ -301,7 +317,9 @@ private fun NextExamHeroCard(
                     )
                     NexioText(
                         text = "${formatExamDateLine(exam.date)} ${exam.startTime}-${exam.endTime}",
-                        style = NexioTheme.textStyles.body2,
+                        style = NexioTheme.textStyles.body2.copy(
+                            fontFeatureSettings = TabularNumberFontFeature,
+                        ),
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                     )
                     if (exam.location.isNotBlank()) {
@@ -315,14 +333,17 @@ private fun NextExamHeroCard(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(horizontalAlignment = Alignment.End) {
                     NexioText(
-                        text = if (daysLeft <= 1) "倒计时" else "还有",
+                        text = if (daysLeft <= 1) stringResource(R.string.exam_countdown_label) else stringResource(R.string.exam_countdown_in),
                         style = NexioTheme.textStyles.footnote2,
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                     )
                     NexioText(
                         text = countdownText,
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.Bold,
+                        style = TextStyle(
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = TabularNumberFontFeature,
+                        ),
                         color = primary,
                     )
                 }
@@ -339,13 +360,17 @@ private fun ExamItemCard(
 ) {
     val primary = NexioTheme.colorScheme.primary
     val badgeText = when {
-        finished -> "已结束"
-        daysLeft == 0 -> "今天"
-        daysLeft == 1 -> "明天"
-        else -> "${daysLeft}天后"
+        finished -> stringResource(R.string.exam_status_finished)
+        daysLeft == 0 -> stringResource(R.string.service_day_today)
+        daysLeft == 1 -> stringResource(R.string.service_day_tomorrow)
+        else -> stringResource(R.string.service_days_later_compact, daysLeft)
     }
 
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {},
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -379,7 +404,9 @@ private fun ExamItemCard(
                 NexioText(
                     text = "${formatExamDateLine(exam.date)} ${exam.startTime}-${exam.endTime}" +
                         if (exam.location.isNotBlank()) " · ${exam.location}" else "",
-                    style = NexioTheme.textStyles.footnote1,
+                    style = NexioTheme.textStyles.footnote1.copy(
+                        fontFeatureSettings = TabularNumberFontFeature,
+                    ),
                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -406,7 +433,9 @@ private fun ExamItemCard(
             ) {
                 NexioText(
                     text = badgeText,
-                    style = NexioTheme.textStyles.footnote2,
+                    style = NexioTheme.textStyles.footnote2.copy(
+                        fontFeatureSettings = TabularNumberFontFeature,
+                    ),
                     fontWeight = FontWeight.SemiBold,
                     color = if (finished) NexioTheme.colorScheme.onSurfaceVariantSummary else primary,
                 )
@@ -415,16 +444,20 @@ private fun ExamItemCard(
     }
 }
 
+@Composable
 private fun formatExamDateLine(dateStr: String): String {
     val d = runCatching { LocalDate.parse(dateStr) }.getOrNull() ?: return dateStr
-    val wd = when (d.dayOfWeek) {
-        DayOfWeek.MONDAY -> "周一"
-        DayOfWeek.TUESDAY -> "周二"
-        DayOfWeek.WEDNESDAY -> "周三"
-        DayOfWeek.THURSDAY -> "周四"
-        DayOfWeek.FRIDAY -> "周五"
-        DayOfWeek.SATURDAY -> "周六"
-        DayOfWeek.SUNDAY -> "周日"
+    val weekDays = stringArrayResource(R.array.week_days_names)
+    val wdIdx = when (d.dayOfWeek) {
+        DayOfWeek.MONDAY -> 0
+        DayOfWeek.TUESDAY -> 1
+        DayOfWeek.WEDNESDAY -> 2
+        DayOfWeek.THURSDAY -> 3
+        DayOfWeek.FRIDAY -> 4
+        DayOfWeek.SATURDAY -> 5
+        DayOfWeek.SUNDAY -> 6
     }
-    return "${d.month.number}月${d.day}日 $wd"
+    val wd = weekDays.getOrElse(wdIdx) { "" }
+    val monthDay = stringResource(R.string.date_format_month_day, d.month.number, d.day)
+    return "$monthDay $wd".trim()
 }

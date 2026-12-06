@@ -92,6 +92,7 @@ class AppSettingsRepository(
             prefs[AppSettingsModel.KEY_COMPAT_WEARABLE_SYNC] = newSettings.compatWearableSync
             prefs[AppSettingsModel.KEY_HIGH_PRIORITY_ALARM_ENABLED] = newSettings.highPriorityAlarmEnabled
             prefs[AppSettingsModel.KEY_SHOW_NON_CURRENT_WEEK_COURSES] = newSettings.showNonCurrentWeekCourses
+            prefs[AppSettingsModel.KEY_SHOW_EXAMS_IN_SCHEDULE] = newSettings.showExamsInSchedule
             prefs[AppSettingsModel.KEY_START_SCREEN] = newSettings.startScreen.value
             prefs[AppSettingsModel.KEY_THEME_MODE] = newSettings.themeMode.value
             prefs[AppSettingsModel.KEY_USE_DYNAMIC_COLOR] = newSettings.useDynamicColor
@@ -127,6 +128,13 @@ class AppSettingsRepository(
     suspend fun setReminderEnabled(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[AppSettingsModel.KEY_REMINDER_ENABLED] = enabled
+        }
+    }
+
+    /** 原子更新是否在课表、小组件及提醒中显示已同步的考试安排。 */
+    suspend fun setShowExamsInSchedule(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[AppSettingsModel.KEY_SHOW_EXAMS_IN_SCHEDULE] = enabled
         }
     }
 

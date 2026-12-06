@@ -46,7 +46,12 @@ sealed interface Destination {
     @Serializable data object ElectricityCenter : Destination
     @Serializable data object CampusCard : Destination
     @Serializable data object BusMap : Destination
-    @Serializable data object CampusMap : Destination
+    @Serializable
+    data class CampusMap(
+        val initialQuery: String? = null,
+    ) : Destination {
+        override val routeId: String get() = "CampusMap:${initialQuery.orEmpty()}"
+    }
     @Serializable data object CampusBooking : Destination
     @Serializable data object PocketUni : Destination
     @Serializable data object PortalAccount : Destination

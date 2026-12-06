@@ -94,7 +94,11 @@ internal fun SecondaryScreenHost(
         Destination.ElectricityCenter -> ElectricityCenterScreen(onBack)
         Destination.CampusCard -> CampusCardScreen(onNavigate = onNavigate, onBack = onBack)
         Destination.BusMap -> BusMapScreen(onBack)
-        Destination.CampusMap -> CampusMapScreen(onNavigate = onNavigate, onBack = onBack)
+        is Destination.CampusMap -> CampusMapScreen(
+            onNavigate = onNavigate,
+            onBack = onBack,
+            initialQuery = destination.initialQuery,
+        )
         Destination.CampusBooking -> CampusBookingScreen(onNavigate = onNavigate, onBack = onBack)
         Destination.PocketUni -> PocketUniScreen(onBack = onBack)
         Destination.PortalAccount -> PortalAccountScreen(onNavigate, onBack)

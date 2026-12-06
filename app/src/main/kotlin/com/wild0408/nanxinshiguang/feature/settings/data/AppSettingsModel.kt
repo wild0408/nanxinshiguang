@@ -99,6 +99,8 @@ data class AppSettingsModel(
     /** 高优先级准时提醒（使用 AlarmClock 调度，突破国产 ROM 深度休眠对齐延迟） */
     val highPriorityAlarmEnabled: Boolean = false,
     val showNonCurrentWeekCourses: Boolean = false,
+    /** 是否在周课表、今日课表、桌面小组件及提醒中显示已同步的考试安排 */
+    val showExamsInSchedule: Boolean = false,
     val startScreen: StartScreen = StartScreen.COURSE_SCHEDULE,
     val themeMode: AppThemeMode = AppThemeMode.FOLLOW_SYSTEM,
     val useDynamicColor: Boolean = false,
@@ -146,6 +148,7 @@ data class AppSettingsModel(
         val KEY_COMPAT_WEARABLE_SYNC = booleanPreferencesKey("compat_wearable_sync")
         val KEY_HIGH_PRIORITY_ALARM_ENABLED = booleanPreferencesKey("high_priority_alarm_enabled")
         val KEY_SHOW_NON_CURRENT_WEEK_COURSES = booleanPreferencesKey("show_non_current_week_courses")
+        val KEY_SHOW_EXAMS_IN_SCHEDULE = booleanPreferencesKey("show_exams_in_schedule")
         val KEY_START_SCREEN = stringPreferencesKey("start_screen")
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         val KEY_USE_DYNAMIC_COLOR = booleanPreferencesKey("use_dynamic_color")
@@ -180,6 +183,7 @@ data class AppSettingsModel(
                 compatWearableSync = prefs[KEY_COMPAT_WEARABLE_SYNC] ?: d.compatWearableSync,
                 highPriorityAlarmEnabled = prefs[KEY_HIGH_PRIORITY_ALARM_ENABLED] ?: d.highPriorityAlarmEnabled,
                 showNonCurrentWeekCourses = prefs[KEY_SHOW_NON_CURRENT_WEEK_COURSES] ?: d.showNonCurrentWeekCourses,
+                showExamsInSchedule = prefs[KEY_SHOW_EXAMS_IN_SCHEDULE] ?: d.showExamsInSchedule,
                 startScreen = prefs[KEY_START_SCREEN]?.let { StartScreen.fromString(it) } ?: d.startScreen,
                 themeMode = prefs[KEY_THEME_MODE]?.let { AppThemeMode.fromString(it) } ?: d.themeMode,
                 useDynamicColor = prefs[KEY_USE_DYNAMIC_COLOR] ?: d.useDynamicColor,

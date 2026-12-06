@@ -47,6 +47,7 @@ internal enum class CoursePhase {
 object CourseNotificationRenderer {
 
     private const val PROGRESS_MAX = 100
+    private const val EXAM_TITLE_PREFIX = "[考]"
 
     fun build(
         context: Context,
@@ -78,6 +79,7 @@ object CourseNotificationRenderer {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+        val isExam = payload.courseName.startsWith(EXAM_TITLE_PREFIX)
         val summaryLine = buildSummaryLine(timeRange, payload.position, payload.teacher)
 
         val builder = NotificationCompat.Builder(context, NotificationChannels.COURSE_REMINDER)
@@ -129,14 +131,14 @@ object CourseNotificationRenderer {
                 builder.setStyle(
                     NotificationCompat.BigTextStyle()
                         .setBigContentTitle(payload.courseName)
-                        .bigText(buildExpandedText(context, timeRange, payload.position, payload.teacher)),
+                        .bigText(buildExpandedText(context, timeRange, payload.position, payload.teacher, isExam)),
                 )
             }
         } else {
             builder.setStyle(
                 NotificationCompat.BigTextStyle()
                     .setBigContentTitle(payload.courseName)
-                    .bigText(buildExpandedText(context, timeRange, payload.position, payload.teacher)),
+                    .bigText(buildExpandedText(context, timeRange, payload.position, payload.teacher, isExam)),
             )
             if (!payload.isCompatMode) {
                 val legacyChipText = buildLiveChipText(
@@ -247,9 +249,12 @@ object CourseNotificationRenderer {
         timeRange: String,
         position: String,
         teacher: String,
+        isExam: Boolean = false,
     ): String = buildList {
         if (timeRange.isNotBlank()) add(timeRange)
         if (position.isNotBlank()) add(context.getString(R.string.course_position_prefix, position))
-        if (teacher.isNotBlank()) add(context.getString(R.string.course_teacher_prefix, teacher))
+        if (teacher.isNotBlank()) {
+            add(if (isExam) teacher else context.getString(R.string.course_teacher_prefix, teacher))
+        }
     }.joinToString("\n")
 }

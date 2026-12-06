@@ -4,10 +4,13 @@ import com.wild0408.nanxinshiguang.core.storage.db.main.CourseTableConfig
 import com.wild0408.nanxinshiguang.core.storage.db.main.CourseWithWeeks
 import com.wild0408.nanxinshiguang.core.storage.db.widget.WidgetAppSettings
 import com.wild0408.nanxinshiguang.core.storage.db.widget.WidgetCourse
+import com.wild0408.nanxinshiguang.feature.exam.data.ExamRecord
+import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleRepository
+import com.wild0408.nanxinshiguang.feature.schedule.data.CourseTableRepository
+import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleExamMapper
+import com.wild0408.nanxinshiguang.feature.schedule.data.TimeScheduleRepository
 import com.wild0408.nanxinshiguang.feature.settings.data.AppSettingsModel
 import com.wild0408.nanxinshiguang.feature.settings.data.AppSettingsRepository
-import com.wild0408.nanxinshiguang.feature.schedule.data.CourseTableRepository
-import com.wild0408.nanxinshiguang.feature.schedule.data.TimeScheduleRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -50,8 +53,21 @@ class WidgetDataSynchronizer(
     private val appSettingsRepository: AppSettingsRepository,
     private val courseTableRepository: CourseTableRepository,
     private val timeScheduleRepository: TimeScheduleRepository,
-    private val widgetRepository: WidgetDataStore
+    private val widgetRepository: WidgetDataStore,
+    private val examScheduleRepository: ExamScheduleRepository,
 ) {
+    private companion object {
+        const val EXAM_NAME_PREFIX = "[考] "
+        const val EXAM_WIDGET_COLOR_INDEX = 11
+    }
+
+    private data class SyncInputs(
+        val appSettings: AppSettingsModel,
+        val coursesWithWeeks: List<CourseWithWeeks>,
+        val config: CourseTableConfig?,
+        val exams: List<ExamRecord>,
+    )
+
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val widgetSyncDays = 7 // 每次同步未来 7 天的数据
     private val isStarted = MutableStateFlow(false)
@@ -62,13 +78,22 @@ class WidgetDataSynchronizer(
     /** 暴露给各平台（Android / iOS）监听的同步完成事件流 */
     val syncCompletedFlow: Flow<Unit> = _syncCompletedChannel.receiveAsFlow()
 
+    private val examsFlow: Flow<List<ExamRecord>> = examScheduleRepository.state
+        .map { it.snapshot?.exams.orEmpty() }
+        .distinctUntilChanged()
+
     /**
-     * 持续监听主数据库变化的 Flow 核心链条。
-     * 当当前课表 ID 或其绑定的作息规则改变时，自动触发重新计算。
+     * 持续监听主数据库与考试安排变化的 Flow 核心链条。
+     * 当当前课表 ID、作息规则、考试显示开关或考试快照改变时，自动触发重新计算。
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    private val syncFlow: Flow<Unit> = appSettingsRepository.getAppSettings()
-        .flatMapLatest { appSettings ->
+    private val syncFlow: Flow<Unit> = combine(
+        appSettingsRepository.getAppSettings(),
+        examsFlow,
+    ) { appSettings, exams ->
+        appSettings to exams
+    }
+        .flatMapLatest { (appSettings, exams) ->
             val tableId = appSettings.currentCourseTableId
 
             if (tableId.isNotEmpty()) {
@@ -78,15 +103,15 @@ class WidgetDataSynchronizer(
                 val configFlow = appSettingsRepository.getCourseTableConfigFlow(tableId)
 
                 combine(coursesFlow, timeScheduleFlow, configFlow) { courses, _, config ->
-                    Triple(appSettings, courses, config)
+                    SyncInputs(appSettings, courses, config, exams)
                 }
             } else {
-                flowOf(Triple(appSettings, emptyList(), null))
+                flowOf(SyncInputs(appSettings, emptyList(), null, exams))
             }
         }
-        .map { (appSettings, coursesWithWeeks, config) ->
-            if (config != null) {
-                performSync(appSettings, config, coursesWithWeeks)
+        .map { inputs ->
+            if (inputs.config != null) {
+                performSync(inputs.appSettings, inputs.config, inputs.coursesWithWeeks, inputs.exams)
             } else {
                 // 配置为空时清空小组件数据
                 widgetRepository.deleteAll()
@@ -139,12 +164,13 @@ class WidgetDataSynchronizer(
     suspend fun syncNow() {
         val appSettings = appSettingsRepository.getAppSettings().first()
         val tableId = appSettings.currentCourseTableId
+        val exams = examScheduleRepository.state.value.snapshot?.exams.orEmpty()
 
         val coursesWithWeeks = if (tableId.isNotEmpty()) courseTableRepository.getCoursesWithWeeksByTableId(tableId).first() else emptyList()
         val courseConfig = if (tableId.isNotEmpty()) appSettingsRepository.getCourseConfigOnce(tableId) else null
 
         if (courseConfig != null) {
-            performSync(appSettings, courseConfig, coursesWithWeeks)
+            performSync(appSettings, courseConfig, coursesWithWeeks, exams)
         } else {
             widgetRepository.deleteAll()
             widgetRepository.insertOrUpdateAppSettings(WidgetAppSettings(id = 1, semesterStartDate = null))
@@ -158,7 +184,8 @@ class WidgetDataSynchronizer(
     private suspend fun performSync(
         appSettings: AppSettingsModel,
         courseConfig: CourseTableConfig,
-        coursesWithWeeks: List<CourseWithWeeks>
+        coursesWithWeeks: List<CourseWithWeeks>,
+        exams: List<ExamRecord>,
     ) = withContext(Dispatchers.IO) {
         val tableId = courseConfig.courseTableId
         val semesterStartDateString = courseConfig.semesterStartDate ?: run {
@@ -262,10 +289,51 @@ class WidgetDataSynchronizer(
             }
         }
 
+        // 当启用「在课表中显示考试」时，将同步窗口内的有效考试合并进 Widget 数据库（供小组件、提醒与勿扰共享）
+        if (appSettings.showExamsInSchedule && exams.isNotEmpty()) {
+            val syncDates = buildSet {
+                for (i in 0 until widgetSyncDays) {
+                    add(today.plus(i, DateTimeUnit.DAY))
+                    add(startSyncDate.plus(i, DateTimeUnit.DAY))
+                }
+            }
+            val seenIds = widgetCourses.mapTo(HashSet()) { it.id }
+            for (exam in exams) {
+                val examDate = ScheduleExamMapper.parseExamDate(exam) ?: continue
+                if (examDate !in syncDates) continue
+                val virtualCourse = ScheduleExamMapper.toVirtualCourseWithWeeks(
+                    exam = exam,
+                    courseTableId = tableId,
+                ) ?: continue
+                val course = virtualCourse.course
+                val widgetCourseId = course.id
+                if (!seenIds.add(widgetCourseId)) continue
+                widgetCourses.add(
+                    WidgetCourse(
+                        id = widgetCourseId,
+                        name = "$EXAM_NAME_PREFIX${course.name}",
+                        teacher = course.teacher,
+                        position = course.position,
+                        startTime = course.customStartTime.orEmpty(),
+                        endTime = course.customEndTime.orEmpty(),
+                        isSkipped = false,
+                        date = examDate.toString(),
+                        colorInt = EXAM_WIDGET_COLOR_INDEX,
+                    )
+                )
+            }
+        }
+
+        val sortedWidgetCourses = widgetCourses.sortedWith(
+            compareBy<WidgetCourse> { it.date }
+                .thenBy { it.startTime }
+                .thenBy { it.id }
+        )
+
         // 刷新 Widget 数据库：先清空旧数据，再批量插入新计算的课程
         widgetRepository.deleteAll()
-        if (widgetCourses.isNotEmpty()) {
-            widgetRepository.insertAll(widgetCourses)
+        if (sortedWidgetCourses.isNotEmpty()) {
+            widgetRepository.insertAll(sortedWidgetCourses)
         }
     }
 

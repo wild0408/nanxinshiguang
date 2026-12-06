@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -65,9 +66,15 @@ import com.wild0408.nanxinshiguang.feature.settings.ui.rememberApkInstallerTrigg
 import com.wild0408.nanxinshiguang.core.ui.theme.NanxinTheme
 import com.wild0408.nanxinshiguang.feature.settings.ui.SettingsViewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
+
+val LocalTabReselectFlow = compositionLocalOf<SharedFlow<Destination.MainDestination>> {
+    MutableSharedFlow()
+}
 
 @Composable
 fun NanxinApp(
@@ -370,6 +377,10 @@ private fun MainShell(
     val selectedIndex = tabs.indexOf(router.activeTab).coerceAtLeast(0)
     val pageSwitchState = rememberPageSwitchState(initialPage = selectedIndex)
     val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val tabReselectFlow = remember {
+        MutableSharedFlow<Destination.MainDestination>(extraBufferCapacity = 1)
+    }
 
     LaunchedEffect(selectedIndex) {
         if (pageSwitchState.currentPage != selectedIndex) {
@@ -399,6 +410,7 @@ private fun MainShell(
 
     CompositionLocalProvider(
         LocalOverlayDialogBackdrop provides if (NexioMaterial.isNone()) null else overlayGlassBackdrop,
+        LocalTabReselectFlow provides tabReselectFlow,
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
@@ -430,8 +442,13 @@ private fun MainShell(
                         selectedTab = selectedIndex,
                         onTabSelected = { index ->
                             val target = index.coerceIn(0, tabs.lastIndex)
-                            router.selectTab(tabs[target])
-                            scope.launch { pageSwitchState.animateTo(target) }
+                            if (tabs[target] == router.activeTab && !router.hasOverlay) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                tabReselectFlow.tryEmit(tabs[target])
+                            } else {
+                                router.selectTab(tabs[target])
+                                scope.launch { pageSwitchState.animateTo(target) }
+                            }
                         },
                         liquidGlassBackdrop = mainContentBackdrop,
                         badgeIndices = if (hasUpdateBadge) setOf(3) else emptySet(),

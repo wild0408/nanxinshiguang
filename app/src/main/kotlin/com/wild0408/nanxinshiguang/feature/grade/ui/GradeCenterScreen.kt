@@ -38,6 +38,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,7 +72,10 @@ import com.wild0408.nanxinshiguang.feature.grade.data.InnovationCreditStatus
 import com.wild0408.nanxinshiguang.feature.grade.data.LaborScoreState
 import com.wild0408.nanxinshiguang.feature.grade.data.LaborScoreStatus
 import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
+import com.wild0408.nanxinshiguang.core.ui.components.NexioPullRefreshBox
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSkeletonListCard
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
+import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -145,69 +150,100 @@ fun GradeCenterScreen(
             )
         },
     ) { paddingValues, scrollBehavior, _ ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .overScrollVertical()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = paddingValues.calculateTopPadding() + 8.dp,
-                bottom = paddingValues.calculateBottomPadding() + 24.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+        NexioPullRefreshBox(
+            isRefreshing = anyRefreshing,
+            onRefresh = {
+                if (details) {
+                    gradeSyncViewModel.refresh()
+                } else {
+                    academicSummaryViewModel.refresh()
+                    gradeSyncViewModel.refresh()
+                    laborScoreViewModel.refresh()
+                    innovationCreditViewModel.refresh()
+                }
+            },
+            indicatorTopPadding = paddingValues.calculateTopPadding(),
+            modifier = Modifier.fillMaxSize(),
         ) {
-            if (!details) {
-                // 1. 学业仪表盘主卡（大字号 GPA + 环形学分进度图 + 核心排名指标）
-                item(key = "academic_hero") {
-                    AcademicDashboardHeroCard(
-                        state = academicState,
-                        onBind = { onNavigate(Destination.PortalAccount) },
-                    )
-                }
-                // 2. 学期成绩概览卡（含最新学期 4 指标与最近 3 门课快速预览）
-                item(key = "grade_overview") {
-                    GradeDashboardCard(
-                        uiState = effectiveUiState,
-                        syncState = syncState,
-                        onOpenDetails = { onNavigate(Destination.GradeDetails) },
-                        onRefresh = gradeSyncViewModel::refresh,
-                    )
-                }
-                // 3. 劳动积分总览卡
-                item(key = "labor_overview") {
-                    LaborDashboardCard(
-                        state = laborState,
-                        onOpenDetails = { onNavigate(Destination.LaborScoreDetails) },
-                        onRefresh = laborScoreViewModel::refresh,
-                        onBind = { onNavigate(Destination.PortalAccount) },
-                    )
-                }
-                // 4. 双创学分总览卡
-                item(key = "innovation_overview") {
-                    InnovationCreditDashboardCard(
-                        state = innovationState,
-                        onOpenDetails = { onNavigate(Destination.InnovationCreditDetails) },
-                        onBind = { onNavigate(Destination.PortalAccount) },
-                    )
-                }
-            } else {
-                // 成绩明细页
-                syncState.errorMessage?.let { err ->
-                    item(key = "sync_error") {
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            NexioText(
-                                text = err,
-                                style = NexioTheme.textStyles.body2,
-                                color = NexioTheme.colorScheme.error,
-                                modifier = Modifier.padding(16.dp),
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .overScrollVertical()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = paddingValues.calculateTopPadding() + 8.dp,
+                    bottom = paddingValues.calculateBottomPadding() + 24.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                if (!details) {
+                    val isInitialOverviewLoading = anyRefreshing &&
+                        academicState.portalBound &&
+                        academicState.summary == null &&
+                        effectiveUiState.records.isEmpty() &&
+                        laborState.score == null &&
+                        innovationState.snapshot == null
+                    if (isInitialOverviewLoading) {
+                        item(key = "overview_skeleton") {
+                            NexioSkeletonListCard(rows = 4)
+                        }
+                    } else {
+                        // 1. 学业仪表盘主卡（大字号 GPA + 环形学分进度图 + 核心排名指标）
+                        item(key = "academic_hero") {
+                            AcademicDashboardHeroCard(
+                                state = academicState,
+                                onBind = { onNavigate(Destination.PortalAccount) },
+                            )
+                        }
+                        // 2. 学期成绩概览卡（含最新学期 4 指标与最近 3 门课快速预览）
+                        item(key = "grade_overview") {
+                            GradeDashboardCard(
+                                uiState = effectiveUiState,
+                                syncState = syncState,
+                                onOpenDetails = { onNavigate(Destination.GradeDetails) },
+                                onRefresh = gradeSyncViewModel::refresh,
+                            )
+                        }
+                        // 3. 劳动积分总览卡
+                        item(key = "labor_overview") {
+                            LaborDashboardCard(
+                                state = laborState,
+                                onOpenDetails = { onNavigate(Destination.LaborScoreDetails) },
+                                onRefresh = laborScoreViewModel::refresh,
+                                onBind = { onNavigate(Destination.PortalAccount) },
+                            )
+                        }
+                        // 4. 双创学分总览卡
+                        item(key = "innovation_overview") {
+                            InnovationCreditDashboardCard(
+                                state = innovationState,
+                                onOpenDetails = { onNavigate(Destination.InnovationCreditDetails) },
+                                onBind = { onNavigate(Destination.PortalAccount) },
                             )
                         }
                     }
-                }
+                } else {
+                    // 成绩明细页
+                    syncState.errorMessage?.let { err ->
+                        item(key = "sync_error") {
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                NexioText(
+                                    text = err,
+                                    style = NexioTheme.textStyles.body2,
+                                    color = NexioTheme.colorScheme.error,
+                                    modifier = Modifier.padding(16.dp),
+                                )
+                            }
+                        }
+                    }
 
-                if (effectiveUiState.records.isEmpty()) {
+                    if (effectiveUiState.records.isEmpty() && syncState.loading) {
+                        item(key = "details_skeleton") {
+                            NexioSkeletonListCard(rows = 5)
+                        }
+                    } else if (effectiveUiState.records.isEmpty()) {
                     item(key = "empty_grades") {
                         Card(modifier = Modifier.fillMaxWidth()) {
                             Column(
@@ -272,8 +308,11 @@ fun GradeCenterScreen(
                                     ) {
                                         NexioText(
                                             text = if (sem == ALL_GRADE_SEMESTERS) allLabel else sem,
-                                            fontSize = 13.sp,
-                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                            style = TextStyle(
+                                                fontSize = 13.sp,
+                                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                                fontFeatureSettings = TabularNumberFontFeature,
+                                            ),
                                             color = chipFg,
                                         )
                                     }
@@ -305,6 +344,7 @@ fun GradeCenterScreen(
                     }
                 }
             }
+            }
         }
     }
 }
@@ -321,6 +361,7 @@ private fun InnovationCreditDashboardCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .semantics(mergeDescendants = true) {}
             .pressSpringClickable(
                 pressedScale = 0.985f,
                 hapticOnClick = true,
@@ -380,8 +421,11 @@ private fun InnovationCreditDashboardCard(
                     ) {
                         NexioText(
                             text = snapshot.totalScore.ifBlank { "0" },
-                            fontSize = 28.sp,
-                            fontWeight = FontWeight.Bold,
+                            style = TextStyle(
+                                fontSize = 28.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = TabularNumberFontFeature,
+                            ),
                             color = NexioTheme.colorScheme.onSurface,
                         )
                         NexioText(
@@ -412,7 +456,9 @@ private fun InnovationCreditDashboardCard(
                         }
                         NexioText(
                             text = "${snapshot.items.size} 项认定",
-                            style = NexioTheme.textStyles.footnote1,
+                            style = NexioTheme.textStyles.footnote1.copy(
+                                fontFeatureSettings = TabularNumberFontFeature,
+                            ),
                             color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                         )
                     }
@@ -467,7 +513,10 @@ private fun AcademicDashboardHeroCard(
                     ) {
                         NexioText(
                             text = label,
-                            fontSize = 11.sp,
+                            style = TextStyle(
+                                fontSize = 11.sp,
+                                fontFeatureSettings = TabularNumberFontFeature,
+                            ),
                             color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                         )
                     }
@@ -544,7 +593,9 @@ private fun AcademicHeroMetrics(summary: AcademicSummary) {
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .semantics(mergeDescendants = true) {},
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             NexioText(
@@ -554,9 +605,12 @@ private fun AcademicHeroMetrics(summary: AcademicSummary) {
             )
             NexioText(
                 text = summary.gpa.ifBlank { "--" },
-                fontSize = 42.sp,
-                lineHeight = 46.sp,
-                fontWeight = FontWeight.Bold,
+                style = TextStyle(
+                    fontSize = 42.sp,
+                    lineHeight = 46.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = TabularNumberFontFeature,
+                ),
                 color = primary,
             )
             val subMetrics = buildList {
@@ -566,7 +620,10 @@ private fun AcademicHeroMetrics(summary: AcademicSummary) {
             if (subMetrics.isNotBlank()) {
                 NexioText(
                     text = subMetrics,
-                    fontSize = 12.sp,
+                    style = TextStyle(
+                        fontSize = 12.sp,
+                        fontFeatureSettings = TabularNumberFontFeature,
+                    ),
                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
@@ -574,6 +631,7 @@ private fun AcademicHeroMetrics(summary: AcademicSummary) {
 
         // 环形学分进度
         Column(
+            modifier = Modifier.semantics(mergeDescendants = true) {},
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -600,14 +658,20 @@ private fun AcademicHeroMetrics(summary: AcademicSummary) {
                 }
                 NexioText(
                     text = summary.creditProgress.ifBlank { "${(progress * 100).toInt()}%" },
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
+                    style = TextStyle(
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = TabularNumberFontFeature,
+                    ),
                     color = NexioTheme.colorScheme.onSurface,
                 )
             }
             NexioText(
                 text = "${summary.earnedCredits}/${summary.requiredCredits} 学分",
-                fontSize = 10.sp,
+                style = TextStyle(
+                    fontSize = 10.sp,
+                    fontFeatureSettings = TabularNumberFontFeature,
+                ),
                 color = NexioTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
@@ -680,8 +744,11 @@ private fun GradeDashboardCard(
                         ) {
                             NexioText(
                                 text = latestSem,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
+                                style = TextStyle(
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    fontFeatureSettings = TabularNumberFontFeature,
+                                ),
                                 color = NexioTheme.colorScheme.primary,
                             )
                         }
@@ -733,7 +800,9 @@ private fun GradeDashboardCard(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         previewRecords.forEachIndexed { idx, rec ->
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .semantics(mergeDescendants = true) {},
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
@@ -748,8 +817,11 @@ private fun GradeDashboardCard(
                                 Spacer(modifier = Modifier.width(12.dp))
                                 NexioText(
                                     text = rec.score.ifBlank { "--" },
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
+                                    style = TextStyle(
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFeatureSettings = TabularNumberFontFeature,
+                                    ),
                                     color = scoreAccentColor(rec),
                                 )
                             }
@@ -767,8 +839,11 @@ private fun GradeDashboardCard(
 
                 NexioText(
                     text = "查看全部 ${uiState.records.size} 门课程成绩",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
+                    style = TextStyle(
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        fontFeatureSettings = TabularNumberFontFeature,
+                    ),
                     color = NexioTheme.colorScheme.primary,
                 )
             }
@@ -822,7 +897,9 @@ private fun LaborDashboardCard(
 
             if (score != null) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics(mergeDescendants = true) {},
                     verticalAlignment = Alignment.Bottom,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -834,16 +911,22 @@ private fun LaborDashboardCard(
                         )
                         NexioText(
                             text = score.officialTotalDisplay,
-                            fontSize = 32.sp,
-                            lineHeight = 36.sp,
-                            fontWeight = FontWeight.Bold,
+                            style = TextStyle(
+                                fontSize = 32.sp,
+                                lineHeight = 36.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = TabularNumberFontFeature,
+                            ),
                             color = NexioTheme.colorScheme.primary,
                         )
                     }
                     NexioText(
                         text = if (!score.hasOfficialData) stringResource(R.string.labor_score_pending)
                         else stringResource(R.string.labor_score_updated_format, score.updatedAtText()),
-                        fontSize = 11.sp,
+                        style = TextStyle(
+                            fontSize = 11.sp,
+                            fontFeatureSettings = TabularNumberFontFeature,
+                        ),
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
@@ -902,7 +985,11 @@ private fun LaborDashboardCard(
 @Composable
 private fun GradeDetailRecordCard(record: GradeRecord) {
     val accent = scoreAccentColor(record)
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {},
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -930,7 +1017,9 @@ private fun GradeDetailRecordCard(record: GradeRecord) {
                     }.joinToString(" · ")
                     NexioText(
                         text = meta,
-                        style = NexioTheme.textStyles.footnote1,
+                        style = NexioTheme.textStyles.footnote1.copy(
+                            fontFeatureSettings = TabularNumberFontFeature,
+                        ),
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
@@ -944,15 +1033,21 @@ private fun GradeDetailRecordCard(record: GradeRecord) {
                     ) {
                         NexioText(
                             text = record.score.ifBlank { "--" },
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
+                            style = TextStyle(
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = TabularNumberFontFeature,
+                            ),
                             color = accent,
                         )
                     }
                     if (record.gradePoint.isNotBlank()) {
                         NexioText(
                             text = "${stringResource(R.string.label_grade_point)} ${record.gradePoint}",
-                            fontSize = 11.sp,
+                            style = TextStyle(
+                                fontSize = 11.sp,
+                                fontFeatureSettings = TabularNumberFontFeature,
+                            ),
                             color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier.padding(top = 3.dp),
                         )
@@ -997,14 +1092,19 @@ private fun InlineMetricStrip(
     ) {
         items.forEachIndexed { idx, (label, value, color) ->
             Column(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics(mergeDescendants = true) {},
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 NexioText(
                     text = value.ifBlank { "--" },
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    style = TextStyle(
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = TabularNumberFontFeature,
+                    ),
                     color = color,
                     maxLines = 1,
                 )

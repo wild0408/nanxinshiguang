@@ -20,11 +20,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
 import androidx.compose.runtime.Composable
@@ -40,11 +43,16 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
@@ -69,12 +77,16 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.backdrops.LayerBackdrop
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.wild0408.nanxinshiguang.core.navigation.Destination
+import com.wild0408.nanxinshiguang.core.navigation.LocalTabReselectFlow
 import com.wild0408.nanxinshiguang.R
+import com.wild0408.nanxinshiguang.feature.exam.data.ExamRecord
 import com.wild0408.nanxinshiguang.feature.schedule.data.DailyQuote
 import com.wild0408.nanxinshiguang.core.ui.components.MainTabScaffold
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
+import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 import com.wild0408.nanxinshiguang.core.ui.components.rememberDropdownMenuColors
+import com.wild0408.nanxinshiguang.core.ui.components.withTabularNumbers
 import kotlinx.coroutines.delay
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalTime
@@ -85,6 +97,9 @@ import org.koin.compose.viewmodel.koinViewModel
 import kotlin.time.Clock
 
 private val OngoingGreen = Color(0xFF2E9E5B)
+private val TodayExamAccentLight = Color(0xFFD97706)
+private val TodayExamAccentDark = Color(0xFFF59E0B)
+private val TodayExamBadgeBg = Color(0xFFE05A47)
 
 private enum class TodayCoursePhase {
     ONGOING,
@@ -104,6 +119,7 @@ fun TodayScheduleScreen(
     val nextSoonExam by viewModel.nextSoonExam.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
     var showQuickMenu by remember { mutableStateOf(false) }
+    var selectedExam by remember { mutableStateOf<ExamRecord?>(null) }
 
     var nowTime by remember {
         mutableStateOf(Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).time)
@@ -211,6 +227,16 @@ fun TodayScheduleScreen(
             }
         },
     ) { contentPadding, scrollBehavior, _ ->
+        val listState = rememberLazyListState()
+        val tabReselectFlow = LocalTabReselectFlow.current
+        LaunchedEffect(tabReselectFlow, scrollBehavior, listState) {
+            tabReselectFlow.collect { tab ->
+                if (tab == Destination.TodaySchedule) {
+                    scrollBehavior.state.heightOffset = 0f
+                    listState.animateScrollToItem(0)
+                }
+            }
+        }
         when (val state = uiState) {
             TodayUiState.Loading -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -228,6 +254,7 @@ fun TodayScheduleScreen(
                 val remainingCount = phases.count { it != TodayCoursePhase.FINISHED }
 
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .fillMaxSize()
                         .overScrollVertical()
@@ -256,6 +283,7 @@ fun TodayScheduleScreen(
                             Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .semantics(mergeDescendants = true) {}
                                     .pressSpringClickable(
                                         pressedScale = 0.98f,
                                         hapticOnClick = true,
@@ -284,7 +312,7 @@ fun TodayScheduleScreen(
                                         NexioText(
                                             text = "${soonExam.date} ${soonExam.startTime}-${soonExam.endTime}" +
                                                 if (soonExam.location.isNotBlank()) " · ${soonExam.location}" else "",
-                                            style = NexioTheme.textStyles.footnote1,
+                                            style = NexioTheme.textStyles.footnote1.withTabularNumbers(),
                                             color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -296,7 +324,7 @@ fun TodayScheduleScreen(
                                             1 -> "明天"
                                             else -> "${daysLeft}天后"
                                         },
-                                        style = NexioTheme.textStyles.body2,
+                                        style = NexioTheme.textStyles.body2.withTabularNumbers(),
                                         fontWeight = FontWeight.Bold,
                                         color = NexioTheme.colorScheme.primary,
                                         modifier = Modifier.padding(start = 10.dp),
@@ -370,6 +398,14 @@ fun TodayScheduleScreen(
                                     course = state.courses[focusIdx],
                                     isOngoing = ongoingIdx >= 0,
                                     nowTime = nowTime,
+                                    onOpenLocation = { rawPosition ->
+                                        onNavigate(
+                                            Destination.CampusMap(
+                                                initialQuery = extractCampusBuildingQuery(rawPosition),
+                                            ),
+                                        )
+                                    },
+                                    onClickExam = { exam -> selectedExam = exam },
                                 )
                             }
                         }
@@ -379,6 +415,7 @@ fun TodayScheduleScreen(
                             val phase = phases[idx]
                             val dualColor = gridStyle.courseColorMaps.getOrNull(item.course.colorInt)
                             val dotColor = when {
+                                item.isExam -> if (isDark) TodayExamAccentDark else TodayExamAccentLight
                                 dualColor != null -> if (isDark) dualColor.darkColor else dualColor.lightColor
                                 else -> NexioTheme.colorScheme.primary
                             }
@@ -388,6 +425,14 @@ fun TodayScheduleScreen(
                                 phase = phase,
                                 isFirst = idx == 0,
                                 isLast = idx == state.courses.lastIndex,
+                                onOpenLocation = { rawPosition ->
+                                    onNavigate(
+                                        Destination.CampusMap(
+                                            initialQuery = extractCampusBuildingQuery(rawPosition),
+                                        ),
+                                    )
+                                },
+                                onClickExam = { exam -> selectedExam = exam },
                             )
                         }
                     }
@@ -408,6 +453,19 @@ fun TodayScheduleScreen(
             }
         }
     }
+
+    ExamDetailBottomSheet(
+        exam = selectedExam,
+        onDismiss = { selectedExam = null },
+        onNavigateToMap = { q ->
+            selectedExam = null
+            onNavigate(Destination.CampusMap(initialQuery = q))
+        },
+        onOpenAllExams = {
+            selectedExam = null
+            onNavigate(Destination.ExamSchedule)
+        },
+    )
 }
 
 @Composable
@@ -425,7 +483,11 @@ private fun TodayEditorialHeader(
         DayOfWeek.SUNDAY -> "周日"
     }
     val weekTag = when (state.status) {
-        TodayStatus.Normal -> stringResource(R.string.status_current_week_format, state.weekIndex)
+        TodayStatus.Normal -> if (state.weekIndex > 0) {
+            stringResource(R.string.status_current_week_format, state.weekIndex)
+        } else {
+            stringResource(R.string.exam_detail_title)
+        }
         TodayStatus.Vacation -> stringResource(R.string.title_vacation)
         TodayStatus.SemesterEnded -> stringResource(R.string.title_semester_ended)
         TodayStatus.NoSemesterConfig -> stringResource(R.string.title_semester_not_set)
@@ -450,6 +512,7 @@ private fun TodayEditorialHeader(
             ) {
                 NexioText(
                     text = "${state.today.month.number} 月 ${state.today.day} 日",
+                    style = TextStyle(fontFeatureSettings = TabularNumberFontFeature),
                     fontSize = 26.sp,
                     lineHeight = 30.sp,
                     fontWeight = FontWeight.Bold,
@@ -475,6 +538,7 @@ private fun TodayEditorialHeader(
                 ) {
                     NexioText(
                         text = weekTag,
+                        style = TextStyle(fontFeatureSettings = TabularNumberFontFeature),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = NexioTheme.colorScheme.primary,
@@ -483,6 +547,7 @@ private fun TodayEditorialHeader(
                 rightStatus?.let { status ->
                     NexioText(
                         text = status,
+                        style = TextStyle(fontFeatureSettings = TabularNumberFontFeature),
                         fontSize = 12.sp,
                         color = if (remainingCount == 0) OngoingGreen else NexioTheme.colorScheme.onSurfaceVariantSummary,
                     )
@@ -497,14 +562,34 @@ private fun NowFocusSpotlightCard(
     course: CourseDisplayModel,
     isOngoing: Boolean,
     nowTime: LocalTime,
+    onOpenLocation: (String) -> Unit,
+    onClickExam: (ExamRecord) -> Unit,
 ) {
     val primary = NexioTheme.colorScheme.primary
-    val statusColor = if (isOngoing) OngoingGreen else primary
+    val examAccent = if (NexioTheme.isDark) TodayExamAccentDark else TodayExamAccentLight
+    val statusColor = when {
+        course.isExam && isOngoing -> TodayExamBadgeBg
+        course.isExam -> examAccent
+        isOngoing -> OngoingGreen
+        else -> primary
+    }
     val startMin = course.startTime.toMinutesOfDay()
     val endMin = course.endTime.toMinutesOfDay()
     val nowMin = nowTime.hour * 60 + nowTime.minute
 
-    val statusText = if (isOngoing) {
+    val statusText = if (course.isExam) {
+        if (isOngoing) {
+            val remain = endMin?.let { (it - nowMin).coerceAtLeast(1) }
+            if (remain != null) "考试进行中 · 剩余 $remain 分钟" else "考试进行中"
+        } else {
+            val wait = startMin?.let { (it - nowMin).coerceAtLeast(1) }
+            when {
+                wait == null -> "即将开考"
+                wait < 60 -> "即将开考 · $wait 分钟后"
+                else -> "即将开考 · ${wait / 60} 小时 ${wait % 60} 分钟后"
+            }
+        }
+    } else if (isOngoing) {
         val remain = endMin?.let { (it - nowMin).coerceAtLeast(1) }
         if (remain != null) "正在上课 · 剩余 $remain 分钟" else "正在上课"
     } else {
@@ -525,10 +610,27 @@ private fun NowFocusSpotlightCard(
         label = "lessonProgress",
     )
 
-    Card(modifier = Modifier.fillMaxWidth()) {
+    val examRecord = course.examRecord
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (examRecord != null) {
+                    Modifier.pressSpringClickable(
+                        pressedScale = 0.98f,
+                        hapticOnClick = true,
+                        onClick = { onClickExam(examRecord) },
+                    )
+                } else {
+                    Modifier
+                },
+            )
+            .semantics(mergeDescendants = true) {},
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 96.dp)
                 .padding(horizontal = 18.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -538,6 +640,7 @@ private fun NowFocusSpotlightCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Row(
+                    modifier = Modifier.weight(1f, fill = false),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -549,42 +652,84 @@ private fun NowFocusSpotlightCard(
                     )
                     NexioText(
                         text = statusText,
+                        style = TextStyle(fontFeatureSettings = TabularNumberFontFeature),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = statusColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 if (course.startTime != null && course.endTime != null) {
                     NexioText(
                         text = "${course.startTime}–${course.endTime}",
+                        style = TextStyle(fontFeatureSettings = TabularNumberFontFeature),
                         fontSize = 12.sp,
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(start = 8.dp),
                     )
                 }
             }
 
-            NexioText(
-                text = course.course.name,
-                fontSize = 19.sp,
-                lineHeight = 24.sp,
-                fontWeight = FontWeight.Bold,
-                color = NexioTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-
-            val meta = buildList {
-                if (course.course.position.isNotBlank()) add(course.course.position)
-                if (course.course.teacher.isNotBlank()) add(course.course.teacher)
-            }.joinToString(" · ")
-            if (meta.isNotBlank()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (course.isExam) {
+                    Box(
+                        modifier = Modifier
+                            .clip(ContinuousRoundedRectangle(6.dp))
+                            .background(TodayExamBadgeBg)
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    ) {
+                        NexioText(
+                            text = stringResource(R.string.exam_badge_short),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                        )
+                    }
+                }
                 NexioText(
-                    text = meta,
-                    fontSize = 13.sp,
-                    color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                    maxLines = 1,
+                    text = course.course.name,
+                    fontSize = 19.sp,
+                    lineHeight = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = NexioTheme.colorScheme.onSurface,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
+            }
+
+            val position = course.course.position.trim()
+            val teacher = course.course.teacher.trim()
+            if (position.isNotBlank() || teacher.isNotBlank()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (position.isNotBlank()) {
+                        ClassroomLocationBadge(
+                            position = position,
+                            accentColor = statusColor,
+                            onClick = { onOpenLocation(position) },
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
+                    if (teacher.isNotBlank()) {
+                        NexioText(
+                            text = teacher,
+                            fontSize = 13.sp,
+                            color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
+                }
             }
 
             if (isOngoing) {
@@ -592,16 +737,16 @@ private fun NowFocusSpotlightCard(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(3.5.dp)
-                        .clip(ContinuousRoundedRectangle(2.dp))
-                        .background(OngoingGreen.copy(alpha = 0.16f)),
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(statusColor.copy(alpha = 0.16f)),
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(animatedProgress)
-                            .height(3.5.dp)
-                            .clip(ContinuousRoundedRectangle(2.dp))
-                            .background(OngoingGreen),
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(statusColor),
                     )
                 }
             }
@@ -616,12 +761,16 @@ private fun CleanTimelineCourseItem(
     phase: TodayCoursePhase,
     isFirst: Boolean,
     isLast: Boolean,
+    onOpenLocation: (String) -> Unit,
+    onClickExam: (ExamRecord) -> Unit,
 ) {
     val isFinished = phase == TodayCoursePhase.FINISHED
     val isOngoing = phase == TodayCoursePhase.ONGOING
+    val examAccent = if (NexioTheme.isDark) TodayExamAccentDark else TodayExamAccentLight
+    val ongoingAccent = if (item.isExam) TodayExamBadgeBg else OngoingGreen
     val lineColor = NexioTheme.colorScheme.outline.copy(alpha = 0.18f)
     val nodeColor = when (phase) {
-        TodayCoursePhase.ONGOING -> OngoingGreen
+        TodayCoursePhase.ONGOING -> ongoingAccent
         TodayCoursePhase.UPCOMING -> dotColor
         TodayCoursePhase.FINISHED -> NexioTheme.colorScheme.outline.copy(alpha = 0.42f)
     }
@@ -635,7 +784,7 @@ private fun CleanTimelineCourseItem(
         // 左侧时间列
         Column(
             modifier = Modifier
-                .width(48.dp)
+                .widthIn(min = 48.dp)
                 .fillMaxHeight()
                 .padding(end = 6.dp),
             horizontalAlignment = Alignment.End,
@@ -643,10 +792,11 @@ private fun CleanTimelineCourseItem(
         ) {
             NexioText(
                 text = item.startTime ?: "${item.course.startSection ?: 1}节",
+                style = TextStyle(fontFeatureSettings = TabularNumberFontFeature),
                 fontSize = 13.sp,
                 fontWeight = if (isOngoing) FontWeight.Bold else FontWeight.SemiBold,
                 color = when (phase) {
-                    TodayCoursePhase.ONGOING -> OngoingGreen
+                    TodayCoursePhase.ONGOING -> ongoingAccent
                     TodayCoursePhase.UPCOMING -> NexioTheme.colorScheme.onSurface
                     TodayCoursePhase.FINISHED -> NexioTheme.colorScheme.onSurfaceVariantSummary
                 },
@@ -654,6 +804,7 @@ private fun CleanTimelineCourseItem(
             item.endTime?.let { end ->
                 NexioText(
                     text = end,
+                    style = TextStyle(fontFeatureSettings = TabularNumberFontFeature),
                     fontSize = 10.5.sp,
                     color = NexioTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.72f),
                 )
@@ -682,7 +833,7 @@ private fun CleanTimelineCourseItem(
                         modifier = Modifier
                             .size(15.dp)
                             .clip(CircleShape)
-                            .background(OngoingGreen.copy(alpha = 0.2f)),
+                            .background(ongoingAccent.copy(alpha = 0.2f)),
                     )
                 }
                 Box(
@@ -702,35 +853,67 @@ private fun CleanTimelineCourseItem(
 
         Spacer(modifier = Modifier.width(6.dp))
 
-        // 右侧纯净课程卡（无内部冗余色条）
+        // 右侧纯净课程卡（考试卡点击打开考试详情弹窗）
+        val examRecord = item.examRecord
         Card(
             modifier = Modifier
                 .weight(1f)
-                .alpha(if (isFinished) 0.54f else 1f),
+                .alpha(if (isFinished) 0.54f else 1f)
+                .then(
+                    if (examRecord != null) {
+                        Modifier.pressSpringClickable(
+                            pressedScale = 0.98f,
+                            hapticOnClick = true,
+                            onClick = { onClickExam(examRecord) },
+                        )
+                    } else {
+                        Modifier
+                    },
+                )
+                .semantics(mergeDescendants = true) {},
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 64.dp)
                     .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    if (item.isExam) {
+                        Box(
+                            modifier = Modifier
+                                .clip(ContinuousRoundedRectangle(5.dp))
+                                .background(TodayExamBadgeBg)
+                                .padding(horizontal = 5.dp, vertical = 1.5.dp),
+                        ) {
+                            NexioText(
+                                text = stringResource(R.string.exam_badge_short),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                            )
+                        }
+                    }
                     NexioText(
                         text = item.course.name,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = NexioTheme.colorScheme.onSurface,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
                     val secStart = item.course.startSection
                     val secEnd = item.course.endSection
                     val trailingText = when {
+                        item.isExam && isOngoing -> "考试进行中"
+                        item.isExam && phase == TodayCoursePhase.UPCOMING -> "即将开考"
+                        item.isExam -> stringResource(R.string.exam_status_finished)
                         isOngoing -> "上课中"
                         secStart != null && secEnd != null -> if (secStart == secEnd) "第${secStart}节" else "${secStart}–${secEnd}节"
                         else -> null
@@ -738,28 +921,93 @@ private fun CleanTimelineCourseItem(
                     trailingText?.let { tag ->
                         NexioText(
                             text = tag,
+                            style = TextStyle(fontFeatureSettings = TabularNumberFontFeature),
                             fontSize = 11.sp,
-                            fontWeight = if (isOngoing) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (isOngoing) OngoingGreen else NexioTheme.colorScheme.onSurfaceVariantSummary,
+                            fontWeight = if (isOngoing || (item.isExam && !isFinished)) FontWeight.SemiBold else FontWeight.Normal,
+                            color = when {
+                                isOngoing -> ongoingAccent
+                                item.isExam && !isFinished -> examAccent
+                                else -> NexioTheme.colorScheme.onSurfaceVariantSummary
+                            },
                         )
                     }
                 }
 
-                val sub = buildList {
-                    if (item.course.position.isNotBlank()) add(item.course.position)
-                    if (item.course.teacher.isNotBlank()) add(item.course.teacher)
-                }.joinToString(" · ")
-                if (sub.isNotBlank()) {
-                    NexioText(
-                        text = sub,
-                        fontSize = 12.sp,
-                        color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                val position = item.course.position.trim()
+                val teacher = item.course.teacher.trim()
+                if (position.isNotBlank() || teacher.isNotBlank()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (position.isNotBlank()) {
+                            ClassroomLocationBadge(
+                                position = position,
+                                accentColor = when {
+                                    isOngoing -> ongoingAccent
+                                    item.isExam -> examAccent
+                                    else -> NexioTheme.colorScheme.primary
+                                },
+                                onClick = { onOpenLocation(position) },
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                        }
+                        if (teacher.isNotBlank()) {
+                            NexioText(
+                                text = teacher,
+                                fontSize = 12.sp,
+                                color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                        }
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ClassroomLocationBadge(
+    position: String,
+    accentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = remember { ContinuousRoundedRectangle(7.dp) }
+    Row(
+        modifier = modifier
+            .clip(shape)
+            .background(accentColor.copy(alpha = 0.11f))
+            .clickable(
+                onClickLabel = "在校园地图中查看",
+                onClick = onClick,
+            )
+            .semantics(mergeDescendants = true) {
+                contentDescription = "教室位置 $position，点击在校园地图中查看"
+            }
+            .padding(horizontal = 7.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        NexioIcon(
+            imageVector = ImageVector.vectorResource(R.drawable.location_on_24px),
+            contentDescription = null,
+            tint = accentColor,
+            modifier = Modifier.size(13.dp),
+        )
+        NexioText(
+            text = position,
+            style = TextStyle(fontFeatureSettings = TabularNumberFontFeature),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = accentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -839,3 +1087,7 @@ private fun String?.toMinutesOfDay(): Int? {
     val m = parts[1].trim().toIntOrNull() ?: return null
     return h * 60 + m
 }
+
+internal fun extractCampusBuildingQuery(rawPosition: String): String =
+    com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapQueryMatcher
+        .extractCampusBuildingQuery(rawPosition)

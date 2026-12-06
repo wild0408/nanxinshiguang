@@ -48,6 +48,7 @@ import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.wild0408.nanxinshiguang.core.navigation.Destination
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapGroup
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapProjection
+import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapQueryMatcher
 import com.wild0408.nanxinshiguang.core.common.AppLog
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
@@ -65,6 +66,7 @@ import kotlin.math.roundToInt
 fun CampusMapScreen(
     onNavigate: (Destination) -> Unit,
     onBack: () -> Unit,
+    initialQuery: String? = null,
     viewModel: CampusMapViewModel = koinViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -160,6 +162,31 @@ fun CampusMapScreen(
                 camera.centerY = startY + (clampedY - startY) * t
                 camera.ppp = startPpp + (clampedPpp - startPpp) * t
             }
+        }
+    }
+
+    // 深链/外部查询定位：等待 POI 与视口尺寸均就绪后再自动匹配并飞向目标，未精确命中则展开搜索结果
+    var handledInitialQuery by remember(initialQuery) { mutableStateOf(false) }
+    LaunchedEffect(initialQuery, uiState.allPois, camera.viewportWidth) {
+        val query = initialQuery?.trim().orEmpty()
+        if (query.isEmpty() || handledInitialQuery || uiState.allPois.isEmpty() || camera.viewportWidth <= 0) {
+            return@LaunchedEffect
+        }
+        handledInitialQuery = true
+        val matched = CampusMapQueryMatcher.matchPoi(query, uiState.allPois)
+        if (matched != null) {
+            returnToToolsAfterPoiDetail = false
+            toolsSheetVisible = false
+            sheetExpanded = false
+            searchExpanded = false
+            viewModel.clearSearch()
+            viewModel.setFollowingLocation(false)
+            viewModel.selectPoi(matched)
+            flyTo(matched.x, matched.y, 2.4f, centerInUpperHalf = true)
+        } else {
+            val fallbackQuery = CampusMapQueryMatcher.extractCampusBuildingQuery(query).ifBlank { query }
+            viewModel.updateSearchQuery(fallbackQuery)
+            searchExpanded = true
         }
     }
 

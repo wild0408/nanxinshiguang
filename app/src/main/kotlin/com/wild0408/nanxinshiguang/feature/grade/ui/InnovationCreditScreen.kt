@@ -19,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -38,7 +40,10 @@ import com.wild0408.nanxinshiguang.feature.grade.data.InnovationStatusKind
 import com.wild0408.nanxinshiguang.core.network.CampusVpnGateway
 import com.wild0408.nanxinshiguang.feature.grade.data.InnovationCreditStatus
 import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
+import com.wild0408.nanxinshiguang.core.ui.components.NexioPullRefreshBox
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSkeletonListCard
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
+import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import org.koin.compose.viewmodel.koinViewModel
 
 private val ApprovedGreen = Color(0xFF2E9E5B)
@@ -68,19 +73,25 @@ fun InnovationCreditScreen(
             )
         },
     ) { paddingValues, scrollBehavior, _ ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .overScrollVertical()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = paddingValues.calculateTopPadding() + 8.dp,
-                bottom = paddingValues.calculateBottomPadding() + 28.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        NexioPullRefreshBox(
+            isRefreshing = state.loading,
+            onRefresh = { if (!state.loading) viewModel.refresh() },
+            indicatorTopPadding = paddingValues.calculateTopPadding(),
+            modifier = Modifier.fillMaxSize(),
         ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .overScrollVertical()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = paddingValues.calculateTopPadding() + 8.dp,
+                    bottom = paddingValues.calculateBottomPadding() + 28.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
             if (!state.error.isNullOrBlank()) {
                 item(key = "error") {
                     Card(modifier = Modifier.fillMaxWidth()) {
@@ -123,29 +134,26 @@ fun InnovationCreditScreen(
                 }
 
                 state.loading && snapshot == null -> {
-                    item(key = "loading") {
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 36.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                NexioText(
-                                    text = if (vpnState is CampusVpnGateway.State.Connecting) {
-                                        "首次访问正在建立校外加密通道，请稍候…"
-                                    } else {
-                                        "正在同步双创学分..."
-                                    },
-                                    style = NexioTheme.textStyles.body2,
-                                    color = if (vpnState is CampusVpnGateway.State.Connecting) {
-                                        NexioTheme.colorScheme.primary
-                                    } else {
-                                        NexioTheme.colorScheme.onSurfaceVariantSummary
-                                    },
-                                )
+                    if (vpnState is CampusVpnGateway.State.Connecting) {
+                        item(key = "vpn_connecting") {
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    NexioText(
+                                        text = "首次访问正在建立校外加密通道，请稍候…",
+                                        style = NexioTheme.textStyles.body2,
+                                        color = NexioTheme.colorScheme.primary,
+                                    )
+                                }
                             }
                         }
+                    }
+                    item(key = "loading_skeleton") {
+                        NexioSkeletonListCard(rows = 4)
                     }
                 }
 
@@ -156,7 +164,11 @@ fun InnovationCreditScreen(
                             InnovationStatusKind.REJECTED -> NexioTheme.colorScheme.error
                             else -> NexioTheme.colorScheme.primary
                         }
-                        Card(modifier = Modifier.fillMaxWidth()) {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics(mergeDescendants = true) {},
+                        ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -172,8 +184,11 @@ fun InnovationCreditScreen(
                                     )
                                     NexioText(
                                         text = snapshot.totalScore.ifBlank { "0" },
-                                        fontSize = 34.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        style = TextStyle(
+                                            fontSize = 34.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            fontFeatureSettings = TabularNumberFontFeature,
+                                        ),
                                         color = NexioTheme.colorScheme.onSurface,
                                     )
                                 }
@@ -198,7 +213,9 @@ fun InnovationCreditScreen(
                                     }
                                     NexioText(
                                         text = "共 ${snapshot.items.size} 条认定记录",
-                                        style = NexioTheme.textStyles.footnote1,
+                                        style = NexioTheme.textStyles.footnote1.copy(
+                                            fontFeatureSettings = TabularNumberFontFeature,
+                                        ),
                                         color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                                     )
                                 }
@@ -233,6 +250,7 @@ fun InnovationCreditScreen(
                     }
                 }
             }
+            }
         }
     }
 }
@@ -245,7 +263,11 @@ private fun InnovationCreditItemCard(item: InnovationCreditItem) {
         InnovationStatusKind.PENDING -> PendingAmber
     }
 
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {},
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -269,7 +291,9 @@ private fun InnovationCreditItemCard(item: InnovationCreditItem) {
                 if (item.score.isNotBlank()) {
                     NexioText(
                         text = "+${item.score} 分",
-                        style = NexioTheme.textStyles.body1,
+                        style = NexioTheme.textStyles.body1.copy(
+                            fontFeatureSettings = TabularNumberFontFeature,
+                        ),
                         fontWeight = FontWeight.Bold,
                         color = NexioTheme.colorScheme.primary,
                         modifier = Modifier.padding(start = 10.dp),
@@ -292,7 +316,9 @@ private fun InnovationCreditItemCard(item: InnovationCreditItem) {
             ) {
                 NexioText(
                     text = listOf(item.date, item.batch).filter { it.isNotBlank() }.joinToString(" · "),
-                    style = NexioTheme.textStyles.footnote2,
+                    style = NexioTheme.textStyles.footnote2.copy(
+                        fontFeatureSettings = TabularNumberFontFeature,
+                    ),
                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                 )
                 if (item.status.isNotBlank()) {

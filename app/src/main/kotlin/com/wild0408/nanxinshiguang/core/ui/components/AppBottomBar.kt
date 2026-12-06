@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -51,6 +53,7 @@ fun AppBottomBar(
     if (items.isEmpty()) return
     val bottomPadding = bottomFloatingPadding()
     val tabCount = items.size
+    val latestOnTabSelected by rememberUpdatedState(onTabSelected)
 
     BoxWithConstraints(
         modifier = Modifier
@@ -65,7 +68,7 @@ fun AppBottomBar(
         BottomBar(
             items = items,
             selectedIndex = selectedTab.coerceIn(0, tabCount - 1),
-            onSelect = onTabSelected,
+            onSelect = { latestOnTabSelected(it) },
             backdrop = liquidGlassBackdrop,
             modifier = Modifier.fillMaxWidth(),
             height = BOTTOM_BAR_HEIGHT,
