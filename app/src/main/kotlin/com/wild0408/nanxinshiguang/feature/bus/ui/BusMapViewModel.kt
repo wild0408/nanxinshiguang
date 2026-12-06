@@ -1,5 +1,6 @@
 package com.wild0408.nanxinshiguang.feature.bus.ui
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.feature.bus.data.BusRepository
@@ -18,6 +19,7 @@ import org.koin.core.annotation.KoinViewModel
 /** 轮询间隔：车辆位置刷新频率与校园平台页面一致。 */
 private const val BUS_POLL_INTERVAL_MILLIS = 5_000L
 
+@Immutable
 data class BusMapUiState(
     val snapshot: BusSnapshot? = null,
     val loading: Boolean = true,

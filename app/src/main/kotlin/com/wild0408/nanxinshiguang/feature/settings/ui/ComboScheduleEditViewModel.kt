@@ -1,5 +1,6 @@
 package com.wild0408.nanxinshiguang.feature.settings.ui
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.core.storage.db.main.CourseTimeBinding.TargetType
@@ -24,6 +25,7 @@ import com.wild0408.nanxinshiguang.core.common.AppLog
 
 private const val TAG = "ComboScheduleEditViewModel"
 
+@Immutable
 data class ComboScheduleEditUiState(
     val name: String = "",
     val baseTimeTableId: String? = null,

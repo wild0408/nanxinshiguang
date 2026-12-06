@@ -3,6 +3,7 @@ package com.wild0408.nanxinshiguang.feature.settings.ui
 import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.core.common.AppStrings
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.feature.settings.data.WebDavConfig
@@ -47,6 +48,7 @@ private const val TAG = "BackupViewModel"
  * @property isBusy 是否正在执行备份或恢复等耗时异步任务
  * @property testResult 连接或操作的结果状态
  */
+@Immutable
 data class BackupUiState(
     val baseUrl: String = "",
     val username: String = "",

@@ -1,8 +1,10 @@
 package com.wild0408.nanxinshiguang.feature.grade.ui
 
+import androidx.compose.runtime.Immutable
 import com.wild0408.nanxinshiguang.feature.grade.data.GradeRecord
 import com.wild0408.nanxinshiguang.feature.grade.data.GradeSemesterSummary
 
+@Immutable
 data class GradeCenterUiState(
     val isLoading: Boolean = false,
     val errorMessage: String? = null,

@@ -111,6 +111,12 @@ android {
     }
 }
 
+composeCompiler {
+    stabilityConfigurationFiles.add(
+        layout.projectDirectory.file("compose_compiler_config.conf")
+    )
+}
+
 dependencies {
     // Jetpack Compose BOM
     implementation(platform(libs.androidx.compose.bom))

@@ -2,6 +2,7 @@ package com.wild0408.nanxinshiguang.feature.settings.ui
 
 import com.wild0408.nanxinshiguang.R
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.core.storage.db.main.CourseTable
@@ -24,6 +25,7 @@ import org.koin.core.annotation.KoinViewModel
 /**
  * 带有格式化参数的资源字符串包装类，避免硬编码
  */
+@Immutable
 data class UiTextRes(
     val resource: Int,
     val args: List<Any> = emptyList()
@@ -32,11 +34,13 @@ data class UiTextRes(
 /**
  * 预览项包装类：明确这门课属于哪一周，用于 UI 平铺显示
  */
+@Immutable
 data class AffectedCourseItem(
     val courseWithWeeks: CourseWithWeeks,
     val targetWeek: Int
 )
 
+@Immutable
 data class QuickDeleteUiState(
     val allCourseTables: List<CourseTable> = emptyList(),
     val selectedCourseTable: CourseTable? = null,

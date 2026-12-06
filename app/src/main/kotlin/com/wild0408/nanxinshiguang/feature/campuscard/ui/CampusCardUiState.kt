@@ -1,5 +1,6 @@
 package com.wild0408.nanxinshiguang.feature.campuscard.ui
 
+import androidx.compose.runtime.Immutable
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardAccount
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardBillItem
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardCategoryStat
@@ -30,6 +31,7 @@ enum class RechargeStep {
     RESULT,
 }
 
+@Immutable
 data class RechargeSheetState(
     val visible: Boolean = false,
     val mode: RechargeMode = RechargeMode.ELEC_ACCOUNT,
@@ -61,6 +63,7 @@ data class RechargeSheetState(
     val error: String? = null,
 )
 
+@Immutable
 data class SecureKeyboardDialogState(
     val visible: Boolean = false,
     val title: String = "",
@@ -72,6 +75,7 @@ data class SecureKeyboardDialogState(
     val error: String? = null,
 )
 
+@Immutable
 data class CampusCardUiState(
     val initialized: Boolean = false,
     val notLoggedIn: Boolean = false,

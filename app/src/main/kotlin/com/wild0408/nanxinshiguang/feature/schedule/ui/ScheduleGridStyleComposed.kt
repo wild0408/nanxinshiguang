@@ -1,5 +1,6 @@
 package com.wild0408.nanxinshiguang.feature.schedule.ui
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -21,6 +22,7 @@ val DualColor.darkColor: Color
  * 【Presentation Layer Model】
  * 将原始 Float/Long 值的 ScheduleGridStyle 转换为 Compose 强类型 Dp/Color 的包装对象。
  */
+@Immutable
 data class ScheduleGridStyleComposed(
     // Grid 尺寸 (Dp)
     val timeColumnWidth: Dp,

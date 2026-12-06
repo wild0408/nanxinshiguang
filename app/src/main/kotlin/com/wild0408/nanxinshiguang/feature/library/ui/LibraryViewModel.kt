@@ -1,5 +1,6 @@
 package com.wild0408.nanxinshiguang.feature.library.ui
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.feature.library.data.LibraryBookDetail
@@ -27,6 +28,7 @@ enum class LibraryTab(val label: String) {
     LOANS("我的借阅"),
 }
 
+@Immutable
 data class LibraryDetailSheetState(
     val bibId: String,
     val fallbackTitle: String,
@@ -38,6 +40,7 @@ data class LibraryDetailSheetState(
     val error: String? = null,
 )
 
+@Immutable
 data class LibraryUiState(
     val activeTab: LibraryTab = LibraryTab.SEARCH,
     val query: String = "",

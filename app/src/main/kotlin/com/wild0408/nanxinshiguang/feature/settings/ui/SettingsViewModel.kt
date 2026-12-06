@@ -1,5 +1,6 @@
 package com.wild0408.nanxinshiguang.feature.settings.ui
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.ViewModel
@@ -39,6 +40,7 @@ import kotlin.time.Instant
 /**
  * 界面原子状态类：包含设置页渲染所需的全部数据包
  */
+@Immutable
 data class SettingsUiState(
     val appSettings: AppSettingsModel = AppSettingsModel(),
     val courseConfig: CourseTableConfig? = null,

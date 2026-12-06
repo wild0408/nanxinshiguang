@@ -1,5 +1,6 @@
 package com.wild0408.nanxinshiguang.feature.pocketuni.ui
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniActivityDetail
@@ -43,6 +44,7 @@ enum class PocketUniCreditSubTab(val label: String) {
     APPLY("成果认定"),
 }
 
+@Immutable
 data class PocketUniSmsChallenge(
     val username: String,
     val sid: Long,
@@ -50,11 +52,13 @@ data class PocketUniSmsChallenge(
     val maskedPhone: String,
 )
 
+@Immutable
 data class PocketUniActionSuccess(
     val title: String,
     val subtitle: String,
 )
 
+@Immutable
 data class PocketUniDetailSheetState(
     val activityId: Long,
     val fallbackTitle: String,
@@ -67,6 +71,7 @@ data class PocketUniDetailSheetState(
     val successFeedback: PocketUniActionSuccess? = null,
 )
 
+@Immutable
 data class PocketUniUiState(
     // 登录表单状态
     val loginMode: PocketUniLoginMode = PocketUniLoginMode.PASSWORD,

@@ -1,5 +1,6 @@
 package com.wild0408.nanxinshiguang.feature.bulletin.ui
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinAttachment
@@ -16,6 +17,7 @@ import kotlinx.coroutines.launch
 import org.koin.core.annotation.KoinViewModel
 import java.io.File
 
+@Immutable
 data class BulletinDetailUiState(
     val isLoading: Boolean = true,
     val detail: BulletinDetail? = null,

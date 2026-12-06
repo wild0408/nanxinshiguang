@@ -1,5 +1,6 @@
 package com.wild0408.nanxinshiguang.feature.settings.ui
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.core.storage.db.main.CourseWithWeeks
@@ -130,6 +131,7 @@ class CourseInstanceListViewModel(
 /**
  * UI 状态包装类
  */
+@Immutable
 data class CourseInstanceUiState(
     val isSelectionMode: Boolean = false,
     val selectedCourseIds: Set<String> = emptySet(),

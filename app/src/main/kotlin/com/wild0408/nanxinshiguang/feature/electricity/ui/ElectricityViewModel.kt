@@ -1,5 +1,6 @@
 package com.wild0408.nanxinshiguang.feature.electricity.ui
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.feature.electricity.data.ElectricityLocation
@@ -15,6 +16,7 @@ import kotlinx.coroutines.launch
 import org.koin.core.annotation.KoinViewModel
 import kotlin.time.Clock
 
+@Immutable
 data class ElectricityUiState(
     val isInitializing: Boolean = true,
     val isConfigured: Boolean = false,

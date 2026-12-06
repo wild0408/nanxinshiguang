@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +60,7 @@ private val HubBoundGreen = Color(0xFF2E9E5B)
 private val HubAlertRed = Color(0xFFD93F3C)
 private val HubWarmAmber = Color(0xFFE0821D)
 
+@Immutable
 internal data class CompactServiceItem(
     val title: String,
     val subtitle: String,
@@ -69,6 +71,7 @@ internal data class CompactServiceItem(
     val badgeColor: Color = accent,
 )
 
+@Immutable
 internal data class ServiceAlert(
     val title: String,
     val summary: String,

@@ -4,6 +4,7 @@ import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.core.platform.CalendarSyncReport
 import com.wild0408.nanxinshiguang.core.common.AppStrings
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.core.storage.db.main.CourseTable
@@ -343,6 +344,7 @@ class CourseTableConversionViewModel(
 /**
  * 课表转换界面的 UI 状态数据类
  */
+@Immutable
 data class ConversionUiState(
     val isLoading: Boolean = false,
     val showImportTableDialog: Boolean = false,

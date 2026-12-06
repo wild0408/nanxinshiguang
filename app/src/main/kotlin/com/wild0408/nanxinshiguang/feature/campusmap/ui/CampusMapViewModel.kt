@@ -2,6 +2,7 @@ package com.wild0408.nanxinshiguang.feature.campusmap.ui
 
 import android.graphics.Bitmap
 import android.util.LruCache
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
@@ -28,6 +29,7 @@ import java.time.format.DateTimeFormatter
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
+@Immutable
 data class NextCourseMapTarget(
     val courseName: String,
     val rawPosition: String,
@@ -35,6 +37,7 @@ data class NextCourseMapTarget(
     val matchedPoi: CampusPoi,
 )
 
+@Immutable
 data class CampusMapUiState(
     val allPois: List<CampusPoi> = emptyList(),
     val isLoadingPois: Boolean = false,

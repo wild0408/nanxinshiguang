@@ -1,5 +1,6 @@
 package com.wild0408.nanxinshiguang.feature.schedule.ui
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.core.storage.db.main.CourseTableConfig
@@ -56,6 +57,7 @@ private const val TAG = "WeeklyScheduleViewModel"
  * 课表展示块：封装单次或冲突课程
  * startSection/endSection：逻辑节次偏移量（0.0 代表网格最顶端：第一节课顶部 / 或者是24小时模式下的 00:00）
  */
+@Immutable
 data class MergedCourseBlock(
     val day: Int,
     val startSection: Float,
@@ -67,6 +69,7 @@ data class MergedCourseBlock(
     val clusterCourses: List<CourseWithWeeks> = emptyList()
 )
 
+@Immutable
 data class WeeklyScheduleUiState(
     val style: ScheduleGridStyle = ScheduleGridStyle(),
     val showWeekends: Boolean = false,

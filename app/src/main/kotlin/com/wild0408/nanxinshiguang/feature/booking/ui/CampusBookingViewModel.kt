@@ -1,5 +1,6 @@
 package com.wild0408.nanxinshiguang.feature.booking.ui
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.feature.booking.data.BookingDayPeriod
@@ -35,6 +36,7 @@ enum class MyBookingFilter(val label: String) {
     HISTORY("已结束"),
 }
 
+@Immutable
 data class BookingConfirmSheetState(
     val selection: BookingSlotSelection,
     val submitting: Boolean = false,
@@ -42,6 +44,7 @@ data class BookingConfirmSheetState(
     val error: String? = null,
 )
 
+@Immutable
 data class BookingMineDetailSheetState(
     val fallbackItem: BookingMineItem,
     val loading: Boolean = true,
@@ -53,6 +56,7 @@ data class BookingMineDetailSheetState(
     val cancelSuccessMessage: String? = null,
 )
 
+@Immutable
 data class CampusBookingUiState(
     val activeTab: CampusBookingTab = CampusBookingTab.VENUES,
     val portalBound: Boolean = true,

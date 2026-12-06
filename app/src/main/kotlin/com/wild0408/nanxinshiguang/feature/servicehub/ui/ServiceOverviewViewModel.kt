@@ -1,5 +1,6 @@
 package com.wild0408.nanxinshiguang.feature.servicehub.ui
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardSummaryCache
@@ -28,6 +29,7 @@ import org.koin.core.annotation.KoinViewModel
 
 private const val NETWORK_CHANGE_DEBOUNCE_MILLIS = 450L
 
+@Immutable
 data class ServiceOverviewUiState(
     val puAuthState: PocketUniAuthState = PocketUniAuthState.Loading,
     val puCreditSummary: PocketUniCreditSummary? = null,

@@ -1,5 +1,6 @@
 package com.wild0408.nanxinshiguang.feature.settings.ui
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.core.storage.db.main.Course
@@ -32,6 +33,7 @@ import org.koin.core.annotation.KoinViewModel
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
+@Immutable
 data class CourseScheme(
     val id: String = Uuid.random().toString(),
     val dbId: String? = null,
@@ -366,6 +368,7 @@ sealed interface UiEvent {
     data object Cancel : UiEvent
 }
 
+@Immutable
 data class AddEditCourseUiState(
     val isEditing: Boolean = false,
     val isDataLoaded: Boolean = false,

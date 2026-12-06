@@ -10,7 +10,6 @@
     <color name="widget_text_primary">#FFF2F2F2</color>
     <color name="widget_text_secondary">#FFA8A8AE</color>
     <color name="widget_text_hint">#FF7E7E85</color>
-    <color name="widget_course_fallback">#FF44444A</color>
 
     <color name="widget_accent_blue">#FF277AF7</color>
     <color name="widget_accent_blue_bg">#29277AF7</color>
@@ -23,8 +22,4 @@
     <color name="widget_status_danger_bg">#24FF5252</color>
     <color name="widget_status_neutral_bg">#FF2E2E32</color>
 
-    <!-- 兼容别名（映射到 NexioUI 语义色） -->
-    <color name="electricity_status_normal">@color/widget_status_ok</color>
-    <color name="electricity_status_warning">@color/widget_status_warn</color>
-    <color name="electricity_status_danger">@color/widget_status_danger</color>
 </resources>

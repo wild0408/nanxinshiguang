@@ -1,10 +1,12 @@
 package com.wild0408.nanxinshiguang.feature.schedule.ui
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 
+@Immutable
 data class CourseCardTextPalette(
     val primaryText: Color,
     val secondaryText: Color,

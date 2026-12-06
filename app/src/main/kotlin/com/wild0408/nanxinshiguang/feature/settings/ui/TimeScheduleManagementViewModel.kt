@@ -1,5 +1,6 @@
 package com.wild0408.nanxinshiguang.feature.settings.ui
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.core.storage.db.main.CourseTimeBinding.TargetType
@@ -27,6 +28,7 @@ enum class ScheduleType {
     COMBO      // 组合作息
 }
 
+@Immutable
 data class TimeScheduleItemUiModel(
     val id: String,
     val name: String?,
@@ -38,6 +40,7 @@ data class TimeScheduleItemUiModel(
 
 // 作息方案管理主页 ViewModel
 
+@Immutable
 data class ScheduleManagementUiState(
     val currentCourseTableId: String = "",
     val items: List<TimeScheduleItemUiModel> = emptyList(),

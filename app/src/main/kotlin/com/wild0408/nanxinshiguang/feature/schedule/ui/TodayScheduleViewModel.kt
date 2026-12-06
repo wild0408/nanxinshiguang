@@ -1,5 +1,6 @@
 package com.wild0408.nanxinshiguang.feature.schedule.ui
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.core.common.StartupTodaySnapshot
@@ -266,6 +267,7 @@ class TodayScheduleViewModel(
     }
 }
 
+@Immutable
 data class UpcomingExamBanner(
     val courseName: String,
     val date: String,
@@ -275,6 +277,7 @@ data class UpcomingExamBanner(
     val daysLeft: Int,
 )
 
+@Immutable
 data class CourseDisplayModel(
     val course: Course,
     val startTime: String?,
@@ -286,8 +289,10 @@ data class CourseDisplayModel(
 
 enum class TodayStatus { Normal, NoSemesterConfig, SemesterEnded, Vacation }
 
+@Immutable
 sealed class TodayUiState {
     data object Loading : TodayUiState()
+    @Immutable
     data class Success(
         val courses: List<CourseDisplayModel>,
         val weekIndex: Int,

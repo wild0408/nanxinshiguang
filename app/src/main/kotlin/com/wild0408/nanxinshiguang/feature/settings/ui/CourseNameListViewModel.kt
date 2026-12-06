@@ -1,5 +1,6 @@
 package com.wild0408.nanxinshiguang.feature.settings.ui
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.feature.settings.data.AppSettingsRepository
@@ -18,6 +19,7 @@ import org.koin.core.annotation.KoinViewModel
 /**
  * 用于 UI 展示的课程名称和实例数量的组合。
  */
+@Immutable
 data class CourseNameCount(
     val name: String,
     val count: Int

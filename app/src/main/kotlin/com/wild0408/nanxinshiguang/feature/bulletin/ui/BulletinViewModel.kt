@@ -1,6 +1,7 @@
 package com.wild0408.nanxinshiguang.feature.bulletin.ui
 
 import android.content.Context
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinCategory
@@ -19,6 +20,7 @@ import org.koin.core.annotation.KoinViewModel
 
 const val BULLETIN_TAB_SUBSCRIBED = "subscribed"
 
+@Immutable
 data class BulletinPreviewUiState(
     val items: List<BulletinItem> = emptyList(),
     val isLoading: Boolean = false,
@@ -27,6 +29,7 @@ data class BulletinPreviewUiState(
     val readIds: Set<String> = emptySet(),
 )
 
+@Immutable
 data class BulletinListUiState(
     val selectedTabId: String = BulletinCategory.ALL.id,
     val items: List<BulletinItem> = emptyList(),

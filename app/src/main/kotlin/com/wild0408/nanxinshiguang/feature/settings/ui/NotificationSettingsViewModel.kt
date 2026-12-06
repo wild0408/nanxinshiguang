@@ -1,5 +1,6 @@
 package com.wild0408.nanxinshiguang.feature.settings.ui
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.feature.schedule.data.ApiDateImporter
@@ -41,6 +42,7 @@ sealed interface NotificationDialogType {
  * @property compatWearableSync 穿戴设备兼容同步开关
  * @property activeDialog 当前展示的弹窗类型
  */
+@Immutable
 data class NotificationSettingsUiState(
     val reminderEnabled: Boolean = false,
     val remindBeforeMinutes: Int = 15,

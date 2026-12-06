@@ -1,6 +1,7 @@
 package com.wild0408.nanxinshiguang.feature.electricity.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.runtime.Immutable
 import com.wild0408.nanxinshiguang.R
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.number
@@ -17,12 +18,14 @@ enum class ElectricityChartMode(val label: String) {
     DAILY_USAGE("每日耗电"),
 }
 
+@Immutable
 data class ElectricityTrendPoint(
     val time: Long,
     val balance: Double,
     val isRecharge: Boolean = false,
 )
 
+@Immutable
 data class ElectricityDailyUsagePoint(
     val time: Long,
     val usedKwh: Double,

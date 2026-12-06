@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="black">#FF000000</color>
-    <color name="white">#FFFFFFFF</color>
 
     <!-- NexioUI 桌面小组件统一视觉 Token（浅色） -->
     <color name="widget_bg">#FFFFFFFF</color>
@@ -13,7 +11,6 @@
     <color name="widget_text_primary">#FF1A1A1A</color>
     <color name="widget_text_secondary">#FF666666</color>
     <color name="widget_text_hint">#FF9499A0</color>
-    <color name="widget_course_fallback">#FFD8DDE6</color>
 
     <color name="widget_accent_blue">#FF3482FF</color>
     <color name="widget_accent_blue_bg">#1A3482FF</color>
@@ -26,8 +23,4 @@
     <color name="widget_status_danger_bg">#1AE53935</color>
     <color name="widget_status_neutral_bg">#FFF0F2F5</color>
 
-    <!-- 兼容别名（映射到 NexioUI 语义色） -->
-    <color name="electricity_status_normal">@color/widget_status_ok</color>
-    <color name="electricity_status_warning">@color/widget_status_warn</color>
-    <color name="electricity_status_danger">@color/widget_status_danger</color>
 </resources>

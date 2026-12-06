@@ -1,5 +1,6 @@
 package com.wild0408.nanxinshiguang.feature.grade.ui
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.feature.grade.data.latestGradeSemester
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.koin.core.annotation.KoinViewModel
 
+@Immutable
 data class GradeSyncUiState(
     val loading: Boolean = false,
     val errorMessage: String? = null,

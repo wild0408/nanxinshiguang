@@ -2,6 +2,7 @@ package com.wild0408.nanxinshiguang.feature.settings.ui
 
 import com.wild0408.nanxinshiguang.R
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.core.storage.db.main.CourseTable
@@ -32,6 +33,7 @@ private fun todayLocalDate(): LocalDate = Clock.System.todayIn(TimeZone.currentS
 /**
  * 调课页面 UI 状态。
  */
+@Immutable
 data class TweakScheduleUiState(
     // UI 显示所需的数据
     val allCourseTables: List<CourseTable> = emptyList(),

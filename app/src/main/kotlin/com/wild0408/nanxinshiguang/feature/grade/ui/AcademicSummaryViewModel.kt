@@ -1,5 +1,6 @@
 package com.wild0408.nanxinshiguang.feature.grade.ui
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.feature.grade.data.AcademicSummary
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import org.koin.core.annotation.KoinViewModel
 
+@Immutable
 data class AcademicSummaryUiState(
     val summary: AcademicSummary? = null,
     val loading: Boolean = true,

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="SpUsage"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg_rounded"
@@ -56,6 +57,7 @@
             android:orientation="horizontal">
 
             <ImageView
+                android:contentDescription="@null"
                 android:layout_width="3.5dp"
                 android:layout_height="26dp"
                 android:src="@drawable/widget_indicator_shape"
@@ -91,6 +93,7 @@
         </LinearLayout>
 
         <ImageView
+            android:contentDescription="@null"
             android:layout_width="match_parent"
             android:layout_height="1dp"
             android:layout_marginVertical="5dp"
@@ -103,6 +106,7 @@
             android:orientation="horizontal">
 
             <ImageView
+                android:contentDescription="@null"
                 android:layout_width="3.5dp"
                 android:layout_height="26dp"
                 android:src="@drawable/widget_indicator_shape"
@@ -139,6 +143,7 @@
     </LinearLayout>
 
     <ImageView
+        android:contentDescription="@null"
         android:layout_width="1dp"
         android:layout_height="match_parent"
         android:layout_marginHorizontal="10dp"
@@ -193,6 +198,7 @@
             android:orientation="horizontal">
 
             <ImageView
+                android:contentDescription="@null"
                 android:layout_width="3.5dp"
                 android:layout_height="26dp"
                 android:src="@drawable/widget_indicator_shape"
@@ -228,6 +234,7 @@
         </LinearLayout>
 
         <ImageView
+            android:contentDescription="@null"
             android:layout_width="match_parent"
             android:layout_height="1dp"
             android:layout_marginVertical="5dp"
@@ -240,6 +247,7 @@
             android:orientation="horizontal">
 
             <ImageView
+                android:contentDescription="@null"
                 android:layout_width="3.5dp"
                 android:layout_height="26dp"
                 android:src="@drawable/widget_indicator_shape"

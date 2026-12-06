@@ -1,5 +1,6 @@
 package com.wild0408.nanxinshiguang.feature.classroom.ui
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.feature.classroom.data.CampusBuilding
@@ -23,6 +24,7 @@ import kotlinx.datetime.toLocalDateTime
 import org.koin.core.annotation.KoinViewModel
 import kotlin.time.Clock
 
+@Immutable
 data class FreeClassroomUiState(
     val date: LocalDate = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date,
     val buildings: List<CampusBuilding> = emptyList(),

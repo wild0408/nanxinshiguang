@@ -1,5 +1,6 @@
 package com.wild0408.nanxinshiguang.feature.settings.ui
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.core.storage.db.main.CourseTable
@@ -92,6 +93,7 @@ class ManageCourseTablesViewModel(
 /**
  * 封装 UI 状态的数据类，减少 UI 层的复杂性。
  */
+@Immutable
 data class ManageCourseTablesUiState(
     val courseTables: List<CourseTable> = emptyList(),
     val currentActiveTableId: String? = null
