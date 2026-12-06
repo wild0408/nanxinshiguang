@@ -532,4 +532,42 @@
     <string name="widget_gallery_preview_bulletin_pub_1">Academic Office</string>
     <string name="widget_gallery_preview_bulletin_cat_2">Campus Life</string>
     <string name="widget_gallery_preview_bulletin_pub_2">Library</string>
+
+    <!-- About Easter Egg: Longwang Observatory · Hidden Archive -->
+    <string name="about_easter_egg_tap_hint">%1$d more taps to tune into Longwang Observatory…</string>
+    <string name="about_easter_egg_observatory_badge">Longwang Observatory · %1$s</string>
+    <string name="about_easter_egg_archive_title">Hidden Shiguang Archive</string>
+    <string name="about_easter_egg_weather_sunny">Sunlit Clear</string>
+    <string name="about_easter_egg_weather_rainy">Plum Rain</string>
+    <string name="about_easter_egg_weather_snowy">Longwang Snow</string>
+    <string name="about_easter_egg_weather_starry">Starry Dome</string>
+    <string name="about_easter_egg_tab_sunny">Sunny</string>
+    <string name="about_easter_egg_tab_rainy">Rainy</string>
+    <string name="about_easter_egg_tab_snowy">Snowy</string>
+    <string name="about_easter_egg_tab_starry">Starry</string>
+    <string name="about_easter_egg_chip_courses">%1$d courses</string>
+    <string name="about_easter_egg_chip_building">Base · %1$s</string>
+    <string name="about_easter_egg_chip_early">8 AM ×%1$d</string>
+    <string name="about_easter_egg_chip_busiest">Peak · %1$s</string>
+    <string name="about_easter_egg_action_next_quote">Next Note</string>
+    <string name="about_easter_egg_action_close">Close</string>
+    <string name="about_easter_egg_footer_hint">Swipe the sky for stardust · Shake to switch weather</string>
+    <string name="about_easter_egg_quote_courses_building">Archive synced: %1$d courses this term, with %2$s as your most familiar campus backdrop.</string>
+    <string name="about_easter_egg_quote_courses_only">Archive synced: %1$d courses and %2$d weekly sessions logged. May every walk across campus feel unhurried.</string>
+    <string name="about_easter_egg_quote_earliest">Your earliest call is %2$s at %1$s — already on the move before the morning mist lifts off Longwang Hill.</string>
+    <string name="about_easter_egg_quote_early_warrior">%1$d early-morning sessions logged! The observatory awards you the Dawn Observer badge.</string>
+    <string name="about_easter_egg_quote_busiest">%1$s is your busiest day (%2$d sessions). Refill your bottle and leave a quiet moment for yourself.</string>
+    <string name="about_easter_egg_dispatch_1">Gentle winds across Longwang Hill and Jianshan Garden — a good moment to pause and watch the clouds drift.</string>
+    <string name="about_easter_egg_dispatch_2">Walking past Mingde Hall, notice how the slant of sunlight shifts quietly with every season.</string>
+    <string name="about_easter_egg_dispatch_3">Catching the campus shuttle right as it pulls in adds at least ten bonus points to today\'s luck.</string>
+    <string name="about_easter_egg_dispatch_4">A warm lamp by the library window and the soft rustle of pages can turn any overcast day clear.</string>
+    <string name="about_easter_egg_dispatch_5">From early dawn to starry nights above the dome, thank you for journeying with Nanxin Shiguang.</string>
+    <string name="about_easter_egg_dispatch_6">Observatory note: rain or shine, your local schedule stays quietly in your pocket, always ready.</string>
+    <string name="about_easter_egg_day_1">Mon</string>
+    <string name="about_easter_egg_day_2">Tue</string>
+    <string name="about_easter_egg_day_3">Wed</string>
+    <string name="about_easter_egg_day_4">Thu</string>
+    <string name="about_easter_egg_day_5">Fri</string>
+    <string name="about_easter_egg_day_6">Sat</string>
+    <string name="about_easter_egg_day_7">Sun</string>
 </resources>

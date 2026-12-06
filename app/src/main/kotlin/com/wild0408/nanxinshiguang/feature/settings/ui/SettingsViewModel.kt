@@ -21,11 +21,14 @@ import com.wild0408.nanxinshiguang.feature.onboarding.data.OnboardingSyncSnapsho
 import com.wild0408.nanxinshiguang.feature.settings.data.AppSettingsRepository
 import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleRepository
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalCredentialRepository
+import com.wild0408.nanxinshiguang.feature.schedule.data.CourseTableRepository
+import com.wild0408.nanxinshiguang.feature.schedule.data.TimeScheduleRepository
 import com.wild0408.nanxinshiguang.core.sync.AppStartupPreloader
 import com.wild0408.nanxinshiguang.feature.settings.data.UpdateCoordinator
 import com.wild0408.nanxinshiguang.feature.settings.data.UpdateDownloadState
 import com.wild0408.nanxinshiguang.feature.settings.data.UpdateStatus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -34,6 +37,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
@@ -69,6 +73,8 @@ class SettingsViewModel(
     private val examScheduleRepository: ExamScheduleRepository,
     private val campusNetworkDetector: CampusNetworkDetector,
     private val campusVpnGateway: CampusVpnGateway,
+    private val courseTableRepository: CourseTableRepository,
+    private val timeScheduleRepository: TimeScheduleRepository,
 ) : ViewModel() {
 
     val updateStatus: StateFlow<UpdateStatus> = updateCoordinator.updateStatus
@@ -92,6 +98,9 @@ class SettingsViewModel(
 
     private val _replayOnboarding = MutableStateFlow(false)
     val replayOnboarding: StateFlow<Boolean> = _replayOnboarding
+
+    private val _easterEggInsights = MutableStateFlow<EasterEggScheduleInsights?>(null)
+    val easterEggInsights: StateFlow<EasterEggScheduleInsights?> = _easterEggInsights.asStateFlow()
 
     init {
         viewModelScope.launch {
@@ -440,6 +449,47 @@ class SettingsViewModel(
     fun onReminderEnabledChanged(enabled: Boolean) {
         viewModelScope.launch {
             appSettingsRepository.setReminderEnabled(enabled)
+        }
+    }
+
+    /** 加载关于页彩蛋的本地课表洞察数据（零网络请求） */
+    fun loadEasterEggInsights() {
+        viewModelScope.launch(Dispatchers.Default) {
+            val currentState = uiState.value
+            val currentWeek = currentState.currentWeek
+            val totalWeeks = currentState.courseConfig?.semesterTotalWeeks
+            try {
+                val activeTableId = currentState.appSettings.currentCourseTableId
+                    .ifBlank {
+                        courseTableRepository.getAllCourseTables().first().firstOrNull()?.id.orEmpty()
+                    }
+                if (activeTableId.isBlank()) {
+                    _easterEggInsights.value = EasterEggScheduleInsights(
+                        currentWeek = currentWeek,
+                        totalWeeks = totalWeeks,
+                    )
+                    return@launch
+                }
+                val courses = courseTableRepository
+                    .getCoursesWithWeeksByTableId(activeTableId)
+                    .first()
+                    .map { it.course }
+                val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+                val timeSlots = timeScheduleRepository.getEffectiveTimeSlotsOnce(activeTableId, today)
+                _easterEggInsights.value = EasterEggInsightsCalculator.compute(
+                    courses = courses,
+                    timeSlots = timeSlots,
+                    currentWeek = currentWeek,
+                    totalWeeks = totalWeeks,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _easterEggInsights.value = EasterEggScheduleInsights(
+                    currentWeek = currentWeek,
+                    totalWeeks = totalWeeks,
+                )
+            }
         }
     }
 }

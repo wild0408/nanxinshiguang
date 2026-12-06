@@ -532,4 +532,42 @@
     <string name="widget_gallery_preview_bulletin_pub_1">教務處</string>
     <string name="widget_gallery_preview_bulletin_cat_2">服務保障</string>
     <string name="widget_gallery_preview_bulletin_pub_2">圖書館</string>
+
+    <!-- 關於頁彩蛋：龍王山氣象台 · 拾光隱藏檔案 -->
+    <string name="about_easter_egg_tap_hint">再點 %1$d 下，連接龍王山氣象台…</string>
+    <string name="about_easter_egg_observatory_badge">龍王山氣象台 · %1$s</string>
+    <string name="about_easter_egg_archive_title">拾光隱藏檔案</string>
+    <string name="about_easter_egg_weather_sunny">晴空拾光</string>
+    <string name="about_easter_egg_weather_rainy">梅雨微雨</string>
+    <string name="about_easter_egg_weather_snowy">龍王山落雪</string>
+    <string name="about_easter_egg_weather_starry">觀測站星夜</string>
+    <string name="about_easter_egg_tab_sunny">晴空</string>
+    <string name="about_easter_egg_tab_rainy">微雨</string>
+    <string name="about_easter_egg_tab_snowy">落雪</string>
+    <string name="about_easter_egg_tab_starry">星夜</string>
+    <string name="about_easter_egg_chip_courses">本學期 %1$d 門課</string>
+    <string name="about_easter_egg_chip_building">常駐 · %1$s</string>
+    <string name="about_easter_egg_chip_early">早八 ×%1$d</string>
+    <string name="about_easter_egg_chip_busiest">最忙 · 週%1$s</string>
+    <string name="about_easter_egg_action_next_quote">換一籤</string>
+    <string name="about_easter_egg_action_close">收起</string>
+    <string name="about_easter_egg_footer_hint">滑動星空留星塵 · 搖一搖切換天氣</string>
+    <string name="about_easter_egg_quote_courses_building">氣象台檔案已同步：這學期你共有 %1$d 門課，%2$s大概是最常與你並肩的風景。</string>
+    <string name="about_easter_egg_quote_courses_only">氣象台檔案已同步：本學期收錄 %1$d 門課、每週 %2$d 節安排，願每一程都從容不迫。</string>
+    <string name="about_easter_egg_quote_earliest">最早的一程是 %1$s 的《%2$s》——龍王山的晨霧還沒散盡，你已經走在拾光的路上。</string>
+    <string name="about_easter_egg_quote_early_warrior">本週有 %1$d 次早八打卡紀錄！氣象站為你頒發一枚「晨曦觀測員」徽章。</string>
+    <string name="about_easter_egg_quote_busiest">週%1$s是你的滿格戰鬥日（共 %2$d 節），記得給水杯添滿熱水，也給自己留一點喘息的空隙。</string>
+    <string name="about_easter_egg_dispatch_1">龍王山風速平穩，見山園的微風正穿過林蔭，適合慢下來看一眼今天的雲。</string>
+    <string name="about_easter_egg_dispatch_2">穿過明德樓的迴廊時別走太急，陽光落在地磚上的角度，每個季節都不一樣。</string>
+    <string name="about_easter_egg_dispatch_3">如果趕上了剛停穩的那班校園小藍車，今天的好運指數大約可以加十分。</string>
+    <string name="about_easter_egg_dispatch_4">圖書館窗邊的檯燈與安靜翻頁的聲音，總能把浮躁的天氣調成晴朗。</string>
+    <string name="about_easter_egg_dispatch_5">從晨光熹微到觀測站亮起星火，感謝你一路陪伴南信拾光成長。</string>
+    <string name="about_easter_egg_dispatch_6">氣象台小貼士：無論晴雨風雪，本地課表永遠靜靜守在你的掌心，不喧嘩也不迷路。</string>
+    <string name="about_easter_egg_day_1">一</string>
+    <string name="about_easter_egg_day_2">二</string>
+    <string name="about_easter_egg_day_3">三</string>
+    <string name="about_easter_egg_day_4">四</string>
+    <string name="about_easter_egg_day_5">五</string>
+    <string name="about_easter_egg_day_6">六</string>
+    <string name="about_easter_egg_day_7">日</string>
 </resources>

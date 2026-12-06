@@ -4,6 +4,9 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -13,6 +16,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +44,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -52,10 +59,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -109,12 +120,17 @@ import com.wild0408.nanxinshiguang.feature.settings.data.UpdateChannelSpec
 import com.wild0408.nanxinshiguang.feature.settings.data.UpdateDownloadState
 import com.wild0408.nanxinshiguang.feature.settings.data.UpdateSource
 import com.wild0408.nanxinshiguang.feature.settings.data.UpdateStatus
+import kotlinx.coroutines.delay
 
 private const val REPO_URL = "https://github.com/wild0408/nanxinshiguang"
 private const val GITEE_REPO_URL = "https://gitee.com/anonymous-001/nanxinshiguang"
 private const val ISSUES_URL = "https://github.com/wild0408/nanxinshiguang/issues"
 private const val UPSTREAM_URL = "https://github.com/ShiGuangSchedule/shiguangschedule"
 private const val NEXIOUI_URL = "https://github.com/HaoZai000/NexioUI"
+
+private class IconAnchorRef(
+    var centerInRoot: Offset? = null,
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -126,16 +142,52 @@ fun MoreOptionsScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val updateStatus by viewModel.updateStatus.collectAsStateWithLifecycle()
     val downloadState by viewModel.updateDownloadState.collectAsStateWithLifecycle()
+    val easterEggInsights by viewModel.easterEggInsights.collectAsStateWithLifecycle()
     val updateSource = uiState.appSettings.updateSource
     val channelSpec = remember(updateSource) { UpdateChannelSpec.forSource(updateSource) }
     val context = LocalContext.current
     val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
     val triggerApkInstall = rememberApkInstallerTrigger()
 
     var showUpdateSheet by remember { mutableStateOf(false) }
     var showRepoDialog by remember { mutableStateOf(false) }
     var pendingManualOpen by remember { mutableStateOf(false) }
     var autoInstallOnReady by remember { mutableStateOf(false) }
+    var iconTapCount by remember { mutableIntStateOf(0) }
+    var lastIconTapMs by remember { mutableLongStateOf(0L) }
+    var showEasterEgg by remember { mutableStateOf(false) }
+    val iconAnchorRef = remember { IconAnchorRef() }
+    var easterEggAnchorCenter by remember { mutableStateOf<Offset?>(null) }
+
+    LaunchedEffect(iconTapCount) {
+        if (iconTapCount > 0) {
+            delay(1700L)
+            iconTapCount = 0
+        }
+    }
+
+    fun onAppIconTap() {
+        val now = System.currentTimeMillis()
+        val nextCount = if (now - lastIconTapMs > 1600L) 1 else iconTapCount + 1
+        lastIconTapMs = now
+        when {
+            nextCount >= 7 -> {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                iconTapCount = 0
+                easterEggAnchorCenter = iconAnchorRef.centerInRoot
+                viewModel.loadEasterEggInsights()
+                showEasterEgg = true
+            }
+            nextCount >= 3 -> {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                iconTapCount = nextCount
+            }
+            else -> {
+                iconTapCount = nextCount
+            }
+        }
+    }
 
     LaunchedEffect(updateStatus) {
         when (val status = updateStatus) {
@@ -286,6 +338,11 @@ fun MoreOptionsScreen(
                                         AboutHeroStage(
                                             appIconBitmap = appIconBitmap,
                                             updateStatus = updateStatus,
+                                            iconTapCount = iconTapCount,
+                                            onIconTap = ::onAppIconTap,
+                                            onIconPositioned = { center ->
+                                                iconAnchorRef.centerInRoot = center
+                                            },
                                             onCopyVersion = {
                                                 copyText(
                                                     label = "version",
@@ -588,6 +645,14 @@ fun MoreOptionsScreen(
                             ToastManager.show("已忽略 $version")
                         },
                     )
+
+                    if (showEasterEgg) {
+                        AboutEasterEggOverlay(
+                            insights = easterEggInsights,
+                            anchorCenterInRoot = easterEggAnchorCenter,
+                            onDismiss = { showEasterEgg = false },
+                        )
+                    }
                 }
             }
         }
@@ -636,6 +701,9 @@ private fun AboutAmbientHalo(
 private fun AboutHeroStage(
     appIconBitmap: ImageBitmap?,
     updateStatus: UpdateStatus,
+    iconTapCount: Int,
+    onIconTap: () -> Unit,
+    onIconPositioned: (Offset) -> Unit,
     onCopyVersion: () -> Unit,
     onOpenUpdateSheet: () -> Unit,
     modifier: Modifier = Modifier,
@@ -643,7 +711,25 @@ private fun AboutHeroStage(
     val isDark = NexioTheme.isDark
     val iconShape = remember { ContinuousRoundedRectangle(24.dp) }
     val primaryColor = NexioTheme.colorScheme.primary
-    val borderColor = NexioTheme.colorScheme.outline.copy(alpha = if (isDark) 0.28f else 0.16f)
+    val auraActive = iconTapCount in 3..6
+    val borderColor = if (auraActive) {
+        primaryColor.copy(alpha = if (isDark) 0.56f else 0.42f)
+    } else {
+        NexioTheme.colorScheme.outline.copy(alpha = if (isDark) 0.28f else 0.16f)
+    }
+    val iconPulse = remember { Animatable(1f) }
+    LaunchedEffect(iconTapCount) {
+        if (iconTapCount in 3..6) {
+            iconPulse.snapTo(1.09f)
+            iconPulse.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium,
+                ),
+            )
+        }
+    }
 
     Column(
         modifier = modifier.padding(top = 18.dp, bottom = 18.dp),
@@ -652,15 +738,42 @@ private fun AboutHeroStage(
         Box(
             modifier = Modifier
                 .size(88.dp)
+                .onGloballyPositioned { coords ->
+                    val pos = coords.positionInRoot()
+                    onIconPositioned(
+                        Offset(
+                            x = pos.x + coords.size.width / 2f,
+                            y = pos.y + coords.size.height / 2f,
+                        ),
+                    )
+                }
+                .graphicsLayer {
+                    val s = iconPulse.value
+                    scaleX = s
+                    scaleY = s
+                }
                 .shadow(
-                    elevation = if (isDark) 14.dp else 10.dp,
+                    elevation = when {
+                        auraActive -> 20.dp
+                        isDark -> 14.dp
+                        else -> 10.dp
+                    },
                     shape = iconShape,
-                    ambientColor = primaryColor.copy(alpha = 0.24f),
-                    spotColor = primaryColor.copy(alpha = 0.28f),
+                    ambientColor = primaryColor.copy(alpha = if (auraActive) 0.48f else 0.24f),
+                    spotColor = primaryColor.copy(alpha = if (auraActive) 0.54f else 0.28f),
                 )
                 .clip(iconShape)
                 .background(NexioTheme.colorScheme.surfaceContainer)
-                .border(width = 0.75.dp, color = borderColor, shape = iconShape),
+                .border(
+                    width = if (auraActive) 1.25.dp else 0.75.dp,
+                    color = borderColor,
+                    shape = iconShape,
+                )
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onIconTap,
+                ),
             contentAlignment = Alignment.Center,
         ) {
             if (appIconBitmap != null) {
@@ -723,6 +836,20 @@ private fun AboutHeroStage(
                 )
             }
             AboutMetaPill(text = "AGPL-3.0")
+        }
+
+        AnimatedVisibility(
+            visible = auraActive,
+            enter = fadeIn(tween(150)) + expandVertically(),
+            exit = fadeOut(tween(150)) + shrinkVertically(),
+        ) {
+            Box(modifier = Modifier.padding(top = 10.dp)) {
+                AboutMetaPill(
+                    text = stringResource(R.string.about_easter_egg_tap_hint, (7 - iconTapCount).coerceAtLeast(1)),
+                    highlight = true,
+                    tabularNumbers = true,
+                )
+            }
         }
     }
 }

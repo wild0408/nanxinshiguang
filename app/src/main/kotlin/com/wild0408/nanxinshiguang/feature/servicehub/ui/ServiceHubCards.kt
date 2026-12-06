@@ -165,6 +165,8 @@ internal fun StatusPill(
             fontWeight = FontWeight.Medium,
             color = color,
             maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -409,7 +411,11 @@ private fun CompactServiceCard(
                     )
                 }
                 if (item.badgeText != null) {
-                    StatusPill(text = item.badgeText, color = item.badgeColor)
+                    StatusPill(
+                        text = item.badgeText,
+                        color = item.badgeColor,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
                 }
             }
 
@@ -421,7 +427,8 @@ private fun CompactServiceCard(
                     fontSize = 14.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = NexioTheme.colorScheme.onSurface,
-                    maxLines = 2,
+                    maxLines = 1,
+                    softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                 )
                 NexioText(
@@ -430,7 +437,8 @@ private fun CompactServiceCard(
                     fontSize = 11.5.sp,
                     lineHeight = 15.sp,
                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                    maxLines = 2,
+                    maxLines = 1,
+                    softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
