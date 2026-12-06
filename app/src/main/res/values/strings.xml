@@ -672,7 +672,6 @@
     <string name="bus_zoom_out">缩小</string>
     <string name="bus_reset_view">复位视图</string>
     <string name="ui_style_label">界面风格</string>
-    <string name="ui_style_miuix">Miuix</string>
     <string name="ui_style_material">Material</string>
     <string name="action_new_course">新建课程</string>
     <string name="action_copy_course">复制课程</string>

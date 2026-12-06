@@ -2,7 +2,7 @@ package com.wild0408.nanxinshiguang.widget.list_vertical
 
 import android.content.Context
 import android.content.Intent
-import android.util.Log
+import com.wild0408.nanxinshiguang.core.common.AppLog
 import android.view.View
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
@@ -64,7 +64,7 @@ private class ListVerticalViewsFactory(
                 isTomorrowMode = tomorrowCourses.isNotEmpty()
             }
         } catch (e: Exception) {
-            Log.e("ListVerticalFactory", "加载课表列表数据失败", e)
+            AppLog.e("ListVerticalFactory", "加载课表列表数据失败", e)
             courses = emptyList()
         }
     }

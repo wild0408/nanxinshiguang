@@ -21,6 +21,9 @@ val hasReleaseSigning = listOf(
     releaseKeyAlias,
     releaseKeyPassword
 ).all { !it.isNullOrBlank() }
+val isReleaseTaskRequested = gradle.startParameter.taskNames.any {
+    it.contains("Release", ignoreCase = true) || it.contains("bundle", ignoreCase = true)
+}
 
 android {
     namespace = "com.wild0408.nanxinshiguang"
@@ -75,7 +78,7 @@ android {
 
     splits {
         abi {
-            isEnable = true
+            isEnable = isReleaseTaskRequested
             exclude("mips", "mips64", "armeabi", "riscv64", "x86")
             isUniversalApk = false
             include("armeabi-v7a", "arm64-v8a", "x86_64")
@@ -100,7 +103,6 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.animation)
-    implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.ui.tooling.preview)
 
     // NexioUI & SoftGlass（统一 UI 与液态玻璃引擎）
@@ -192,11 +194,13 @@ wire {
 val exportLibraryDefinitions = tasks.named("exportLibraryDefinitions")
 
 tasks.matching {
-    it.name == "mergeDebugAssets" ||
-        it.name == "mergeReleaseAssets" ||
-        it.name.contains("LintVital", ignoreCase = true) ||
-        it.name.contains("LintModel", ignoreCase = true) ||
-        it.name.contains("LintAnalyze", ignoreCase = true)
+    it.name == "mergeReleaseAssets" ||
+        (it.name.contains("Release", ignoreCase = true) && (
+            it.name.contains("LintVital", ignoreCase = true) ||
+                it.name.contains("LintModel", ignoreCase = true) ||
+                it.name.contains("LintReportModel", ignoreCase = true) ||
+                it.name.contains("LintAnalyze", ignoreCase = true)
+            ))
 }.configureEach {
     dependsOn(exportLibraryDefinitions)
 }

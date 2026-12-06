@@ -1,0 +1,220 @@
+package com.wild0408.nanxinshiguang.core.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.dp
+import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.ChevronBackward
+import com.haooz.nexioui.iconbutton.IconButton
+import com.haooz.nexioui.material.NexioMaterial
+import com.haooz.nexioui.overlaydialog.LocalOverlayDialogBackdrop
+import com.haooz.nexioui.overscroll.LocalOverScrollState
+import com.haooz.nexioui.overscroll.OverScrollState
+import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
+import com.haooz.nexioui.scaffold.Scaffold
+import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
+import com.haooz.nexioui.topappbar.SharedScrollBehavior
+import com.haooz.nexioui.topappbar.rememberSharedScrollBehavior
+import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
+import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
+import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.backdrop.backdrops.layerBackdrop
+import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
+import com.wild0408.nanxinshiguang.R
+
+/**
+ * 统一二级页脚手架（严格遵循《NexioUI 开发指南与踩坑规范》第四章）：
+ * - `Modifier.background(surfaceColor)` 位于 `Modifier.layerBackdrop(...)` 之后，保证纯色底采样 coverage 恒为 1；
+ * - 在 `LocalOverScrollState` 内部创建 `rememberTopBarMaterialState`，同时观察 `minOf(contentOffset, heightOffset)`；
+ * - 返回按钮使用官方 `IconButton(NexioIcons.ChevronBackward)`；
+ * - `NexioMaterial.isNone()` 时短路 `layerBackdrop` 且 `LocalOverlayDialogBackdrop` 为 null。
+ */
+@Composable
+fun DocumentPageScaffold(
+    title: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    collapsedOnly: Boolean = false,
+    endAction: (@Composable (backdropAlpha: Float, shadowAlpha: Float, backdrop: GlassBackdrop) -> Unit)? = null,
+    floatingActionButton: (@Composable (GlassBackdrop) -> Unit)? = null,
+    fabAlignment: Alignment = Alignment.BottomEnd,
+    fabPadding: PaddingValues = PaddingValues(end = 24.dp, bottom = 88.dp),
+    underlayBlur: Dp = 0.dp,
+    overlayContent: (@Composable (GlassBackdrop) -> Unit)? = null,
+    content: @Composable (
+        paddingValues: PaddingValues,
+        scrollBehavior: SharedScrollBehavior,
+        liquidGlassBackdrop: GlassBackdrop,
+    ) -> Unit,
+) {
+    val windowMetrics = rememberAdaptiveWindowMetrics()
+    val effectiveCollapsedOnly = collapsedOnly || windowMetrics.preferCollapsedTopBar
+    val scrollBehavior = rememberSharedScrollBehavior()
+    LaunchedEffect(scrollBehavior, effectiveCollapsedOnly) {
+        if (effectiveCollapsedOnly) {
+            scrollBehavior.collapseImmediately()
+        } else {
+            scrollBehavior.state.heightOffset = 0f
+        }
+    }
+
+    val surfaceColor = NexioTheme.colorScheme.surface
+    val pageOverScroll = remember { OverScrollState() }
+    val liquidGlassBackdrop = rememberLayerBackdrop()
+    val statusBarTop = rememberTopSystemBarInset()
+    var measuredBarHeight by remember { mutableStateOf(if (effectiveCollapsedOnly) 56.dp else 108.dp) }
+    val totalTopInset = statusBarTop + measuredBarHeight
+
+    Scaffold(
+        modifier = modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+        topBar = {},
+    ) { paddingValues ->
+        CompositionLocalProvider(LocalOverScrollState provides pageOverScroll) {
+            val material = rememberTopBarMaterialState(
+                contentOffsetProvider = {
+                    minOf(scrollBehavior.state.contentOffset, scrollBehavior.state.heightOffset)
+                },
+                overScrollState = pageOverScroll,
+            )
+            CompositionLocalProvider(
+                LocalTopBarMaterial provides material,
+                LocalOverlayDialogBackdrop provides if (NexioMaterial.isNone()) null else liquidGlassBackdrop,
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    // 内容与顶栏在聚焦时一起柔和退焦；浮层在其后绘制且保持清晰。
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(if (underlayBlur > 0.dp) Modifier.blur(underlayBlur) else Modifier),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(
+                                    if (NexioMaterial.isNone()) {
+                                        Modifier
+                                    } else {
+                                        Modifier.layerBackdrop(
+                                            backdrop = liquidGlassBackdrop,
+                                            mustRecord = rememberScrollRecordPredicate(scrollBehavior, pageOverScroll),
+                                        )
+                                    },
+                                )
+                                .background(surfaceColor),
+                        ) {
+                            AdaptiveContentContainer(metrics = windowMetrics) {
+                                content(
+                                    PaddingValues(
+                                        top = totalTopInset,
+                                        bottom = paddingValues.calculateBottomPadding(),
+                                    ),
+                                    scrollBehavior,
+                                    liquidGlassBackdrop,
+                                )
+                            }
+                        }
+
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            ProgressiveBlurTopBar(backdrop = liquidGlassBackdrop) {
+                                CollapsibleTopAppBar(
+                                    title = title,
+                                    largeTitle = title,
+                                    showLargeTitle = if (effectiveCollapsedOnly) false else null,
+                                    showSmallTitle = if (effectiveCollapsedOnly) true else null,
+                                    scrollBehavior = scrollBehavior,
+                                    materialState = material,
+                                    contentPadding = { h -> measuredBarHeight = h },
+                                    startAction = { backdropAlpha, shadowAlpha ->
+                                        IconButton(
+                                            onClick = onBack,
+                                            backdrop = liquidGlassBackdrop,
+                                            icon = NexioIcons.ChevronBackward,
+                                            contentDescription = stringResource(R.string.a11y_back),
+                                            performHapticFeedback = false,
+                                            iconSize = 25.dp,
+                                            iconOffset = DpOffset(x = (-2).dp, y = 0.dp),
+                                            backdropAlpha = backdropAlpha,
+                                            shadowAlpha = shadowAlpha,
+                                        )
+                                    },
+                                    endAction = endAction?.let { action ->
+                                        { backdropAlpha, shadowAlpha ->
+                                            action(backdropAlpha, shadowAlpha, liquidGlassBackdrop)
+                                        }
+                                    },
+                                )
+                            }
+                        }
+
+                        // 原有悬浮按钮仍绘制在内容和顶栏之上。
+                        floatingActionButton?.let { fab ->
+                            Box(
+                                modifier = Modifier
+                                    .align(fabAlignment)
+                                    .padding(fabPadding),
+                            ) {
+                                fab(liquidGlassBackdrop)
+                            }
+                        }
+                    }
+
+                    overlayContent?.invoke(liquidGlassBackdrop)
+                }
+            }
+        }
+    }
+}
+
+/** 首帧必录（Float.NaN 初始化），标题折叠、列表滚动或越界回弹变化时触发重录。 */
+@Composable
+fun rememberScrollRecordPredicate(
+    scrollBehavior: SharedScrollBehavior,
+    overScrollState: OverScrollState,
+): () -> Boolean {
+    val currentHeightOffset = rememberUpdatedState(scrollBehavior.state.heightOffset)
+    val currentContentOffset = rememberUpdatedState(scrollBehavior.state.contentOffset)
+    val currentOverScroll = rememberUpdatedState(overScrollState.offset)
+    return remember(scrollBehavior, overScrollState) {
+        var lastHeight = Float.NaN
+        var lastContent = Float.NaN
+        var lastOverScroll = Float.NaN
+        {
+            val h = currentHeightOffset.value
+            val c = currentContentOffset.value
+            val o = currentOverScroll.value
+            (h != lastHeight || c != lastContent || o != lastOverScroll).also {
+                lastHeight = h
+                lastContent = c
+                lastOverScroll = o
+            }
+        }
+    }
+}

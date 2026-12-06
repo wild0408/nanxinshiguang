@@ -4,7 +4,7 @@ package com.wild0408.nanxinshiguang.widget
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
-import android.util.Log
+import com.wild0408.nanxinshiguang.core.common.AppLog
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -45,7 +45,7 @@ object WorkManagerHelper {
     }
 
     fun schedulePeriodicWork(context: Context) {
-        Log.d("WidgetWorkManager", "正在调度小组件定期任务...")
+        AppLog.d("WidgetWorkManager", "正在调度小组件定期任务...")
 
         // 调度小组件UI更新任务 (每15分钟)
         val uiUpdateWorkRequest = PeriodicWorkRequestBuilder<WidgetUiUpdateWorker>(15, TimeUnit.MINUTES).build()
@@ -65,7 +65,7 @@ object WorkManagerHelper {
     }
 
     fun cancelAllWork(context: Context) {
-        Log.d("WidgetWorkManager", "正在取消所有小组件定期任务...")
+        AppLog.d("WidgetWorkManager", "正在取消所有小组件定期任务...")
         WorkManager.getInstance(context).cancelUniqueWork(UI_UPDATE_WORK_NAME)
         WorkManager.getInstance(context).cancelUniqueWork(FULL_DATA_SYNC_WORK_NAME)
     }

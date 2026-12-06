@@ -3,12 +3,12 @@ package com.wild0408.nanxinshiguang.widget.bulletin
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
-import android.util.Log
+import com.wild0408.nanxinshiguang.core.common.AppLog
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import com.wild0408.nanxinshiguang.R
-import com.wild0408.nanxinshiguang.data.bulletin.BulletinItem
-import com.wild0408.nanxinshiguang.data.bulletin.BulletinRepository
+import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinItem
+import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinRepository
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
@@ -48,7 +48,7 @@ private class BulletinViewsFactory(
             items = BulletinWidgetUpdateHelper.loadCachedItemsForMode(repository, mode)
             readIds = repository.readIds.value
         } catch (e: Exception) {
-            Log.e("BulletinViewsFactory", "加载公告列表数据失败", e)
+            AppLog.e("BulletinViewsFactory", "加载公告列表数据失败", e)
             items = emptyList()
         }
     }

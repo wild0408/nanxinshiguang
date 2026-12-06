@@ -6,9 +6,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import android.util.Log
+import com.wild0408.nanxinshiguang.core.common.AppLog
 import androidx.core.content.getSystemService
-import com.wild0408.nanxinshiguang.data.sync.WidgetDataSynchronizer
+import com.wild0408.nanxinshiguang.core.sync.WidgetDataSynchronizer
 import com.wild0408.nanxinshiguang.service.notification.NotificationIds
 import com.wild0408.nanxinshiguang.widget.bulletin.BulletinWidgetUpdateHelper
 import com.wild0408.nanxinshiguang.widget.electricity.ElectricityWidgetUpdateHelper
@@ -68,9 +68,9 @@ class WidgetMidnightRefreshReceiver : BroadcastReceiver(), KoinComponent {
                 } else {
                     alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
                 }
-                Log.d(TAG, "已调度跨日小组件保活刷新闹钟: ${LocalDate.now().plusDays(1)} 00:00:05")
+                AppLog.d(TAG, "已调度跨日小组件保活刷新闹钟: ${LocalDate.now().plusDays(1)} 00:00:05")
             }.onFailure {
-                Log.w(TAG, "调度跨日小组件刷新闹钟失败", it)
+                AppLog.w(TAG, "调度跨日小组件刷新闹钟失败", it)
             }
         }
 
@@ -82,7 +82,7 @@ class WidgetMidnightRefreshReceiver : BroadcastReceiver(), KoinComponent {
             runCatching {
                 alarmManager.cancel(pi)
                 pi.cancel()
-                Log.d(TAG, "已注销跨日小组件保活刷新闹钟")
+                AppLog.d(TAG, "已注销跨日小组件保活刷新闹钟")
             }
         }
 
@@ -118,7 +118,7 @@ class WidgetMidnightRefreshReceiver : BroadcastReceiver(), KoinComponent {
                     }
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "跨日小组件保活刷新执行异常", e)
+                AppLog.e(TAG, "跨日小组件保活刷新执行异常", e)
             } finally {
                 pendingResult.finish()
             }

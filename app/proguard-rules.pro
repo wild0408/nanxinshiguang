@@ -59,6 +59,7 @@
 # 数据模型与数据库
 # androidx.sqlite 的 keep 已由 Room 的 consumer 规则覆盖，仅保留 dontwarn 以免缺失类告警。
 -dontwarn androidx.sqlite.**
--keep class com.wild0408.nanxinshiguang.data.db.** { *; }
--keep class com.wild0408.nanxinshiguang.data.model.** { *; }
--keep class com.wild0408.nanxinshiguang.ui.viewmodel.** { *; }
+-keep class com.wild0408.nanxinshiguang.core.storage.db.** { *; }
+-keep class com.wild0408.nanxinshiguang.data.model.schedule_style.** { *; }
+-keep class * extends androidx.lifecycle.ViewModel { *; }
+-keep class com.wild0408.nanxinshiguang.feature.**.data.** { *; }

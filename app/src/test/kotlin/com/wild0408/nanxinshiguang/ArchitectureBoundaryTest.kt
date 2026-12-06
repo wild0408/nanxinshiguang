@@ -1,0 +1,540 @@
+package com.wild0408.nanxinshiguang
+
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.test.fail
+
+/**
+ * Architecture boundary guard tests with shrinking baseline allowlists.
+ *
+ * Every allowlist records existing violations at the start of the modularization roadmap so that:
+ * 1. ZERO new violations can be introduced into production code.
+ * 2. When a violation is fixed in a subsequent Phase, the test fails on the stale allowlist entry
+ *    until that entry is removed, guaranteeing the allowlist shrinks monotonically toward empty.
+ */
+class ArchitectureBoundaryTest {
+
+    @Test
+    fun uiLayerMustNotInjectDataOrInfraDirectly() {
+        val baselineAllowlist = emptySet<String>()
+
+        val violations = linkedMapOf<String, List<String>>()
+        for (source in productionKotlinFiles()) {
+            if (!isUiNonViewModelFile(source.relativePath)) continue
+            val hits = findForbiddenUiKoinInjects(source.file.readText())
+            if (hits.isNotEmpty()) {
+                violations[source.relativePath] = hits
+            }
+        }
+
+        assertMatchesBaseline(
+            ruleName = "uiLayerMustNotInjectDataOrInfraDirectly",
+            actualViolations = violations,
+            baselineAllowlist = baselineAllowlist,
+        )
+    }
+
+    @Test
+    fun dataLayerMustNotDependOnComposeOrWidgetOrUi() {
+        val baselineAllowlist = emptySet<String>()
+
+        val forbiddenImportPrefixes = listOf(
+            "import androidx.compose.",
+            "import com.wild0408.nanxinshiguang.widget.",
+            "import com.wild0408.nanxinshiguang.ui.",
+        )
+
+        val violations = linkedMapOf<String, List<String>>()
+        for (source in productionKotlinFiles()) {
+            if (!isDataOrCoreInfraFile(source.relativePath)) continue
+            val hits = source.file.readLines()
+                .mapIndexedNotNull { index, line ->
+                    val trimmed = line.trim()
+                    if (forbiddenImportPrefixes.any { trimmed.startsWith(it) }) {
+                        "L${index + 1}: $trimmed"
+                    } else {
+                        null
+                    }
+                }
+            if (hits.isNotEmpty()) {
+                violations[source.relativePath] = hits
+            }
+        }
+
+        assertMatchesBaseline(
+            ruleName = "dataLayerMustNotDependOnComposeOrWidgetOrUi",
+            actualViolations = violations,
+            baselineAllowlist = baselineAllowlist,
+        )
+    }
+
+    @Test
+    fun toolAndCoreMustNotDependOnViewModels() {
+        val baselineAllowlist = emptySet<String>()
+
+        val violations = linkedMapOf<String, List<String>>()
+        for (source in productionKotlinFiles()) {
+            if (!isToolOrCoreNonUiFile(source.relativePath)) {
+                continue
+            }
+            val hits = source.file.readLines()
+                .mapIndexedNotNull { index, line ->
+                    val trimmed = line.trim()
+                    if (trimmed.startsWith("import ") &&
+                        (trimmed.contains(".ui.viewmodel.") || trimmed.contains("ViewModel"))
+                    ) {
+                        "L${index + 1}: $trimmed"
+                    } else {
+                        null
+                    }
+                }
+            if (hits.isNotEmpty()) {
+                violations[source.relativePath] = hits
+            }
+        }
+
+        assertMatchesBaseline(
+            ruleName = "toolAndCoreMustNotDependOnViewModels",
+            actualViolations = violations,
+            baselineAllowlist = baselineAllowlist,
+        )
+    }
+
+    @Test
+    fun noTrustAllX509TrustManager() {
+        val baselineAllowlist = emptySet<String>()
+
+        val violations = linkedMapOf<String, List<String>>()
+        for (source in productionKotlinFiles()) {
+            val cleaned = stripKotlinComments(source.file.readText())
+            val hits = cleaned.lines()
+                .mapIndexedNotNull { index, line ->
+                    if (X509_TRUST_MANAGER_REGEX.containsMatchIn(line)) {
+                        "L${index + 1}: ${line.trim()}"
+                    } else {
+                        null
+                    }
+                }
+            if (hits.isNotEmpty()) {
+                violations[source.relativePath] = hits
+            }
+        }
+
+        assertMatchesBaseline(
+            ruleName = "noTrustAllX509TrustManager",
+            actualViolations = violations,
+            baselineAllowlist = baselineAllowlist,
+        )
+    }
+
+    @Test
+    fun noDirectAndroidUtilLogOutsideAppLog() {
+        val baselineAllowlist = emptySet<String>()
+
+        val violations = linkedMapOf<String, List<String>>()
+        for (source in productionKotlinFiles()) {
+            val fileName = source.file.name
+            if (fileName.startsWith("AppLog") && fileName.endsWith(".kt")) continue
+            val cleaned = stripKotlinComments(source.file.readText())
+            val hits = cleaned.lines()
+                .mapIndexedNotNull { index, line ->
+                    val trimmed = line.trim()
+                    if (ANDROID_UTIL_LOG_IMPORT_REGEX.containsMatchIn(trimmed) ||
+                        trimmed.contains("android.util.Log.")
+                    ) {
+                        "L${index + 1}: $trimmed"
+                    } else {
+                        null
+                    }
+                }
+            if (hits.isNotEmpty()) {
+                violations[source.relativePath] = hits
+            }
+        }
+
+        assertMatchesBaseline(
+            ruleName = "noDirectAndroidUtilLogOutsideAppLog",
+            actualViolations = violations,
+            baselineAllowlist = baselineAllowlist,
+        )
+    }
+
+    @Test
+    fun noMaterial3ImportsInUi() {
+        val baselineAllowlist = emptySet<String>()
+
+        val violations = linkedMapOf<String, List<String>>()
+        for (source in productionKotlinFiles()) {
+            if (!isUiLayerFile(source.relativePath)) continue
+            val hits = source.file.readLines()
+                .mapIndexedNotNull { index, line ->
+                    val trimmed = line.trim()
+                    if (trimmed.startsWith("import androidx.compose.material3.")) {
+                        "L${index + 1}: $trimmed"
+                    } else {
+                        null
+                    }
+                }
+            if (hits.isNotEmpty()) {
+                violations[source.relativePath] = hits
+            }
+        }
+
+        assertMatchesBaseline(
+            ruleName = "noMaterial3ImportsInUi",
+            actualViolations = violations,
+            baselineAllowlist = baselineAllowlist,
+        )
+    }
+
+    @Test
+    fun noGlobalKoinLookupInData() {
+        val baselineAllowlist = emptySet<String>()
+
+        val violations = linkedMapOf<String, List<String>>()
+        for (source in productionKotlinFiles()) {
+            if (!isDataOrCoreFile(source.relativePath)) continue
+            val cleaned = stripKotlinComments(source.file.readText())
+            val hits = cleaned.lines()
+                .mapIndexedNotNull { index, line ->
+                    val trimmed = line.trim()
+                    if (trimmed.contains("GlobalContext.get(") ||
+                        trimmed.contains("KoinPlatform.getKoin(")
+                    ) {
+                        "L${index + 1}: $trimmed"
+                    } else {
+                        null
+                    }
+                }
+            if (hits.isNotEmpty()) {
+                violations[source.relativePath] = hits
+            }
+        }
+
+        assertMatchesBaseline(
+            ruleName = "noGlobalKoinLookupInData",
+            actualViolations = violations,
+            baselineAllowlist = baselineAllowlist,
+        )
+    }
+
+    @Test
+    fun networkSecurityConfigMustNotHaveDomainConfig() {
+        val configFile = locateNetworkSecurityConfigFile()
+        assertTrue(
+            configFile.isFile,
+            "network_security_config.xml not found at ${configFile.absolutePath}",
+        )
+        val withoutComments = XML_COMMENT_REGEX.replace(configFile.readText(), "")
+        assertFalse(
+            withoutComments.contains("<domain-config", ignoreCase = true),
+            "network_security_config.xml must NOT contain <domain-config> because Ktor CIO TLS " +
+                "uses hostname-unaware checkServerTrusted and will fail HTTPS handshakes.",
+        )
+    }
+
+    @Test
+    fun noLegacyKmpAndroidSuffixFiles() {
+        val violations = linkedMapOf<String, List<String>>()
+        for (source in productionKotlinFiles()) {
+            if (source.file.name.endsWith(".android.kt")) {
+                violations[source.relativePath] = listOf("Legacy KMP suffix '.android.kt' is forbidden")
+            }
+        }
+
+        assertMatchesBaseline(
+            ruleName = "noLegacyKmpAndroidSuffixFiles",
+            actualViolations = violations,
+            baselineAllowlist = emptySet(),
+        )
+    }
+
+    @Test
+    fun noRunBlockingInDataOrCore() {
+        val violations = linkedMapOf<String, List<String>>()
+        for (source in productionKotlinFiles()) {
+            if (!isDataOrCoreFile(source.relativePath)) continue
+            val cleaned = stripKotlinComments(source.file.readText())
+            val hits = cleaned.lines()
+                .mapIndexedNotNull { index, line ->
+                    val trimmed = line.trim()
+                    if (RUN_BLOCKING_REGEX.containsMatchIn(trimmed)) {
+                        "L${index + 1}: $trimmed"
+                    } else {
+                        null
+                    }
+                }
+            if (hits.isNotEmpty()) {
+                violations[source.relativePath] = hits
+            }
+        }
+
+        assertMatchesBaseline(
+            ruleName = "noRunBlockingInDataOrCore",
+            actualViolations = violations,
+            baselineAllowlist = emptySet(),
+        )
+    }
+
+    @Test
+    fun noSharedPreferencesInDataOrCore() {
+        val violations = linkedMapOf<String, List<String>>()
+        for (source in productionKotlinFiles()) {
+            if (!isDataOrCoreFile(source.relativePath)) continue
+            val cleaned = stripKotlinComments(source.file.readText())
+            val hits = cleaned.lines()
+                .mapIndexedNotNull { index, line ->
+                    val trimmed = line.trim()
+                    if (SHARED_PREFERENCES_REGEX.containsMatchIn(trimmed)) {
+                        "L${index + 1}: $trimmed"
+                    } else {
+                        null
+                    }
+                }
+            if (hits.isNotEmpty()) {
+                violations[source.relativePath] = hits
+            }
+        }
+
+        assertMatchesBaseline(
+            ruleName = "noSharedPreferencesInDataOrCore",
+            actualViolations = violations,
+            baselineAllowlist = emptySet(),
+        )
+    }
+
+    @Test
+    fun noLegacyTopLevelPackages() {
+        val packageRoot = File(locateProductionKotlinRoot(), ROOT_PACKAGE_PREFIX.trimEnd('/'))
+        assertTrue(
+            packageRoot.isDirectory,
+            "Expected root package directory at ${packageRoot.absolutePath}",
+        )
+        val expectedDirs = setOf("core", "feature", "service", "widget")
+        val actualDirs = packageRoot.listFiles()
+            .orEmpty()
+            .filter { it.isDirectory && !it.name.startsWith(".") }
+            .map { it.name }
+            .toSet()
+
+        val unexpected = (actualDirs - expectedDirs).sorted()
+        val missing = (expectedDirs - actualDirs).sorted()
+        assertTrue(
+            unexpected.isEmpty() && missing.isEmpty(),
+            buildString {
+                appendLine("Top-level package directories under ${packageRoot.path} must be exactly $expectedDirs.")
+                if (unexpected.isNotEmpty()) {
+                    appendLine("Unexpected legacy/extra directories: $unexpected")
+                }
+                if (missing.isNotEmpty()) {
+                    appendLine("Missing expected directories: $missing")
+                }
+            },
+        )
+    }
+
+    private data class SourceFile(
+        val relativePath: String,
+        val file: File,
+    )
+
+    private fun productionKotlinFiles(): List<SourceFile> {
+        val root = locateProductionKotlinRoot()
+        val files = root.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .map { file ->
+                val rawRelative = file.relativeTo(root).invariantSeparatorsPath
+                val normalized = rawRelative.removePrefix(ROOT_PACKAGE_PREFIX)
+                SourceFile(relativePath = normalized, file = file)
+            }
+            .sortedBy { it.relativePath }
+            .toList()
+        assertTrue(
+            files.isNotEmpty(),
+            "Expected production Kotlin sources under ${root.absolutePath}, found none.",
+        )
+        return files
+    }
+
+    private fun locateProductionKotlinRoot(): File {
+        val candidates = listOf(
+            File("src/main/kotlin"),
+            File("app/src/main/kotlin"),
+        )
+        return candidates.firstOrNull { it.isDirectory }
+            ?: fail(
+                "Could not locate production Kotlin source root. Checked: " +
+                    candidates.joinToString { it.absolutePath },
+            )
+    }
+
+    private fun locateNetworkSecurityConfigFile(): File {
+        val candidates = listOf(
+            File("src/main/res/xml/network_security_config.xml"),
+            File("app/src/main/res/xml/network_security_config.xml"),
+        )
+        return candidates.firstOrNull { it.isFile }
+            ?: fail(
+                "Could not locate network_security_config.xml. Checked: " +
+                    candidates.joinToString { it.absolutePath },
+            )
+    }
+
+    private fun isUiLayerFile(relativePath: String): Boolean {
+        return relativePath.startsWith("ui/") ||
+            relativePath.startsWith("core/ui/") ||
+            relativePath.startsWith("core/navigation/") ||
+            FEATURE_UI_REGEX.matches(relativePath)
+    }
+
+    private fun isUiNonViewModelFile(relativePath: String): Boolean {
+        if (!isUiLayerFile(relativePath)) return false
+        if (relativePath.startsWith("ui/viewmodel/")) return false
+        if (relativePath.contains("/viewmodel/")) return false
+        if (relativePath.endsWith("ViewModel.kt")) return false
+        return true
+    }
+
+    private fun isDataOrCoreInfraFile(relativePath: String): Boolean {
+        return relativePath.startsWith("data/") ||
+            FEATURE_DATA_REGEX.matches(relativePath) ||
+            relativePath.startsWith("core/network/") ||
+            relativePath.startsWith("core/storage/") ||
+            relativePath.startsWith("core/sync/") ||
+            relativePath.startsWith("core/account/") ||
+            relativePath.startsWith("core/di/")
+    }
+
+    private fun isToolOrCoreNonUiFile(relativePath: String): Boolean {
+        return relativePath.startsWith("tool/") ||
+            relativePath.startsWith("core/common/") ||
+            relativePath.startsWith("core/network/") ||
+            relativePath.startsWith("core/storage/") ||
+            relativePath.startsWith("core/sync/") ||
+            relativePath.startsWith("core/account/") ||
+            relativePath.startsWith("core/platform/")
+    }
+
+    private fun isDataOrCoreFile(relativePath: String): Boolean {
+        return relativePath.startsWith("data/") ||
+            relativePath.startsWith("core/") ||
+            FEATURE_DATA_REGEX.matches(relativePath)
+    }
+
+    private fun findForbiddenUiKoinInjects(sourceText: String): List<String> {
+        val cleaned = stripKotlinComments(sourceText)
+        val hits = mutableListOf<String>()
+        cleaned.lines().forEachIndexed { index, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("import ") || !trimmed.contains("koinInject")) {
+                return@forEachIndexed
+            }
+            val matchedTypes = mutableListOf<String>()
+            KOIN_INJECT_GENERIC_REGEX.findAll(trimmed).forEach { match ->
+                matchedTypes += simpleTypeName(match.groupValues[1])
+            }
+            KOIN_INJECT_TYPED_DECL_REGEX.findAll(trimmed).forEach { match ->
+                matchedTypes += simpleTypeName(match.groupValues[1])
+            }
+            val forbidden = matchedTypes.filter { FORBIDDEN_UI_INJECT_TYPE_REGEX.matches(it) }
+            if (forbidden.isNotEmpty()) {
+                hits += "L${index + 1} (${forbidden.distinct().joinToString()}): $trimmed"
+            }
+        }
+        return hits
+    }
+
+    private fun simpleTypeName(rawType: String): String {
+        return rawType.trim().removeSuffix("?").substringAfterLast('.')
+    }
+
+    private fun stripKotlinComments(source: String): String {
+        val withoutBlockComments = BLOCK_COMMENT_REGEX.replace(source) { match ->
+            match.value.map { ch -> if (ch == '\n') '\n' else ' ' }.joinToString("")
+        }
+        return withoutBlockComments.lines().joinToString("\n") { line ->
+            val idx = findLineCommentStart(line)
+            if (idx >= 0) line.substring(0, idx) else line
+        }
+    }
+
+    private fun findLineCommentStart(line: String): Int {
+        var inString = false
+        var escaped = false
+        var i = 0
+        while (i < line.length) {
+            val ch = line[i]
+            if (inString) {
+                if (escaped) {
+                    escaped = false
+                } else if (ch == '\\') {
+                    escaped = true
+                } else if (ch == '"') {
+                    inString = false
+                }
+            } else {
+                if (ch == '"') {
+                    inString = true
+                } else if (ch == '/' && i + 1 < line.length && line[i + 1] == '/') {
+                    return i
+                }
+            }
+            i++
+        }
+        return -1
+    }
+
+    private fun assertMatchesBaseline(
+        ruleName: String,
+        actualViolations: Map<String, List<String>>,
+        baselineAllowlist: Set<String>,
+    ) {
+        val unexpected = (actualViolations.keys - baselineAllowlist).sorted()
+        val stale = (baselineAllowlist - actualViolations.keys).sorted()
+
+        if (unexpected.isEmpty() && stale.isEmpty()) return
+
+        val message = buildString {
+            appendLine("Architecture boundary rule '$ruleName' failed.")
+            if (unexpected.isNotEmpty()) {
+                appendLine()
+                appendLine("New violations (${unexpected.size}) not in baseline allowlist:")
+                for (path in unexpected) {
+                    appendLine("  - $path")
+                    actualViolations[path].orEmpty().forEach { detail ->
+                        appendLine("      $detail")
+                    }
+                }
+            }
+            if (stale.isNotEmpty()) {
+                appendLine()
+                appendLine(
+                    "Stale baseline entries (${stale.size}) — please remove these fixed files from the allowlist:",
+                )
+                for (path in stale) {
+                    appendLine("  - $path")
+                }
+            }
+        }
+        fail(message)
+    }
+
+    companion object {
+        private const val ROOT_PACKAGE_PREFIX = "com/wild0408/nanxinshiguang/"
+        private val FEATURE_UI_REGEX = Regex("""^feature/[^/]+/ui/.*""")
+        private val FEATURE_DATA_REGEX = Regex("""^feature/[^/]+/data/.*""")
+        private val KOIN_INJECT_GENERIC_REGEX = Regex("""\bkoinInject\s*<\s*([A-Za-z0-9_.?]+)\s*>""")
+        private val KOIN_INJECT_TYPED_DECL_REGEX = Regex(""":\s*([A-Za-z0-9_.?]+)\s*=\s*koinInject\b""")
+        private val FORBIDDEN_UI_INJECT_TYPE_REGEX = Regex(
+            """(.*(?:Repository|Api|Client|Gateway|Detector|Database|Dao)|PortalSession|OnboardingBackgroundSyncer)$""",
+        )
+        private val X509_TRUST_MANAGER_REGEX = Regex("""\bX509TrustManager\b""")
+        private val ANDROID_UTIL_LOG_IMPORT_REGEX = Regex("""^import\s+android\.util\.Log\b""")
+        private val RUN_BLOCKING_REGEX = Regex("""\brunBlocking\b""")
+        private val SHARED_PREFERENCES_REGEX = Regex("""\b(?:SharedPreferences|getSharedPreferences)\b""")
+        private val BLOCK_COMMENT_REGEX = Regex("""/\*[\s\S]*?\*/""")
+        private val XML_COMMENT_REGEX = Regex("""<!--[\s\S]*?-->""")
+    }
+}

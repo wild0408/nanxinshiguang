@@ -5,8 +5,8 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.os.Process
-import com.wild0408.nanxinshiguang.platform.oem.RomDetector
-import com.wild0408.nanxinshiguang.platform.oem.RomType
+import com.wild0408.nanxinshiguang.core.platform.oem.RomDetector
+import com.wild0408.nanxinshiguang.core.platform.oem.RomType
 import com.wild0408.nanxinshiguang.widget.bulletin.BulletinWidgetProvider
 import com.wild0408.nanxinshiguang.widget.compact.CompactNativeProvider
 import com.wild0408.nanxinshiguang.widget.double_days.DoubleDaysNativeProvider

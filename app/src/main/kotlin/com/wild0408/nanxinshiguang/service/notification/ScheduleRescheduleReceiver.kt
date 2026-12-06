@@ -4,7 +4,7 @@ import android.app.AlarmManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.util.Log
+import com.wild0408.nanxinshiguang.core.common.AppLog
 
 import com.wild0408.nanxinshiguang.widget.WidgetMidnightRefreshReceiver
 
@@ -29,7 +29,7 @@ class ScheduleRescheduleReceiver : BroadcastReceiver() {
             action == AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
         if (!isSupported) return
 
-        Log.i(TAG, "收到系统调度恢复事件: $action")
+        AppLog.i(TAG, "收到系统调度恢复事件: $action")
         NotificationChannels.ensureAll(ctx)
         ScheduleMaintenanceWorker.ensurePeriodic(ctx)
         ScheduleMaintenanceWorker.enqueueImmediate(ctx)

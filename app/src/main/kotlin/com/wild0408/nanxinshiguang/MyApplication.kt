@@ -4,16 +4,16 @@ import android.app.Application
 import androidx.work.Configuration
 import androidx.work.DelegatingWorkerFactory
 import androidx.work.ExistingPeriodicWorkPolicy
-import com.wild0408.nanxinshiguang.data.bulletin.BulletinRepository
-import com.wild0408.nanxinshiguang.data.di.DatabaseModule
-import com.wild0408.nanxinshiguang.data.di.DataStoreModule
-import com.wild0408.nanxinshiguang.data.di.SharedModule
+import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinRepository
+import com.wild0408.nanxinshiguang.core.di.DatabaseModule
+import com.wild0408.nanxinshiguang.core.di.DataStoreModule
+import com.wild0408.nanxinshiguang.core.di.SharedModule
 import com.wild0408.nanxinshiguang.service.BulletinNotificationScheduler
 import com.wild0408.nanxinshiguang.service.notification.NotificationChannels
 import com.wild0408.nanxinshiguang.service.notification.ScheduleMaintenanceWorker
-import com.wild0408.nanxinshiguang.tool.AppStartupPreloader
-import com.wild0408.nanxinshiguang.tool.AppStrings
-import com.wild0408.nanxinshiguang.tool.UpdateApkInstaller
+import com.wild0408.nanxinshiguang.core.sync.AppStartupPreloader
+import com.wild0408.nanxinshiguang.core.common.AppStrings
+import com.wild0408.nanxinshiguang.feature.settings.data.UpdateApkInstaller
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -69,7 +69,9 @@ class MyApplication : Application(), Configuration.Provider {
         appScope.launch {
             UpdateApkInstaller.cleanupStaleApks(this@MyApplication, BuildConfig.VERSION_NAME)
             ScheduleMaintenanceWorker.ensurePeriodic(this@MyApplication)
-            val bulletinConfig = get<BulletinRepository>().subscription.value
+            val bulletinRepo = get<BulletinRepository>()
+            bulletinRepo.ensureLoaded()
+            val bulletinConfig = bulletinRepo.subscription.value
             BulletinNotificationScheduler.syncSchedule(
                 context = this@MyApplication,
                 config = bulletinConfig,

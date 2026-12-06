@@ -3,13 +3,12 @@ package com.wild0408.nanxinshiguang.widget.electricity
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
-import android.util.Log
 import android.widget.Toast
-import com.wild0408.nanxinshiguang.data.db.main.ElectricityHistory
-import com.wild0408.nanxinshiguang.data.db.main.ElectricityHistoryDao
-import com.wild0408.nanxinshiguang.data.repository.ElectricityConfig
-import com.wild0408.nanxinshiguang.data.repository.ElectricityRepository
-import com.wild0408.nanxinshiguang.tool.AppLog
+import com.wild0408.nanxinshiguang.core.storage.db.main.ElectricityHistory
+import com.wild0408.nanxinshiguang.core.storage.db.main.ElectricityHistoryDao
+import com.wild0408.nanxinshiguang.feature.electricity.data.ElectricityConfig
+import com.wild0408.nanxinshiguang.feature.electricity.data.ElectricityRepository
+import com.wild0408.nanxinshiguang.core.common.AppLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -46,7 +45,7 @@ object ElectricityWidgetUpdateHelper {
 
             renderAllWidgets(context, snapshot)
         } catch (e: Exception) {
-            Log.e(TAG, "更新电费小组件异常", e)
+            AppLog.e(TAG, "更新电费小组件异常", e)
         }
     }
 
@@ -91,7 +90,7 @@ object ElectricityWidgetUpdateHelper {
             )
             updateWidgets(context)
         } catch (e: Exception) {
-            Log.e(TAG, "手动刷新电费异常", e)
+            AppLog.e(TAG, "手动刷新电费异常", e)
             val msg = e.message ?: "刷新失败"
             showToast(context, "刷新失败: $msg")
 

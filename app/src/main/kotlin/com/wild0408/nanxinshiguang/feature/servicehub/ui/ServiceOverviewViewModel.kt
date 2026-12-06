@@ -1,0 +1,150 @@
+package com.wild0408.nanxinshiguang.feature.servicehub.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardSummaryCache
+import com.wild0408.nanxinshiguang.feature.grade.data.AcademicSummary
+import com.wild0408.nanxinshiguang.core.network.CampusNetworkDetector
+import com.wild0408.nanxinshiguang.core.network.CampusNetworkState
+import com.wild0408.nanxinshiguang.core.network.CampusVpnGateway
+import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniAuthState
+import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniCreditSummary
+import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniRepository
+import com.wild0408.nanxinshiguang.feature.grade.data.AcademicSummaryRepository
+import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardRepository
+import com.wild0408.nanxinshiguang.feature.electricity.data.ElectricityConfig
+import com.wild0408.nanxinshiguang.feature.electricity.data.ElectricityRepository
+import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleRepository
+import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import org.koin.core.annotation.KoinViewModel
+
+private const val NETWORK_CHANGE_DEBOUNCE_MILLIS = 450L
+
+data class ServiceOverviewUiState(
+    val puAuthState: PocketUniAuthState = PocketUniAuthState.Loading,
+    val puCreditSummary: PocketUniCreditSummary? = null,
+    val cardSummary: CampusCardSummaryCache? = null,
+    val electricityConfig: ElectricityConfig? = null,
+    val academicSummary: AcademicSummary? = null,
+    val examState: ExamScheduleState = ExamScheduleState(),
+    val networkState: CampusNetworkState = CampusNetworkState.Unknown,
+    val networkProbing: Boolean = false,
+    val vpnState: CampusVpnGateway.State = CampusVpnGateway.State.Disconnected,
+)
+
+@KoinViewModel
+class ServiceOverviewViewModel(
+    private val pocketUniRepository: PocketUniRepository,
+    private val campusCardRepository: CampusCardRepository,
+    private val electricityRepository: ElectricityRepository,
+    private val academicSummaryRepository: AcademicSummaryRepository,
+    private val examScheduleRepository: ExamScheduleRepository,
+    private val campusNetworkDetector: CampusNetworkDetector,
+    private val campusVpnGateway: CampusVpnGateway,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(
+        ServiceOverviewUiState(
+            puAuthState = pocketUniRepository.authState.value,
+            puCreditSummary = pocketUniRepository.creditSummary.value,
+            academicSummary = academicSummaryRepository.summary.value,
+            examState = examScheduleRepository.state.value,
+            vpnState = campusVpnGateway.stateFlow.value,
+        ),
+    )
+    val uiState: StateFlow<ServiceOverviewUiState> = _uiState.asStateFlow()
+
+    private var networkProbeJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            pocketUniRepository.authState.collect { auth ->
+                _uiState.update { it.copy(puAuthState = auth) }
+            }
+        }
+        viewModelScope.launch {
+            pocketUniRepository.creditSummary.collect { summary ->
+                _uiState.update { it.copy(puCreditSummary = summary) }
+            }
+        }
+        viewModelScope.launch {
+            campusCardRepository.summaryCacheFlow.collect { summary ->
+                _uiState.update { it.copy(cardSummary = summary) }
+            }
+        }
+        viewModelScope.launch {
+            electricityRepository.configFlow.collect { config ->
+                _uiState.update { it.copy(electricityConfig = config) }
+            }
+        }
+        viewModelScope.launch {
+            academicSummaryRepository.summary.collect { summary ->
+                _uiState.update { it.copy(academicSummary = summary) }
+            }
+        }
+        viewModelScope.launch {
+            examScheduleRepository.state.collect { examState ->
+                _uiState.update { it.copy(examState = examState) }
+            }
+        }
+        viewModelScope.launch {
+            campusVpnGateway.stateFlow.collect { vpnState ->
+                _uiState.update { it.copy(vpnState = vpnState) }
+            }
+        }
+        viewModelScope.launch {
+            campusNetworkDetector.networkChangeVersion.collect { version ->
+                // 随系统默认网络切换（Wi-Fi ⇄ 流量）实时重探校园网状态；等待新路由与 DNS 稳定并自动取消旧探测
+                launchNetworkProbe(
+                    force = version > 0L,
+                    debounceMillis = if (version > 0L) NETWORK_CHANGE_DEBOUNCE_MILLIS else 0L,
+                )
+            }
+        }
+        loadLocalCaches()
+    }
+
+    /** 仅加载本地缓存，不触发额外业务网络请求。 */
+    fun loadLocalCaches() {
+        viewModelScope.launch {
+            pocketUniRepository.ensureLoaded()
+            academicSummaryRepository.load()
+        }
+    }
+
+    /** 手动或按需重探校园网状态。 */
+    fun refreshNetworkProbe(force: Boolean = true) {
+        launchNetworkProbe(force = force, debounceMillis = 0L)
+    }
+
+    private fun launchNetworkProbe(force: Boolean, debounceMillis: Long) {
+        networkProbeJob?.cancel()
+        networkProbeJob = viewModelScope.launch {
+            _uiState.update { it.copy(networkProbing = true) }
+            try {
+                if (debounceMillis > 0L) {
+                    delay(debounceMillis)
+                }
+                val detected = try {
+                    if (force) campusNetworkDetector.refresh()
+                    else campusNetworkDetector.detect()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    CampusNetworkState.Unknown
+                }
+                _uiState.update { it.copy(networkState = detected, networkProbing = false) }
+            } catch (e: CancellationException) {
+                throw e
+            }
+        }
+    }
+}

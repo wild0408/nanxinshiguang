@@ -14,7 +14,7 @@ import android.view.View
 import android.widget.RemoteViews
 import com.wild0408.nanxinshiguang.MainActivity
 import com.wild0408.nanxinshiguang.R
-import com.wild0408.nanxinshiguang.data.bulletin.BulletinItem
+import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinItem
 import com.wild0408.nanxinshiguang.service.BulletinNotificationScheduler
 import com.wild0408.nanxinshiguang.widget.WidgetCourseHelper
 import java.time.Instant

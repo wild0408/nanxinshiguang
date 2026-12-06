@@ -151,7 +151,7 @@ object CourseNotificationRenderer {
                 } else {
                     0
                 }
-                com.wild0408.nanxinshiguang.platform.oem.OemLiveNotificationDecorator.decorateLegacyOemLiveIfSupported(
+                com.wild0408.nanxinshiguang.core.platform.oem.OemLiveNotificationDecorator.decorateLegacyOemLiveIfSupported(
                     context = context,
                     builder = builder,
                     payload = payload,

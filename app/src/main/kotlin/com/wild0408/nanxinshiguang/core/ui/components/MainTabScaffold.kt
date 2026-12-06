@@ -1,0 +1,144 @@
+package com.wild0408.nanxinshiguang.core.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.haooz.nexioui.material.NexioMaterial
+import com.haooz.nexioui.overscroll.LocalOverScrollState
+import com.haooz.nexioui.overscroll.OverScrollState
+import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
+import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
+import com.haooz.nexioui.topappbar.SharedScrollBehavior
+import com.haooz.nexioui.topappbar.rememberSharedScrollBehavior
+import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
+import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
+import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.backdrop.backdrops.LayerBackdrop
+import com.haooz.softglass.backdrop.backdrops.layerBackdrop
+
+/**
+ * 一级 Tab 页面统一脚手架：
+ * - 将内容层录入主壳传入的 [contentBackdrop]，由主壳合成 `mainContentBackdrop` 供悬浮底栏采样；
+ * - 顶栏与按钮直接采样 [contentBackdrop]，避免与底栏形成采样循环；
+ * - `Modifier.background(surfaceColor)` 位于 `Modifier.layerBackdrop(...)` 之后，保证纯色底 coverage 恒为 1。
+ */
+@Composable
+fun MainTabScaffold(
+    title: String,
+    contentBackdrop: LayerBackdrop,
+    modifier: Modifier = Modifier,
+    collapsedOnly: Boolean = false,
+    showLargeTitle: Boolean? = null,
+    startAction: (@Composable (backdropAlpha: Float, shadowAlpha: Float, backdrop: GlassBackdrop) -> Unit)? = null,
+    endAction: (@Composable (backdropAlpha: Float, shadowAlpha: Float, backdrop: GlassBackdrop) -> Unit)? = null,
+    content: @Composable (
+        contentPadding: PaddingValues,
+        scrollBehavior: SharedScrollBehavior,
+        topBarHeight: Dp,
+    ) -> Unit,
+) {
+    val windowMetrics = rememberAdaptiveWindowMetrics()
+    val effectiveCollapsedOnly = collapsedOnly || windowMetrics.preferCollapsedTopBar
+    val scrollBehavior = rememberSharedScrollBehavior()
+    LaunchedEffect(scrollBehavior, effectiveCollapsedOnly) {
+        if (effectiveCollapsedOnly) {
+            scrollBehavior.collapseImmediately()
+        } else {
+            scrollBehavior.state.heightOffset = 0f
+        }
+    }
+
+    val surfaceColor = NexioTheme.colorScheme.surface
+    val pageOverScroll = remember { OverScrollState() }
+    val statusBarTop = rememberTopSystemBarInset()
+    val bottomBarReserve = appBottomBarHeight() + 24.dp
+    // CollapsibleTopAppBar.contentPadding 上报的是不含状态栏高度的栏体高度，
+    // 因此总顶部避让必须叠加 statusBarTop。
+    var measuredBarHeight by remember { mutableStateOf(if (effectiveCollapsedOnly) 56.dp else 108.dp) }
+    val totalTopInset = statusBarTop + measuredBarHeight
+
+    CompositionLocalProvider(LocalOverScrollState provides pageOverScroll) {
+        val material = rememberTopBarMaterialState(
+            contentOffsetProvider = {
+                minOf(scrollBehavior.state.contentOffset, scrollBehavior.state.heightOffset)
+            },
+            overScrollState = pageOverScroll,
+        )
+        CompositionLocalProvider(LocalTopBarMaterial provides material) {
+            Box(
+                modifier = modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(
+                            if (NexioMaterial.isNone()) {
+                                Modifier
+                            } else {
+                                Modifier.layerBackdrop(
+                                    backdrop = contentBackdrop,
+                                    mustRecord = rememberScrollRecordPredicate(scrollBehavior, pageOverScroll),
+                                )
+                            },
+                        )
+                        .background(surfaceColor),
+                ) {
+                    content(
+                        PaddingValues(
+                            top = totalTopInset,
+                            bottom = bottomBarReserve,
+                        ),
+                        scrollBehavior,
+                        totalTopInset,
+                    )
+                }
+
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        ProgressiveBlurTopBar(backdrop = contentBackdrop) {
+                            CollapsibleTopAppBar(
+                                title = title,
+                                largeTitle = title,
+                                showLargeTitle = showLargeTitle ?: if (effectiveCollapsedOnly) false else null,
+                                showSmallTitle = if (effectiveCollapsedOnly) true else null,
+                            scrollBehavior = scrollBehavior,
+                            materialState = material,
+                            contentPadding = { h -> measuredBarHeight = h },
+                            startAction = startAction?.let { action ->
+                                { backdropAlpha, shadowAlpha ->
+                                    action(backdropAlpha, shadowAlpha, contentBackdrop)
+                                }
+                            },
+                            endAction = endAction?.let { action ->
+                                { backdropAlpha, shadowAlpha ->
+                                    action(backdropAlpha, shadowAlpha, contentBackdrop)
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

@@ -4,12 +4,12 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.util.Log
+import com.wild0408.nanxinshiguang.core.common.AppLog
 import androidx.core.app.NotificationCompat
 import androidx.core.content.getSystemService
 import com.wild0408.nanxinshiguang.MainActivity
 import com.wild0408.nanxinshiguang.R
-import com.wild0408.nanxinshiguang.data.bulletin.BulletinItem
+import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinItem
 import com.wild0408.nanxinshiguang.service.BulletinNotificationScheduler
 
 /**
@@ -40,7 +40,7 @@ object BulletinNotificationRenderer {
             NotificationChannels.BULLETIN_SUBSCRIPTION,
         )
         if (status != NotificationDeliveryStatus.READY) {
-            Log.w(TAG, "公告通知投递被拦截: status=$status, count=${newItems.size}")
+            AppLog.w(TAG, "公告通知投递被拦截: status=$status, count=${newItems.size}")
             return status
         }
 
@@ -120,12 +120,12 @@ object BulletinNotificationRenderer {
         val notification = builder
             .setNumber(newItems.size)
             .build()
-        com.wild0408.nanxinshiguang.platform.oem.OemLauncherBadgeManager.applyToNotification(
+        com.wild0408.nanxinshiguang.core.platform.oem.OemLauncherBadgeManager.applyToNotification(
             notification = notification,
             count = newItems.size,
         )
         manager.notify(NotificationIds.BULLETIN_SUMMARY, notification)
-        com.wild0408.nanxinshiguang.platform.oem.OemLauncherBadgeManager.updateBadgeCount(
+        com.wild0408.nanxinshiguang.core.platform.oem.OemLauncherBadgeManager.updateBadgeCount(
             context = context,
             count = newItems.size,
         )

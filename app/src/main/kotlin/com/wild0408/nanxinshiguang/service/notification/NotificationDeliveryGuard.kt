@@ -15,10 +15,10 @@ import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
-import com.wild0408.nanxinshiguang.platform.oem.OemSettingsNavigator
-import com.wild0408.nanxinshiguang.platform.oem.RomDetector
-import com.wild0408.nanxinshiguang.platform.oem.RomInfo
-import com.wild0408.nanxinshiguang.platform.oem.SettingsLaunchTarget
+import com.wild0408.nanxinshiguang.core.platform.oem.OemSettingsNavigator
+import com.wild0408.nanxinshiguang.core.platform.oem.RomDetector
+import com.wild0408.nanxinshiguang.core.platform.oem.RomInfo
+import com.wild0408.nanxinshiguang.core.platform.oem.SettingsLaunchTarget
 
 /**
  * 通知投递前置检查结果。

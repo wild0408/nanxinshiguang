@@ -1,0 +1,417 @@
+package com.wild0408.nanxinshiguang.feature.servicehub.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.ChevronForward
+import com.haooz.nexioui.iconbutton.IconButton
+import com.haooz.nexioui.overscroll.overScrollVertical
+import com.haooz.nexioui.smalltitle.SmallTitle
+import com.haooz.nexioui.text.NexioText
+import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.backdrop.backdrops.LayerBackdrop
+import com.wild0408.nanxinshiguang.core.navigation.Destination
+import com.wild0408.nanxinshiguang.R
+import com.wild0408.nanxinshiguang.feature.exam.data.ExamRecord
+import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniAuthState
+import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
+import com.wild0408.nanxinshiguang.core.ui.components.MainTabScaffold
+import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
+import com.wild0408.nanxinshiguang.feature.portal.ui.PortalQrScanBottomSheet
+import com.wild0408.nanxinshiguang.feature.portal.ui.PortalAccountViewModel
+import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinViewModel
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.daysUntil
+import kotlinx.datetime.toLocalDateTime
+import org.koin.compose.viewmodel.koinViewModel
+import java.util.Locale
+import kotlin.time.Clock
+
+// 语义色板（低饱和克制，深浅主题统一高可读性）
+private val BoundGreen = Color(0xFF2E9E5B)
+private val AlertRed = Color(0xFFD93F3C)
+private val WarmAmber = Color(0xFFE0821D)
+private val AcademicIndigo = Color(0xFF4A6CF7)
+private val ExamViolet = Color(0xFF7B5CE6)
+private val RoomTeal = Color(0xFF0E9AA7)
+private val PocketUniRose = Color(0xFFDC547A)
+private val BusBlue = Color(0xFF2B8AE2)
+private val BookingOrange = Color(0xFFE07528)
+private val LibraryEmerald = Color(0xFF1F8A70)
+
+private data class UpcomingExamBrief(
+    val record: ExamRecord,
+    val daysUntil: Int,
+)
+
+@Composable
+fun ServiceScreen(
+    contentBackdrop: LayerBackdrop,
+    onNavigate: (Destination) -> Unit,
+    portalViewModel: PortalAccountViewModel = koinViewModel(),
+    bulletinViewModel: BulletinViewModel = koinViewModel(),
+    overviewViewModel: ServiceOverviewViewModel = koinViewModel(),
+) {
+    val portalState by portalViewModel.state.collectAsStateWithLifecycle()
+    val profile by portalViewModel.profile.collectAsStateWithLifecycle()
+    val bulletinPreview by bulletinViewModel.previewState.collectAsStateWithLifecycle()
+    val overviewState by overviewViewModel.uiState.collectAsStateWithLifecycle()
+    val puAuthState = overviewState.puAuthState
+    val puCreditSummary = overviewState.puCreditSummary
+    val cardSummary = overviewState.cardSummary
+    val electricityConfig = overviewState.electricityConfig
+    val academicSummary = overviewState.academicSummary
+    val examState = overviewState.examState
+    val networkState = overviewState.networkState
+    val networkProbing = overviewState.networkProbing
+    val vpnState = overviewState.vpnState
+    var showQrScanSheet by remember { mutableStateOf(false) }
+
+    // 仅加载本地缓存，不触发额外业务网络请求
+    LaunchedEffect(Unit) {
+        overviewViewModel.loadLocalCaches()
+    }
+
+    val upcomingExam = remember(examState.snapshot) {
+        val exams = examState.snapshot?.exams.orEmpty()
+        if (exams.isEmpty()) return@remember null
+        val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+        exams.mapNotNull { record ->
+            val date = runCatching { LocalDate.parse(record.date.trim()) }.getOrNull() ?: return@mapNotNull null
+            val delta = today.daysUntil(date)
+            if (delta >= 0) UpcomingExamBrief(record, delta) else null
+        }.minByOrNull { it.daysUntil }
+    }
+
+    val puLoggedIn = puAuthState is PocketUniAuthState.LoggedIn
+
+    val gradeSubtitle = remember(academicSummary) {
+        val s = academicSummary
+        if (s != null) {
+            val parts = buildList {
+                s.gpa.trim().takeIf { it.isNotBlank() }?.let { add("GPA $it") }
+                s.earnedCredits.trim().takeIf { it.isNotBlank() }?.let { add("已修 $it 学分") }
+            }
+            if (parts.isNotEmpty()) parts.joinToString(" · ") else "成绩、均绩、劳动分与创新学分"
+        } else {
+            "成绩、均绩、劳动分与创新学分"
+        }
+    }
+
+    val examSubtitle = remember(upcomingExam) {
+        upcomingExam?.let { "${it.record.courseName} · ${it.record.location.ifBlank { it.record.date }}" }
+            ?: "排考时间地点与考前倒计时"
+    }
+    val examBadge = remember(upcomingExam) {
+        upcomingExam?.let {
+            when (it.daysUntil) {
+                0 -> "今天"
+                1 -> "明天"
+                else -> "${it.daysUntil}天后"
+            }
+        }
+    }
+
+    val puBadge = when {
+        puLoggedIn && puCreditSummary != null ->
+            "${String.format(Locale.US, "%.1f", puCreditSummary.totalCredit)}分"
+        puLoggedIn -> "已登录"
+        else -> null
+    }
+    val puSubtitle = when {
+        puLoggedIn && puCreditSummary != null ->
+            "活动 ${String.format(Locale.US, "%.1f", puCreditSummary.activityCredit)} · 成果 ${String.format(Locale.US, "%.1f", puCreditSummary.applyCredit)}"
+        puLoggedIn -> "二课学分明细与校园活动"
+        else -> "二课学分查询与活动报名"
+    }
+
+    val academicItems = listOf(
+        CompactServiceItem(
+            title = stringResource(R.string.title_grade_center),
+            subtitle = gradeSubtitle,
+            iconRes = R.drawable.list_alt_24px,
+            accent = AcademicIndigo,
+            destination = Destination.GradeCenter,
+        ),
+        CompactServiceItem(
+            title = "考试安排",
+            subtitle = examSubtitle,
+            iconRes = R.drawable.calendar_today_24px,
+            accent = ExamViolet,
+            destination = Destination.ExamSchedule,
+            badgeText = examBadge,
+            badgeColor = if (upcomingExam != null && upcomingExam.daysUntil <= 3) AlertRed else ExamViolet,
+        ),
+        CompactServiceItem(
+            title = "空教室查询",
+            subtitle = "按教学楼与节次查空闲教室",
+            iconRes = R.drawable.class_24px,
+            accent = RoomTeal,
+            destination = Destination.FreeClassroom,
+        ),
+        CompactServiceItem(
+            title = "PU 第二课堂",
+            subtitle = puSubtitle,
+            iconRes = R.drawable.favorite_24px,
+            accent = PocketUniRose,
+            destination = Destination.PocketUni,
+            badgeText = puBadge,
+            badgeColor = if (puLoggedIn) BoundGreen else PocketUniRose,
+        ),
+    )
+
+    val campusLifeItems = listOf(
+        CompactServiceItem(
+            title = "校园地图",
+            subtitle = "校本部导览与步行路线",
+            iconRes = R.drawable.map_24px,
+            accent = BoundGreen,
+            destination = Destination.CampusMap,
+            badgeText = "校本部",
+            badgeColor = BoundGreen,
+        ),
+        CompactServiceItem(
+            title = stringResource(R.string.title_bus_map),
+            subtitle = "校内班车位置与站点动态",
+            iconRes = R.drawable.directions_bus_24px,
+            accent = BusBlue,
+            destination = Destination.BusMap,
+        ),
+        CompactServiceItem(
+            title = "场馆预约",
+            subtitle = "球类场地与功能室在线直约",
+            iconRes = R.drawable.event_available_24px,
+            accent = BookingOrange,
+            destination = Destination.CampusBooking,
+            badgeText = "签到码",
+            badgeColor = BookingOrange,
+        ),
+        CompactServiceItem(
+            title = "图书馆",
+            subtitle = "馆藏图书检索与当前借阅",
+            iconRes = R.drawable.local_library_24px,
+            accent = LibraryEmerald,
+            destination = Destination.Library,
+        ),
+    )
+
+    val portalBound = portalState is PortalBindingState.Bound
+    val serviceAlerts = buildList {
+        if (cardSummary?.isLost == true) {
+            add(ServiceAlert(
+                title = "校园卡已挂失",
+                summary = "查看卡片状态与后续处理",
+                actionLabel = "查看",
+                iconRes = R.drawable.credit_card_24px,
+                color = AlertRed,
+                destination = Destination.CampusCard,
+            ))
+        }
+        electricityConfig?.cachedBalance?.takeIf { it < 15.0 }?.let { balance ->
+            add(ServiceAlert(
+                title = "宿舍电费偏低 · ${String.format(Locale.US, "%.1f", balance)} 度",
+                summary = "及时充值，避免影响用电",
+                actionLabel = "充值",
+                iconRes = R.drawable.electricity_24px,
+                color = WarmAmber,
+                destination = Destination.ElectricityCenter,
+            ))
+        }
+        upcomingExam?.takeIf { it.daysUntil <= 7 }?.let { exam ->
+            val whenText = when (exam.daysUntil) {
+                0 -> "今天"
+                1 -> "明天"
+                else -> "${exam.daysUntil} 天后"
+            }
+            add(ServiceAlert(
+                title = whenText + "考试 · " + exam.record.courseName,
+                summary = listOf(exam.record.date, exam.record.startTime, exam.record.location)
+                    .filter(String::isNotBlank).joinToString(" · "),
+                actionLabel = "查看",
+                iconRes = R.drawable.calendar_today_24px,
+                color = if (exam.daysUntil <= 3) AlertRed else ExamViolet,
+                destination = Destination.ExamSchedule,
+            ))
+        }
+    }.take(2)
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        MainTabScaffold(
+            title = stringResource(R.string.nav_service),
+            contentBackdrop = contentBackdrop,
+            endAction = if (portalBound) {
+                { backdropAlpha, shadowAlpha, backdrop ->
+                    IconButton(
+                        onClick = { showQrScanSheet = true },
+                        backdrop = backdrop,
+                        icon = ImageVector.vectorResource(R.drawable.qr_code_scanner_24px),
+                        contentDescription = "扫码登录电脑端",
+                        backdropAlpha = backdropAlpha,
+                        shadowAlpha = shadowAlpha,
+                    )
+                }
+            } else {
+                null
+            },
+        ) { contentPadding, scrollBehavior, _ ->
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .overScrollVertical()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = contentPadding.calculateTopPadding() + 6.dp,
+                    bottom = contentPadding.calculateBottomPadding(),
+                ),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                // 1. 统一门户身份条（紧凑护照风格 + 网络链路态胶囊）
+                item(key = "portal_passport_strip") {
+                    PortalPassportCard(
+                        portalState = portalState,
+                        profile = profile,
+                        networkState = networkState,
+                        networkProbing = networkProbing,
+                        vpnState = vpnState,
+                        onOpenPortalAccount = { onNavigate(Destination.PortalAccount) },
+                        onRefreshNetworkProbe = { overviewViewModel.refreshNetworkProbe(force = true) },
+                    )
+                }
+
+                // 2. 高频校园资产双栏数据卡（一卡通余额 + 寝室电费，首屏一眼可见）
+                item(key = "campus_assets_row") {
+                    CampusAssetsRow(
+                        portalState = portalState,
+                        cardSummary = cardSummary,
+                        electricityConfig = electricityConfig,
+                        onOpenCampusCard = { onNavigate(Destination.CampusCard) },
+                        onOpenElectricityCenter = { onNavigate(Destination.ElectricityCenter) },
+                    )
+                }
+
+                // 3. 学业与教务（2×2 紧凑卡）
+                item(key = "academic_services_grid") {
+                    SmallTitle(text = "学业与教务")
+                    Spacer(modifier = Modifier.height(6.dp))
+                    CompactServiceGrid(
+                        items = academicItems,
+                        onNavigate = onNavigate,
+                    )
+                }
+
+                // 4. 校园与出行（2×2 紧凑卡）
+                item(key = "campus_life_grid") {
+                    SmallTitle(text = "校园与出行")
+                    Spacer(modifier = Modifier.height(6.dp))
+                    CompactServiceGrid(
+                        items = campusLifeItems,
+                        onNavigate = onNavigate,
+                    )
+                }
+
+                // 5. 信息公告实时预览（固定 3 条，支持订阅直达）
+                item(key = "campus_bulletin_preview") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            SmallTitle(text = "信息公告")
+                            if (bulletinPreview.hasSubscription) {
+                                StatusPill(
+                                    text = "已订阅",
+                                    color = BoundGreen,
+                                    modifier = Modifier.clickable {
+                                        onNavigate(Destination.Bulletin(initialSubscribedTab = true))
+                                    },
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { onNavigate(Destination.Bulletin()) }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            NexioText(
+                                text = "全部",
+                                fontSize = 13.sp,
+                                color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                            NexioIcon(
+                                imageVector = NexioIcons.ChevronForward,
+                                contentDescription = "查看全部公告",
+                                tint = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                                modifier = Modifier.size(15.dp),
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    BulletinPreviewCard(
+                        items = bulletinPreview.items.take(3),
+                        readIds = bulletinPreview.readIds,
+                        isLoading = bulletinPreview.isLoading,
+                        errorMessage = bulletinPreview.errorMessage,
+                        onRetry = bulletinViewModel::refreshPreview,
+                        onItemClick = { item ->
+                            bulletinViewModel.markRead(item.id)
+                            onNavigate(
+                                Destination.BulletinDetail(
+                                    id = item.id,
+                                    title = item.title,
+                                    url = item.url,
+                                    publisher = item.publisher,
+                                    publishDate = item.publishDate,
+                                    categoryLabel = item.categoryLabel,
+                                ),
+                            )
+                        },
+                        onOpenAll = { onNavigate(Destination.Bulletin()) },
+                    )
+                }
+            }
+        }
+
+        PortalQrScanBottomSheet(
+            show = showQrScanSheet,
+            onDismiss = { showQrScanSheet = false },
+        )
+    }
+}

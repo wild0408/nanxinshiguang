@@ -6,12 +6,12 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
-import android.util.Log
+import com.wild0408.nanxinshiguang.core.common.AppLog
 import android.widget.Toast
 import com.wild0408.nanxinshiguang.R
-import com.wild0408.nanxinshiguang.data.bulletin.BulletinCategory
-import com.wild0408.nanxinshiguang.data.bulletin.BulletinItem
-import com.wild0408.nanxinshiguang.data.bulletin.BulletinRepository
+import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinCategory
+import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinItem
+import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
@@ -66,7 +66,7 @@ object BulletinWidgetUpdateHelper {
 
             renderInstances(appContext, appWidgetManager, repository, ids)
         } catch (e: Exception) {
-            Log.e(TAG, "更新信息公告小组件异常", e)
+            AppLog.e(TAG, "更新信息公告小组件异常", e)
         }
     }
 
@@ -107,7 +107,7 @@ object BulletinWidgetUpdateHelper {
                 showToast(appContext, "暂未获取到新公告，已保留本地缓存")
             }
         } catch (e: Exception) {
-            Log.e(TAG, "手动刷新信息公告失败", e)
+            AppLog.e(TAG, "手动刷新信息公告失败", e)
             showToast(appContext, "刷新失败：${e.message ?: "请检查网络"}")
         } finally {
             if (ids.isNotEmpty()) {
@@ -144,7 +144,7 @@ object BulletinWidgetUpdateHelper {
                 BulletinWidgetPrefs.toggleMode(appContext, id, hasRules)
             }
         }
-        Log.d(TAG, "切换公告小组件模式: ids=${targetIds.joinToString()}, target=${finalMode.raw}")
+        AppLog.d(TAG, "切换公告小组件模式: ids=${targetIds.joinToString()}, target=${finalMode.raw}")
 
         // 立即用本地缓存原子重绘（API 31+ 同步携带列表数据，零滞后）
         renderInstances(appContext, appWidgetManager, repository, targetIds)
@@ -212,7 +212,7 @@ object BulletinWidgetUpdateHelper {
         ids.forEach { widgetId ->
             val effectiveMode = BulletinWidgetPrefs.resolveEffectiveMode(context, widgetId, hasRules)
             val items = loadCachedItemsForMode(repository, effectiveMode)
-            Log.d(TAG, "渲染公告小组件 id=$widgetId mode=${effectiveMode.raw} count=${items.size}")
+            AppLog.d(TAG, "渲染公告小组件 id=$widgetId mode=${effectiveMode.raw} count=${items.size}")
             val rv = BulletinWidgetRenderer.render(
                 context = context,
                 appWidgetId = widgetId,

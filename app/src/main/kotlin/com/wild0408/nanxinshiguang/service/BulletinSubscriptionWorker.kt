@@ -1,7 +1,7 @@
 package com.wild0408.nanxinshiguang.service
 
 import android.content.Context
-import android.util.Log
+import com.wild0408.nanxinshiguang.core.common.AppLog
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -11,8 +11,8 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.wild0408.nanxinshiguang.data.bulletin.BulletinRepository
-import com.wild0408.nanxinshiguang.data.bulletin.BulletinSubscriptionConfig
+import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinRepository
+import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinSubscriptionConfig
 import com.wild0408.nanxinshiguang.service.notification.BulletinNotificationRenderer
 import com.wild0408.nanxinshiguang.service.notification.NotificationChannels
 import com.wild0408.nanxinshiguang.service.notification.NotificationDeliveryStatus
@@ -105,14 +105,14 @@ class BulletinSubscriptionWorker(
     override suspend fun doWork(): Result {
         val config = repository.subscription.value
         if (!config.notifyEnabled || !config.hasRules) {
-            Log.d(TAG, "跳过公告巡检: notifyEnabled=${config.notifyEnabled}, hasRules=${config.hasRules}")
+            AppLog.d(TAG, "跳过公告巡检: notifyEnabled=${config.notifyEnabled}, hasRules=${config.hasRules}")
             return Result.success()
         }
 
         return runCatching {
             val report = repository.fetchSubscribedFeedWithReport()
             if (report.fetchedCategoryIds.isEmpty() && report.failedCategoryIds.isNotEmpty()) {
-                Log.w(TAG, "公告巡检全部拉取失败（可能校外且隧道不可用）: failed=${report.failedCategoryIds}")
+                AppLog.w(TAG, "公告巡检全部拉取失败（可能校外且隧道不可用）: failed=${report.failedCategoryIds}")
                 // 避免在离线/校外长时间无意义高频重试，交由下个周期继续巡检
                 return@runCatching if (runAttemptCount < 2) Result.retry() else Result.success()
             }
@@ -131,7 +131,7 @@ class BulletinSubscriptionWorker(
             }
 
             if (freshItems.isEmpty()) {
-                Log.i(
+                AppLog.i(
                     TAG,
                     "公告巡检完成，无新公告: matched=${report.items.size}, baselineAbsorbed=${baselineAbsorbedIds.size}, failed=${report.failedCategoryIds.size}",
                 )
@@ -144,13 +144,13 @@ class BulletinSubscriptionWorker(
             )
             if (deliveryStatus == NotificationDeliveryStatus.READY) {
                 repository.recordNotifiedIds(freshItems.map { it.id })
-                Log.i(TAG, "公告提醒投递成功: delivered=${freshItems.size}, failedCats=${report.failedCategoryIds}")
+                AppLog.i(TAG, "公告提醒投递成功: delivered=${freshItems.size}, failedCats=${report.failedCategoryIds}")
             } else {
-                Log.w(TAG, "公告提醒未投递，保留待推送状态: status=$deliveryStatus, pending=${freshItems.size}")
+                AppLog.w(TAG, "公告提醒未投递，保留待推送状态: status=$deliveryStatus, pending=${freshItems.size}")
             }
             Result.success()
         }.getOrElse { err ->
-            Log.e(TAG, "公告巡检异常: attempt=$runAttemptCount", err)
+            AppLog.e(TAG, "公告巡检异常: attempt=$runAttemptCount", err)
             if (runAttemptCount < 2) Result.retry() else Result.success()
         }
     }

@@ -27,3 +27,10 @@ render.experimental.xml
 .DS_Store
 
 node_modules/
+
+# JVM crash/replay logs & Perfetto traces
+hs_err_pid*.log
+replay_pid*.log
+trace_processor
+*.perfetto-trace
+*.trace

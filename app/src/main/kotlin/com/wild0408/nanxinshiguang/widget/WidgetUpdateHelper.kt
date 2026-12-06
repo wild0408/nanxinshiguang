@@ -5,13 +5,12 @@ import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.Context
 import android.os.Build
-import android.util.Log
+import com.wild0408.nanxinshiguang.core.common.AppLog
 import androidx.datastore.core.DataStore
 import com.wild0408.nanxinshiguang.R
-import com.wild0408.nanxinshiguang.data.model.ScheduleGridStyle
+import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleGridStyle
 import com.wild0408.nanxinshiguang.data.model.schedule_style.ScheduleGridStyleProto
-import com.wild0408.nanxinshiguang.data.model.toProto
-import com.wild0408.nanxinshiguang.data.repository.WidgetRepository
+import com.wild0408.nanxinshiguang.feature.schedule.data.toProto
 import com.wild0408.nanxinshiguang.widget.compact.CompactNativeProvider
 import com.wild0408.nanxinshiguang.widget.compact.CompactNativeRenderer
 import com.wild0408.nanxinshiguang.widget.double_days.DoubleDaysNativeProvider
@@ -117,9 +116,9 @@ suspend fun updateAllWidgets(
             updateSingleType(context, appWidgetManager, DoubleDaysNativeProvider::class.java, snapshot)
             updateSingleType(context, appWidgetManager, ListVerticalNativeProvider::class.java, snapshot)
             updateGeneratedWidgetPreviews(context, appWidgetManager, snapshot)
-            Log.d(TAG, "已完成全部课表小组件刷新，原因: $reason")
+            AppLog.d(TAG, "已完成全部课表小组件刷新，原因: $reason")
         } catch (e: Exception) {
-            Log.e(TAG, "课表小组件统一更新异常，原因: $reason", e)
+            AppLog.e(TAG, "课表小组件统一更新异常，原因: $reason", e)
         }
     }
 }
@@ -151,7 +150,7 @@ private fun updateGeneratedWidgetPreviews(
             DoubleDaysNativeRenderer.render(context, snapshot, 3),
         )
     }.onFailure {
-        Log.d(TAG, "更新系统动态小组件预览跳过: ${it.message}")
+        AppLog.d(TAG, "更新系统动态小组件预览跳过: ${it.message}")
     }
 }
 
@@ -168,9 +167,9 @@ suspend fun updateCourseWidgetType(
         val snapshot = buildWidgetSnapshot()
         val appWidgetManager = AppWidgetManager.getInstance(context)
         updateSingleType(context, appWidgetManager, providerClass, snapshot, explicitIds)
-        Log.d(TAG, "已刷新 ${providerClass.simpleName}，原因: $reason")
+        AppLog.d(TAG, "已刷新 ${providerClass.simpleName}，原因: $reason")
     } catch (e: Exception) {
-        Log.e(TAG, "刷新 ${providerClass.simpleName} 异常，原因: $reason", e)
+        AppLog.e(TAG, "刷新 ${providerClass.simpleName} 异常，原因: $reason", e)
     }
 }
 
@@ -218,9 +217,9 @@ private fun updateSingleType(
                 }
             }
         }
-        Log.d(TAG, "成功刷新 ${providerClass.simpleName} (${ids.size} 个实例)")
+        AppLog.d(TAG, "成功刷新 ${providerClass.simpleName} (${ids.size} 个实例)")
     } catch (e: Exception) {
-        Log.e(TAG, "${providerClass.simpleName} 渲染失败", e)
+        AppLog.e(TAG, "${providerClass.simpleName} 渲染失败", e)
     }
 }
 

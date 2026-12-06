@@ -5,12 +5,12 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import android.util.Log
+import com.wild0408.nanxinshiguang.core.common.AppLog
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.wild0408.nanxinshiguang.MainActivity
-import com.wild0408.nanxinshiguang.data.repository.AppSettingsRepository
-import com.wild0408.nanxinshiguang.data.repository.WidgetRepository
+import com.wild0408.nanxinshiguang.feature.settings.data.AppSettingsRepository
+import com.wild0408.nanxinshiguang.widget.WidgetRepository
 import com.wild0408.nanxinshiguang.service.notification.NotificationIds
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
@@ -92,7 +92,7 @@ class CourseNotificationWorker(
 
             Result.success()
         } catch (e: Exception) {
-            Log.e(TAG, "同步课程提醒失败", e)
+            AppLog.e(TAG, "同步课程提醒失败", e)
             Result.failure()
         }
     }
@@ -111,7 +111,7 @@ class CourseNotificationWorker(
         useAlarmClock: Boolean,
     ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
-            Log.w(TAG, "缺少精确闹钟权限，无法设置提醒")
+            AppLog.w(TAG, "缺少精确闹钟权限，无法设置提醒")
             return
         }
 
@@ -175,6 +175,6 @@ class CourseNotificationWorker(
                 it.cancel()
             }
         }
-        Log.d(TAG, "已清理课程提醒所有历史槽位 (50010-50110)")
+        AppLog.d(TAG, "已清理课程提醒所有历史槽位 (50010-50110)")
     }
 }

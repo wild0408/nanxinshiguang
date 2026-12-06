@@ -8,11 +8,11 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
 import android.os.Build
-import android.util.Log
+import com.wild0408.nanxinshiguang.core.common.AppLog
 import androidx.core.content.getSystemService
 import com.wild0408.nanxinshiguang.R
-import com.wild0408.nanxinshiguang.data.model.AutoControlMode
-import com.wild0408.nanxinshiguang.data.repository.AppSettingsRepository
+import com.wild0408.nanxinshiguang.feature.settings.data.AutoControlMode
+import com.wild0408.nanxinshiguang.feature.settings.data.AppSettingsRepository
 import com.wild0408.nanxinshiguang.service.notification.CourseNotificationRenderer
 import com.wild0408.nanxinshiguang.service.notification.CourseReminderPayload
 import com.wild0408.nanxinshiguang.service.notification.NotificationChannels
@@ -182,7 +182,7 @@ class CourseAlarmReceiver : BroadcastReceiver(), KoinComponent {
             slotId in NotificationIds.ALARM_COURSE_SLOT_START..NotificationIds.ALARM_COURSE_SLOT_END
 
         if (safeIntent.data != null || (!isDndEvent && !isCourseSlot)) {
-            Log.d(TAG, "已拦截非法或旧版闹钟: action=${safeIntent.action}, slotId=$slotId")
+            AppLog.d(TAG, "已拦截非法或旧版闹钟: action=${safeIntent.action}, slotId=$slotId")
             return
         }
 
@@ -216,7 +216,7 @@ class CourseAlarmReceiver : BroadcastReceiver(), KoinComponent {
                     }
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "onReceive 异常", e)
+                AppLog.e(TAG, "onReceive 异常", e)
             } finally {
                 pendingResult.finish()
             }
@@ -246,7 +246,7 @@ class CourseAlarmReceiver : BroadcastReceiver(), KoinComponent {
         NotificationChannels.ensureCourseChannel(context)
         val status = NotificationDeliveryGuard.checkChannelDelivery(context, NotificationChannels.COURSE_REMINDER)
         if (status != NotificationDeliveryStatus.READY) {
-            Log.w(TAG, "跳过课程通知投递: status=$status, course=${payload.courseName}")
+            AppLog.w(TAG, "跳过课程通知投递: status=$status, course=${payload.courseName}")
             return false
         }
         val nm = context.getSystemService<NotificationManager>() ?: return false
@@ -388,7 +388,7 @@ class CourseAlarmReceiver : BroadcastReceiver(), KoinComponent {
                 alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, operation)
             }
         }.onFailure {
-            Log.w(TAG, "调度课程通知生命周期闹钟失败", it)
+            AppLog.w(TAG, "调度课程通知生命周期闹钟失败", it)
         }
     }
 }

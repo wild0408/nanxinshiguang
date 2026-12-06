@@ -6,7 +6,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import android.util.Log
+import com.wild0408.nanxinshiguang.core.common.AppLog
 import androidx.work.WorkManager
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.ExistingWorkPolicy
@@ -16,8 +16,8 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.core.content.getSystemService
 import com.wild0408.nanxinshiguang.MainActivity
-import com.wild0408.nanxinshiguang.data.repository.AppSettingsRepository
-import com.wild0408.nanxinshiguang.data.repository.WidgetRepository
+import com.wild0408.nanxinshiguang.feature.settings.data.AppSettingsRepository
+import com.wild0408.nanxinshiguang.widget.WidgetRepository
 import com.wild0408.nanxinshiguang.service.notification.NotificationIds
 import kotlinx.coroutines.flow.first
 import org.koin.android.annotation.KoinWorker
@@ -63,7 +63,7 @@ class DndSchedulerWorker(
                 ExistingWorkPolicy.REPLACE,
                 workRequest
             )
-            Log.d(TAG, "上课时自动模式调度器已重新排队。")
+            AppLog.d(TAG, "上课时自动模式调度器已重新排队。")
         }
     }
 
@@ -71,17 +71,17 @@ class DndSchedulerWorker(
         val appSettings = appSettingsRepository.getAppSettings().first()
 
         if (!appSettings.autoModeEnabled) {
-            Log.d(TAG, "上课时自动模式开关已关闭，取消所有模式闹钟。")
+            AppLog.d(TAG, "上课时自动模式开关已关闭，取消所有模式闹钟。")
             cancelDndAlarms()
             return Result.success()
         }
 
         if (!notificationManager.isNotificationPolicyAccessGranted) {
-            Log.w(TAG, "勿扰模式权限未授予")
+            AppLog.w(TAG, "勿扰模式权限未授予")
         }
 
         val shouldBeModeOn = isCurrentlyInDndTime()
-        Log.d(TAG, "当前模式状态校准：$shouldBeModeOn")
+        AppLog.d(TAG, "当前模式状态校准：$shouldBeModeOn")
         if (shouldBeModeOn && notificationManager.isNotificationPolicyAccessGranted) {
             CourseAlarmReceiver.toggleMode(applicationContext, true, appSettings.autoControlMode)
         }
@@ -166,7 +166,7 @@ class DndSchedulerWorker(
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             if (!alarmManager.canScheduleExactAlarms()) {
-                Log.w(TAG, "无法设置精确闹钟：缺少权限")
+                AppLog.w(TAG, "无法设置精确闹钟：缺少权限")
                 return
             }
         }
@@ -187,7 +187,7 @@ class DndSchedulerWorker(
         } else {
             alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTimeMillis, pendingIntent)
         }
-        Log.i(TAG, "已调度模式闹钟 [${if(isStartAction) "开启" else "关闭"}]: $dateTime (ID: $requestCode, alarmClock=$useAlarmClock)")
+        AppLog.i(TAG, "已调度模式闹钟 [${if(isStartAction) "开启" else "关闭"}]: $dateTime (ID: $requestCode, alarmClock=$useAlarmClock)")
     }
 
     /**
@@ -213,7 +213,7 @@ class DndSchedulerWorker(
                 pendingIntent?.let {
                     alarmManager.cancel(it)
                     it.cancel()
-                    Log.d(TAG, "已从系统注销模式[$label]闹钟，ID: $requestCode, action: $action")
+                    AppLog.d(TAG, "已从系统注销模式[$label]闹钟，ID: $requestCode, action: $action")
                 }
             }
         }

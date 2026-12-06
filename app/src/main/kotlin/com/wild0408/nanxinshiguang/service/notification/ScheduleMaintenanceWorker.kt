@@ -1,7 +1,7 @@
 package com.wild0408.nanxinshiguang.service.notification
 
 import android.content.Context
-import android.util.Log
+import com.wild0408.nanxinshiguang.core.common.AppLog
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
@@ -9,8 +9,8 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.wild0408.nanxinshiguang.data.bulletin.BulletinRepository
-import com.wild0408.nanxinshiguang.data.sync.WidgetDataSynchronizer
+import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinRepository
+import com.wild0408.nanxinshiguang.core.sync.WidgetDataSynchronizer
 import com.wild0408.nanxinshiguang.service.BulletinNotificationScheduler
 import com.wild0408.nanxinshiguang.service.CourseNotificationWorker
 import com.wild0408.nanxinshiguang.service.DndSchedulerWorker
@@ -85,10 +85,10 @@ class ScheduleMaintenanceWorker(
                 config = bulletinRepository.subscription.value,
                 policy = ExistingPeriodicWorkPolicy.KEEP,
             )
-            Log.i(TAG, "每日维护/重启恢复任务执行完成")
+            AppLog.i(TAG, "每日维护/重启恢复任务执行完成")
             Result.success()
         }.getOrElse { err ->
-            Log.e(TAG, "调度维护任务执行失败", err)
+            AppLog.e(TAG, "调度维护任务执行失败", err)
             Result.retry()
         }
     }

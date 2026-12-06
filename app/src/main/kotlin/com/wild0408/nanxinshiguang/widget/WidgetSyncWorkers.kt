@@ -1,10 +1,10 @@
 package com.wild0408.nanxinshiguang.widget
 
 import android.content.Context
-import android.util.Log
+import com.wild0408.nanxinshiguang.core.common.AppLog
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import com.wild0408.nanxinshiguang.data.sync.WidgetDataSynchronizer
+import com.wild0408.nanxinshiguang.core.sync.WidgetDataSynchronizer
 import com.wild0408.nanxinshiguang.widget.bulletin.BulletinWidgetUpdateHelper
 import com.wild0408.nanxinshiguang.widget.electricity.ElectricityWidgetUpdateHelper
 import org.koin.android.annotation.KoinWorker
@@ -19,7 +19,7 @@ class WidgetUiUpdateWorker(
     workerParams: WorkerParameters
 ) : CoroutineWorker(appContext, workerParams) {
     override suspend fun doWork(): Result {
-        Log.d("WidgetSync", "WidgetUiUpdateWorker 开始执行")
+        AppLog.d("WidgetSync", "WidgetUiUpdateWorker 开始执行")
         updateAllWidgets(applicationContext, WidgetUpdateReason.PERIODIC)
         ElectricityWidgetUpdateHelper.updateWidgets(applicationContext)
         BulletinWidgetUpdateHelper.updateWidgets(applicationContext, allowBackgroundFetch = true)
@@ -38,7 +38,7 @@ class FullDataSyncWorker(
     private val widgetDataSynchronizer: WidgetDataSynchronizer
 ) : CoroutineWorker(appContext, workerParams) {
     override suspend fun doWork(): Result {
-        Log.d("WidgetSync", "FullDataSyncWorker 开始执行")
+        AppLog.d("WidgetSync", "FullDataSyncWorker 开始执行")
         try {
             widgetDataSynchronizer.syncNow()
             return Result.success()

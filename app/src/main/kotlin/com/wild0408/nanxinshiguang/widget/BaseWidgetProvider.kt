@@ -4,7 +4,7 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.os.Bundle
-import android.util.Log
+import com.wild0408.nanxinshiguang.core.common.AppLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,7 +34,7 @@ abstract class BaseWidgetProvider : AppWidgetProvider() {
                     block()
                 }
             } catch (e: Exception) {
-                Log.e(logTag, "小组件广播任务执行失败", e)
+                AppLog.e(logTag, "小组件广播任务执行失败", e)
             } finally {
                 pendingResult.finish()
             }
@@ -62,7 +62,7 @@ abstract class BaseWidgetProvider : AppWidgetProvider() {
         val appContext = context.applicationContext
         runAsyncBroadcast {
             onWidgetUpdate(appContext, appWidgetManager, intArrayOf(appWidgetId))
-            Log.d(logTag, "小组件尺寸变化后刷新，原因: ${WidgetUpdateReason.RESIZE}")
+            AppLog.d(logTag, "小组件尺寸变化后刷新，原因: ${WidgetUpdateReason.RESIZE}")
         }
     }
 

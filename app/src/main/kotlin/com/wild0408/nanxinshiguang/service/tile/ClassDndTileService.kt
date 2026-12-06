@@ -6,8 +6,8 @@ import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import com.wild0408.nanxinshiguang.MainActivity
-import com.wild0408.nanxinshiguang.data.model.AutoControlMode
-import com.wild0408.nanxinshiguang.data.repository.AppSettingsRepository
+import com.wild0408.nanxinshiguang.feature.settings.data.AutoControlMode
+import com.wild0408.nanxinshiguang.feature.settings.data.AppSettingsRepository
 import com.wild0408.nanxinshiguang.service.DndSchedulerWorker
 import com.wild0408.nanxinshiguang.service.notification.NotificationDeliveryGuard
 import kotlinx.coroutines.CoroutineScope
@@ -96,7 +96,7 @@ class ClassDndTileService : TileService(), KoinComponent {
             )
             startActivityAndCollapse(pi)
         } else {
-            @Suppress("DEPRECATION")
+            @Suppress("DEPRECATION", "StartActivityAndCollapseDeprecated")
             startActivityAndCollapse(intent)
         }
     }

@@ -1,7 +1,7 @@
 package com.wild0408.nanxinshiguang.service.notification
 
-import com.wild0408.nanxinshiguang.data.bulletin.BulletinRepository
-import com.wild0408.nanxinshiguang.data.bulletin.BulletinSubscriptionConfig
+import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinRepository
+import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinSubscriptionConfig
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
