@@ -4,7 +4,7 @@
 
 面向**南京信息工程大学（NUIST）**的纯 Android 原生课程表与校园信息工具。
 
-本项目基于[拾光课程表](https://github.com/ShiGuangSchedule/shiguangschedule)二次开发。自 **v2.0.0** 起，工程全面重构为**纯 Android + NexioUI + SoftGlass** 统一设计体系，聚焦 NUIST 教务与校园服务深度集成，并持续优化冷启动、校园网 VPN、通知和本地数据体验。`v2.10.0` 完成 `core/` + `feature/` 架构标准化、基础设施与 TLS 安全加固、一卡通实时余额刷新修复，并将 Release APK 体积缩减 9.1%。
+本项目基于[拾光课程表](https://github.com/ShiGuangSchedule/shiguangschedule)二次开发。自 **v2.0.0** 起，工程全面重构为**纯 Android + NexioUI + SoftGlass** 统一设计体系，聚焦 NUIST 教务与校园服务深度集成，并持续优化冷启动、校园网 VPN、通知和本地数据体验。`v2.11.0` 新增全局联动下拉刷新与骨架屏、教室直达校园地图、课表内考试叠加显示与提醒联动，以及高频页面三语国际化。
 
 > 本项目为社区维护的非官方项目，与南京信息工程大学及其官方信息系统没有隶属或授权关系。
 
@@ -35,16 +35,16 @@
 - **冷启动秒开与本地优先**：应用启动阶段并发预热设置、样式、壁纸与 Room 课表数据，首帧即完整课表；课表、成绩、考试、电费与双创数据均本地持久化（敏感数据加密存储）。
 - **开源协议**：GNU Affero General Public License v3.0（AGPL-3.0，见 [`LICENSE`](LICENSE)），上游归属与修改声明见 [`NOTICE`](NOTICE)。
 
-当前版本 **2.10.0（versionCode 27）**，要求 Android 8.0（API 26）及以上，提供 `arm64-v8a`、`armeabi-v7a`、`x86_64` 三个 ABI 的独立 APK（附 `SHA256SUMS.txt`）。
+当前版本 **2.11.0（versionCode 28）**，要求 Android 8.0（API 26）及以上，提供 `arm64-v8a`、`armeabi-v7a`、`x86_64` 三个 ABI 的独立 APK（附 `SHA256SUMS.txt`）。
 
-## v2.10.0 更新重点
+## v2.11.0 更新重点
 
-- **APK 体积缩减 9.1%**：收紧 R8 混淆规则、排除冗余构建元数据与未使用日志依赖、精简压缩开源许可清单，Release APK 由约 4.96 MB 降至 4.51 MB。
-- **架构标准化与安全加固**：统一整理为 `core/` + 16 个 `feature/` 业务模块，移除旧版 Material 3 残留与不安全的全信任 TLS 逻辑，全面采用严格系统 TLS 校验、协程异步网络链路与原子化本地缓存写入。
-- **一卡通实时余额与刷新修复**：修复校园卡实时余额刷新与页面恢复监听逻辑，集中管理应用启动考试同步与前台 5 分钟节流刷新。
-- **工程质量与门禁**：清零全部 Android Lint 错误，新增 12 条架构边界测试与 220 个单元测试，同时支持云端发版构建按需跳过重复单测以提升发版速度。
+- **课表内考试叠加与全链路联动**：新增「在课表中显示考试」可选开关（默认关闭），开启后可在周课表与今日课表查看考试卡片与详情弹窗，并同步接入桌面小组件、考前提醒通知与自动免打扰。
+- **全局下拉刷新、骨架屏与宽屏体验**：新增统一阻尼下拉刷新、骨架屏加载态与空/错态卡片，支持底栏重复点击回顶、等宽数字、TalkBack 语义优化、大字体防截断与服务页 2/3/4 列自适应网格。
+- **今日课表与校园地图直达**：今日课表支持课程实时进度展示与点击教室跳转校园地图定位教学楼；横屏模式支持壁纸背景延展至挖孔区域。
+- **三语国际化完善**：为 6 个高频页面补齐 178+ 条简体中文、繁体中文与英文翻译（零缺词），单元测试扩充至 229 个。
 
-[查看 v2.10.0 发布说明与下载](https://github.com/wild0408/nanxinshiguang/releases/tag/v2.10.0)
+[查看 v2.11.0 发布说明与下载](https://github.com/wild0408/nanxinshiguang/releases/tag/v2.11.0)
 
 ---
 
@@ -104,7 +104,7 @@
 前往 [GitHub Releases](https://github.com/wild0408/nanxinshiguang/releases) 或 [Gitee Releases（国内镜像）](https://gitee.com/anonymous-001/nanxinshiguang/releases) 下载与设备 ABI 对应的 APK（主流安卓手机优先选 `arm64-v8a`）。
 
 ```powershell
-adb install -r nanxinshiguang-v2.10.0-arm64-v8a-release.apk
+adb install -r nanxinshiguang-v2.11.0-arm64-v8a-release.apk
 ```
 
 - `-r` 仅适用于同包名且签名兼容的已安装版本。Debug 与 Release 使用不同证书，不能互相覆盖；如需切换签名，请先导出备份课表与通行密钥，**不要为了安装而直接卸载现有应用**。
@@ -164,7 +164,7 @@ APK 按 ABI 分别输出到 `app/build/outputs/apk/debug/` 与 `app/build/output
 - `app/src/main/kotlin/.../feature/`：16 个按业务域划分的功能模块（`data` / `ui` / `viewmodel` 分层）
 - `app/src/main/proto/`：Wire Protobuf 协议定义
 - `app/src/main/res/` & `assets/`：Android 原生资源、`portal_passkey.js` 与精简版离线许可证元数据
-- `app/src/test/`：220 个 JVM 单元测试（覆盖 12 条架构边界规则、账号会话、原子存储、课表/成绩/考试/空教室/双创/图书馆/一卡通/PU 第二课堂/场馆预约/公告与附件/校园地图/VPN 隧道与通知逻辑）
+- `app/src/test/`：229 个 JVM 单元测试（覆盖 12 条架构边界规则、账号会话、原子存储、课表考试映射、校园地图教室匹配、课表/成绩/考试/空教室/双创/图书馆/一卡通/PU 第二课堂/场馆预约/公告与附件/校园地图/VPN 隧道与通知逻辑）
 - `app/schemas/`：Room schema 迁移文件
 
 ---
