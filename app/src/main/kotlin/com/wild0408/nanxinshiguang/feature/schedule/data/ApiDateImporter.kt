@@ -5,7 +5,6 @@ import io.ktor.client.*
 import io.ktor.client.call.*
 import io.ktor.client.plugins.*
 import io.ktor.client.plugins.contentnegotiation.*
-import io.ktor.client.plugins.logging.*
 import io.ktor.client.request.*
 import io.ktor.serialization.kotlinx.json.*
 import kotlinx.coroutines.flow.first
@@ -37,11 +36,6 @@ object ApiDateImporter {
     private const val BASE_URL = "https://timor.tech/api/holiday/year"
 
     private val client = HttpClient {
-        install(Logging) {
-            level = LogLevel.INFO
-            logger = Logger.DEFAULT
-        }
-
         install(ContentNegotiation) {
             json(Json {
                 ignoreUnknownKeys = true

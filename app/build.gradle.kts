@@ -94,6 +94,21 @@ android {
         generateLocaleConfig = true
         localeFilters += listOf("zh", "zh-rCN", "zh-rTW", "en")
     }
+
+    packaging {
+        resources {
+            excludes += listOf(
+                "META-INF/LICENSE*",
+                "META-INF/NOTICE*",
+                "META-INF/AL2.0",
+                "META-INF/LGPL2.1",
+                "META-INF/**/LICENSE.txt",
+                "META-INF/*.version",
+                "META-INF/native-image/**",
+                "DebugProbesKt.bin",
+            )
+        }
+    }
 }
 
 dependencies {
@@ -139,7 +154,6 @@ dependencies {
     // 网络与序列化
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.cio)
-    implementation(libs.ktor.client.logging)
     implementation(libs.ktor.client.content.negotiation)
     implementation(libs.ktor.serialization.kotlinx.json)
     implementation(libs.ktor.client.auth)
@@ -169,7 +183,20 @@ dependencies {
 aboutLibraries {
     export {
         outputPath = file("src/main/assets/aboutlibraries.json")
-        prettyPrint = true
+        prettyPrint = false
+        excludeFields.set(
+            setOf(
+                "description",
+                "developers",
+                "organization",
+                "scm",
+                "website",
+                "funding",
+                "content",
+                "hash",
+                "url",
+            )
+        )
     }
     library {
         duplicationMode = com.mikepenz.aboutlibraries.plugin.DuplicateMode.MERGE

@@ -6,32 +6,26 @@
 -keepattributes SourceFile,LineNumberTable,Signature,InnerClasses,EnclosingMethod,AnnotationDefault,*Annotation*
 
 # 依赖注入 (Koin) ---
-# 保留 Koin 核心类及 DSL 相关
--keep class org.koin.** { *; }
+# 本项目使用 Koin 编译器插件（org.koin.plugin.module.dsl + @KoinApplication），
+# 仅保留 @Module 类与注解构造函数并允许混淆以利 R8 裁剪。
+-keep,allowobfuscation @org.koin.core.annotation.Module class * { *; }
 
-# 保留 Koin Annotations 及其生成的模块
-# 注：本项目使用 Koin 编译器插件（org.koin.plugin.module.dsl + @KoinApplication），
-# DI 代码生成在应用自身包内，`org.koin.ksp.generated` 包并不存在，故不再保留该包。
--keep @org.koin.core.annotation.Module class * { *; }
-
-# 确保 Koin 能够调用被注解类的构造函数进行依赖注入
--keepclassmembers class * {
+-keepclassmembers,allowobfuscation class * {
     @org.koin.core.annotation.Single <init>(...);
     @org.koin.core.annotation.Factory <init>(...);
     @org.koin.core.annotation.KoinViewModel <init>(...);
     @org.koin.core.annotation.Named <init>(...);
 }
 
-# 原生组件与 WorkManager
-# AppWidgetProvider 与 ListenableWorker 的 keep 规则已由库自带 consumer 规则覆盖：
-# AppWidgetProvider 由 Manifest 声明、AAPT2/R8 会自动保留；WorkManager 的 AAR 自带
-# `-keep class * extends androidx.work.ListenableWorker` 等规则。重复声明只会妨碍裁剪。
--keep class com.wild0408.nanxinshiguang.widget.** { *; }
+# WebView JavascriptInterface ---
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
 
-# 网络库 (Ktor)
+# 网络库 (Ktor) ---
 -dontwarn io.ktor.**
 
-# 移除 Android 系统调试日志 (v/d/i/w)
+# 移除 Android 系统调试日志 (v/d/i/w) ---
 -assumenosideeffects class android.util.Log {
     public static int v(...);
     public static int d(...);
@@ -39,12 +33,9 @@
     public static int w(...);
 }
 
-# 数据解析 (Kotlinx Serialization & Wire Protobuf) ---
-# kotlin.Metadata 无需显式保留：上面 -keepattributes 已含 *Annotation*，
-# kotlin-stdlib 的 consumer 规则也会保留被 keep 类的注解属性。
--keep @kotlinx.serialization.Serializable class * { ** Companion; }
--keep class **$$serializer { *; }
-
+# Wire Protobuf ---
+# kotlinx.serialization 的 @Serializable / $$serializer 规则已由
+# kotlinx-serialization-core-jvm consumer proguard 规则完整覆盖。
 -keep class * implements com.squareup.wire.Message {
     <fields>;
     <methods>;
@@ -55,11 +46,7 @@
 }
 -keep class * extends com.squareup.wire.ProtoAdapter { *; }
 
-
-# 数据模型与数据库
-# androidx.sqlite 的 keep 已由 Room 的 consumer 规则覆盖，仅保留 dontwarn 以免缺失类告警。
+# 数据库 ---
+# Room / androidx.sqlite / ViewModel / AppWidgetProvider / WorkManager
+# 均由各自 AAR 的 consumer proguard 规则或 Manifest 规则覆盖。
 -dontwarn androidx.sqlite.**
--keep class com.wild0408.nanxinshiguang.core.storage.db.** { *; }
--keep class com.wild0408.nanxinshiguang.data.model.schedule_style.** { *; }
--keep class * extends androidx.lifecycle.ViewModel { *; }
--keep class com.wild0408.nanxinshiguang.feature.**.data.** { *; }
