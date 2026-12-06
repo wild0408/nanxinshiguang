@@ -9,6 +9,7 @@ import com.wild0408.nanxinshiguang.core.storage.db.main.ElectricityHistoryDao
 import com.wild0408.nanxinshiguang.feature.electricity.data.ElectricityConfig
 import com.wild0408.nanxinshiguang.feature.electricity.data.ElectricityRepository
 import com.wild0408.nanxinshiguang.core.common.AppLog
+import com.wild0408.nanxinshiguang.widget.WidgetSizingHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -185,9 +186,11 @@ object ElectricityWidgetUpdateHelper {
 
         val compactComponent = ComponentName(context, ElectricityWidgetProvider.Compact::class.java)
         val compactIds = appWidgetManager.getAppWidgetIds(compactComponent)
-        if (compactIds.isNotEmpty()) {
+        compactIds.forEach { widgetId ->
+            val options = appWidgetManager.getAppWidgetOptions(widgetId)
             val compactViews = ElectricityWidgetRenderer.renderCompact(context, snapshot)
-            appWidgetManager.updateAppWidget(compactIds, compactViews)
+            WidgetSizingHelper.applySquarePadding(context, compactViews, options)
+            appWidgetManager.updateAppWidget(widgetId, compactViews)
         }
 
         val detailedComponent = ComponentName(context, ElectricityWidgetProvider.Detailed::class.java)

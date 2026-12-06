@@ -192,9 +192,11 @@ private fun updateSingleType(
             }
             CompactNativeProvider::class.java -> {
                 ids.forEach { widgetId ->
-                    val minHeight = appWidgetManager.getAppWidgetOptions(widgetId)
-                        .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
-                    val rv = CompactNativeRenderer.render(context, snapshot, computeMaxCourseItems(minHeight))
+                    val options = appWidgetManager.getAppWidgetOptions(widgetId)
+                    val (widthDp, heightDp) = WidgetSizingHelper.resolvePortraitCellSizeDp(options)
+                    val spec = WidgetSizingHelper.computeSquarePaddingSpec(widthDp, heightDp)
+                    val rv = CompactNativeRenderer.render(context, snapshot, computeMaxCourseItems(spec.effectiveHeightDp))
+                    WidgetSizingHelper.applySquarePadding(context, rv, spec)
                     appWidgetManager.updateAppWidget(widgetId, rv)
                 }
             }

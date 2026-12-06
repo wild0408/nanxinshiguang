@@ -45,6 +45,7 @@ import com.wild0408.nanxinshiguang.feature.settings.ui.SystemDiagnosticsScreen
 import com.wild0408.nanxinshiguang.feature.settings.ui.ThemeSettingsScreen
 import com.wild0408.nanxinshiguang.feature.settings.ui.TimeScheduleManagementScreen
 import com.wild0408.nanxinshiguang.feature.settings.ui.TweakScheduleScreen
+import com.wild0408.nanxinshiguang.feature.settings.ui.WidgetGalleryScreen
 import com.wild0408.nanxinshiguang.feature.settings.ui.SettingsViewModel
 
 @Composable
@@ -110,6 +111,7 @@ internal fun SecondaryScreenHost(
             onNavigate = onNavigate,
             onBack = onBack,
         )
+        Destination.WidgetGallery -> WidgetGalleryScreen(onBack = onBack)
         Destination.SystemDiagnostics -> SystemDiagnosticsScreen(
             onNavigate = onNavigate,
             onBack = onBack,
