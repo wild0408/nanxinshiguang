@@ -335,6 +335,31 @@ class ArchitectureBoundaryTest {
         )
     }
 
+    /**
+     * Hard CI ceiling against giant monolith files.
+     *
+     * Soft review guideline is 400–700 lines split by responsibility; 1,200 lines is the hard CI
+     * ceiling to prevent giant monoliths without forcing awkward mechanical splits on cohesive files.
+     */
+    @Test
+    fun noGiantKotlinFilesOver1200Lines() {
+        val violations = linkedMapOf<String, List<String>>()
+        for (source in productionKotlinFiles()) {
+            val lineCount = source.file.readLines().size
+            if (lineCount > MAX_PRODUCTION_KOTLIN_LINES) {
+                violations[source.relativePath] = listOf(
+                    "$lineCount lines (limit: $MAX_PRODUCTION_KOTLIN_LINES)",
+                )
+            }
+        }
+
+        assertMatchesBaseline(
+            ruleName = "noGiantKotlinFilesOver1200Lines",
+            actualViolations = violations,
+            baselineAllowlist = emptySet(),
+        )
+    }
+
     private data class SourceFile(
         val relativePath: String,
         val file: File,
@@ -522,6 +547,7 @@ class ArchitectureBoundaryTest {
     }
 
     companion object {
+        private const val MAX_PRODUCTION_KOTLIN_LINES = 1200
         private const val ROOT_PACKAGE_PREFIX = "com/wild0408/nanxinshiguang/"
         private val FEATURE_UI_REGEX = Regex("""^feature/[^/]+/ui/.*""")
         private val FEATURE_DATA_REGEX = Regex("""^feature/[^/]+/data/.*""")

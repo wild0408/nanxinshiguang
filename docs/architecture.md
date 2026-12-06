@@ -75,7 +75,7 @@ app/src/main/kotlin/com/wild0408/nanxinshiguang/
 
 ---
 
-## 2. 依赖拓扑、分层铁律与 12 条架构守卫
+## 2. 依赖拓扑、分层铁律与 13 条架构守卫
 
 ### 2.1 依赖拓扑图
 
@@ -140,9 +140,9 @@ flowchart TD
    - 全仓统一使用 `HttpClientFactory` / `CampusRequest`、`JsonFileStore<T>`、`SecureCrypto`、`AppLog`、`AppDispatchers`、`AppCoroutineScope`、`NexioIcon` 与 `core/ui/components/` 脚手架。
    - 严禁出现 `X509TrustManager`、非 `AppLog` 的 `android.util.Log`、`androidx.compose.material3.*`、`GlobalContext.get()` / `KoinPlatform.getKoin()`、`<domain-config>`、`*.android.kt`、`runBlocking`（数据与核心层）、`SharedPreferences`（数据与核心层）及任何非四分顶层包目录。
 
-### 2.3 自动化架构守卫（`ArchitectureBoundaryTest` — 12 条规则全仓零违例）
+### 2.3 自动化架构守卫（`ArchitectureBoundaryTest` — 13 条规则全仓零违例）
 
-`app/src/test/kotlin/com/wild0408/nanxinshiguang/ArchitectureBoundaryTest.kt` 随 `:app:testDebugUnitTest` 每次执行。以下全部 **12 条规则均已达成零违例（基线白名单全部归零，全仓强约束）**，任何新增违规立即阻断测试：
+`app/src/test/kotlin/com/wild0408/nanxinshiguang/ArchitectureBoundaryTest.kt` 随 `:app:testDebugUnitTest` 每次执行。以下全部 **13 条规则均已达成零违例（基线白名单全部归零，全仓强约束）**，任何新增违规立即阻断测试：
 
 | # | 测试规则方法名 | 强约束校验内容 | 当前状态 |
 |---|---|---|---|
@@ -158,6 +158,7 @@ flowchart TD
 | 10 | `noRunBlockingInDataOrCore` | `data/`、`core/`、`feature/*/data/` 严禁出现 `runBlocking` | 已达成零违例（全仓强约束） |
 | 11 | `noSharedPreferencesInDataOrCore` | `data/`、`core/`、`feature/*/data/` 严禁出现 `SharedPreferences` 或 `getSharedPreferences` | 已达成零违例（全仓强约束） |
 | 12 | `noLegacyTopLevelPackages` | `app/src/main/kotlin/com/wild0408/nanxinshiguang/` 下顶层目录必须且仅包含 `core`、`feature`、`service`、`widget` | 已达成零违例（全仓强约束） |
+| 13 | `noGiantKotlinFilesOver1200Lines` | 全仓生产 Kotlin 源码单文件 CI 硬上限 **1,200 行**（防止巨石文件回归；UI 400–600 行 / Data 500–700 行为按职责评审的软基线，不强迫机械按行切分） | 已达成零违例（全仓强约束） |
 
 ---
 
@@ -220,11 +221,19 @@ flowchart LR
 
 ### 4.2 文件组织与体量护栏
 
-| 文件类型 | 命名与归属规则 | 目标行数 | 硬上限 | 超限拆分方式 |
+单文件体量采用**「软评审基线 + 1,200 行 CI 硬上限」**双层治理（CI 由 `ArchitectureBoundaryTest.noGiantKotlinFilesOver1200Lines` 强制守护）：
+
+| 文件类型 | 命名与归属规则 | 软评审基线（按职责拆分） | CI 硬上限 | 超限拆分方式 |
 |---|---|---|---|---|
-| `ViewModel` | **一文件一 VM**，文件名与类名一致（`FooViewModel.kt` -> `class FooViewModel`） | ≤ 300 行 | 450 行 | 状态类抽至 `FooUiState.kt`；复杂编排/转换下沉至同域 helper/aggregator；禁止多页面共用巨型 VM |
-| `Screen` | 位于 `feature/<domain>/ui/<Feature>Screen.kt` | ≤ 400 行 | 600 行 | 按视觉区块拆分至同包组件文件（如 `ServiceHubCards.kt`、`CampusCardActionSheets.kt`），主 Screen 只负责脚手架、状态收集与槽位组装 |
-| `Repository` | 位于 `feature/<domain>/data/<Feature>Repository.kt` | ≤ 350 行 | 500 行 | 协议请求归 `*Api.kt` / `*Client.kt`，解析归 `*Parser.kt`，JSON 快照读写委托 `JsonFileStore<T>` 或 Room DAO |
+| `ViewModel` | **一文件一 VM**，文件名与类名一致（`FooViewModel.kt` -> `class FooViewModel`） | ≤ 450 行 | 1,200 行 | 状态类抽至 `FooUiState.kt`；复杂编排/归并算法下沉至同域纯 helper（如 `ScheduleCourseMerger.kt`）；禁止多页面共用巨型 VM |
+| `Screen` / UI | 位于 `feature/<domain>/ui/<Feature>Screen.kt` | 400–600 行 | 1,200 行 | 按视觉区块拆分至同包组件文件（`Cards`、`Sheets`、`Chart` 等），主 Screen 只负责脚手架、状态收集与槽位组装 |
+| `Repository` / Data | 位于 `feature/<domain>/data/<Feature>Repository.kt` | 500–700 行 | 1,200 行 | 数据模型归 `*Models.kt`，解析归 `*Parser.kt`，传输/协议归 `*Transport.kt` / `*Http.kt` / `*Api.kt`，JSON 快照读写委托 `JsonFileStore<T>` 或 Room DAO |
+
+**务实文件拆分四原则**：
+1. **固定角色命名**：UI 侧统一按 `Screen` / `Cards` / `Sheets` / `Chart` 角色命名，数据侧统一按 `Models` / `Parser` / `Transport` / `Repository` 角色命名，避免泛化 `Helper`/`Utils` 堆积。
+2. **`internal` + 领域前缀可见性**：拆出的同域子文件默认使用 `internal` 可见性并携带领域前缀（如 `GradeCenterCards`、`PortalHttpTransport`、`WeeklyScheduleSheets`），防止内部符号泄漏到跨模块公共 API。
+3. **单向 `@Immutable` Props**：UI 子组件仅接收 `@Immutable` 数据快照与回调 Lambda，严禁在子组件中注入 `ViewModel` 或持有可变业务状态。
+4. **按职责而非按行数机械切分**：内聚性高的文件不因接近软基线而被强行拆碎；仅在存在清晰独立职责边界或逼近 1,200 行 CI 硬上限时拆分。
 
 ---
 
@@ -351,7 +360,7 @@ interface AppDispatchers {
 
 | 门禁类型 | 执行项 / 验证内容 | 必须通过 |
 |---|---|---|
-| **架构守卫** | `ArchitectureBoundaryTest` 全部 **12 条**零违例强约束规则 | 是 |
+| **架构守卫** | `ArchitectureBoundaryTest` 全部 **13 条**零违例强约束规则 | 是 |
 | **单元测试** | `:app:testDebugUnitTest`（涵盖纯 Parser 正常与畸形 fixture、`CampusRoutePolicyTest`、`JsonFileStoreTest`、`AccountSessionCoordinatorTest`、`RealtimeServiceRefreshCoordinatorTest`、Repository 与逻辑测试） | 是 |
 | **编译构建** | `:app:assembleDebug`（发版前附加 `:app:assembleRelease` R8 规则校验） | 是 |
 | **格式与补丁检查** | `git diff --check`（无尾随空格与冲突标记） | 是 |
