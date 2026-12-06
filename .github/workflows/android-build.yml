@@ -2,6 +2,12 @@ name: Android CI Build
 
 on:
   workflow_dispatch:
+    inputs:
+      skip_tests:
+        description: '跳过 Debug 单元测试以加快 Release 发版构建（PR 门禁与本地已运行单测）'
+        required: false
+        type: boolean
+        default: true
 
 jobs:
   build:
@@ -43,14 +49,21 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/nanxinshiguang-release.jks"
           echo "NANXINSHIGUANG_KEYSTORE_FILE=$RUNNER_TEMP/nanxinshiguang-release.jks" >> "$GITHUB_ENV"
 
-      - name: 运行单元测试与 Release 构建任务 (Test & Build Release APK)
+      - name: 构建 Release APK（按需运行单元测试）
         env:
           NANXINSHIGUANG_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           NANXINSHIGUANG_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           NANXINSHIGUANG_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          SKIP_TESTS: ${{ inputs.skip_tests }}
         run: |
           chmod +x ./gradlew
-          ./gradlew :app:testDebugUnitTest :app:assembleRelease --no-configuration-cache --stacktrace
+          if [[ "$SKIP_TESTS" == "false" ]]; then
+            echo "Running Debug unit tests + Release assemble..."
+            ./gradlew :app:testDebugUnitTest :app:assembleRelease --no-configuration-cache --stacktrace
+          else
+            echo "Skipping Debug unit tests for faster Release build..."
+            ./gradlew :app:assembleRelease --no-configuration-cache --stacktrace
+          fi
 
       - name: 上传构建产物到仓库 (Upload Artifact)
         uses: actions/upload-artifact@v4

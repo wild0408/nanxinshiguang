@@ -4,6 +4,24 @@
 
 > 版本号遵循 `主版本.次版本.修订号`；`versionCode` 单调递增。
 
+## v2.10.0 — 2026-12-07
+
+### ⚡ 构建瘦身与性能
+
+- **Release APK 体积缩减 9.1%**：收紧 `proguard-rules.pro` 混淆规则、排除冗余 `META-INF` 与 `DebugProbesKt.bin`、移除未使用的 `ktor-client-logging` 依赖并精简压缩 `aboutlibraries.json`，Release APK 由约 4.96 MB 降至 4.51 MB（未压缩 `classes.dex` 减少 1.37 MB）。
+- **云端发版构建提速**：为 `android-build.yml` 新增 `skip_tests` 开关（默认 `true`），发版构建仅编译 Release 变体，避免重复编译 Debug 单元测试；单测与 Lint 门禁由 PR CI 及发版前本地测试保障。
+
+### 🏗️ 架构标准化与安全加固
+
+- **统一 `core/` + `feature/` 分层**：完成核心基础设施与 16 个业务模块的标准化目录整理，拆分超大文件并完全移除旧版 Material 3 依赖。
+- **网络与本地存储加固**：`HttpClientFactory` 全面启用严格系统 TLS 校验（移除不安全的 `trustAll`）、`CampusRequest` 全面异步化（消除 `runBlocking`）、引入原子化 `JsonFileStore` 与统一账号会话协调器 `AccountSessionCoordinator`。
+- **工程质量门禁**：清零全部 36 个 Android Lint 错误，新增 12 条零违规架构边界测试与多组 ViewModel/状态单测，单元测试总量扩充至 220 个。
+
+### 🐛 问题修复与体验优化
+
+- **修复一卡通实时余额刷新**：修复校园卡页面恢复时的实时余额刷新与 `LifecycleResumeEffect` 处理。
+- **集中管理启动与前台刷新**：统一应用启动时的考试安排同步逻辑，前台实时刷新协调器引入 5 分钟 TTL 节流，减少冗余请求。
+
 ## v2.9.0 — 2026-12-06
 
 ### 📚 考试安排与提醒
