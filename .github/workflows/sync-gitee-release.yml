@@ -165,7 +165,7 @@ jobs:
               print(f"[{TAG}] 上传附件: {asset.name} ({asset.stat().st_size / 1048576:.1f} MB)")
               res = subprocess.run(
                   [
-                      "curl", "-sS", "--connect-timeout", "15", "--max-time", "120", "-w", "\n%{http_code}",
+                      "curl", "-sS", "--http1.1", "--connect-timeout", "15", "--max-time", "120", "-w", "\n%{http_code}",
                       "-X", "POST", f"{API_BASE}/releases/{rel_id}/attach_files",
                       "-F", f"access_token={TOKEN}",
                       "-F", f"file=@{asset}",
