@@ -1,19 +1,30 @@
 package com.wild0408.nanxinshiguang.core.sync
 
+import android.content.Context
 import com.wild0408.nanxinshiguang.core.account.AccountSessionCoordinator
 import com.wild0408.nanxinshiguang.core.common.AppLog
+import com.wild0408.nanxinshiguang.core.storage.JsonFileStore
 import com.wild0408.nanxinshiguang.feature.portal.data.GradeQueryResult
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalSession
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardRepository
 import com.wild0408.nanxinshiguang.feature.electricity.data.ElectricityRepository
 import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleRepository
 import com.wild0408.nanxinshiguang.feature.grade.data.GradeRepository
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.serialization.Serializable
 import org.koin.core.annotation.Single
 
 private const val TAG = "RealtimeRefresh"
+private const val REFRESH_META_FILE_NAME = "realtime_refresh_meta.json"
+
+@Serializable
+internal data class RealtimeRefreshMeta(
+    val lastRefreshCompletedMs: Long = Long.MIN_VALUE,
+    val lastRefreshAccountEpoch: Long = Long.MIN_VALUE,
+)
 
 internal data class RealtimeRefreshSource(
     val name: String,
@@ -33,8 +44,26 @@ open class RealtimeServiceRefreshCoordinator internal constructor(
     private val minRefreshIntervalMs: Long = DEFAULT_MIN_REFRESH_INTERVAL_MS,
     private val clockMs: () -> Long = System::currentTimeMillis,
     private val accountEpochProvider: () -> Long = { 0L },
+    context: Context? = null,
+    metaFile: File? = null,
 ) {
     private val refreshMutex = Mutex()
+
+    private val metaFileProvider: (() -> File)? = when {
+        metaFile != null -> ({ metaFile })
+        context != null -> ({ File(context.filesDir, REFRESH_META_FILE_NAME) })
+        else -> null
+    }
+
+    private val metaStore: JsonFileStore<RealtimeRefreshMeta>? = metaFileProvider?.let { provider ->
+        JsonFileStore.create(
+            fileProvider = provider,
+            logTag = TAG,
+        )
+    }
+
+    @Volatile
+    private var metaLoaded: Boolean = false
 
     @Volatile
     private var lastRefreshCompletedMs: Long = NEVER_REFRESHED
@@ -45,6 +74,7 @@ open class RealtimeServiceRefreshCoordinator internal constructor(
     suspend fun refreshOnAppStart(force: Boolean = false) {
         if (!refreshMutex.tryLock()) return
         try {
+            ensureMetaLoaded()
             val startEpoch = accountEpochProvider()
             val now = clockMs()
             val lastCompleted = lastRefreshCompletedMs
@@ -68,8 +98,10 @@ open class RealtimeServiceRefreshCoordinator internal constructor(
 
             val endEpoch = accountEpochProvider()
             if (endEpoch == startEpoch) {
-                lastRefreshCompletedMs = clockMs()
+                val completedAt = clockMs()
+                lastRefreshCompletedMs = completedAt
                 lastRefreshAccountEpoch = endEpoch
+                persistMeta(completedAt, endEpoch)
             } else {
                 resetCooldown()
                 AppLog.d(TAG, "account epoch changed during refresh; cooldown reset for new session")
@@ -82,6 +114,37 @@ open class RealtimeServiceRefreshCoordinator internal constructor(
     fun resetCooldown() {
         lastRefreshCompletedMs = NEVER_REFRESHED
         lastRefreshAccountEpoch = Long.MIN_VALUE
+        metaLoaded = true
+        metaFileProvider?.let { provider ->
+            runCatching {
+                val target = provider()
+                if (target.exists()) target.delete()
+            }
+        }
+    }
+
+    private suspend fun ensureMetaLoaded() {
+        if (metaLoaded) return
+        metaLoaded = true
+        val persisted = metaStore?.readOrNull() ?: return
+        if (lastRefreshCompletedMs == NEVER_REFRESHED && persisted.lastRefreshCompletedMs != NEVER_REFRESHED) {
+            lastRefreshCompletedMs = persisted.lastRefreshCompletedMs
+            lastRefreshAccountEpoch = persisted.lastRefreshAccountEpoch
+        }
+    }
+
+    private suspend fun persistMeta(completedAtMs: Long, accountEpoch: Long) {
+        val store = metaStore ?: return
+        runCatching {
+            store.write(
+                RealtimeRefreshMeta(
+                    lastRefreshCompletedMs = completedAtMs,
+                    lastRefreshAccountEpoch = accountEpoch,
+                ),
+            )
+        }.onFailure { err ->
+            AppLog.w(TAG, "Failed to persist refresh cooldown meta: ${err.message}")
+        }
     }
 
     private suspend fun runRefresh(name: String, block: suspend () -> Unit) {
@@ -109,6 +172,7 @@ class DefaultRealtimeServiceRefreshCoordinator(
     gradeRepository: GradeRepository,
     portalSession: PortalSession,
     accountSessionCoordinator: AccountSessionCoordinator,
+    context: Context,
 ) : RealtimeServiceRefreshCoordinator(
     sources = listOf(
         RealtimeRefreshSource("campus card") {
@@ -141,4 +205,5 @@ class DefaultRealtimeServiceRefreshCoordinator(
         },
     ),
     accountEpochProvider = { accountSessionCoordinator.accountEpoch.value },
+    context = context,
 )

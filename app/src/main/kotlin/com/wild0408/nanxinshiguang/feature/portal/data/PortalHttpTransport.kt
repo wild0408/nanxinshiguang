@@ -110,11 +110,18 @@ internal class PortalHttpTransport {
 
     fun cookie(name: String): String? = cookies[name]
 
+    fun getCookie(name: String): String? =
+        cookies.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
+
     fun hasCookieIgnoreCase(name: String): Boolean =
         cookies.keys.any { it.equals(name, ignoreCase = true) }
 
     fun setCookie(name: String, value: String) {
         cookies[name] = value
+    }
+
+    fun removeCookie(name: String) {
+        cookies.keys.removeAll { it.equals(name, ignoreCase = true) }
     }
 
     fun clearCookies(includeWebView: Boolean = false) {
@@ -153,7 +160,8 @@ internal class PortalHttpTransport {
             val cm = CookieManager.getInstance()
             cm.setAcceptCookie(true)
             cookies.forEach { (k, v) ->
-                cm.setCookie(PORTAL_ORIGIN, "$k=$v; Path=/")
+                val path = if (k.equals("CASTGC", ignoreCase = true)) "/authserver" else "/"
+                cm.setCookie(PORTAL_ORIGIN, "$k=$v; Path=$path")
             }
             cm.flush()
         }

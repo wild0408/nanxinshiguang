@@ -15,6 +15,7 @@ import com.wild0408.nanxinshiguang.core.network.CampusVpnGateway
 import com.wild0408.nanxinshiguang.core.network.CampusVpnRuntimeBridge
 import com.wild0408.nanxinshiguang.core.network.VpnAuthClient
 import com.wild0408.nanxinshiguang.core.network.tunnel.KotlinVpnTunnel
+import com.wild0408.nanxinshiguang.core.storage.SecureCrypto
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalSession
 import com.wild0408.nanxinshiguang.feature.portal.data.createPortalSession
 import com.wild0408.nanxinshiguang.feature.grade.data.AcademicSummaryRepository
@@ -54,10 +55,14 @@ class SharedModule {
         repository: PortalCredentialRepository,
         campusNetworkDetector: CampusNetworkDetector,
         vpnRuntimeBridge: CampusVpnRuntimeBridge,
+        context: Context,
+        secureCrypto: SecureCrypto,
     ): PortalSession = createPortalSession(
         repository = repository,
         campusVpnGatewayProvider = { vpnRuntimeBridge.gateway },
         campusNetworkDetectorProvider = { campusNetworkDetector },
+        context = context,
+        secureCrypto = secureCrypto,
     )
 
     @Single

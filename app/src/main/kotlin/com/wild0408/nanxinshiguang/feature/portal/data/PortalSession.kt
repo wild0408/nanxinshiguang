@@ -13,7 +13,12 @@ import java.security.KeyFactory
 import java.security.MessageDigest
 import java.security.Signature
 import java.security.spec.PKCS8EncodedKeySpec
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -26,17 +31,39 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
 private const val ASSERTION_PATH = "/authserver/startAssertion"
+private const val CASTGC_COOKIE_NAME = "CASTGC"
+private const val CAS_RATE_LIMIT_COOLDOWN_MS = 15 * 60 * 1000L
+
+private val CAS_RATE_LIMIT_KEYWORDS = listOf(
+    "登录频繁",
+    "操作频繁",
+    "访问频繁",
+    "次数过多",
+    "账号已被锁定",
+)
+
+internal fun isCasRateLimitedResponse(status: Int, body: String): Boolean {
+    if (status == 429) return true
+    if (body.isBlank()) return false
+    return CAS_RATE_LIMIT_KEYWORDS.any { keyword -> body.contains(keyword) }
+}
 
 internal class AndroidPortalSession(
     private val repository: PortalCredentialRepository,
+    private val castgcStore: PortalCastgcStore? = null,
 ) : PortalSession {
 
+    private val loginMutex = Mutex()
     private val transport = PortalHttpTransport()
     private val academicFetcher = PortalAcademicFetcher(
         repository = repository,
         transport = transport,
         authenticate = ::login,
     )
+
+    private object InLoginMutexContext : AbstractCoroutineContextElement(Key) {
+        object Key : CoroutineContext.Key<InLoginMutexContext>
+    }
 
     var campusVpnGatewayProvider: (() -> CampusVpnGateway?)?
         get() = transport.campusVpnGatewayProvider
@@ -304,6 +331,7 @@ internal class AndroidPortalSession(
                         )
                     }
                 }
+                persistCastgcIfPresent(ctx.userId)
                 PortalMultiFactorResult.Verified(
                     obj["msg"]?.jsonPrimitive?.contentOrNull ?: "验证通过",
                 )
@@ -323,6 +351,8 @@ internal class AndroidPortalSession(
 
     override suspend fun clear(includeWebView: Boolean) {
         transport.clearCookies(includeWebView)
+        multiFactorContext = null
+        castgcStore?.clearAll()
     }
 
     private suspend fun ensureBrowserFingerprint() {
@@ -341,108 +371,175 @@ internal class AndroidPortalSession(
 
     private suspend fun login(service: PortalService, force: Boolean): PortalLoginResult =
         withContext(Dispatchers.IO) {
-            val bundle = (repository.state.value as? PortalBindingState.Bound)?.bundle
-                ?: return@withContext PortalLoginResult.CredentialInvalid("尚未绑定统一门户")
-            try {
-                if (force) transport.clearCookies()
-                transport.importPersistentCookiesFromWebView()
-                ensureBrowserFingerprint()
-                val loginUrl = "$PORTAL_AUTH_SERVER$PORTAL_LOGIN_PATH?service=${encodeService(service.landingUrl)}"
-                val stopAtBookingTicket = service == PortalService.BOOKING
-                val stopAtIcardJwt = service == PortalService.ICARD
-                val stopAtVpnCookie = service == PortalService.VPN_CONTROLLER
-                val loginPage = transport.follow(
-                    PortalHttpRequest.get(loginUrl),
-                    stopAtTicket = stopAtBookingTicket,
-                    stopAtIcardJwt = stopAtIcardJwt,
-                    stopAtVpnCookie = stopAtVpnCookie,
-                )
-                AppLog.d(PORTAL_LOG_TAG, "login page status=${loginPage.status} redirected=${!loginPage.url.contains(PORTAL_LOGIN_PATH)}")
-                if (loginPage.status >= 400) {
-                    return@withContext PortalLoginResult.LoginError("统一门户认证页返回 HTTP ${loginPage.status}")
-                }
-                if (!loginPage.url.contains(PORTAL_LOGIN_PATH)) {
-                    return@withContext PortalLoginResult.Success(loginPage.url)
-                }
-
-                val execution = Regex("name=[\\\"']execution[\\\"'][^>]*value=[\\\"']([^\\\"']+)", RegexOption.IGNORE_CASE)
-                    .find(loginPage.body)?.groupValues?.getOrNull(1)?.let(::unescapeHtml) ?: "e1s1"
-
-                val assertion = requestAssertion(bundle, loginUrl)
-                val request = assertion["result"]?.jsonObject?.get("request")?.jsonObject
-                    ?: assertion["datas"]?.jsonObject?.get("request")?.jsonObject
-                    ?: return@withContext classifyCredential(assertion)
-                val requestId = request["requestId"]?.jsonPrimitive?.content
-                    ?.takeIf { it.isNotBlank() }
-                    ?: return@withContext classifyCredential(assertion)
-                val credential = makeAssertion(bundle, request)
-                val form = linkedMapOf(
-                    "_eventId" to "submit",
-                    "username" to bundle.userId,
-                    "responseJson" to buildJsonObject {
-                        put("requestId", requestId)
-                        put("credential", credential)
-                        put("sessionToken", JsonNull)
-                    }.toString(),
-                    "cllt" to "fidoLogin",
-                    "dllt" to "generalLogin",
-                    "lt" to "",
-                    "execution" to execution,
-                )
-                val submitted = transport.request(PortalHttpRequest.postForm(loginUrl, form, loginUrl))
-                if (submitted.status !in 300..399) {
-                    return@withContext if (submitted.status == 401 || submitted.status == 403) {
-                        PortalLoginResult.CredentialInvalid("统一门户拒绝了通行密钥，请重新绑定")
-                    } else {
-                        PortalLoginResult.LoginError("登录未返回重定向（HTTP ${submitted.status}）")
+            if (coroutineContext[InLoginMutexContext.Key] != null) {
+                loginLocked(service, force)
+            } else {
+                loginMutex.withLock {
+                    withContext(InLoginMutexContext) {
+                        loginLocked(service, force)
                     }
                 }
-                val location = submitted.headers["location"]
-                    ?: return@withContext PortalLoginResult.LoginError("登录重定向缺少 Location")
-                val redirectUrl = URI(loginUrl).resolve(location).toString()
-                if (isMultiFactorUrl(redirectUrl)) {
-                    return@withContext enterMultiFactor(
-                        challengeUrl = redirectUrl,
-                        service = service.landingUrl,
-                    )
-                }
-                if (service == PortalService.AUTH_SERVER) {
-                    // 测试登录只需要确认 CAS 接受了断言；不再访问一个可能
-                    // 暂停或仅校内可达的业务站点，避免把网络问题误报成凭据失效。
-                    return@withContext PortalLoginResult.Success(redirectUrl)
-                }
-                if (stopAtBookingTicket && (transport.containsTicket(redirectUrl) || redirectUrl.startsWith("http://", ignoreCase = true))) {
-                    // 场馆预约站点仅支持 HTTP：拿到一次性 CAS ticket 后立刻交回 Ktor CIO 客户端，
-                    // 绝不经由 HttpURLConnection 访问明文 URL，以免触发全局 NetworkSecurityPolicy。
-                    return@withContext PortalLoginResult.Success(redirectUrl)
-                }
-                val landed = transport.follow(
-                    PortalHttpRequest.get(redirectUrl),
-                    stopAtTicket = service == PortalService.ICARD || stopAtBookingTicket,
-                    stopAtVpnCookie = stopAtVpnCookie,
-                )
-                if (isMultiFactorUrl(landed.url)) {
-                    return@withContext enterMultiFactor(
-                        challengeUrl = landed.url,
-                        service = service.landingUrl,
-                    )
-                }
-                if (landed.url.contains(PORTAL_LOGIN_PATH)) {
-                    PortalLoginResult.LoginError("登录后又跳回认证页，请检查服务地址")
-                } else {
-                    PortalLoginResult.Success(landed.url)
-                }
-            } catch (e: CredentialException) {
-                AppLog.w(PORTAL_LOG_TAG, "credential rejected: ${e.message}")
-                PortalLoginResult.CredentialInvalid(e.message ?: "通行密钥已失效")
-            } catch (e: IOException) {
-                AppLog.w(PORTAL_LOG_TAG, "network error: ${e::class.simpleName}: ${e.message}")
-                PortalLoginResult.NetworkError("无法连接统一门户，请检查网络")
-            } catch (e: Exception) {
-                AppLog.e(PORTAL_LOG_TAG, "portal login failed: ${e::class.simpleName}: ${e.message}", e)
-                PortalLoginResult.LoginError(e.message ?: "统一门户登录失败（${e::class.simpleName ?: "未知错误"}）")
             }
         }
+
+    private suspend fun loginLocked(service: PortalService, force: Boolean): PortalLoginResult {
+        val bundle = (repository.state.value as? PortalBindingState.Bound)?.bundle
+            ?: return PortalLoginResult.CredentialInvalid("尚未绑定统一门户")
+        return try {
+            if (force) {
+                transport.clearCookies()
+                castgcStore?.clearCastgc()
+            }
+            transport.importPersistentCookiesFromWebView()
+            ensureBrowserFingerprint()
+            var restoredCastgc: String? = null
+            if (!force && transport.getCookie(CASTGC_COOKIE_NAME).isNullOrBlank()) {
+                val persisted = castgcStore?.loadValidCastgc(bundle.userId)
+                if (!persisted.isNullOrBlank()) {
+                    transport.setCookie(CASTGC_COOKIE_NAME, persisted)
+                    restoredCastgc = persisted
+                    AppLog.d(PORTAL_LOG_TAG, "restored persisted CASTGC for ${service.name}")
+                }
+            }
+            val loginUrl = "$PORTAL_AUTH_SERVER$PORTAL_LOGIN_PATH?service=${encodeService(service.landingUrl)}"
+            val stopAtBookingTicket = service == PortalService.BOOKING
+            val stopAtIcardJwt = service == PortalService.ICARD
+            val stopAtVpnCookie = service == PortalService.VPN_CONTROLLER
+            val loginPage = transport.follow(
+                PortalHttpRequest.get(loginUrl),
+                stopAtTicket = stopAtBookingTicket,
+                stopAtIcardJwt = stopAtIcardJwt,
+                stopAtVpnCookie = stopAtVpnCookie,
+            )
+            AppLog.d(PORTAL_LOG_TAG, "login page status=${loginPage.status} redirected=${!loginPage.url.contains(PORTAL_LOGIN_PATH)}")
+            if (loginPage.status >= 400) {
+                if (isCasRateLimitedResponse(loginPage.status, loginPage.body)) {
+                    return recordRateLimitAndFail()
+                }
+                return PortalLoginResult.LoginError("统一门户认证页返回 HTTP ${loginPage.status}")
+            }
+            if (!loginPage.url.contains(PORTAL_LOGIN_PATH)) {
+                persistCastgcIfPresent(bundle.userId, skipIfUnchangedFrom = restoredCastgc)
+                return PortalLoginResult.Success(loginPage.url)
+            }
+
+            if (restoredCastgc != null) {
+                transport.removeCookie(CASTGC_COOKIE_NAME)
+                castgcStore?.clearCastgc()
+            }
+
+            val now = System.currentTimeMillis()
+            val rateLimitUntil = castgcStore?.readRateLimitUntilMs() ?: 0L
+            if (!force && now < rateLimitUntil) {
+                val remainMinutes = ((rateLimitUntil - now) / 60_000L).coerceAtLeast(1L)
+                AppLog.w(PORTAL_LOG_TAG, "CAS rate-limit circuit breaker active (${remainMinutes}m remaining)")
+                return PortalLoginResult.LoginError(
+                    "门户登录频繁，已自动暂停静默认证，请约 ${remainMinutes} 分钟后再试",
+                )
+            }
+
+            val execution = Regex("name=[\\\"']execution[\\\"'][^>]*value=[\\\"']([^\\\"']+)", RegexOption.IGNORE_CASE)
+                .find(loginPage.body)?.groupValues?.getOrNull(1)?.let(::unescapeHtml) ?: "e1s1"
+
+            val assertion = requestAssertion(bundle, loginUrl)
+            val request = assertion["result"]?.jsonObject?.get("request")?.jsonObject
+                ?: assertion["datas"]?.jsonObject?.get("request")?.jsonObject
+                ?: return classifyCredential(assertion)
+            val requestId = request["requestId"]?.jsonPrimitive?.content
+                ?.takeIf { it.isNotBlank() }
+                ?: return classifyCredential(assertion)
+            val credential = makeAssertion(bundle, request)
+            val form = linkedMapOf(
+                "_eventId" to "submit",
+                "username" to bundle.userId,
+                "responseJson" to buildJsonObject {
+                    put("requestId", requestId)
+                    put("credential", credential)
+                    put("sessionToken", JsonNull)
+                }.toString(),
+                "cllt" to "fidoLogin",
+                "dllt" to "generalLogin",
+                "lt" to "",
+                "execution" to execution,
+            )
+            val submitted = transport.request(PortalHttpRequest.postForm(loginUrl, form, loginUrl))
+            if (submitted.status !in 300..399) {
+                if (isCasRateLimitedResponse(submitted.status, submitted.body)) {
+                    return recordRateLimitAndFail()
+                }
+                return if (submitted.status == 401 || submitted.status == 403) {
+                    PortalLoginResult.CredentialInvalid("统一门户拒绝了通行密钥，请重新绑定")
+                } else {
+                    PortalLoginResult.LoginError("登录未返回重定向（HTTP ${submitted.status}）")
+                }
+            }
+            val location = submitted.headers["location"]
+                ?: return PortalLoginResult.LoginError("登录重定向缺少 Location")
+            val redirectUrl = URI(loginUrl).resolve(location).toString()
+            if (isMultiFactorUrl(redirectUrl)) {
+                return enterMultiFactor(
+                    challengeUrl = redirectUrl,
+                    service = service.landingUrl,
+                )
+            }
+            if (service == PortalService.AUTH_SERVER) {
+                // 测试登录只需要确认 CAS 接受了断言；不再访问一个可能
+                // 暂停或仅校内可达的业务站点，避免把网络问题误报成凭据失效。
+                persistCastgcIfPresent(bundle.userId)
+                return PortalLoginResult.Success(redirectUrl)
+            }
+            if (stopAtBookingTicket && (transport.containsTicket(redirectUrl) || redirectUrl.startsWith("http://", ignoreCase = true))) {
+                // 场馆预约站点仅支持 HTTP：拿到一次性 CAS ticket 后立刻交回 Ktor CIO 客户端，
+                // 绝不经由 HttpURLConnection 访问明文 URL，以免触发全局 NetworkSecurityPolicy。
+                persistCastgcIfPresent(bundle.userId)
+                return PortalLoginResult.Success(redirectUrl)
+            }
+            val landed = transport.follow(
+                PortalHttpRequest.get(redirectUrl),
+                stopAtTicket = service == PortalService.ICARD || stopAtBookingTicket,
+                stopAtVpnCookie = stopAtVpnCookie,
+            )
+            if (isMultiFactorUrl(landed.url)) {
+                return enterMultiFactor(
+                    challengeUrl = landed.url,
+                    service = service.landingUrl,
+                )
+            }
+            if (landed.url.contains(PORTAL_LOGIN_PATH)) {
+                PortalLoginResult.LoginError("登录后又跳回认证页，请检查服务地址")
+            } else {
+                persistCastgcIfPresent(bundle.userId)
+                PortalLoginResult.Success(landed.url)
+            }
+        } catch (e: CasRateLimitException) {
+            AppLog.w(PORTAL_LOG_TAG, "CAS rate-limited during login: ${e.message}")
+            recordRateLimitAndFail()
+        } catch (e: CredentialException) {
+            AppLog.w(PORTAL_LOG_TAG, "credential rejected: ${e.message}")
+            PortalLoginResult.CredentialInvalid(e.message ?: "通行密钥已失效")
+        } catch (e: IOException) {
+            AppLog.w(PORTAL_LOG_TAG, "network error: ${e::class.simpleName}: ${e.message}")
+            PortalLoginResult.NetworkError("无法连接统一门户，请检查网络")
+        } catch (e: Exception) {
+            AppLog.e(PORTAL_LOG_TAG, "portal login failed: ${e::class.simpleName}: ${e.message}", e)
+            PortalLoginResult.LoginError(e.message ?: "统一门户登录失败（${e::class.simpleName ?: "未知错误"}）")
+        }
+    }
+
+    private suspend fun persistCastgcIfPresent(
+        userId: String,
+        skipIfUnchangedFrom: String? = null,
+    ) {
+        val castgc = transport.getCookie(CASTGC_COOKIE_NAME)?.takeIf { it.isNotBlank() } ?: return
+        if (skipIfUnchangedFrom != null && castgc == skipIfUnchangedFrom) return
+        castgcStore?.saveCastgc(userId = userId, castgc = castgc)
+    }
+
+    private suspend fun recordRateLimitAndFail(): PortalLoginResult.LoginError {
+        val untilMs = System.currentTimeMillis() + CAS_RATE_LIMIT_COOLDOWN_MS
+        castgcStore?.saveRateLimitUntilMs(untilMs)
+        return PortalLoginResult.LoginError("当前账号登录频繁，已自动暂停自动认证 15 分钟，请稍后再试")
+    }
 
     private suspend fun requestAssertion(bundle: PortalPasskeyBundle, loginUrl: String): JsonObject {
         val response = transport.request(
@@ -452,6 +549,9 @@ internal class AndroidPortalSession(
                 loginUrl,
             ),
         )
+        if (isCasRateLimitedResponse(response.status, response.body)) {
+            throw CasRateLimitException("门户断言请求触发频控（HTTP ${response.status}）")
+        }
         if (response.status >= 400) {
             throw CredentialException("门户断言请求失败（HTTP ${response.status}）")
         }
@@ -461,7 +561,11 @@ internal class AndroidPortalSession(
             "startAssertion status=${response.status} hasResult=${body["result"] != null} hasDatas=${body["datas"] != null} hasMessage=${body["message"] != null}",
         )
         if (body["success"]?.jsonPrimitive?.content == "false") {
-            throw CredentialException(body["message"]?.jsonPrimitive?.content ?: "门户拒绝了凭据")
+            val message = body["message"]?.jsonPrimitive?.content ?: "门户拒绝了凭据"
+            if (isCasRateLimitedResponse(response.status, message)) {
+                throw CasRateLimitException(message)
+            }
+            throw CredentialException(message)
         }
         return body
     }
@@ -565,6 +669,7 @@ internal class AndroidPortalSession(
         this?.get(key)?.jsonPrimitive?.content?.trim().orEmpty()
 
     private class CredentialException(message: String) : IOException(message)
+    private class CasRateLimitException(message: String) : IOException(message)
 
     private fun sha256(value: ByteArray) = MessageDigest.getInstance("SHA-256").digest(value)
     private fun base64Url(value: ByteArray) = Base64.encodeToString(value, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
