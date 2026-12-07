@@ -1,6 +1,8 @@
 package com.wild0408.nanxinshiguang.feature.sevenma.data
 
 import com.wild0408.nanxinshiguang.feature.sevenma.ui.isSevenMaCardExpired
+import com.wild0408.nanxinshiguang.feature.sevenma.ui.isSevenMaOrderRiding
+import com.wild0408.nanxinshiguang.feature.sevenma.ui.isSevenMaOrderUnpaid
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -385,5 +387,32 @@ class SevenMaSignerTest {
         assertTrue(detail.showOpenCloseHelmetBtn)
         assertEquals(22.0, detail.electricityPercent)
         assertTrue(detail.isLowPowerBlocked)
+    }
+
+    @Test
+    fun orderStatusHelpers_classifyRidingCardAndRechargeRecords() {
+        val unpaidRiding = SevenMaOrderRecord(orderType = 1, orderState = 30, paymentName = "")
+        assertTrue(isSevenMaOrderUnpaid(unpaidRiding, activeOrderType = 1))
+        assertFalse(isSevenMaOrderRiding(unpaidRiding, activeOrderType = 1))
+
+        val activeRiding = SevenMaOrderRecord(orderType = 1, orderState = 10, paymentName = "")
+        assertFalse(isSevenMaOrderUnpaid(activeRiding, activeOrderType = 1))
+        assertTrue(isSevenMaOrderRiding(activeRiding, activeOrderType = 1))
+
+        val completedRiding = SevenMaOrderRecord(orderType = 1, orderState = 40, paymentName = "余额支付")
+        assertFalse(isSevenMaOrderUnpaid(completedRiding, activeOrderType = 1))
+        assertFalse(isSevenMaOrderRiding(completedRiding, activeOrderType = 1))
+
+        val completedCard = SevenMaOrderRecord(orderType = 2, orderState = 20, paymentName = "余额支付")
+        assertFalse(isSevenMaOrderUnpaid(completedCard, activeOrderType = 2))
+        assertFalse(isSevenMaOrderRiding(completedCard, activeOrderType = 2))
+
+        val completedRecharge = SevenMaOrderRecord(orderType = 3, orderState = 30, paymentName = "微信小程序支付")
+        assertFalse(isSevenMaOrderUnpaid(completedRecharge, activeOrderType = 3))
+        assertFalse(isSevenMaOrderRiding(completedRecharge, activeOrderType = 3))
+
+        val fallbackUnpaidRiding = SevenMaOrderRecord(orderType = 0, orderState = 30, paymentName = "")
+        assertTrue(isSevenMaOrderUnpaid(fallbackUnpaidRiding, activeOrderType = 1))
+        assertFalse(isSevenMaOrderUnpaid(fallbackUnpaidRiding, activeOrderType = 3))
     }
 }

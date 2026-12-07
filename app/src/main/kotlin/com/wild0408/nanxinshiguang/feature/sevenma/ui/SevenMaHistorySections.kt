@@ -406,14 +406,29 @@ private fun SevenMaOrdersEmptyCard() {
     }
 }
 
+internal fun isSevenMaOrderUnpaid(record: SevenMaOrderRecord, activeOrderType: Int): Boolean {
+    val effectiveType = record.orderType.takeIf { it in 1..3 } ?: activeOrderType
+    return when (effectiveType) {
+        1 -> record.orderState == 30 && record.paymentName.isBlank()
+        2 -> record.orderState == 10 && record.paymentName.isBlank()
+        3 -> record.orderState == 10 && record.paymentName.isBlank()
+        else -> false
+    }
+}
+
+internal fun isSevenMaOrderRiding(record: SevenMaOrderRecord, activeOrderType: Int): Boolean {
+    val effectiveType = record.orderType.takeIf { it in 1..3 } ?: activeOrderType
+    return effectiveType == 1 && record.orderState == 10
+}
+
 @Composable
 private fun SevenMaOrderHistoryRow(
     record: SevenMaOrderRecord,
     selectedTab: Int,
     onUnpaidClick: () -> Unit,
 ) {
-    val isUnpaid = record.orderState == 20 || record.orderState == 30
-    val isRiding = record.orderState == 10
+    val isUnpaid = isSevenMaOrderUnpaid(record, selectedTab)
+    val isRiding = isSevenMaOrderRiding(record, selectedTab)
     val statusText = when {
         isUnpaid -> stringResource(R.string.sevenma_order_status_unpaid)
         isRiding -> stringResource(R.string.sevenma_status_riding)
