@@ -3,6 +3,7 @@ package com.wild0408.nanxinshiguang.feature.campuscard.data
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.wild0408.nanxinshiguang.core.account.AccountScopedStore
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalLoginResult
@@ -57,6 +58,7 @@ class CampusCardRepository(
         val tokenStudent = stringPreferencesKey("icard_campus_token_student")
         val turnoverTypesCache = stringPreferencesKey("icard_campus_turnover_types")
         val summaryCache = stringPreferencesKey("icard_campus_summary_cache")
+        val billCacheVersion = intPreferencesKey("icard_campus_bill_cache_version")
     }
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -65,11 +67,13 @@ class CampusCardRepository(
     private val billCacheMutex = Mutex()
     private var billCacheGeneration = 0L
     private var billCacheStudentId: String? = null
+    private var billCacheVersionChecked = false
     @Volatile private var memoryStudentId: String? = null
     @Volatile private var memoryToken: String? = null
 
     private companion object {
         const val TURNOVER_TYPES_TTL_MS = 7 * 24 * 60 * 60 * 1000L
+        const val BILL_CACHE_VERSION = 2
         const val TAG = "CampusCardRepo"
     }
 
@@ -293,6 +297,16 @@ class CampusCardRepository(
 
     private suspend fun prepareCacheStudentLocked(studentId: String) {
         check(currentPortalStudentId() == studentId) { "一卡通账号已切换" }
+        if (!billCacheVersionChecked) {
+            val savedVersion = store.data.first()[Keys.billCacheVersion] ?: 1
+            if (savedVersion < BILL_CACHE_VERSION) {
+                billCache.clear()
+                billCacheGeneration++
+                billCacheStudentId = null
+                store.edit { it[Keys.billCacheVersion] = BILL_CACHE_VERSION }
+            }
+            billCacheVersionChecked = true
+        }
         if (billCacheStudentId != studentId) {
             billCache.clearExceptStudent(studentId)
             billCacheGeneration++

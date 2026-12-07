@@ -757,6 +757,13 @@ internal fun parseCampusCardAccount(obj: JsonObject): CampusCardAccount? {
 
 internal fun parseCampusCardBillItem(obj: JsonObject): CampusCardBillItem? {
     val orderId = obj.stringField("orderId") ?: obj.stringField("id") ?: return null
+    val cardBalance = obj.longField("cardBalance")
+    val ebagAmt = obj.longField("ebagamt")
+    val resolvedBalanceFen = when {
+        cardBalance != null && (cardBalance != 0L || ebagAmt == null || ebagAmt == 0L) -> cardBalance
+        ebagAmt != null -> ebagAmt
+        else -> null
+    }
     return CampusCardBillItem(
         orderId = orderId,
         resume = obj.stringField("resume") ?: obj.stringField("tranname") ?: "校园卡交易",
@@ -769,7 +776,7 @@ internal fun parseCampusCardBillItem(obj: JsonObject): CampusCardBillItem? {
         fromAccount = obj.stringField("fromAccount").orEmpty(),
         toAccount = obj.stringField("toAccount").orEmpty(),
         posCode = obj.stringField("posCode").orEmpty(),
-        cardBalanceFen = obj.longField("ebagamt") ?: obj.longField("cardBalance"),
+        cardBalanceFen = resolvedBalanceFen,
     )
 }
 

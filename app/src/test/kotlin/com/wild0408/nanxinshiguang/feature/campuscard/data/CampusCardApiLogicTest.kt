@@ -174,6 +174,53 @@ class CampusCardApiLogicTest {
         assertFalse(bill!!.isIncome)
         assertEquals(12.50, bill.tranAmtYuan, 0.001)
         assertEquals(55.39, bill.cardBalanceYuan!!, 0.001)
+
+        val cardBalancePreferredJson = json.parseToJsonElement(
+            """
+            {
+              "orderId": "ORD20261206001",
+              "resume": "银行转账",
+              "tranamt": 100,
+              "typeFrom": "1",
+              "payName": "银行转账",
+              "jndatetimeStr": "2026-12-06 23:42:09",
+              "cardBalance": 300,
+              "ebagamt": 0
+            }
+            """.trimIndent(),
+        ).jsonObject
+        val preferredBill = parseCampusCardBillItem(cardBalancePreferredJson)
+        assertNotNull(preferredBill)
+        assertTrue(preferredBill!!.isIncome)
+        assertEquals(3.00, preferredBill.cardBalanceYuan!!, 0.001)
+
+        val fallbackEbagJson = json.parseToJsonElement(
+            """
+            {
+              "orderId": "ORD20261206002",
+              "resume": "电子钱包消费",
+              "tranamt": 200,
+              "typeFrom": "2",
+              "cardBalance": 0,
+              "ebagamt": 5539
+            }
+            """.trimIndent(),
+        ).jsonObject
+        assertEquals(55.39, parseCampusCardBillItem(fallbackEbagJson)!!.cardBalanceYuan!!, 0.001)
+
+        val zeroBalanceJson = json.parseToJsonElement(
+            """
+            {
+              "orderId": "ORD20261206003",
+              "resume": "余额清空消费",
+              "tranamt": 100,
+              "typeFrom": "2",
+              "cardBalance": 0,
+              "ebagamt": 0
+            }
+            """.trimIndent(),
+        ).jsonObject
+        assertEquals(0.0, parseCampusCardBillItem(zeroBalanceJson)!!.cardBalanceYuan!!, 0.001)
     }
 
     @Test
