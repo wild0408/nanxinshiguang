@@ -54,6 +54,7 @@ sealed interface Destination {
     }
     @Serializable data object CampusBooking : Destination
     @Serializable data object PocketUni : Destination
+    @Serializable data object SevenMa : Destination
     @Serializable data object PortalAccount : Destination
     @Serializable data object PortalBind : Destination
     @Serializable data object PortalQrScan : Destination

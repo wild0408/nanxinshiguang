@@ -45,6 +45,7 @@ import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.feature.exam.data.ExamRecord
 import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniAuthState
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
+import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaAuthState
 import com.wild0408.nanxinshiguang.core.ui.components.AdaptiveContentContainer
 import com.wild0408.nanxinshiguang.core.ui.components.MainTabScaffold
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
@@ -94,6 +95,8 @@ fun ServiceScreen(
     val electricityConfig = overviewState.electricityConfig
     val academicSummary = overviewState.academicSummary
     val examState = overviewState.examState
+    val sevenMaAuthState = overviewState.sevenMaAuthState
+    val sevenMaOverviewState = overviewState.sevenMaOverviewState
     var showQrScanSheet by remember { mutableStateOf(false) }
 
     // 仅加载本地缓存，不触发额外业务网络请求
@@ -190,7 +193,52 @@ fun ServiceScreen(
         ),
     )
 
+    val sevenMaLoggedIn = sevenMaAuthState is SevenMaAuthState.LoggedIn
+    val sevenMaAuthority = sevenMaOverviewState.authority
+    val sevenMaOrder = sevenMaAuthority?.order
+    val sevenMaBadge: String?
+    val sevenMaBadgeColor: Color
+    val sevenMaSubtitle: String
+    when {
+        sevenMaLoggedIn && sevenMaAuthority?.isRiding == true -> {
+            sevenMaBadge = stringResource(R.string.sevenma_status_riding)
+            sevenMaBadgeColor = BoundGreen
+            sevenMaSubtitle = sevenMaOrder?.carNumber?.takeIf { it.isNotBlank() }?.let {
+                stringResource(R.string.service_sevenma_riding_subtitle, it)
+            } ?: stringResource(R.string.service_sevenma_default_subtitle)
+        }
+        sevenMaLoggedIn && sevenMaAuthority?.hasUnpaidOrder == true && sevenMaOrder != null -> {
+            sevenMaBadge = stringResource(R.string.service_sevenma_unpaid_badge, sevenMaOrder.orderAmount)
+            sevenMaBadgeColor = AlertRed
+            sevenMaSubtitle = stringResource(R.string.service_sevenma_unpaid_subtitle)
+        }
+        sevenMaLoggedIn -> {
+            sevenMaBadge = stringResource(R.string.sevenma_status_logged_in)
+            sevenMaBadgeColor = BoundGreen
+            val balance = sevenMaOverviewState.profile?.balance?.takeIf { it.isNotBlank() }
+            sevenMaSubtitle = if (balance != null) {
+                stringResource(R.string.service_sevenma_balance_subtitle, balance)
+            } else {
+                stringResource(R.string.service_sevenma_default_subtitle)
+            }
+        }
+        else -> {
+            sevenMaBadge = null
+            sevenMaBadgeColor = BusBlue
+            sevenMaSubtitle = stringResource(R.string.service_sevenma_default_subtitle)
+        }
+    }
+
     val campusLifeItems = listOf(
+        CompactServiceItem(
+            title = stringResource(R.string.sevenma_title),
+            subtitle = sevenMaSubtitle,
+            iconRes = R.drawable.pedal_bike_24px,
+            accent = BusBlue,
+            destination = Destination.SevenMa,
+            badgeText = sevenMaBadge,
+            badgeColor = sevenMaBadgeColor,
+        ),
         CompactServiceItem(
             title = stringResource(R.string.service_campus_map_title),
             subtitle = stringResource(R.string.service_campus_map_subtitle),

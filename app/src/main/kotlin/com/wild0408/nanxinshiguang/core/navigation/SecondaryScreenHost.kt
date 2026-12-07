@@ -27,6 +27,7 @@ import com.wild0408.nanxinshiguang.feature.grade.ui.InnovationCreditScreen
 import com.wild0408.nanxinshiguang.feature.grade.ui.LaborScoreDetailsScreen
 import com.wild0408.nanxinshiguang.feature.library.ui.LibraryScreen
 import com.wild0408.nanxinshiguang.feature.pocketuni.ui.PocketUniScreen
+import com.wild0408.nanxinshiguang.feature.sevenma.ui.SevenMaScreen
 import com.wild0408.nanxinshiguang.feature.settings.ui.AddEditCourseScreen
 import com.wild0408.nanxinshiguang.feature.settings.ui.BackupScreen
 import com.wild0408.nanxinshiguang.feature.settings.ui.ComboScheduleEditScreen
@@ -101,6 +102,7 @@ internal fun SecondaryScreenHost(
         )
         Destination.CampusBooking -> CampusBookingScreen(onNavigate = onNavigate, onBack = onBack)
         Destination.PocketUni -> PocketUniScreen(onBack = onBack)
+        Destination.SevenMa -> SevenMaScreen(onBack = onBack)
         Destination.PortalAccount -> PortalAccountScreen(onNavigate, onBack)
         Destination.PortalBind -> PortalBindScreen(onBack = onBack, onCompleted = onBack)
         Destination.PortalQrScan -> PortalQrScanScreen(onBack = onBack)

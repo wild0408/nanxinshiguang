@@ -17,6 +17,9 @@ import com.wild0408.nanxinshiguang.feature.electricity.data.ElectricityConfig
 import com.wild0408.nanxinshiguang.feature.electricity.data.ElectricityRepository
 import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleRepository
 import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleState
+import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaAuthState
+import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaOverviewState
+import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -40,6 +43,8 @@ data class ServiceOverviewUiState(
     val networkState: CampusNetworkState = CampusNetworkState.Unknown,
     val networkProbing: Boolean = false,
     val vpnState: CampusVpnGateway.State = CampusVpnGateway.State.Disconnected,
+    val sevenMaAuthState: SevenMaAuthState = SevenMaAuthState.LoggedOut,
+    val sevenMaOverviewState: SevenMaOverviewState = SevenMaOverviewState(),
 )
 
 @KoinViewModel
@@ -51,6 +56,7 @@ class ServiceOverviewViewModel(
     private val examScheduleRepository: ExamScheduleRepository,
     private val campusNetworkDetector: CampusNetworkDetector,
     private val campusVpnGateway: CampusVpnGateway,
+    private val sevenMaRepository: SevenMaRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -60,6 +66,8 @@ class ServiceOverviewViewModel(
             academicSummary = academicSummaryRepository.summary.value,
             examState = examScheduleRepository.state.value,
             vpnState = campusVpnGateway.stateFlow.value,
+            sevenMaAuthState = sevenMaRepository.authState.value,
+            sevenMaOverviewState = sevenMaRepository.overviewState.value,
         ),
     )
     val uiState: StateFlow<ServiceOverviewUiState> = _uiState.asStateFlow()
@@ -103,6 +111,16 @@ class ServiceOverviewViewModel(
             }
         }
         viewModelScope.launch {
+            sevenMaRepository.authState.collect { auth ->
+                _uiState.update { it.copy(sevenMaAuthState = auth) }
+            }
+        }
+        viewModelScope.launch {
+            sevenMaRepository.overviewState.collect { overview ->
+                _uiState.update { it.copy(sevenMaOverviewState = overview) }
+            }
+        }
+        viewModelScope.launch {
             campusNetworkDetector.networkChangeVersion.collect { version ->
                 // 随系统默认网络切换（Wi-Fi ⇄ 流量）实时重探校园网状态；等待新路由与 DNS 稳定并自动取消旧探测
                 launchNetworkProbe(
@@ -118,6 +136,7 @@ class ServiceOverviewViewModel(
     fun loadLocalCaches() {
         viewModelScope.launch {
             pocketUniRepository.ensureLoaded()
+            sevenMaRepository.ensureLoaded()
             academicSummaryRepository.load()
         }
     }

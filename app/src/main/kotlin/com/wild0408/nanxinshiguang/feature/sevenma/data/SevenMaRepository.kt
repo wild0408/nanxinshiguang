@@ -1,0 +1,550 @@
+package com.wild0408.nanxinshiguang.feature.sevenma.data
+
+import android.content.Context
+import android.os.Build
+import com.wild0408.nanxinshiguang.core.common.AppLog
+import com.wild0408.nanxinshiguang.core.storage.JsonFileStore
+import com.wild0408.nanxinshiguang.core.storage.SecureCrypto
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import org.koin.core.annotation.Single
+import java.io.File
+
+private const val TAG = "SevenMaRepository"
+private const val SESSION_FILE_NAME = "sevenma_session.json"
+private const val OVERVIEW_TTL_MS = 5 * 60 * 1000L
+
+/**
+ * 7MA（七马校园出行）本地加密会话与业务数据仓库。
+ *
+ * - 使用 [SecureCrypto] + [JsonFileStore] 将会话加密存储在 `filesDir/sevenma_session.json`；
+ * - 与学校统一认证（AccountSessionCoordinator）及 PocketUni 会话完全隔离，仅在显式退出 7MA 或被踢下线时清理；
+ * - 所有需要登录态的接口在收到 [SevenMaResult.SessionKicked] 时自动切换 [authState]。
+ */
+@Single
+class SevenMaRepository(
+    private val context: Context,
+    private val secureCrypto: SecureCrypto,
+    private val apiClient: SevenMaApiClient,
+    private val wsClient: SevenMaWsClient,
+) {
+    @Serializable
+    private data class EncryptedSessionEnvelope(
+        val ciphertext: String = "",
+        val iv: String = "",
+    )
+
+    @Serializable
+    private data class PersistedSession(
+        val token: String = "",
+        val userId: Long = 0L,
+        val phoneMasked: String = "",
+        val nickname: String = "",
+        val schoolName: String = "",
+        val deviceId: String = "",
+    )
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    private val sessionStore = JsonFileStore.create<EncryptedSessionEnvelope>(
+        fileProvider = { File(context.filesDir, SESSION_FILE_NAME) },
+        json = json,
+        logTag = TAG,
+    )
+
+    private val loadMutex = Mutex()
+    private val refreshMutex = Mutex()
+
+    @Volatile
+    private var loaded = false
+
+    @Volatile
+    private var cachedSession: PersistedSession? = null
+
+    private val _authState = MutableStateFlow<SevenMaAuthState>(SevenMaAuthState.LoggedOut)
+    val authState: StateFlow<SevenMaAuthState> = _authState.asStateFlow()
+
+    private val _overviewState = MutableStateFlow(SevenMaOverviewState())
+    val overviewState: StateFlow<SevenMaOverviewState> = _overviewState.asStateFlow()
+
+    suspend fun ensureLoaded() {
+        if (loaded) return
+        loadMutex.withLock {
+            if (loaded) return
+            loadSessionInternal()
+            loaded = true
+        }
+    }
+
+    private suspend fun loadSessionInternal() {
+        val envelope = sessionStore.readOrNull()
+        if (envelope == null || envelope.ciphertext.isBlank() || envelope.iv.isBlank()) {
+            cachedSession = null
+            _authState.value = SevenMaAuthState.LoggedOut
+            return
+        }
+        val decrypted = secureCrypto.decrypt(envelope.ciphertext, envelope.iv)
+        if (decrypted.isNullOrBlank()) {
+            AppLog.w(TAG, "7MA 会话解密失败，需重新登录")
+            cachedSession = null
+            _authState.value = SevenMaAuthState.LoggedOut
+            return
+        }
+        val session = runCatching { json.decodeFromString<PersistedSession>(decrypted) }.getOrNull()
+        if (session == null || session.token.isBlank()) {
+            AppLog.w(TAG, "7MA 会话内容无效，已忽略")
+            cachedSession = null
+            _authState.value = SevenMaAuthState.LoggedOut
+            return
+        }
+        cachedSession = session
+        _authState.value = SevenMaAuthState.LoggedIn(
+            userId = session.userId,
+            phoneMasked = session.phoneMasked,
+            nickname = session.nickname,
+            schoolName = session.schoolName,
+        )
+    }
+
+    private fun currentDeviceId(): String =
+        cachedSession?.deviceId?.takeIf { it.isNotBlank() }
+            ?: Build.MODEL.orEmpty().ifBlank { "Android" }
+
+    // ───────────────────────────── Auth ─────────────────────────────
+
+    suspend fun generateCaptcha(): SevenMaResult<SevenMaCaptchaChallenge> {
+        ensureLoaded()
+        return apiClient.generateCaptcha(currentDeviceId())
+    }
+
+    suspend fun verifyCaptcha(
+        token: String,
+        track: List<SevenMaCaptchaPoint>,
+        durationMs: Long,
+    ): SevenMaResult<String> {
+        ensureLoaded()
+        return apiClient.verifyCaptcha(
+            deviceId = currentDeviceId(),
+            token = token,
+            track = track,
+            durationMs = durationMs,
+        )
+    }
+
+    suspend fun sendSms(
+        phone: String,
+        smsCaptchaKey: String,
+    ): SevenMaResult<String> {
+        ensureLoaded()
+        return apiClient.sendSms(
+            deviceId = currentDeviceId(),
+            phone = phone,
+            smsCaptchaKey = smsCaptchaKey,
+        )
+    }
+
+    suspend fun loginWithSms(
+        phone: String,
+        code: String,
+    ): SevenMaResult<SevenMaAuthState.LoggedIn> {
+        ensureLoaded()
+        val deviceId = currentDeviceId()
+        return when (val result = apiClient.loginWithSms(deviceId, phone, code)) {
+            is SevenMaResult.Success -> {
+                val payload = result.data
+                if (payload.token.isBlank()) {
+                    return SevenMaResult.Error("登录成功但未返回有效令牌")
+                }
+                val session = PersistedSession(
+                    token = payload.token,
+                    userId = payload.userId,
+                    phoneMasked = SevenMaSigner.maskPhone(payload.phone.ifBlank { phone }),
+                    nickname = payload.nickname,
+                    schoolName = payload.schoolName,
+                    deviceId = deviceId,
+                )
+                persistSession(session)
+                val loggedIn = SevenMaAuthState.LoggedIn(
+                    userId = session.userId,
+                    phoneMasked = session.phoneMasked,
+                    nickname = session.nickname,
+                    schoolName = session.schoolName,
+                )
+                _authState.value = loggedIn
+                SevenMaResult.Success(loggedIn)
+            }
+            is SevenMaResult.SessionKicked -> result
+            is SevenMaResult.Error -> result
+        }
+    }
+
+    suspend fun logout() {
+        sessionStore.delete()
+        cachedSession = null
+        loaded = true
+        _authState.value = SevenMaAuthState.LoggedOut
+        _overviewState.value = SevenMaOverviewState()
+    }
+
+    private suspend fun persistSession(session: PersistedSession) {
+        val raw = json.encodeToString(PersistedSession.serializer(), session)
+        val encrypted = secureCrypto.encrypt(raw)
+        if (encrypted != null) {
+            sessionStore.write(
+                EncryptedSessionEnvelope(
+                    ciphertext = encrypted.encryptedData,
+                    iv = encrypted.iv,
+                ),
+            )
+        } else {
+            AppLog.w(TAG, "7MA 会话加密失败，仅保存在内存")
+        }
+        cachedSession = session
+        loaded = true
+    }
+
+    // ───────────────────────────── Overview & Polling ─────────────────────────────
+
+    suspend fun refreshOverview(force: Boolean = false) {
+        ensureLoaded()
+        val session = cachedSession ?: return
+        val now = System.currentTimeMillis()
+        val current = _overviewState.value
+        if (!force && current.lastUpdatedMs > 0L && now - current.lastUpdatedMs < OVERVIEW_TTL_MS) {
+            return
+        }
+
+        refreshMutex.withLock {
+            val latest = _overviewState.value
+            if (!force && latest.lastUpdatedMs > 0L && System.currentTimeMillis() - latest.lastUpdatedMs < OVERVIEW_TTL_MS) {
+                return@withLock
+            }
+            _overviewState.update { it.copy(isLoading = true, errorMessage = null) }
+
+            val selectedType = latest.selectedOrderType.takeIf { it in 1..3 } ?: 1
+            val (userRes, creditRes, authorityRes, cardsRes, ordersRes) = coroutineScope {
+                val userDef = async { apiClient.getUser(session.token, session.userId, session.deviceId) }
+                val creditDef = async { apiClient.getCreditScores(session.token, session.userId, session.deviceId) }
+                val authDef = async { apiClient.getCarAuthority(session.token, session.userId, session.deviceId) }
+                val cardsDef = async { apiClient.getMyCards(session.token, session.userId, session.deviceId) }
+                val ordersDef = async { apiClient.getOrders(session.token, session.userId, session.deviceId, selectedType) }
+                OverviewBatch(
+                    user = userDef.await(),
+                    credit = creditDef.await(),
+                    authority = authDef.await(),
+                    cards = cardsDef.await(),
+                    orders = ordersDef.await(),
+                )
+            }
+
+            val kicked = listOf(userRes, creditRes, authorityRes, cardsRes, ordersRes)
+                .filterIsInstance<SevenMaResult.SessionKicked>()
+                .firstOrNull()
+            if (kicked != null) {
+                handleSessionKicked(kicked.message)
+                _overviewState.update { it.copy(isLoading = false, errorMessage = kicked.message) }
+                return@withLock
+            }
+
+            val creditScore = (creditRes as? SevenMaResult.Success)?.data
+            val baseProfile = (userRes as? SevenMaResult.Success)?.data ?: latest.profile
+            val profile = baseProfile?.let { p ->
+                if (creditScore != null) p.copy(creditScore = creditScore) else p
+            }
+
+            if (profile != null &&
+                (profile.nickname != session.nickname || profile.schoolName != session.schoolName)
+            ) {
+                val updatedSession = session.copy(
+                    userId = if (profile.userId > 0L) profile.userId else session.userId,
+                    nickname = profile.nickname.ifBlank { session.nickname },
+                    schoolName = profile.schoolName.ifBlank { session.schoolName },
+                )
+                persistSession(updatedSession)
+                _authState.value = SevenMaAuthState.LoggedIn(
+                    userId = updatedSession.userId,
+                    phoneMasked = updatedSession.phoneMasked,
+                    nickname = updatedSession.nickname,
+                    schoolName = updatedSession.schoolName,
+                )
+            }
+
+            val authority = (authorityRes as? SevenMaResult.Success)?.data ?: latest.authority
+            val cards = (cardsRes as? SevenMaResult.Success)?.data ?: latest.cards
+            val fetchedOrders = (ordersRes as? SevenMaResult.Success)?.data
+
+            val firstError = listOf(userRes, authorityRes, cardsRes, ordersRes)
+                .filterIsInstance<SevenMaResult.Error>()
+                .firstOrNull()?.message
+
+            _overviewState.update {
+                it.copy(
+                    isLoading = false,
+                    profile = profile,
+                    authority = authority,
+                    cards = cards,
+                    orders = if (it.selectedOrderType == selectedType && fetchedOrders != null) {
+                        fetchedOrders
+                    } else {
+                        it.orders
+                    },
+                    errorMessage = firstError,
+                    lastUpdatedMs = System.currentTimeMillis(),
+                )
+            }
+        }
+    }
+
+    suspend fun selectOrderType(orderType: Int): SevenMaResult<List<SevenMaOrderRecord>> {
+        _overviewState.update { it.copy(selectedOrderType = orderType) }
+        val result = withSession { s -> apiClient.getOrders(s.token, s.userId, s.deviceId, orderType) }
+        if (result is SevenMaResult.Success) {
+            _overviewState.update {
+                if (it.selectedOrderType == orderType) {
+                    it.copy(orders = result.data)
+                } else {
+                    it
+                }
+            }
+        }
+        return result
+    }
+
+    suspend fun refreshCyclingOrder(): SevenMaResult<SevenMaCarAuthority> {
+        val authResult = withSession { s -> apiClient.getCarAuthority(s.token, s.userId, s.deviceId) }
+        if (authResult !is SevenMaResult.Success) return authResult
+
+        var authority = authResult.data
+        if (authority.isRiding && authority.order == null) {
+            val cyclingResult = withSession { s -> apiClient.getCyclingOrder(s.token, s.userId, s.deviceId) }
+            if (cyclingResult is SevenMaResult.Success && cyclingResult.data != null) {
+                authority = authority.copy(order = cyclingResult.data)
+            }
+        }
+        _overviewState.update { it.copy(authority = authority) }
+        return SevenMaResult.Success(authority)
+    }
+
+    // ───────────────────────────── Bike & Payment Operations ─────────────────────────────
+
+    suspend fun getCarDetail(carNumber: String): SevenMaResult<SevenMaCarDetail> =
+        withSession { s -> apiClient.getCarDetail(s.token, s.userId, s.deviceId, carNumber) }
+
+    suspend fun getSurroundingCars(gcjLng: Double, gcjLat: Double): SevenMaResult<List<SevenMaSurroundingCar>> =
+        withSession { s -> apiClient.getSurroundingCars(s.token, s.userId, s.deviceId, gcjLng, gcjLat) }
+
+    suspend fun getPayments(orderType: Int, carNumber: String = ""): SevenMaResult<List<SevenMaPaymentMethod>> =
+        withSession { s -> apiClient.getPayments(s.token, s.userId, s.deviceId, orderType, carNumber) }
+
+    suspend fun getRechargePrices(): SevenMaResult<List<SevenMaRechargePrice>> =
+        withSession { s -> apiClient.getRechargePrices(s.token, s.userId, s.deviceId) }
+
+    suspend fun checkOrderAuthority(
+        carNumber: String,
+        gcjLng: Double,
+        gcjLat: Double,
+    ): SevenMaResult<SevenMaCarAuthority> =
+        withSession { s -> apiClient.checkOrderAuthority(s.token, s.userId, s.deviceId, carNumber, gcjLng, gcjLat) }
+
+    suspend fun createOrder(
+        carNumber: String,
+        gcjLng: Double,
+        gcjLat: Double,
+        isScan: Boolean = true,
+    ): SevenMaResult<SevenMaCyclingOrder> = withSession { s ->
+        when (val keyRes = apiClient.getSharedKey(s.token, s.userId, s.deviceId)) {
+            is SevenMaResult.Success -> {
+                val wsRes = wsClient.createCyclingOrder(
+                    sharedKey = keyRes.data,
+                    deviceId = s.deviceId,
+                    carNumber = carNumber,
+                    isScan = isScan,
+                )
+                if (
+                    wsRes is SevenMaResult.Error &&
+                    (wsRes.code == SevenMaWsClient.ERROR_CODE_TIMEOUT || wsRes.message.contains("超时"))
+                ) {
+                    AppLog.w(TAG, "WS createOrder timed out, checking car_authority fallback")
+                    val authRes = apiClient.getCarAuthority(s.token, s.userId, s.deviceId)
+                    if (authRes is SevenMaResult.Success && authRes.data.isRiding && authRes.data.order != null) {
+                        AppLog.d(TAG, "Recovered active order via car_authority fallback: orderId=${authRes.data.order.orderId}")
+                        return@withSession SevenMaResult.Success(authRes.data.order)
+                    }
+                }
+                wsRes
+            }
+            is SevenMaResult.SessionKicked -> keyRes
+            is SevenMaResult.Error -> keyRes
+        }
+    }
+
+    suspend fun finishOrder(
+        orderId: Long,
+        createdAt: String,
+    ): SevenMaResult<String> = withSession { s ->
+        apiClient.finishOrder(s.token, s.userId, s.deviceId, orderId, createdAt)
+    }
+
+    suspend fun unlockCar(
+        carmodelId: Int,
+        gcjLng: Double,
+        gcjLat: Double,
+    ): SevenMaResult<String> = withSharedKey { s, sharedKey ->
+        wsClient.openCar(
+            sharedKey = sharedKey,
+            deviceId = s.deviceId,
+            gcjLng = gcjLng,
+            gcjLat = gcjLat,
+            actionType = 1,
+        )
+    }
+
+    suspend fun resumeFromTempLock(
+        gcjLng: Double,
+        gcjLat: Double,
+    ): SevenMaResult<String> = withSharedKey { s, sharedKey ->
+        wsClient.openCar(
+            sharedKey = sharedKey,
+            deviceId = s.deviceId,
+            gcjLng = gcjLng,
+            gcjLat = gcjLat,
+            actionType = 1,
+        )
+    }
+
+    suspend fun lockCar(
+        gcjLng: Double,
+        gcjLat: Double,
+        actionType: Int,
+        backType: Int? = null,
+    ): SevenMaResult<String> = withSharedKey { s, sharedKey ->
+        wsClient.closeCar(
+            sharedKey = sharedKey,
+            deviceId = s.deviceId,
+            gcjLng = gcjLng,
+            gcjLat = gcjLat,
+            actionType = actionType,
+            backType = backType,
+        )
+    }
+
+    suspend fun reportCarNotification(
+        orderSn: String,
+        actionType: Int,
+        lockStatus: Int,
+        backType: Int,
+        gcjLng: Double,
+        gcjLat: Double,
+    ): SevenMaResult<String> =
+        withSession { s ->
+            apiClient.reportCarNotification(
+                token = s.token,
+                userId = s.userId,
+                deviceId = s.deviceId,
+                orderSn = orderSn,
+                actionType = actionType,
+                lockStatus = lockStatus,
+                backType = backType,
+                gcjLng = gcjLng,
+                gcjLat = gcjLat,
+            )
+        }
+
+    suspend fun tempLock(
+        gcjLng: Double,
+        gcjLat: Double,
+        isCurrentlyTempLocked: Boolean,
+    ): SevenMaResult<String> = withSharedKey { s, sharedKey ->
+        if (isCurrentlyTempLocked) {
+            wsClient.openCar(
+                sharedKey = sharedKey,
+                deviceId = s.deviceId,
+                gcjLng = gcjLng,
+                gcjLat = gcjLat,
+                actionType = 1,
+            )
+        } else {
+            wsClient.closeCar(
+                sharedKey = sharedKey,
+                deviceId = s.deviceId,
+                gcjLng = gcjLng,
+                gcjLat = gcjLat,
+                actionType = 1,
+            )
+        }
+    }
+
+    suspend fun toggleHelmetLock(carNumber: String, open: Boolean = true): SevenMaResult<String> =
+        withSession { s -> apiClient.toggleHelmetLock(s.token, s.userId, s.deviceId, carNumber, open) }
+
+    suspend fun ringCarVoice(carNumber: String): SevenMaResult<String> =
+        withSession { s -> apiClient.ringCarVoice(s.token, s.userId, s.deviceId, carNumber) }
+
+    suspend fun payOrder(
+        paymentId: Int,
+        orderId: Long,
+        orderType: Int,
+        createdAt: String,
+    ): SevenMaResult<SevenMaPayResult> =
+        withSession { s ->
+            apiClient.payOrder(
+                token = s.token,
+                userId = s.userId,
+                deviceId = s.deviceId,
+                paymentId = paymentId,
+                orderId = orderId,
+                orderType = orderType,
+                createdAt = createdAt,
+            )
+        }
+
+    // ───────────────────────────── Session Guard ─────────────────────────────
+
+    private suspend fun <T> withSharedKey(
+        block: suspend (PersistedSession, SevenMaSharedKey) -> SevenMaResult<T>,
+    ): SevenMaResult<T> = withSession { s ->
+        when (val keyRes = apiClient.getSharedKey(s.token, s.userId, s.deviceId)) {
+            is SevenMaResult.Success -> block(s, keyRes.data)
+            is SevenMaResult.SessionKicked -> keyRes
+            is SevenMaResult.Error -> keyRes
+        }
+    }
+
+    private suspend fun <T> withSession(
+        block: suspend (PersistedSession) -> SevenMaResult<T>,
+    ): SevenMaResult<T> {
+        ensureLoaded()
+        val session = cachedSession ?: return SevenMaResult.Error("请先登录 7MA 账号")
+        val result = block(session)
+        if (result is SevenMaResult.SessionKicked) {
+            handleSessionKicked(result.message)
+        }
+        return result
+    }
+
+    private suspend fun handleSessionKicked(message: String) {
+        AppLog.w(TAG, "7MA 会话已失效: $message")
+        sessionStore.delete()
+        cachedSession = null
+        _authState.value = SevenMaAuthState.SessionKicked(message)
+    }
+
+    private data class OverviewBatch(
+        val user: SevenMaResult<SevenMaUserProfile>,
+        val credit: SevenMaResult<Int>,
+        val authority: SevenMaResult<SevenMaCarAuthority>,
+        val cards: SevenMaResult<List<SevenMaRidingCard>>,
+        val orders: SevenMaResult<List<SevenMaOrderRecord>>,
+    )
+}

@@ -1,0 +1,234 @@
+package com.wild0408.nanxinshiguang.feature.sevenma.data
+
+import kotlinx.serialization.Serializable
+
+/**
+ * 7MA（七马校园出行）登录态。
+ * 与学校统一认证及 PocketUni 会话完全隔离。
+ */
+sealed interface SevenMaAuthState {
+    data object LoggedOut : SevenMaAuthState
+
+    data class LoggedIn(
+        val userId: Long,
+        val phoneMasked: String,
+        val nickname: String,
+        val schoolName: String,
+    ) : SevenMaAuthState
+
+    data class SessionKicked(
+        val message: String,
+    ) : SevenMaAuthState
+}
+
+/**
+ * 7MA 接口统一返回封装。
+ */
+sealed interface SevenMaResult<out T> {
+    data class Success<T>(val data: T) : SevenMaResult<T>
+    data class SessionKicked(val message: String) : SevenMaResult<Nothing>
+    data class Error(val message: String, val code: Int? = null) : SevenMaResult<Nothing>
+}
+
+@Serializable
+data class SevenMaUserProfile(
+    val userId: Long = 0L,
+    val phone: String = "",
+    val nickname: String = "",
+    val schoolId: Int = 0,
+    val schoolName: String = "",
+    val balance: String = "0.00",
+    val points: Int = 0,
+    val creditScore: Int = 0,
+    val cert1Status: Int = 0,
+    val cert2Status: Int = 0,
+)
+
+@Serializable
+data class SevenMaCaptchaChallenge(
+    val skipCaptcha: Boolean = false,
+    val type: String = "",
+    val token: String = "",
+    val tips: String = "",
+    val backgroundImageBase64: String = "",
+    val sliderImageBase64: String = "",
+    val sliderY: Int = 0,
+)
+
+@Serializable
+data class SevenMaCaptchaPoint(
+    val x: Int,
+    val y: Int,
+    val t: Long,
+)
+
+@Serializable
+data class SevenMaCyclingOrder(
+    val orderId: Long = 0L,
+    val orderSn: String = "",
+    val carNumber: String = "",
+    val carmodelId: Int = 0,
+    val lockId: Int = 0,
+    val carLockStatus: Int = 0,
+    val carStartTime: String = "",
+    val carEndTime: String = "",
+    val createdAt: String = "",
+    val orderAmount: String = "0.00",
+    val orderState: Int = 0,
+    val estimatedCost: String = "0.00",
+    val electricity: String = "",
+    val mileage: String = "",
+    val helmetStatus: Int = 0,
+    val isOverArea: Int = 0,
+    val temporaryLock: Int = 0,
+    val allowTemporaryLock: Int = 0,
+    val backCarMode: Int = 0,
+    val actionMode: Int = 0,
+    val showOpenCloseHelmetBtn: Boolean = false,
+    val firstPrice: String = "",
+    val firstTime: Int = 0,
+    val continuedPrice: String = "",
+    val continuedTime: Int = 0,
+    val remark: String = "",
+    val temporaryContent: String = "",
+)
+
+@Serializable
+data class SevenMaCarAuthority(
+    val code: Int = 0,
+    val message: String = "",
+    val unauthorizedCode: Int = 0,
+    val noticeCode: Int = 0,
+    val order: SevenMaCyclingOrder? = null,
+    val refreshIntervalMs: Long = 10_000L,
+) {
+    /** unauthorizedCode == 6 表示当前有进行中的骑行订单。 */
+    val isRiding: Boolean get() = unauthorizedCode == 6
+
+    /** unauthorizedCode == 7 或 noticeCode == 7 表示存在待支付行程。 */
+    val hasUnpaidOrder: Boolean get() = unauthorizedCode == 7 || noticeCode == 7
+}
+
+@Serializable
+data class SevenMaCarDetail(
+    val number: String = "",
+    val qrcode: String = "",
+    val schoolId: Int = 0,
+    val carmodelId: Int = 0,
+    val carmodelName: String = "",
+    val lockId: Int = 0,
+    val lockName: String = "",
+    val lockTitle: String = "",
+    val lockStatus: Int = 0,
+    val electricity: String = "",
+    val mileage: String = "",
+    val firstTime: Int = 0,
+    val firstPrice: Double = 0.0,
+    val continuedTime: Int = 0,
+    val continuedPrice: Double = 0.0,
+    val allowTemporaryLock: Boolean = false,
+    val bluetoothUnlockSwitch: Int = 0,
+    val networkUnlockSwitch: Int = 0,
+    val backCarMode: Int = 0,
+    val actionMode: Int = 0,
+    val showOpenCloseHelmetBtn: Boolean = false,
+    val lowPowerThreshold: Int = 0,
+    val remark: String = "",
+) {
+    val electricityPercent: Double?
+        get() = electricity.replace("%", "").trim().toDoubleOrNull()
+
+    val isLowPowerBlocked: Boolean
+        get() {
+            val percent = electricityPercent ?: return false
+            return carmodelId == 2 && lowPowerThreshold > 0 && percent <= lowPowerThreshold
+        }
+
+    val isLockOpenOrInUse: Boolean
+        get() = lockStatus != 1
+}
+
+@Serializable
+data class SevenMaRidingCard(
+    val id: Long = 0L,
+    val cardCode: String = "",
+    val title: String = "",
+    val carmodelId: Int = 0,
+    val remainTimes: String = "",
+    val expireTime: String = "",
+    val statusText: String = "",
+)
+
+@Serializable
+data class SevenMaOrderRecord(
+    val orderId: Long = 0L,
+    val orderSn: String = "",
+    val orderType: Int = 0,
+    val carNumber: String = "",
+    val carType: Int = 0,
+    val orderAmount: String = "0.00",
+    val orderState: Int = 0,
+    val paymentName: String = "",
+    val createdAt: String = "",
+    val carStartTime: String = "",
+    val carEndTime: String = "",
+)
+
+@Serializable
+data class SevenMaSurroundingCar(
+    val id: Long = 0L,
+    val number: String = "",
+    val longitude: Double = 0.0,
+    val latitude: Double = 0.0,
+    val carmodelId: Int = 0,
+)
+
+@Serializable
+data class SevenMaPaymentMethod(
+    val id: Int = 0,
+    val name: String = "",
+    val shortName: String = "",
+)
+
+@Serializable
+data class SevenMaPayResult(
+    val paymentId: Int = 0,
+    val alipayOrderInfo: String? = null,
+    val paidDirectly: Boolean = false,
+    val message: String = "",
+)
+
+@Serializable
+data class SevenMaRechargePrice(
+    val id: Long = 0L,
+    val title: String = "",
+    val price: String = "0.00",
+    val giftAmount: String = "0.00",
+)
+
+@Serializable
+data class SevenMaLoginPayload(
+    val token: String = "",
+    val userId: Long = 0L,
+    val phone: String = "",
+    val nickname: String = "",
+    val schoolName: String = "",
+)
+
+@Serializable
+data class SevenMaSharedKey(
+    val sessionId: String = "",
+    val socketKey: String = "",
+    val socketUrl: String = "",
+)
+
+data class SevenMaOverviewState(
+    val isLoading: Boolean = false,
+    val profile: SevenMaUserProfile? = null,
+    val authority: SevenMaCarAuthority? = null,
+    val cards: List<SevenMaRidingCard> = emptyList(),
+    val orders: List<SevenMaOrderRecord> = emptyList(),
+    val selectedOrderType: Int = 1,
+    val errorMessage: String? = null,
+    val lastUpdatedMs: Long = 0L,
+)
