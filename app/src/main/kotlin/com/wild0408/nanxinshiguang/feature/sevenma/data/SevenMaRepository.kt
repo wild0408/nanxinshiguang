@@ -5,6 +5,10 @@ import android.os.Build
 import com.wild0408.nanxinshiguang.core.common.AppLog
 import com.wild0408.nanxinshiguang.core.storage.JsonFileStore
 import com.wild0408.nanxinshiguang.core.storage.SecureCrypto
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -65,6 +69,7 @@ class SevenMaRepository(
 
     private val loadMutex = Mutex()
     private val refreshMutex = Mutex()
+    private val wsMutex = Mutex()
 
     @Volatile
     private var loaded = false
@@ -77,6 +82,45 @@ class SevenMaRepository(
 
     private val _overviewState = MutableStateFlow(SevenMaOverviewState())
     val overviewState: StateFlow<SevenMaOverviewState> = _overviewState.asStateFlow()
+
+    private val realtimeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    init {
+        realtimeScope.launch {
+            wsClient.lockChanges.collect { epoch ->
+                if (!wsClient.acceptsEpoch(epoch)) return@collect
+                if (realtimeEnabled && cachedSession != null && !_overviewState.value.verificationRequired) {
+                    invalidateAuthority()
+                    refreshCyclingOrder()
+                }
+            }
+        }
+        realtimeScope.launch {
+            wsClient.orderUpdates.collect { update ->
+                if (cachedSession == null || !wsClient.acceptsEpoch(update.epoch)) return@collect
+                when (val result = update.result) {
+                    is SevenMaResult.Success -> if (realtimeEnabled && !_overviewState.value.verificationRequired) {
+                        _overviewState.update { it.copy(authority = result.data, authorityStale = false) }
+                    }
+                    is SevenMaResult.Error -> {
+                        if (result.code == 40301) recordVerification(result)
+                        else _overviewState.update { it.copy(authorityStale = true, errorMessage = result.message) }
+                    }
+                    is SevenMaResult.SessionKicked -> handleSessionKicked(result.message)
+                }
+            }
+        }
+    }
+
+    @Volatile private var realtimeEnabled = true
+
+    fun startRealtime() { realtimeEnabled = true }
+
+    fun stopRealtime() {
+        realtimeEnabled = false
+        wsClient.disconnect()
+        invalidateAuthority()
+    }
 
     suspend fun ensureLoaded() {
         if (loaded) return
@@ -174,6 +218,8 @@ class SevenMaRepository(
                     schoolName = payload.schoolName,
                     deviceId = deviceId,
                 )
+                wsClient.disconnect()
+                _overviewState.value = SevenMaOverviewState()
                 persistSession(session)
                 val loggedIn = SevenMaAuthState.LoggedIn(
                     userId = session.userId,
@@ -190,6 +236,7 @@ class SevenMaRepository(
     }
 
     suspend fun logout() {
+        wsClient.disconnect()
         sessionStore.delete()
         cachedSession = null
         loaded = true
@@ -219,6 +266,7 @@ class SevenMaRepository(
     suspend fun refreshOverview(force: Boolean = false) {
         ensureLoaded()
         val session = cachedSession ?: return
+        if (_overviewState.value.verificationRequired) return
         val now = System.currentTimeMillis()
         val current = _overviewState.value
         if (!force && current.lastUpdatedMs > 0L && now - current.lastUpdatedMs < OVERVIEW_TTL_MS) {
@@ -236,7 +284,7 @@ class SevenMaRepository(
             val (userRes, creditRes, authorityRes, cardsRes, ordersRes) = coroutineScope {
                 val userDef = async { apiClient.getUser(session.token, session.userId, session.deviceId) }
                 val creditDef = async { apiClient.getCreditScores(session.token, session.userId, session.deviceId) }
-                val authDef = async { apiClient.getCarAuthority(session.token, session.userId, session.deviceId) }
+                val authDef = async { queryOrderState() }
                 val cardsDef = async { apiClient.getMyCards(session.token, session.userId, session.deviceId) }
                 val ordersDef = async { apiClient.getOrders(session.token, session.userId, session.deviceId, selectedType) }
                 OverviewBatch(
@@ -248,6 +296,14 @@ class SevenMaRepository(
                 )
             }
 
+            if (cachedSession?.token != session.token) return@withLock
+            val challenge = listOf(userRes, creditRes, authorityRes, cardsRes, ordersRes)
+                .filterIsInstance<SevenMaResult.Error>().firstOrNull { it.code == 40301 }
+            if (challenge != null) {
+                recordVerification(challenge)
+                _overviewState.update { it.copy(isLoading = false) }
+                return@withLock
+            }
             val kicked = listOf(userRes, creditRes, authorityRes, cardsRes, ordersRes)
                 .filterIsInstance<SevenMaResult.SessionKicked>()
                 .firstOrNull()
@@ -293,6 +349,7 @@ class SevenMaRepository(
                     isLoading = false,
                     profile = profile,
                     authority = authority,
+                    authorityStale = authorityRes !is SevenMaResult.Success,
                     cards = cards,
                     orders = if (it.selectedOrderType == selectedType && fetchedOrders != null) {
                         fetchedOrders
@@ -322,8 +379,11 @@ class SevenMaRepository(
     }
 
     suspend fun refreshCyclingOrder(): SevenMaResult<SevenMaCarAuthority> {
-        val authResult = withSession { s -> apiClient.getCarAuthority(s.token, s.userId, s.deviceId) }
-        if (authResult !is SevenMaResult.Success) return authResult
+        val authResult = queryOrderState()
+        if (authResult !is SevenMaResult.Success) {
+            _overviewState.update { it.copy(authorityStale = true) }
+            return authResult
+        }
 
         var authority = authResult.data
         if (authority.isRiding && authority.order == null) {
@@ -332,7 +392,7 @@ class SevenMaRepository(
                 authority = authority.copy(order = cyclingResult.data)
             }
         }
-        _overviewState.update { it.copy(authority = authority) }
+        _overviewState.update { it.copy(authority = authority, authorityStale = false) }
         return SevenMaResult.Success(authority)
     }
 
@@ -362,31 +422,20 @@ class SevenMaRepository(
         gcjLng: Double,
         gcjLat: Double,
         isScan: Boolean = true,
-    ): SevenMaResult<SevenMaCyclingOrder> = withSession { s ->
-        when (val keyRes = apiClient.getSharedKey(s.token, s.userId, s.deviceId)) {
-            is SevenMaResult.Success -> {
-                val wsRes = wsClient.createCyclingOrder(
-                    sharedKey = keyRes.data,
-                    deviceId = s.deviceId,
-                    carNumber = carNumber,
-                    isScan = isScan,
-                )
-                if (
-                    wsRes is SevenMaResult.Error &&
-                    (wsRes.code == SevenMaWsClient.ERROR_CODE_TIMEOUT || wsRes.message.contains("超时"))
-                ) {
-                    AppLog.w(TAG, "WS createOrder timed out, checking car_authority fallback")
-                    val authRes = apiClient.getCarAuthority(s.token, s.userId, s.deviceId)
-                    if (authRes is SevenMaResult.Success && authRes.data.isRiding && authRes.data.order != null) {
-                        AppLog.d(TAG, "Recovered active order via car_authority fallback: orderId=${authRes.data.order.orderId}")
-                        return@withSession SevenMaResult.Success(authRes.data.order)
-                    }
+    ): SevenMaResult<SevenMaCyclingOrder> = withSharedKey { s, key ->
+        val result = wsClient.createCyclingOrder(key, s.deviceId, carNumber, isScan)
+        if (result is SevenMaResult.Error && result.code == SevenMaWsClient.ERROR_CODE_TIMEOUT) {
+            val authorityResult = apiClient.getCarAuthority(s.token, s.userId, s.deviceId)
+            if (authorityResult is SevenMaResult.SessionKicked) return@withSharedKey authorityResult
+            if (authorityResult is SevenMaResult.Error && authorityResult.code == 40301) return@withSharedKey authorityResult
+            if (authorityResult is SevenMaResult.Success) {
+                val order = authorityResult.data.order
+                if (authorityResult.data.isRiding && order?.carNumber == carNumber.trim()) {
+                    return@withSharedKey SevenMaResult.Success(order)
                 }
-                wsRes
             }
-            is SevenMaResult.SessionKicked -> keyRes
-            is SevenMaResult.Error -> keyRes
         }
+        result
     }
 
     suspend fun finishOrder(
@@ -466,7 +515,12 @@ class SevenMaRepository(
         gcjLat: Double,
         isCurrentlyTempLocked: Boolean,
     ): SevenMaResult<String> = withSharedKey { s, sharedKey ->
-        if (isCurrentlyTempLocked) {
+        val currentOrder = _overviewState.value.authority?.order
+            ?: return@withSharedKey SevenMaResult.Error("当前订单不存在，请刷新")
+        if (_overviewState.value.authority?.isRiding != true) {
+            return@withSharedKey SevenMaResult.Error("当前行程不在骑行中，请刷新")
+        }
+        if (currentOrder.temporaryLock == 1) {
             wsClient.openCar(
                 sharedKey = sharedKey,
                 deviceId = s.deviceId,
@@ -511,13 +565,24 @@ class SevenMaRepository(
 
     // ───────────────────────────── Session Guard ─────────────────────────────
 
+    private suspend fun queryOrderState(): SevenMaResult<SevenMaCarAuthority> =
+        withSharedKey { s, key -> wsClient.getOrderState(key, s.deviceId) }
+
     private suspend fun <T> withSharedKey(
         block: suspend (PersistedSession, SevenMaSharedKey) -> SevenMaResult<T>,
-    ): SevenMaResult<T> = withSession { s ->
-        when (val keyRes = apiClient.getSharedKey(s.token, s.userId, s.deviceId)) {
-            is SevenMaResult.Success -> block(s, keyRes.data)
-            is SevenMaResult.SessionKicked -> keyRes
-            is SevenMaResult.Error -> keyRes
+    ): SevenMaResult<T> = wsMutex.withLock {
+        withSession { s ->
+            if (!realtimeEnabled) return@withSession SevenMaResult.Error("页面已暂停，请返回后刷新")
+            val reusableKey = wsClient.reusableSharedKey()
+            val keyResult = reusableKey?.let { SevenMaResult.Success(it) }
+                ?: apiClient.getSharedKey(s.token, s.userId, s.deviceId)
+            when (val keyRes = keyResult) {
+                is SevenMaResult.Success -> if (realtimeEnabled && !_overviewState.value.verificationRequired && cachedSession?.token == s.token) {
+                    block(s, keyRes.data)
+                } else SevenMaResult.Error("实时操作已暂停，请先验证或刷新")
+                is SevenMaResult.SessionKicked -> keyRes
+                is SevenMaResult.Error -> keyRes
+            }
         }
     }
 
@@ -526,14 +591,43 @@ class SevenMaRepository(
     ): SevenMaResult<T> {
         ensureLoaded()
         val session = cachedSession ?: return SevenMaResult.Error("请先登录 7MA 账号")
+        if (_overviewState.value.verificationRequired) {
+            return SevenMaResult.Error("请先完成人工验证，再刷新订单状态", 40301)
+        }
         val result = block(session)
+        if (cachedSession?.token != session.token) return SevenMaResult.Error("会话已切换，请刷新")
+        if (result is SevenMaResult.Error && result.code == 40301) recordVerification(result)
         if (result is SevenMaResult.SessionKicked) {
             handleSessionKicked(result.message)
         }
         return result
     }
 
+    private fun recordVerification(error: SevenMaResult.Error) {
+        wsClient.disconnect()
+        _overviewState.update {
+            it.copy(
+                verificationRequired = true,
+                verificationLoginKey = error.verificationLoginKey ?: it.verificationLoginKey,
+                authorityStale = true,
+                errorMessage = error.message,
+            )
+        }
+    }
+
+    fun invalidateAuthority() {
+        _overviewState.update { it.copy(authorityStale = true) }
+    }
+
+    suspend fun refreshAfterVerification() {
+        _overviewState.update {
+            it.copy(verificationRequired = false, verificationLoginKey = null, authorityStale = true)
+        }
+        refreshOverview(force = true)
+    }
+
     private suspend fun handleSessionKicked(message: String) {
+        wsClient.disconnect()
         AppLog.w(TAG, "7MA 会话已失效: $message")
         sessionStore.delete()
         cachedSession = null

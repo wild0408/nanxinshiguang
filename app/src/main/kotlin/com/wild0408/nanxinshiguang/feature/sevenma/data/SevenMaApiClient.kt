@@ -627,6 +627,10 @@ class SevenMaApiClient() {
         val rawText = response.bodyAsText()
         val parsed = runCatching { json.parseToJsonElement(rawText) }.getOrNull()
         val root = parsed as? JsonObject
+        val businessCode = root?.intOrNull("status_code") ?: root?.intOrNull("code")
+        if (businessCode == 40301 && root != null) {
+            return SevenMaResponseParser.parseBusinessError(root, businessCode, "请完成人工验证")
+        }
 
         if (httpStatus == 401) {
             val msg = root?.str("message", "msg").orEmpty().ifBlank { SESSION_KICKED_DEFAULT }
@@ -650,7 +654,7 @@ class SevenMaApiClient() {
             return SevenMaResult.SessionKicked(message.ifBlank { SESSION_KICKED_DEFAULT })
         }
         if (statusCode != null && statusCode != 200 && statusCode != 0) {
-            return SevenMaResult.Error(message.ifBlank { "请求失败 ($statusCode)" }, statusCode)
+            return SevenMaResponseParser.parseBusinessError(root, statusCode, "请求失败 ($statusCode)")
         }
         if (httpStatus !in 200..299) {
             return SevenMaResult.Error(message.ifBlank { "请求失败 (HTTP $httpStatus)" }, httpStatus)

@@ -699,4 +699,10 @@
     <string name="sevenma_qr_permission_title">需要相機權限進行掃碼</string>
     <string name="sevenma_qr_permission_desc">用於掃描 7MA 車身二維碼查車與用車，也可以直接從相簿選圖辨識。</string>
     <string name="sevenma_qr_grant_camera">授予相機權限</string>
+    <string name="sevenma_verification_required">需要人工驗證，自動請求已暫停。完成驗證後請重新整理訂單。</string>
+    <string name="sevenma_state_stale">訂單狀態未確認，控車已暫停；請先重新整理。</string>
+    <string name="sevenma_verification_open">前往官方頁面驗證</string>
+    <string name="sevenma_verification_refresh">已完成驗證，重新整理狀態</string>
+    <string name="sevenma_verification_open_failed">無法開啟驗證頁面，請使用官方小程式完成驗證。</string>
+    <string name="sevenma_verification_missing_key">未收到驗證識別碼，請使用官方小程式完成驗證後重新整理。</string>
 </resources>

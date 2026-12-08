@@ -299,6 +299,14 @@ class SevenMaViewModel(
         }
     }
 
+    fun startRealtime() = repository.startRealtime()
+
+    fun stopRealtime() = repository.stopRealtime()
+
+    fun refreshAfterVerification() {
+        viewModelScope.launch { repository.refreshAfterVerification() }
+    }
+
     fun refreshCyclingOrder() {
         viewModelScope.launch {
             repository.refreshCyclingOrder()
@@ -531,14 +539,13 @@ class SevenMaViewModel(
         order: SevenMaCyclingOrder,
         gcjLng: Double = NUIST_CENTER_GCJ_LNG,
         gcjLat: Double = NUIST_CENTER_GCJ_LAT,
-        inParkingArea: Boolean = true,
     ) {
-        val backType = if (inParkingArea) 2 else 3
         runRideAction(
             defaultSuccess = "已提交还车落锁（车辆 ${order.carNumber}）",
             refreshOverview = true,
         ) {
-            repository.lockCar(gcjLng, gcjLat, actionType = 2, backType = backType)
+            // 让服务端按当前车辆/围栏状态判定；不把本地缓存位置当作停车点结论。
+            repository.lockCar(gcjLng, gcjLat, actionType = 2, backType = null)
         }
     }
 
@@ -575,7 +582,7 @@ class SevenMaViewModel(
     }
 
     fun ringCar(carNumber: String) {
-        runRideAction(defaultSuccess = "已触发寻车响铃") {
+        runRideAction(defaultSuccess = "已触发寻车响铃", requiresActiveRide = false) {
             repository.ringCarVoice(carNumber)
         }
     }
@@ -584,34 +591,43 @@ class SevenMaViewModel(
         defaultSuccess: String,
         refreshOverview: Boolean = false,
         refreshCycling: Boolean = false,
+        requiresActiveRide: Boolean = true,
         action: suspend () -> SevenMaResult<String>,
     ) {
         if (_uiState.value.isActionLoading) return
+        if (requiresActiveRide && !overviewState.value.canControlRide) {
+            _uiState.update { it.copy(actionFeedbackMessage = "订单状态尚未确认，请先验证或刷新状态") }
+            return
+        }
+        if (requiresActiveRide) repository.invalidateAuthority()
+        _uiState.update { it.copy(isActionLoading = true) }
         viewModelScope.launch {
-            _uiState.update { it.copy(isActionLoading = true) }
-            when (val res = action()) {
-                is SevenMaResult.Success -> {
-                    _uiState.update {
-                        it.copy(
-                            isActionLoading = false,
-                            actionFeedbackMessage = res.data.ifBlank { defaultSuccess },
-                        )
+            try {
+                when (val res = action()) {
+                    is SevenMaResult.Success -> {
+                        _uiState.update {
+                            it.copy(actionFeedbackMessage = res.data.ifBlank { defaultSuccess })
+                        }
+                        if (refreshOverview) {
+                            repository.refreshOverview(force = true)
+                        } else {
+                            repository.refreshCyclingOrder()
+                        }
+                        if (overviewState.value.authorityStale) {
+                            _uiState.update {
+                                it.copy(actionFeedbackMessage = "指令已处理，但订单状态刷新失败；请先验证或刷新状态")
+                            }
+                        }
                     }
-                    if (refreshCycling) {
-                        repository.refreshCyclingOrder()
+                    is SevenMaResult.SessionKicked -> {
+                        _uiState.update { it.copy(actionFeedbackMessage = res.message) }
                     }
-                    if (refreshOverview) {
-                        repository.refreshOverview(force = true)
+                    is SevenMaResult.Error -> {
+                        _uiState.update { it.copy(actionFeedbackMessage = res.message) }
                     }
                 }
-
-                is SevenMaResult.SessionKicked -> {
-                    _uiState.update { it.copy(isActionLoading = false, actionFeedbackMessage = res.message) }
-                }
-
-                is SevenMaResult.Error -> {
-                    _uiState.update { it.copy(isActionLoading = false, actionFeedbackMessage = res.message) }
-                }
+            } finally {
+                _uiState.update { it.copy(isActionLoading = false) }
             }
         }
     }

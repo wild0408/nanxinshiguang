@@ -16,6 +16,18 @@ import kotlinx.serialization.json.longOrNull
  */
 internal object SevenMaResponseParser {
 
+    fun parseBusinessError(root: JsonObject, code: Int, fallback: String): SevenMaResult.Error {
+        val data = root["data"] as? JsonObject
+        return SevenMaResult.Error(
+            message = root.str("message", "msg").ifBlank { fallback },
+            code = code,
+            verificationLoginKey = if (code == 40301) {
+                data?.str("login_key")?.takeIf { it.isNotBlank() }
+                    ?: root.str("login_key").takeIf { it.isNotBlank() }
+            } else null,
+        )
+    }
+
     private const val PAYMENT_ID_BALANCE = 1
     private const val PAYMENT_ID_ALIPAY = 3
 

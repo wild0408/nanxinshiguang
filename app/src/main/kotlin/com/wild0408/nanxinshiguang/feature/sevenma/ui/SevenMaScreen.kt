@@ -1,5 +1,7 @@
 package com.wild0408.nanxinshiguang.feature.sevenma.ui
 
+import android.content.Intent
+import android.net.Uri
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -38,6 +40,7 @@ import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
 import com.wild0408.nanxinshiguang.core.ui.components.NexioConfirmDialog
 import com.wild0408.nanxinshiguang.core.ui.components.NexioInputDialog
 import com.wild0408.nanxinshiguang.core.ui.components.NexioPullRefreshBox
+import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaAuthState
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaCyclingOrder
@@ -55,10 +58,14 @@ fun SevenMaScreen(
     val authState by viewModel.authState.collectAsStateWithLifecycle()
     val overviewState by viewModel.overviewState.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val verificationOpenFailed = stringResource(R.string.sevenma_verification_open_failed)
+    val verificationMissingKey = stringResource(R.string.sevenma_verification_missing_key)
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
 
+    var screenResumed by remember { mutableStateOf(false) }
+    var verificationOpened by remember { mutableStateOf(false) }
     var showLoginSheet by remember { mutableStateOf(false) }
     var showQrScanner by remember { mutableStateOf(false) }
     var showCarInputDialog by remember { mutableStateOf(false) }
@@ -80,10 +87,17 @@ fun SevenMaScreen(
 
     // 从支付宝或后台返回时自动刷新 7MA 订单与账户状态
     LifecycleResumeEffect(isLoggedIn) {
+        screenResumed = true
+        viewModel.startRealtime()
         if (isLoggedIn) {
-            viewModel.refreshOverview(force = true)
+            if (verificationOpened) {
+                verificationOpened = false
+                viewModel.refreshAfterVerification()
+            } else {
+                viewModel.refreshOverview(force = true)
+            }
         }
-        onPauseOrDispose { }
+        onPauseOrDispose { screenResumed = false; viewModel.stopRealtime() }
     }
 
     LaunchedEffect(uiState.pendingAlipayOrderInfo) {
@@ -100,8 +114,8 @@ fun SevenMaScreen(
 
     // 骑行进行中时定时轮询实时状态（每 30 秒）
     val isRiding = overviewState.authority?.isRiding == true
-    LaunchedEffect(isLoggedIn, isRiding) {
-        if (isLoggedIn && isRiding) {
+    LaunchedEffect(isLoggedIn, isRiding, overviewState.verificationRequired, screenResumed) {
+        if (isLoggedIn && isRiding && !overviewState.verificationRequired && screenResumed) {
             while (true) {
                 delay(30_000L)
                 viewModel.refreshCyclingOrder()
@@ -161,6 +175,19 @@ fun SevenMaScreen(
                         paddingValues = paddingValues,
                         scrollBehavior = scrollBehavior,
                         onRefresh = { viewModel.refreshOverview(force = true) },
+                        onVerify = {
+                            val key = overviewState.verificationLoginKey
+                            if (!key.isNullOrBlank()) {
+                                val url = Uri.parse("https://h5.7mate.cn/40301/40301.html")
+                                    .buildUpon().appendQueryParameter("loginKey", key).build()
+                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url)) }
+                                    .onSuccess { verificationOpened = true }
+                                    .onFailure { ToastManager.show(verificationOpenFailed) }
+                            } else {
+                                ToastManager.show(verificationMissingKey)
+                            }
+                        },
+                        onVerificationRefresh = viewModel::refreshAfterVerification,
                         onScanQr = { showQrScanner = true },
                         onOpenCarInput = { showCarInputDialog = true },
                         onOpenNearby = {
@@ -288,7 +315,7 @@ fun SevenMaScreen(
                     } else {
                         scope.launch {
                             val (lng, lat) = resolveFreshGcj02Location(context)
-                            viewModel.returnEbike(pendingReturn, lng, lat, inParkingArea = true)
+                            viewModel.returnEbike(pendingReturn, lng, lat)
                         }
                     }
                 },
@@ -342,6 +369,8 @@ private fun SevenMaLoggedOutContent(
 @Composable
 private fun SevenMaDashboardContent(
     auth: SevenMaAuthState.LoggedIn,
+    onVerify: () -> Unit,
+    onVerificationRefresh: () -> Unit,
     overviewState: SevenMaOverviewState,
     uiState: SevenMaUiState,
     paddingValues: PaddingValues,
@@ -362,6 +391,21 @@ private fun SevenMaDashboardContent(
 ) {
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val heroAuthority = overviewState.authority
+    val heroKey = heroAuthority?.order?.let { order ->
+        when {
+            heroAuthority.hasUnpaidOrder -> order.orderId to "unpaid"
+            heroAuthority.isRiding -> order.orderId to "riding"
+            else -> null
+        }
+    }
+    LaunchedEffect(heroKey) {
+        if (heroKey != null) {
+            listState.animateScrollToItem(0)
+            scrollBehavior.state.heightOffset = 0f
+            scrollBehavior.state.contentOffset = 0f
+        }
+    }
 
     var prevOrderTabKey by remember {
         mutableStateOf(overviewState.selectedOrderType to overviewState.orders.size)
@@ -398,6 +442,22 @@ private fun SevenMaDashboardContent(
         ) {
             val authority = overviewState.authority
             val activeOrder = authority?.order
+            if (overviewState.verificationRequired || overviewState.authorityStale) {
+                item(key = "sevenma_state_guard") {
+                    androidx.compose.foundation.layout.Column {
+                        com.haooz.nexioui.text.NexioText(
+                            text = stringResource(if (overviewState.verificationRequired)
+                                R.string.sevenma_verification_required else R.string.sevenma_state_stale),
+                        )
+                        if (overviewState.verificationRequired) {
+                            NexioTextButton(text = stringResource(R.string.sevenma_verification_open), onClick = onVerify)
+                            NexioTextButton(text = stringResource(R.string.sevenma_verification_refresh), onClick = onVerificationRefresh)
+                        } else {
+                            NexioTextButton(text = stringResource(R.string.sevenma_action_refresh_status), onClick = onRefreshRideStatus)
+                        }
+                    }
+                }
+            }
 
             // 1. 待支付行程警告卡（最高优先级）
             if (authority?.hasUnpaidOrder == true && activeOrder != null) {

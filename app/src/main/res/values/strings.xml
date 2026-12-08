@@ -700,4 +700,10 @@
     <string name="sevenma_qr_permission_title">需要相机权限进行扫码</string>
     <string name="sevenma_qr_permission_desc">用于扫描 7MA 车身二维码查车与用车，也可以直接从相册选图识别。</string>
     <string name="sevenma_qr_grant_camera">授予相机权限</string>
+    <string name="sevenma_verification_required">需要人工验证，自动请求已暂停。完成验证后请刷新订单。</string>
+    <string name="sevenma_state_stale">订单状态未确认，控车已暂停；请先刷新。</string>
+    <string name="sevenma_verification_open">前往官方页面验证</string>
+    <string name="sevenma_verification_refresh">已完成验证，刷新状态</string>
+    <string name="sevenma_verification_open_failed">无法打开验证页面，请使用官方小程序完成验证。</string>
+    <string name="sevenma_verification_missing_key">未收到验证标识，请使用官方小程序完成验证后刷新。</string>
 </resources>

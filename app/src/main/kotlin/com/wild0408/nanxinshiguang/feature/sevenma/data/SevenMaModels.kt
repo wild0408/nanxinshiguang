@@ -27,7 +27,11 @@ sealed interface SevenMaAuthState {
 sealed interface SevenMaResult<out T> {
     data class Success<T>(val data: T) : SevenMaResult<T>
     data class SessionKicked(val message: String) : SevenMaResult<Nothing>
-    data class Error(val message: String, val code: Int? = null) : SevenMaResult<Nothing>
+    data class Error(
+        val message: String,
+        val code: Int? = null,
+        val verificationLoginKey: String? = null,
+    ) : SevenMaResult<Nothing>
 }
 
 @Serializable
@@ -222,6 +226,11 @@ data class SevenMaSharedKey(
     val socketUrl: String = "",
 )
 
+data class SevenMaLocationPoint(
+    val longitude: Double,
+    val latitude: Double,
+)
+
 data class SevenMaOverviewState(
     val isLoading: Boolean = false,
     val profile: SevenMaUserProfile? = null,
@@ -231,4 +240,10 @@ data class SevenMaOverviewState(
     val selectedOrderType: Int = 1,
     val errorMessage: String? = null,
     val lastUpdatedMs: Long = 0L,
-)
+    val authorityStale: Boolean = true,
+    val verificationRequired: Boolean = false,
+    val verificationLoginKey: String? = null,
+) {
+    val canControlRide: Boolean
+        get() = !authorityStale && !verificationRequired && authority?.isRiding == true
+}

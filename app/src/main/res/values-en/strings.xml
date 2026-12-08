@@ -699,4 +699,10 @@
     <string name="sevenma_qr_permission_title">Camera Permission Needed</string>
     <string name="sevenma_qr_permission_desc">Required to scan 7MA bike QR codes. You can also pick an image from your gallery.</string>
     <string name="sevenma_qr_grant_camera">Grant Camera Permission</string>
+    <string name="sevenma_verification_required">Manual verification required. Automatic requests are paused. Refresh after verification.</string>
+    <string name="sevenma_state_stale">Order state is unconfirmed. Vehicle controls are paused; refresh first.</string>
+    <string name="sevenma_verification_open">Open official verification</string>
+    <string name="sevenma_verification_refresh">Verification completed: refresh</string>
+    <string name="sevenma_verification_open_failed">Cannot open verification. Please use the official mini program.</string>
+    <string name="sevenma_verification_missing_key">No verification key received. Verify in the official mini program, then refresh.</string>
 </resources>

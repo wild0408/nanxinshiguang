@@ -212,6 +212,31 @@ class SevenMaWsProtocolTest {
     }
 
     @Test
+    fun parseLockControlResponse_rejectsOfflineFailedAndUnknownRet() {
+        for (ret in listOf(0, 3, 4, 99, null)) {
+            val payload = SevenMaMsgPack.encode(
+                mapOf("status_code" to 200, "data" to mapOf("ret" to ret)),
+            )
+            val result = SevenMaWsClient.parseLockControlResponse(
+                payload, defaultSuccess = "开锁成功", defaultError = "开锁失败",
+            )
+            assertTrue(result is SevenMaResult.Error, "ret=$ret must not indicate success")
+        }
+    }
+
+    @Test
+    fun parseLockControlResponse_acceptsRetTwo() {
+        val payload = SevenMaMsgPack.encode(
+            mapOf("status_code" to 200, "data" to mapOf("ret" to 2)),
+        )
+        assertTrue(
+            SevenMaWsClient.parseLockControlResponse(
+                payload, defaultSuccess = "开锁成功", defaultError = "开锁失败",
+            ) is SevenMaResult.Success,
+        )
+    }
+
+    @Test
     fun parseLockControlResponse_returnsErrorWhenRetIsNegative() {
         val payload = SevenMaMsgPack.encode(
             mapOf(
