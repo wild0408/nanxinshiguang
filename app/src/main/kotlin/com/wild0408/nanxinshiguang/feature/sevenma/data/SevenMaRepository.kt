@@ -286,7 +286,7 @@ class SevenMaRepository(
                 val creditDef = async { apiClient.getCreditScores(session.token, session.userId, session.deviceId) }
                 val authDef = async { queryOrderState() }
                 val cardsDef = async { apiClient.getMyCards(session.token, session.userId, session.deviceId) }
-                val ordersDef = async { apiClient.getOrders(session.token, session.userId, session.deviceId, selectedType) }
+                val ordersDef = async { apiClient.getAllOrders(session.token, session.userId, session.deviceId, selectedType) }
                 OverviewBatch(
                     user = userDef.await(),
                     credit = creditDef.await(),
@@ -365,7 +365,7 @@ class SevenMaRepository(
 
     suspend fun selectOrderType(orderType: Int): SevenMaResult<List<SevenMaOrderRecord>> {
         _overviewState.update { it.copy(selectedOrderType = orderType) }
-        val result = withSession { s -> apiClient.getOrders(s.token, s.userId, s.deviceId, orderType) }
+        val result = withSession { s -> apiClient.getAllOrders(s.token, s.userId, s.deviceId, orderType) }
         if (result is SevenMaResult.Success) {
             _overviewState.update {
                 if (it.selectedOrderType == orderType) {
@@ -495,20 +495,24 @@ class SevenMaRepository(
         backType: Int,
         gcjLng: Double,
         gcjLat: Double,
-    ): SevenMaResult<String> =
-        withSession { s ->
-            apiClient.reportCarNotification(
-                token = s.token,
-                userId = s.userId,
-                deviceId = s.deviceId,
-                orderSn = orderSn,
-                actionType = actionType,
-                lockStatus = lockStatus,
-                backType = backType,
-                gcjLng = gcjLng,
-                gcjLat = gcjLat,
+    ): SevenMaResult<String> = withSharedKey { s, sharedKey ->
+        when (val result = wsClient.reportCarNotification(
+            sharedKey = sharedKey,
+            deviceId = s.deviceId,
+            orderSn = orderSn,
+            actionType = actionType,
+            lockStatus = lockStatus,
+            backType = backType,
+            gcjLng = gcjLng,
+            gcjLat = gcjLat,
+        )) {
+            is SevenMaResult.Success -> SevenMaResult.Success(
+                SevenMaResponseParser.extractMessage(result.data, "状态已同步"),
             )
+            is SevenMaResult.SessionKicked -> result
+            is SevenMaResult.Error -> result
         }
+    }
 
     suspend fun tempLock(
         gcjLng: Double,

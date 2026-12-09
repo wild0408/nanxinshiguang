@@ -9,6 +9,19 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SevenMaStateGuardTest {
+
+    @Test
+    fun orderPageParserReadsSourcePaginationEnvelope() {
+        val page = SevenMaResponseParser.parseOrderPage(SevenMaMsgPack.decodeToJsonElement(
+            SevenMaMsgPack.encode(mapOf(
+                "data" to listOf(mapOf("order_id" to 123, "order_type" to 1)),
+                "meta" to mapOf("pagination" to mapOf("current_page" to 2, "total_pages" to 4)),
+            )),
+        ))
+        assertEquals(2, page.currentPage)
+        assertEquals(4, page.totalPages)
+        assertEquals(123L, page.orders.single().orderId)
+    }
     @Test
     fun staleConnectionEpochCannotUpdateNewSession() {
         val epoch = SevenMaConnectionEpoch()

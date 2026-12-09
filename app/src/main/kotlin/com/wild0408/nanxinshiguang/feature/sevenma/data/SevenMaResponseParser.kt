@@ -233,6 +233,23 @@ internal object SevenMaResponseParser {
             )
         }
 
+    fun parseOrderPage(data: JsonElement): SevenMaOrderPage {
+        val obj = data as? JsonObject
+        val pagination = (obj?.get("meta") as? JsonObject)?.get("pagination") as? JsonObject
+            ?: obj?.get("pagination") as? JsonObject
+        val currentPage = pagination?.int("current_page", "currentPage", "page")
+            ?: obj?.int("current_page", "currentPage", "page")
+            ?: 1
+        val totalPages = pagination?.int("total_pages", "totalPages", "pages")
+            ?: obj?.int("total_pages", "totalPages", "pages")
+            ?: 1
+        return SevenMaOrderPage(
+            orders = parseOrders(data),
+            currentPage = currentPage.coerceAtLeast(1),
+            totalPages = totalPages.coerceAtLeast(1),
+        )
+    }
+
     fun parseCarDetail(data: JsonElement, fallbackCarNumber: String): SevenMaCarDetail {
         val obj = data as? JsonObject ?: JsonObject(emptyMap())
         return SevenMaCarDetail(

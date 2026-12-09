@@ -178,6 +178,12 @@ data class SevenMaOrderRecord(
     val carEndTime: String = "",
 )
 
+data class SevenMaOrderPage(
+    val orders: List<SevenMaOrderRecord> = emptyList(),
+    val currentPage: Int = 1,
+    val totalPages: Int = 1,
+)
+
 @Serializable
 data class SevenMaSurroundingCar(
     val id: Long = 0L,

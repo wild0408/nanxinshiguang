@@ -8,6 +8,8 @@ import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.long
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.util.Base64
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -17,6 +19,33 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SevenMaWsProtocolTest {
+
+    @Test
+    fun orderStateCommandUsesSourceVerifiedTypeScene() {
+        val root = SevenMaMsgPack.decodeToJsonElement(
+            SevenMaWsClient().buildCommandPayload(
+                sessionId = "session-1",
+                deviceId = "Pixel",
+                sceneFn = "order_state",
+                sceneType = "order_state",
+                dataMap = emptyMap<String, Any?>(),
+                traceId = "trace-1",
+            ),
+        ).jsonObject
+        val scene = root["scene"]!!.jsonObject
+        assertEquals("order_state", scene["type"]!!.jsonPrimitive.content)
+        assertNull(scene["fn"])
+        assertNull(scene["showMessage"])
+    }
+
+    @Test
+    fun sourceActionMapIncludesNetworkAndLockExtensions() {
+        assertEquals(3007, SevenMaWsAction.CAR_NOTIFATION.actionId)
+        assertEquals(4007, SevenMaWsAction.ORDER_BT_LOCK.actionId)
+        assertEquals("order_templock", SevenMaWsAction.ORDER_TEMP_LOCK.sceneFn)
+        assertEquals(SevenMaWsAction.ORDER_LOGS, SevenMaWsAction.fromActionId(3008))
+        assertEquals(SevenMaWsAction.NEAR_CARS, SevenMaWsAction.fromActionId(4014))
+    }
 
     @Test
     fun msgPack_roundTripsNestedMapsListsPrimitivesAndUtf8Strings() {

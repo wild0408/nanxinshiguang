@@ -232,13 +232,54 @@ class SevenMaApiClient() {
         userId: Long,
         deviceId: String,
         orderType: Int = 0,
-    ): SevenMaResult<List<SevenMaOrderRecord>> = executeGet(
-        path = "/orders",
-        queryParams = if (orderType > 0) mapOf("order_type" to orderType.toString()) else emptyMap(),
+    ): SevenMaResult<List<SevenMaOrderRecord>> = getOrdersPage(
         token = token,
         userId = userId,
         deviceId = deviceId,
-    ).mapData(SevenMaResponseParser::parseOrders)
+        orderType = orderType,
+        page = 1,
+    ).mapData { it.orders }
+
+    suspend fun getOrdersPage(
+        token: String,
+        userId: Long,
+        deviceId: String,
+        orderType: Int = 0,
+        page: Int = 1,
+    ): SevenMaResult<SevenMaOrderPage> = executeGetEnvelope(
+        path = "/orders",
+        queryParams = buildMap {
+            if (orderType > 0) put("order_type", orderType.toString())
+            put("page", page.coerceAtLeast(1).toString())
+        },
+        token = token,
+        userId = userId,
+        deviceId = deviceId,
+    ).mapData { envelope -> SevenMaResponseParser.parseOrderPage(envelope.root) }
+
+    suspend fun getAllOrders(
+        token: String,
+        userId: Long,
+        deviceId: String,
+        orderType: Int = 0,
+    ): SevenMaResult<List<SevenMaOrderRecord>> {
+        val orders = mutableListOf<SevenMaOrderRecord>()
+        var page = 1
+        while (page <= MAX_ORDER_PAGES) {
+            when (val result = getOrdersPage(token, userId, deviceId, orderType, page)) {
+                is SevenMaResult.Success -> {
+                    orders += result.data.orders
+                    if (page >= result.data.totalPages || result.data.orders.isEmpty()) {
+                        return SevenMaResult.Success(orders)
+                    }
+                    page += 1
+                }
+                is SevenMaResult.SessionKicked -> return result
+                is SevenMaResult.Error -> return result
+            }
+        }
+        return SevenMaResult.Success(orders)
+    }
 
     suspend fun getCarDetail(
         token: String,
@@ -522,6 +563,7 @@ class SevenMaApiClient() {
     private data class ParsedEnvelope(
         val data: JsonElement,
         val topLevelMessage: String,
+        val root: JsonObject,
     )
 
     private suspend fun executeGet(
@@ -661,7 +703,7 @@ class SevenMaApiClient() {
         }
 
         val dataElement = root["data"]?.takeUnless { it is JsonNull } ?: root
-        return SevenMaResult.Success(ParsedEnvelope(data = dataElement, topLevelMessage = message))
+        return SevenMaResult.Success(ParsedEnvelope(data = dataElement, topLevelMessage = message, root = root))
     }
 
     private inline fun <T, R> SevenMaResult<T>.mapData(
@@ -679,5 +721,6 @@ class SevenMaApiClient() {
         private const val CLIENT_WECHAT_MINIAPP = "Wechat_MiniAPP"
         private const val CLIENT_ANDROID_APP = "Android_APP"
         private const val SESSION_KICKED_DEFAULT = "登录已失效，请重新登录"
+        private const val MAX_ORDER_PAGES = 50
     }
 }

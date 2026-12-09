@@ -27,14 +27,20 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import org.koin.core.annotation.Single
 import java.util.Base64
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.min
 
 private const val TAG = "SevenMaWsClient"
 
@@ -58,6 +64,60 @@ internal data class SevenMaWsFrame(
         return result
     }
 }
+
+enum class SevenMaWsAction(val actionId: Int, val sceneFn: String? = null) {
+    CONNECTION(1),
+    HEARTBEAT(2),
+    BUSINESS_DATA(3),
+    SUBSCRIBE(4),
+    UNSUBSCRIBE(5),
+    PING(1001),
+    PONG(1002),
+    ERROR(999),
+    BUSINESS_SERVICE(666),
+    TEST(1111, "test"),
+    CHAT(111, "chat"),
+    NOTIFICATION(2001, "notification"),
+    ORDER_CREATE(3001, "order_create"),
+    ORDER_OPEN_CAR(3002, "order_open_car"),
+    ORDER_CLOSE_CAR(3003, "order_close_car"),
+    IN_FENCES(3004, "in_fences"),
+    ORDER_STATE(3005, "order_state"),
+    CAR_LOCATION(3006, "car_location"),
+    CAR_NOTIFATION(3007, "car_notifation"),
+    ORDER_LOGS(3008, "order_logs"),
+    CAR_SHOW(4000, "car_show"),
+    CAR_AUTH(4001, "car_auth"),
+    SCH_RETURN(4002, "sch_return"),
+    ORDER_RIDE(4003, "order_ride"),
+    CAR_LOCK(4004, "car_lock"),
+    LOCK_VOICE(4005, "lock_voice"),
+    ORDER_OP(4006, "order_op"),
+    ORDER_BT_LOCK(4007, "order_bt_lock"),
+    ORDER_TEMP_LOCK(4008, "order_templock"),
+    CAR_REUNLOCK(4009, "car_reunlock"),
+    ORDER_FORCE(4010, "order_force"),
+    HELMET_SWITCH(4011, "helmet_sw"),
+    HELMET_STATUS(4012, "helmet_stat"),
+    BEACON_CONNECTION(4013, "beacon_conn"),
+    NEAR_CARS(4014, "near_cars");
+
+    companion object {
+        private val byId = entries.associateBy(SevenMaWsAction::actionId)
+
+        fun fromActionId(actionId: Int): SevenMaWsAction? = byId[actionId]
+    }
+}
+
+data class SevenMaWsEvent(
+    val epoch: Long,
+    val messageId: Int,
+    val actionId: Int,
+    val action: SevenMaWsAction?,
+    val sceneFn: String,
+    val sceneType: String,
+    val payload: JsonElement?,
+)
 
 /**
  * 7MA WebSocket (`fzwss`) 二进制协议客户端，覆盖 `order_create`、`order_close_car`、`order_open_car`。
@@ -166,17 +226,24 @@ class SevenMaWsClient() {
     internal fun acceptsEpoch(epoch: Long): Boolean = connectionEpoch.accepts(epoch)
 
     private val connectionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val connectionMutex = Mutex()
     private val commandMutex = Mutex()
     @Volatile private var session: DefaultClientWebSocketSession? = null
     private var readerJob: Job? = null
+    private var heartbeatJob: Job? = null
+    private var reconnectJob: Job? = null
     @Volatile private var connectedKey: SevenMaSharedKey? = null
+    @Volatile private var desiredSharedKey: SevenMaSharedKey? = null
+    @Volatile private var desiredDeviceId: String = ""
     private var authReply: CompletableDeferred<SevenMaResult<Unit>>? = null
     @Volatile private var pending: PendingCommand? = null
-    private var nextMessageId = 2
+    private val nextMessageId = AtomicInteger(2)
     private val _orderUpdates = MutableSharedFlow<OrderUpdate>(extraBufferCapacity = 16)
     internal val orderUpdates = _orderUpdates.asSharedFlow()
     private val _lockChanges = MutableSharedFlow<Long>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val lockChanges = _lockChanges.asSharedFlow()
+    private val _events = MutableSharedFlow<SevenMaWsEvent>(extraBufferCapacity = 32)
+    val events = _events.asSharedFlow()
 
     private data class PendingCommand(
         val actionId: Int,
@@ -187,6 +254,14 @@ class SevenMaWsClient() {
     fun reusableSharedKey(): SevenMaSharedKey? = connectedKey
 
     fun disconnect() {
+        desiredSharedKey = null
+        desiredDeviceId = ""
+        reconnectJob?.cancel()
+        reconnectJob = null
+        closeActiveConnection()
+    }
+
+    private fun closeActiveConnection() {
         connectionEpoch.invalidate()
         connectedKey = null
         pending?.result?.complete(SevenMaResult.Error("连接已关闭，请刷新状态"))
@@ -194,23 +269,87 @@ class SevenMaWsClient() {
         authReply?.complete(SevenMaResult.Error("连接已关闭"))
         readerJob?.cancel()
         readerJob = null
+        heartbeatJob?.cancel()
+        heartbeatJob = null
         session?.cancel()
         session = null
     }
 
     suspend fun getOrderState(sharedKey: SevenMaSharedKey, deviceId: String): SevenMaResult<SevenMaCarAuthority> =
         sendWsCommand(
-            sharedKey, deviceId, 3005, "order_state", emptyMap(),
+            sharedKey = sharedKey,
+            deviceId = deviceId,
+            actionId = SevenMaWsAction.ORDER_STATE.actionId,
+            sceneFn = SevenMaWsAction.ORDER_STATE.sceneFn.orEmpty(),
+            sceneType = "order_state",
+            dataMap = emptyMap(),
             actionLabel = "订单状态",
             parseResponse = ::parseOrderStateResponse,
         )
 
-    private suspend fun connect(sharedKey: SevenMaSharedKey): SevenMaResult<Unit> {
-        if (connectedKey == sharedKey && readerJob?.isActive == true) return SevenMaResult.Success(Unit)
-        disconnect()
+    suspend fun sendBusinessAction(
+        sharedKey: SevenMaSharedKey,
+        deviceId: String,
+        action: SevenMaWsAction,
+        dataMap: Map<String, Any?> = emptyMap(),
+        sceneType: String? = null,
+        timeoutMs: Long = COMMAND_TIMEOUT_MS,
+        actionLabel: String = action.sceneFn ?: action.name,
+    ): SevenMaResult<JsonElement> = sendWsCommand(
+        sharedKey = sharedKey,
+        deviceId = deviceId,
+        actionId = action.actionId,
+        sceneFn = action.sceneFn.orEmpty(),
+        sceneType = sceneType,
+        dataMap = dataMap,
+        timeoutMs = timeoutMs,
+        actionLabel = actionLabel,
+        parseResponse = { payload -> parseJsonPayload(payload, actionLabel) },
+    )
+
+    suspend fun reportCarNotification(
+        sharedKey: SevenMaSharedKey,
+        deviceId: String,
+        orderSn: String,
+        actionType: Int,
+        lockStatus: Int,
+        backType: Int,
+        gcjLng: Double,
+        gcjLat: Double,
+        remark: String = "",
+    ): SevenMaResult<JsonElement> {
+        val (signedAction, signedLock, signedBack) = SevenMaSigner.signCarNotificationParams(
+            orderSn = orderSn,
+            actionType = actionType,
+            lockStatus = lockStatus,
+            backType = backType,
+        )
+        return sendBusinessAction(
+            sharedKey = sharedKey,
+            deviceId = deviceId,
+            action = SevenMaWsAction.CAR_NOTIFATION,
+            dataMap = mapOf(
+                "action_type" to signedAction,
+                "lock_status" to signedLock,
+                "longitude" to gcjLng,
+                "latitude" to gcjLat,
+                "back_type" to signedBack,
+                "remark" to remark,
+            ),
+            actionLabel = "车辆状态上报",
+        )
+    }
+
+    private suspend fun connect(sharedKey: SevenMaSharedKey): SevenMaResult<Unit> = connectionMutex.withLock {
+        if (connectedKey == sharedKey && readerJob?.isActive == true) {
+            return@withLock SevenMaResult.Success(Unit)
+        }
+        desiredSharedKey = sharedKey
+        closeActiveConnection()
         val epoch = connectionEpoch.current()
         if (sharedKey.socketUrl.isBlank() || sharedKey.sessionId.isBlank() || sharedKey.socketKey.isBlank()) {
-            return SevenMaResult.Error("连接参数不完整，请刷新")
+            desiredSharedKey = null
+            return@withLock SevenMaResult.Error("连接参数不完整，请刷新")
         }
         val traceId = SevenMaSigner.generateTraceId()
         val separator = if ('?' in sharedKey.socketUrl) "&" else "?"
@@ -220,26 +359,56 @@ class SevenMaWsClient() {
         )
         if (!connectionEpoch.accepts(epoch)) {
             socket.cancel()
-            return SevenMaResult.Error("连接请求已取消")
+            return@withLock SevenMaResult.Error("连接请求已取消")
         }
         session = socket
         val authenticated = CompletableDeferred<SevenMaResult<Unit>>()
         authReply = authenticated
+        val lastInboundAt = AtomicLong(System.currentTimeMillis())
+        var authenticatedSuccessfully = false
+        heartbeatJob = connectionScope.launch {
+            try {
+                while (isActive && connectionEpoch.accepts(epoch) && session === socket) {
+                    delay(HEARTBEAT_CHECK_INTERVAL_MS)
+                    if (System.currentTimeMillis() - lastInboundAt.get() >= HEARTBEAT_IDLE_MS) {
+                        val payload = SevenMaMsgPack.encode(mapOf("data" to mapOf("seq" to "ping")))
+                        socket.send(Frame.Binary(true, packFrame(
+                            msgId = nextMessageId.getAndIncrement(),
+                            actionId = ACTION_PING,
+                            payload = payload,
+                        )))
+                        lastInboundAt.set(System.currentTimeMillis())
+                    }
+                }
+            } catch (_: CancellationException) {
+                // The reader owns the connection lifecycle.
+            } catch (_: Exception) {
+                // The reader reports the disconnect and schedules recovery.
+            }
+        }
         readerJob = connectionScope.launch {
             try {
                 for (incoming in socket.incoming) {
                     if (!connectionEpoch.accepts(epoch) || session !== socket) break
                     if (incoming !is Frame.Binary) continue
                     val frame = unpackFrame(incoming.readBytes()) ?: continue
+                    lastInboundAt.set(System.currentTimeMillis())
                     when {
                         frame.actionId == ACTION_PING -> socket.send(Frame.Binary(true,
                             packFrame(frame.msgId, ACTION_PONG, frame.payload)))
                         frame.actionId == ACTION_PONG || frame.actionId.toString().startsWith("8") -> Unit
                         frame.actionId == ACTION_CONNECTION -> {
                             val error = checkConnectionAuthResponse(frame.payload)
+                            val authResult = if (error?.code == 401) {
+                                SevenMaResult.SessionKicked(error.message)
+                            } else {
+                                error ?: SevenMaResult.Success(Unit)
+                            }
+                            if (authResult is SevenMaResult.Success) {
+                                authenticatedSuccessfully = true
+                            }
                             authenticated.complete(
-                                if (error?.code == 401) SevenMaResult.SessionKicked(error.message)
-                                else error ?: SevenMaResult.Success(Unit),
+                                authResult,
                             )
                         }
                         frame.actionId == ACTION_SYSTEM_ERROR -> {
@@ -260,7 +429,16 @@ class SevenMaWsClient() {
                             val scene = root?.get("scene") as? JsonObject
                             val fn = scene?.str("fn").orEmpty()
                             val type = scene?.str("type").orEmpty()
-                            val isOrder = frame.actionId == 3005 || fn == "order_state" || type == "order_state"
+                            _events.tryEmit(SevenMaWsEvent(
+                                epoch = epoch,
+                                messageId = frame.msgId,
+                                actionId = frame.actionId,
+                                action = SevenMaWsAction.fromActionId(frame.actionId),
+                                sceneFn = fn,
+                                sceneType = type,
+                                payload = root,
+                            ))
+                            val isOrder = frame.actionId == ACTION_ORDER_STATE || fn == "order_state" || type == "order_state"
                             if (isOrder) _orderUpdates.emit(OrderUpdate(epoch, parseOrderStateResponse(frame.payload)))
                             if (type == "lock_state") {
                                 _lockChanges.tryEmit(epoch)
@@ -278,12 +456,16 @@ class SevenMaWsClient() {
             } catch (_: Exception) {
                 // Do not log connection URLs or authentication payloads.
             } finally {
+                heartbeatJob?.cancel()
                 if (session === socket) {
                     connectedKey = null
                     authenticated.complete(SevenMaResult.Error("实时连接已断开"))
                     pending?.result?.complete(SevenMaResult.Error("实时连接已断开，操作结果未确认"))
                     _orderUpdates.tryEmit(OrderUpdate(epoch, SevenMaResult.Error("实时连接已断开，请刷新订单状态")))
                     session = null
+                    if (authenticatedSuccessfully && desiredSharedKey == sharedKey) {
+                        scheduleReconnect(sharedKey)
+                    }
                 }
                 socket.cancel()
             }
@@ -294,10 +476,40 @@ class SevenMaWsClient() {
         val result = withTimeout(CONNECT_TIMEOUT_MS) { authenticated.await() }
         if (!connectionEpoch.accepts(epoch) || session !== socket || readerJob?.isActive != true) {
             socket.cancel()
-            return SevenMaResult.Error("连接已失效，请刷新状态")
+            return@withLock SevenMaResult.Error("连接已失效，请刷新状态")
         }
-        if (result is SevenMaResult.Success) connectedKey = sharedKey else disconnect()
-        return result
+        if (result is SevenMaResult.Success) {
+            authenticatedSuccessfully = true
+            connectedKey = sharedKey
+        } else {
+            desiredSharedKey = null
+            closeActiveConnection()
+        }
+        result
+    }
+
+    private fun scheduleReconnect(sharedKey: SevenMaSharedKey) {
+        if (desiredSharedKey != sharedKey || reconnectJob?.isActive == true) return
+        val deviceId = desiredDeviceId
+        reconnectJob = connectionScope.launch {
+            var backoffMs = RECONNECT_INITIAL_DELAY_MS
+            while (isActive && desiredSharedKey == sharedKey) {
+                delay(backoffMs)
+                if (!isActive || desiredSharedKey != sharedKey) return@launch
+                val result = runCatching { connect(sharedKey) }
+                    .getOrElse { SevenMaResult.Error("实时连接恢复失败") }
+                if (result is SevenMaResult.Success) {
+                    if (deviceId.isNotBlank()) {
+                        val state = getOrderState(sharedKey, deviceId)
+                        if (state !is SevenMaResult.Success) {
+                            _orderUpdates.tryEmit(OrderUpdate(connectionEpoch.current(), state))
+                        }
+                    }
+                    return@launch
+                }
+                backoffMs = min(backoffMs * 2, RECONNECT_MAX_DELAY_MS)
+            }
+        }
     }
 
     private suspend fun <T> sendWsCommand(
@@ -305,11 +517,14 @@ class SevenMaWsClient() {
         deviceId: String,
         actionId: Int,
         sceneFn: String,
+        sceneType: String? = null,
         dataMap: Map<String, Any?>,
         timeoutMs: Long = COMMAND_TIMEOUT_MS,
         actionLabel: String,
         parseResponse: (ByteArray) -> SevenMaResult<T>,
     ): SevenMaResult<T> = commandMutex.withLock {
+        desiredSharedKey = sharedKey
+        desiredDeviceId = deviceId
         try {
             withTimeout(timeoutMs) {
                 when (val connection = connect(sharedKey)) {
@@ -320,8 +535,15 @@ class SevenMaWsClient() {
                 val socket = session ?: return@withTimeout SevenMaResult.Error("实时连接不可用")
                 val waiter = CompletableDeferred<SevenMaResult<ByteArray>>()
                 pending = PendingCommand(actionId, sceneFn, waiter)
-                val payload = buildCommandPayload(sharedKey.sessionId, deviceId, sceneFn, dataMap, SevenMaSigner.generateTraceId())
-                socket.send(Frame.Binary(true, packFrame(nextMessageId++, actionId, payload)))
+                val payload = buildCommandPayload(
+                    sessionId = sharedKey.sessionId,
+                    deviceId = deviceId,
+                    sceneFn = sceneFn,
+                    sceneType = sceneType,
+                    dataMap = dataMap,
+                    traceId = SevenMaSigner.generateTraceId(),
+                )
+                socket.send(Frame.Binary(true, packFrame(nextMessageId.getAndIncrement(), actionId, payload)))
                 when (val response = waiter.await()) {
                     is SevenMaResult.Success -> parseResponse(response.data)
                     is SevenMaResult.Error -> response
@@ -343,10 +565,11 @@ class SevenMaWsClient() {
         }
     }
 
-    private fun buildCommandPayload(
+    internal fun buildCommandPayload(
         sessionId: String,
         deviceId: String,
         sceneFn: String,
+        sceneType: String? = null,
         dataMap: Map<String, Any?>,
         traceId: String,
     ): ByteArray {
@@ -357,7 +580,11 @@ class SevenMaWsClient() {
         return SevenMaMsgPack.encode(
             mapOf(
                 "user_id" to sessionId,
-                "scene" to mapOf("fn" to sceneFn, "showMessage" to false),
+                "scene" to when {
+                    sceneType != null -> mapOf("type" to sceneType)
+                    sceneFn.isNotBlank() -> mapOf("fn" to sceneFn, "showMessage" to false)
+                    else -> mapOf("showMessage" to false)
+                },
                 "headers" to mapOf(
                     "Accept" to "application/vnd.ws.v1+json",
                     "Client" to "Wechat_MiniAPP",
@@ -433,8 +660,37 @@ class SevenMaWsClient() {
             return SevenMaResult.Success(SevenMaResponseParser.parseCarAuthority(authority))
         }
 
+        private fun parseJsonPayload(payload: ByteArray, actionLabel: String): SevenMaResult<JsonElement> {
+            val element = runCatching { SevenMaMsgPack.decodeToJsonElement(payload) }.getOrNull()
+                ?: return SevenMaResult.Error("${actionLabel}响应格式错误")
+            val root = element as? JsonObject
+            val dataObj = root?.get("data") as? JsonObject
+            val statusCode = root?.intOrNull("status_code") ?: root?.intOrNull("code")
+                ?: dataObj?.intOrNull("status_code") ?: dataObj?.intOrNull("code")
+            if (statusCode == 401) {
+                return SevenMaResult.SessionKicked(
+                    dataObj?.str("message", "msg").orEmpty()
+                        .ifBlank { root?.str("message", "msg").orEmpty() }
+                        .ifBlank { "登录已失效，请重新登录" },
+                )
+            }
+            if (statusCode != null && statusCode != 0 && statusCode != 200 && root != null) {
+                val errorEnvelope = if (root.intOrNull("status_code") != null || root.intOrNull("code") != null) {
+                    root
+                } else {
+                    dataObj ?: root
+                }
+                return SevenMaResponseParser.parseBusinessError(errorEnvelope, statusCode, "${actionLabel}失败")
+            }
+            return SevenMaResult.Success(element)
+        }
+
         private const val CONNECT_TIMEOUT_MS = 10_000L
         private const val COMMAND_TIMEOUT_MS = 25_000L
+        private const val HEARTBEAT_IDLE_MS = 10_000L
+        private const val HEARTBEAT_CHECK_INTERVAL_MS = 1_000L
+        private const val RECONNECT_INITIAL_DELAY_MS = 1_000L
+        private const val RECONNECT_MAX_DELAY_MS = 30_000L
         private const val HEADER_SIZE = 12
 
         internal const val ERROR_CODE_TIMEOUT = -408
@@ -448,6 +704,7 @@ class SevenMaWsClient() {
         private const val ACTION_ORDER_CREATE = 3001
         private const val ACTION_OPEN_CAR = 3002
         private const val ACTION_CLOSE_CAR = 3003
+        private const val ACTION_ORDER_STATE = 3005
 
         private const val SCENE_ORDER_CREATE = "order_create"
         private const val SCENE_ORDER_OPEN_CAR = "order_open_car"
