@@ -654,6 +654,7 @@
     <string name="sevenma_order_tab_recharge">充值</string>
     <string name="sevenma_orders_empty">暂无相关订单记录</string>
     <string name="sevenma_orders_empty_subtitle">下拉页面或切换分类即可刷新最新记录</string>
+    <string name="sevenma_orders_load_more">加载更多订单</string>
     <string name="sevenma_order_status_unpaid">待支付</string>
     <string name="sevenma_order_status_completed">已完成</string>
     <string name="sevenma_order_default_title">7MA 订单</string>

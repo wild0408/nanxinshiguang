@@ -15,16 +15,37 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.koin.core.annotation.Single
 import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 
 private const val TAG = "SevenMaRepository"
 private const val SESSION_FILE_NAME = "sevenma_session.json"
 private const val OVERVIEW_TTL_MS = 5 * 60 * 1000L
+
+internal data class AuthorityRefreshState<T>(
+    val authority: T?,
+    val stale: Boolean,
+)
+
+internal fun <T> mergeAuthorityRefresh(
+    current: AuthorityRefreshState<T>,
+    fetchedAuthority: T?,
+    refreshSucceeded: Boolean,
+    hasNewerRealtimeUpdate: Boolean,
+): AuthorityRefreshState<T> = if (hasNewerRealtimeUpdate) {
+    current
+} else {
+    AuthorityRefreshState(
+        authority = fetchedAuthority ?: current.authority,
+        stale = !refreshSucceeded,
+    )
+}
 
 /**
  * 7MA（七马校园出行）本地加密会话与业务数据仓库。
@@ -82,6 +103,8 @@ class SevenMaRepository(
 
     private val _overviewState = MutableStateFlow(SevenMaOverviewState())
     val overviewState: StateFlow<SevenMaOverviewState> = _overviewState.asStateFlow()
+    private val realtimeAuthorityVersion = AtomicLong(0)
+    private val ordersRequestVersion = AtomicLong(0)
 
     private val realtimeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -100,6 +123,7 @@ class SevenMaRepository(
                 if (cachedSession == null || !wsClient.acceptsEpoch(update.epoch)) return@collect
                 when (val result = update.result) {
                     is SevenMaResult.Success -> if (realtimeEnabled && !_overviewState.value.verificationRequired) {
+                        realtimeAuthorityVersion.incrementAndGet()
                         _overviewState.update { it.copy(authority = result.data, authorityStale = false) }
                     }
                     is SevenMaResult.Error -> {
@@ -263,14 +287,14 @@ class SevenMaRepository(
 
     // ───────────────────────────── Overview & Polling ─────────────────────────────
 
-    suspend fun refreshOverview(force: Boolean = false) {
+    suspend fun refreshOverview(force: Boolean = false) = coroutineScope {
         ensureLoaded()
-        val session = cachedSession ?: return
-        if (_overviewState.value.verificationRequired) return
+        val session = cachedSession ?: return@coroutineScope
+        if (_overviewState.value.verificationRequired) return@coroutineScope
         val now = System.currentTimeMillis()
         val current = _overviewState.value
         if (!force && current.lastUpdatedMs > 0L && now - current.lastUpdatedMs < OVERVIEW_TTL_MS) {
-            return
+            return@coroutineScope
         }
 
         refreshMutex.withLock {
@@ -279,32 +303,41 @@ class SevenMaRepository(
                 return@withLock
             }
             _overviewState.update { it.copy(isLoading = true, errorMessage = null) }
+            val orderRequestId = ordersRequestVersion.incrementAndGet()
+            val orderState = _overviewState.updateAndGet {
+                if (it.isLoadingOrders) it else it.copy(
+                    isLoadingOrders = true,
+                    ordersErrorMessage = null,
+                    ordersRequestId = orderRequestId,
+                )
+            }
+            if (orderState.ordersRequestId == orderRequestId) {
+                launch { requestOrderPage(orderState.selectedOrderType, orderRequestId, page = 1) }
+            }
 
-            val selectedType = latest.selectedOrderType.takeIf { it in 1..3 } ?: 1
-            val (userRes, creditRes, authorityRes, cardsRes, ordersRes) = coroutineScope {
+            val authorityVersionAtStart = realtimeAuthorityVersion.get()
+            val (userRes, creditRes, authorityRes, cardsRes) = coroutineScope {
                 val userDef = async { apiClient.getUser(session.token, session.userId, session.deviceId) }
                 val creditDef = async { apiClient.getCreditScores(session.token, session.userId, session.deviceId) }
                 val authDef = async { queryOrderState() }
                 val cardsDef = async { apiClient.getMyCards(session.token, session.userId, session.deviceId) }
-                val ordersDef = async { apiClient.getAllOrders(session.token, session.userId, session.deviceId, selectedType) }
                 OverviewBatch(
                     user = userDef.await(),
                     credit = creditDef.await(),
                     authority = authDef.await(),
                     cards = cardsDef.await(),
-                    orders = ordersDef.await(),
                 )
             }
 
             if (cachedSession?.token != session.token) return@withLock
-            val challenge = listOf(userRes, creditRes, authorityRes, cardsRes, ordersRes)
+            val challenge = listOf(userRes, creditRes, authorityRes, cardsRes)
                 .filterIsInstance<SevenMaResult.Error>().firstOrNull { it.code == 40301 }
             if (challenge != null) {
                 recordVerification(challenge)
                 _overviewState.update { it.copy(isLoading = false) }
                 return@withLock
             }
-            val kicked = listOf(userRes, creditRes, authorityRes, cardsRes, ordersRes)
+            val kicked = listOf(userRes, creditRes, authorityRes, cardsRes)
                 .filterIsInstance<SevenMaResult.SessionKicked>()
                 .firstOrNull()
             if (kicked != null) {
@@ -336,46 +369,68 @@ class SevenMaRepository(
                 )
             }
 
-            val authority = (authorityRes as? SevenMaResult.Success)?.data ?: latest.authority
+            val fetchedAuthority = (authorityRes as? SevenMaResult.Success)?.data
             val cards = (cardsRes as? SevenMaResult.Success)?.data ?: latest.cards
-            val fetchedOrders = (ordersRes as? SevenMaResult.Success)?.data
 
-            val firstError = listOf(userRes, authorityRes, cardsRes, ordersRes)
+            val firstError = listOf(userRes, authorityRes, cardsRes)
                 .filterIsInstance<SevenMaResult.Error>()
                 .firstOrNull()?.message
 
             _overviewState.update {
+                val authorityState = mergeAuthorityRefresh(
+                    current = AuthorityRefreshState(it.authority, it.authorityStale),
+                    fetchedAuthority = fetchedAuthority,
+                    refreshSucceeded = authorityRes is SevenMaResult.Success,
+                    hasNewerRealtimeUpdate = realtimeAuthorityVersion.get() != authorityVersionAtStart,
+                )
                 it.copy(
                     isLoading = false,
                     profile = profile,
-                    authority = authority,
-                    authorityStale = authorityRes !is SevenMaResult.Success,
+                    authority = authorityState.authority,
+                    authorityStale = it.verificationRequired || authorityState.stale,
                     cards = cards,
-                    orders = if (it.selectedOrderType == selectedType && fetchedOrders != null) {
-                        fetchedOrders
-                    } else {
-                        it.orders
-                    },
-                    errorMessage = firstError,
+                    errorMessage = if (it.verificationRequired) it.errorMessage else firstError,
                     lastUpdatedMs = System.currentTimeMillis(),
                 )
             }
         }
     }
 
-    suspend fun selectOrderType(orderType: Int): SevenMaResult<List<SevenMaOrderRecord>> {
-        _overviewState.update { it.copy(selectedOrderType = orderType) }
-        val result = withSession { s -> apiClient.getAllOrders(s.token, s.userId, s.deviceId, orderType) }
-        if (result is SevenMaResult.Success) {
-            _overviewState.update {
-                if (it.selectedOrderType == orderType) {
-                    it.copy(orders = result.data)
-                } else {
-                    it
+    suspend fun selectOrderType(orderType: Int) {
+        if (orderType !in 1..3 || _overviewState.value.verificationRequired) return
+        val requestId = ordersRequestVersion.incrementAndGet()
+        _overviewState.update { it.beginOrderTypeLoad(orderType).copy(ordersRequestId = requestId) }
+        requestOrderPage(orderType, requestId, page = 1)
+    }
+
+    suspend fun loadMoreOrders() {
+        val requestId = ordersRequestVersion.incrementAndGet()
+        val state = _overviewState.updateAndGet {
+            if (it.verificationRequired || it.isLoadingOrders || !it.ordersHasMore) it
+            else it.copy(isLoadingOrders = true, ordersErrorMessage = null, ordersRequestId = requestId)
+        }
+        if (state.ordersRequestId != requestId) return
+        requestOrderPage(state.selectedOrderType, requestId, page = state.ordersPage + 1)
+    }
+
+    private suspend fun requestOrderPage(orderType: Int, requestId: Long, page: Int) {
+        try {
+            val result = withSession { session ->
+                apiClient.getOrdersPage(session.token, session.userId, session.deviceId, orderType, page)
+            }
+            _overviewState.update { state ->
+                if (state.ordersRequestId != requestId || state.verificationRequired) return@update state
+                when (result) {
+                    is SevenMaResult.Success -> state.applyOrderPage(orderType, result.data, append = page > 1)
+                    is SevenMaResult.SessionKicked -> state.failOrderPage(orderType, result.message)
+                    is SevenMaResult.Error -> state.failOrderPage(orderType, result.message)
                 }
             }
+        } finally {
+            _overviewState.update {
+                if (it.ordersRequestId == requestId) it.copy(isLoadingOrders = false) else it
+            }
         }
-        return result
     }
 
     suspend fun refreshCyclingOrder(): SevenMaResult<SevenMaCarAuthority> {
@@ -643,6 +698,5 @@ class SevenMaRepository(
         val credit: SevenMaResult<Int>,
         val authority: SevenMaResult<SevenMaCarAuthority>,
         val cards: SevenMaResult<List<SevenMaRidingCard>>,
-        val orders: SevenMaResult<List<SevenMaOrderRecord>>,
     )
 }

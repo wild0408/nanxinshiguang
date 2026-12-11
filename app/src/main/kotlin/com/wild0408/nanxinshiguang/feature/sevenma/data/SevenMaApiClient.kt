@@ -257,30 +257,6 @@ class SevenMaApiClient() {
         deviceId = deviceId,
     ).mapData { envelope -> SevenMaResponseParser.parseOrderPage(envelope.root) }
 
-    suspend fun getAllOrders(
-        token: String,
-        userId: Long,
-        deviceId: String,
-        orderType: Int = 0,
-    ): SevenMaResult<List<SevenMaOrderRecord>> {
-        val orders = mutableListOf<SevenMaOrderRecord>()
-        var page = 1
-        while (page <= MAX_ORDER_PAGES) {
-            when (val result = getOrdersPage(token, userId, deviceId, orderType, page)) {
-                is SevenMaResult.Success -> {
-                    orders += result.data.orders
-                    if (page >= result.data.totalPages || result.data.orders.isEmpty()) {
-                        return SevenMaResult.Success(orders)
-                    }
-                    page += 1
-                }
-                is SevenMaResult.SessionKicked -> return result
-                is SevenMaResult.Error -> return result
-            }
-        }
-        return SevenMaResult.Success(orders)
-    }
-
     suspend fun getCarDetail(
         token: String,
         userId: Long,
@@ -721,6 +697,5 @@ class SevenMaApiClient() {
         private const val CLIENT_WECHAT_MINIAPP = "Wechat_MiniAPP"
         private const val CLIENT_ANDROID_APP = "Android_APP"
         private const val SESSION_KICKED_DEFAULT = "登录已失效，请重新登录"
-        private const val MAX_ORDER_PAGES = 50
     }
 }

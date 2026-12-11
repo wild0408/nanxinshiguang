@@ -653,6 +653,7 @@
     <string name="sevenma_order_tab_recharge">Top-ups</string>
     <string name="sevenma_orders_empty">No orders found</string>
     <string name="sevenma_orders_empty_subtitle">Pull to refresh or switch tabs to check records</string>
+    <string name="sevenma_orders_load_more">Load more orders</string>
     <string name="sevenma_order_status_unpaid">Unpaid</string>
     <string name="sevenma_order_status_completed">Completed</string>
     <string name="sevenma_order_default_title">7MA Order</string>

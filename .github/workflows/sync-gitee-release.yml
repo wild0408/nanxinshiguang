@@ -159,10 +159,10 @@ jobs:
           for asset in sorted(Path("release_assets").iterdir()):
               if not asset.is_file():
                   continue
-              if asset.name in existing_names:
-                  print(f"[{TAG}] 附件已存在，跳过: {asset.name}")
-                  continue
               upload_name = asset.name.replace("-x86_64-release.apk", "-x86_64.apk")
+              if upload_name in existing_names or asset.name in existing_names:
+                  print(f"[{TAG}] 附件已存在，跳过: {upload_name}")
+                  continue
               print(f"[{TAG}] 上传附件: {upload_name} ({asset.stat().st_size / 1048576:.1f} MB)")
               res = subprocess.run(
                   [
@@ -179,7 +179,8 @@ jobs:
               code = int(lines[-1]) if lines else 0
               if not (200 <= code < 300):
                   raise RuntimeError(f"上传失败 HTTP {code}: {' '.join(lines[:-1])}")
-              print(f"[{TAG}] 上传成功: {asset.name}")
+              existing_names.add(upload_name)
+              print(f"[{TAG}] 上传成功: {upload_name}")
 
           print(f"[{TAG}] Gitee 同步完成 (release_id={rel_id})")
           PY

@@ -1,5 +1,6 @@
 package com.wild0408.nanxinshiguang.feature.sevenma.data
 
+import kotlinx.coroutines.Job
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
@@ -23,6 +24,88 @@ class SevenMaStateGuardTest {
         assertEquals(123L, page.orders.single().orderId)
     }
     @Test
+    fun orderPageParserReadsNestedOrdersWithPagination() {
+        val page = SevenMaResponseParser.parseOrderPage(Json.parseToJsonElement(
+            """{"data":{"orders":[{"order_id":42}],"pagination":{"current_page":2,"total_pages":3}}}""",
+        ))
+        assertEquals(listOf(42L), page.orders.map { it.orderId })
+        assertEquals(2, page.currentPage)
+        assertEquals(3, page.totalPages)
+    }
+
+    @Test
+    fun realtimeAuthorityWinsOverOlderRefreshResult() {
+        val pushed = AuthorityRefreshState(authority = "pushed", stale = false)
+
+        assertEquals(
+            pushed,
+            mergeAuthorityRefresh(
+                current = pushed,
+                fetchedAuthority = "older refresh",
+                refreshSucceeded = true,
+                hasNewerRealtimeUpdate = true,
+            ),
+        )
+        assertEquals(
+            AuthorityRefreshState(authority = "refresh", stale = false),
+            mergeAuthorityRefresh(pushed, "refresh", refreshSucceeded = true, hasNewerRealtimeUpdate = false),
+        )
+        assertEquals(
+            AuthorityRefreshState(authority = "pushed", stale = true),
+            mergeAuthorityRefresh(pushed.copy(stale = true), null, refreshSucceeded = false, hasNewerRealtimeUpdate = true),
+        )
+    }
+
+    @Test
+    fun switchingOrderTypeClearsOldOrdersAndShowsLoadingPlaceholder() {
+        val previous = SevenMaOverviewState(
+            orders = listOf(SevenMaOrderRecord(orderId = 1, orderSn = "old")),
+            selectedOrderType = 1,
+            ordersPage = 4,
+            ordersHasMore = true,
+        )
+
+        val loading = previous.beginOrderTypeLoad(2)
+
+        assertEquals(2, loading.selectedOrderType)
+        assertTrue(loading.orders.isEmpty())
+        assertEquals(0, loading.ordersPage)
+        assertFalse(loading.ordersHasMore)
+        assertTrue(loading.isLoadingOrders)
+        assertTrue(loading.shouldShowOrdersPlaceholder())
+    }
+
+    @Test
+    fun orderPagesAppendAndStopAtLastPage() {
+        val initial = SevenMaOverviewState(selectedOrderType = 1, isLoadingOrders = true)
+            .applyOrderPage(1, SevenMaOrderPage(
+                orders = listOf(SevenMaOrderRecord(orderId = 1)),
+                currentPage = 1,
+                totalPages = 2,
+            ))
+        assertEquals(1, initial.orders.size)
+        assertTrue(initial.ordersHasMore)
+        assertFalse(initial.isLoadingOrders)
+
+        val second = initial.copy(isLoadingOrders = true).applyOrderPage(1, SevenMaOrderPage(
+            orders = listOf(SevenMaOrderRecord(orderId = 1), SevenMaOrderRecord(orderId = 2)),
+            currentPage = 2,
+            totalPages = 2,
+        ), append = true)
+        assertEquals(listOf(1L, 2L), second.orders.map { it.orderId })
+        assertFalse(second.ordersHasMore)
+        assertFalse(initial.applyOrderPage(1, SevenMaOrderPage(currentPage = 1, totalPages = 2), append = true).ordersHasMore)
+        val failed = initial.copy(isLoadingOrders = true).failOrderPage(1, "network error")
+        assertEquals(initial.orders, failed.orders)
+        assertTrue(failed.ordersHasMore)
+        assertFalse(failed.isLoadingOrders)
+
+        assertEquals(second, second.applyOrderPage(2, SevenMaOrderPage(
+            orders = listOf(SevenMaOrderRecord(orderId = 3)), currentPage = 1, totalPages = 1,
+        )))
+    }
+
+    @Test
     fun staleConnectionEpochCannotUpdateNewSession() {
         val epoch = SevenMaConnectionEpoch()
         val old = epoch.current()
@@ -31,6 +114,23 @@ class SevenMaStateGuardTest {
         assertFalse(epoch.accepts(old))
         assertTrue(epoch.accepts(current))
         assertFalse(epoch.accepts(current + 1))
+    }
+
+    @Test
+    fun staleReaderCannotClearNewConnectionHeartbeat() {
+        val oldHeartbeat = Job()
+        val newHeartbeat = Job()
+        val activeHeartbeat = java.util.concurrent.atomic.AtomicReference<Job?>(newHeartbeat)
+
+        SevenMaWsClient.cancelHeartbeatIfOwned(activeHeartbeat, oldHeartbeat)
+
+        assertTrue(activeHeartbeat.get() === newHeartbeat)
+        assertTrue(oldHeartbeat.isCancelled)
+        assertFalse(newHeartbeat.isCancelled)
+
+        SevenMaWsClient.cancelHeartbeatIfOwned(activeHeartbeat, newHeartbeat)
+        assertNull(activeHeartbeat.get())
+        assertTrue(newHeartbeat.isCancelled)
     }
 
     @Test

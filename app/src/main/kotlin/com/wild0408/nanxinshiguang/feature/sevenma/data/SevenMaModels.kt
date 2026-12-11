@@ -249,7 +249,52 @@ data class SevenMaOverviewState(
     val authorityStale: Boolean = true,
     val verificationRequired: Boolean = false,
     val verificationLoginKey: String? = null,
+    val isLoadingOrders: Boolean = false,
+    val ordersPage: Int = 0,
+    val ordersHasMore: Boolean = false,
+    val ordersErrorMessage: String? = null,
+    internal val ordersRequestId: Long = 0,
 ) {
     val canControlRide: Boolean
         get() = !authorityStale && !verificationRequired && authority?.isRiding == true
 }
+
+internal fun SevenMaOverviewState.beginOrderTypeLoad(orderType: Int): SevenMaOverviewState = copy(
+    selectedOrderType = orderType,
+    orders = emptyList(),
+    ordersPage = 0,
+    ordersHasMore = false,
+    isLoadingOrders = true,
+    ordersErrorMessage = null,
+)
+
+internal fun SevenMaOverviewState.applyOrderPage(
+    orderType: Int,
+    page: SevenMaOrderPage,
+    append: Boolean = false,
+): SevenMaOverviewState {
+    if (selectedOrderType != orderType) return this
+    if (append && page.currentPage <= ordersPage) {
+        return copy(isLoadingOrders = false, ordersHasMore = false, ordersErrorMessage = null)
+    }
+    return copy(
+        orders = if (append) (orders + page.orders).distinctBy {
+            when {
+                it.orderId > 0 -> it.orderId
+                it.orderSn.isNotBlank() -> it.orderSn
+                else -> it
+            }
+        } else page.orders,
+        ordersPage = page.currentPage,
+        ordersHasMore = page.orders.isNotEmpty() && page.currentPage < page.totalPages,
+        isLoadingOrders = false,
+        ordersErrorMessage = null,
+    )
+}
+
+internal fun SevenMaOverviewState.failOrderPage(orderType: Int, message: String): SevenMaOverviewState =
+    if (selectedOrderType != orderType) this
+    else copy(isLoadingOrders = false, ordersErrorMessage = message)
+
+internal fun SevenMaOverviewState.shouldShowOrdersPlaceholder(): Boolean =
+    isLoadingOrders && orders.isEmpty()

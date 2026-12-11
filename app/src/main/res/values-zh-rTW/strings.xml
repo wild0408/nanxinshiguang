@@ -653,6 +653,7 @@
     <string name="sevenma_order_tab_recharge">儲值</string>
     <string name="sevenma_orders_empty">暫無相關訂單紀錄</string>
     <string name="sevenma_orders_empty_subtitle">下拉頁面或切換分類即可重新整理最新紀錄</string>
+    <string name="sevenma_orders_load_more">載入更多訂單</string>
     <string name="sevenma_order_status_unpaid">待支付</string>
     <string name="sevenma_order_status_completed">已完成</string>
     <string name="sevenma_order_default_title">7MA 訂單</string>

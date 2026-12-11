@@ -221,6 +221,7 @@ fun SevenMaScreen(
                         onRequestFinish = { order -> finishConfirmOrder = order },
                         onRefreshRideStatus = viewModel::refreshCyclingOrder,
                         onSelectOrderType = viewModel::selectOrderType,
+                        onLoadMoreOrders = viewModel::loadMoreOrders,
                     )
                 }
             }
@@ -389,6 +390,7 @@ private fun SevenMaDashboardContent(
     onRequestFinish: (SevenMaCyclingOrder) -> Unit,
     onRefreshRideStatus: () -> Unit,
     onSelectOrderType: (Int) -> Unit,
+    onLoadMoreOrders: () -> Unit,
 ) {
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -507,30 +509,28 @@ private fun SevenMaDashboardContent(
                 }
             }
 
-            // 5. 历史订单（单卡分割线列表 + 骨架屏）
-            item(key = "sevenma_order_history") {
-                SevenMaOrderHistorySection(
-                    overviewState = overviewState,
-                    onSelectOrderType = onSelectOrderType,
-                    onUnpaidOrderClick = { record: SevenMaOrderRecord ->
-                        if (authority?.hasUnpaidOrder == true && activeOrder != null) {
-                            scope.launch { listState.animateScrollToItem(0) }
-                        } else {
-                            onPayAlipay(
-                                SevenMaCyclingOrder(
-                                    orderId = record.orderId,
-                                    orderSn = record.orderSn,
-                                    carNumber = record.carNumber,
-                                    orderAmount = record.orderAmount,
-                                    orderState = record.orderState,
-                                    createdAt = record.createdAt,
-                                    carStartTime = record.carStartTime,
-                                ),
-                            )
-                        }
-                    },
-                )
-            }
+            sevenMaOrderHistorySection(
+                overviewState = overviewState,
+                onSelectOrderType = onSelectOrderType,
+                onLoadMoreOrders = onLoadMoreOrders,
+                onUnpaidOrderClick = { record: SevenMaOrderRecord ->
+                    if (authority?.hasUnpaidOrder == true && activeOrder != null) {
+                        scope.launch { listState.animateScrollToItem(0) }
+                    } else {
+                        onPayAlipay(
+                            SevenMaCyclingOrder(
+                                orderId = record.orderId,
+                                orderSn = record.orderSn,
+                                carNumber = record.carNumber,
+                                orderAmount = record.orderAmount,
+                                orderState = record.orderState,
+                                createdAt = record.createdAt,
+                                carStartTime = record.carStartTime,
+                            ),
+                        )
+                    }
+                },
+            )
         }
     }
 }

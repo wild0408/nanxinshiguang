@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,10 +49,12 @@ import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
 import com.wild0408.nanxinshiguang.core.ui.components.NexioSkeletonListCard
+import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaOrderRecord
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaOverviewState
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaRidingCard
+import com.wild0408.nanxinshiguang.feature.sevenma.data.shouldShowOrdersPlaceholder
 
 private val ZeroRemainingCardRegex = Regex("""\b0\b|剩余\s*0\s*[次天]""")
 
@@ -270,47 +274,54 @@ private fun SevenMaExpiredPassRow(card: SevenMaRidingCard) {
     }
 }
 
-@Composable
-internal fun SevenMaOrderHistorySection(
+internal fun LazyListScope.sevenMaOrderHistorySection(
     overviewState: SevenMaOverviewState,
     onSelectOrderType: (Int) -> Unit,
+    onLoadMoreOrders: () -> Unit,
     onUnpaidOrderClick: (SevenMaOrderRecord) -> Unit,
 ) {
-    val activeType = if (overviewState.selectedOrderType in 1..3) overviewState.selectedOrderType else 1
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        SmallTitle(text = stringResource(R.string.sevenma_section_orders))
-        SevenMaOrderTypeFilterRow(
-            selectedType = activeType,
-            onSelect = onSelectOrderType,
-        )
-
-        when {
-            overviewState.isLoading && overviewState.orders.isEmpty() -> {
-                NexioSkeletonListCard(rows = 3)
+    val activeType = overviewState.selectedOrderType
+    item(key = "sevenma_order_history") {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SmallTitle(text = stringResource(R.string.sevenma_section_orders))
+            SevenMaOrderTypeFilterRow(selectedType = activeType, onSelect = onSelectOrderType)
+        }
+    }
+    when {
+        overviewState.shouldShowOrdersPlaceholder() -> item(key = "sevenma_orders_loading") {
+            NexioSkeletonListCard(rows = 3)
+        }
+        overviewState.orders.isNotEmpty() -> items(overviewState.orders) { record ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                SevenMaOrderHistoryRow(
+                    record = record,
+                    selectedTab = activeType,
+                    onUnpaidClick = { onUnpaidOrderClick(record) },
+                )
             }
+        }
+        overviewState.ordersErrorMessage == null -> item(key = "sevenma_orders_empty") {
+            SevenMaOrdersEmptyCard()
+        }
+    }
 
-            overviewState.orders.isEmpty() -> {
-                SevenMaOrdersEmptyCard()
-            }
-
-            else -> {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        overviewState.orders.forEachIndexed { index, record ->
-                            if (index > 0) {
-                                SevenMaListDivider()
-                            }
-                            SevenMaOrderHistoryRow(
-                                record = record,
-                                selectedTab = activeType,
-                                onUnpaidClick = { onUnpaidOrderClick(record) },
-                            )
-                        }
-                    }
-                }
+    val error = overviewState.ordersErrorMessage
+    if (!overviewState.verificationRequired && (overviewState.ordersHasMore || error != null)) {
+        item(key = "sevenma_order_pagination") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (error != null) NexioText(text = error)
+                NexioTextButton(
+                    text = stringResource(when {
+                        overviewState.isLoadingOrders -> R.string.status_loading
+                        error != null -> R.string.service_action_retry
+                        else -> R.string.sevenma_orders_load_more
+                    }),
+                    onClick = if (overviewState.ordersHasMore) onLoadMoreOrders else {
+                        { onSelectOrderType(activeType) }
+                    },
+                    enabled = !overviewState.isLoadingOrders,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }

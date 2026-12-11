@@ -235,8 +235,12 @@ internal object SevenMaResponseParser {
 
     fun parseOrderPage(data: JsonElement): SevenMaOrderPage {
         val obj = data as? JsonObject
+        val payload = obj?.get("data")?.takeUnless { it is JsonNull } ?: data
+        val payloadObject = payload as? JsonObject
         val pagination = (obj?.get("meta") as? JsonObject)?.get("pagination") as? JsonObject
             ?: obj?.get("pagination") as? JsonObject
+            ?: (payloadObject?.get("meta") as? JsonObject)?.get("pagination") as? JsonObject
+            ?: payloadObject?.get("pagination") as? JsonObject
         val currentPage = pagination?.int("current_page", "currentPage", "page")
             ?: obj?.int("current_page", "currentPage", "page")
             ?: 1
@@ -244,7 +248,7 @@ internal object SevenMaResponseParser {
             ?: obj?.int("total_pages", "totalPages", "pages")
             ?: 1
         return SevenMaOrderPage(
-            orders = parseOrders(data),
+            orders = parseOrders(payload),
             currentPage = currentPage.coerceAtLeast(1),
             totalPages = totalPages.coerceAtLeast(1),
         )

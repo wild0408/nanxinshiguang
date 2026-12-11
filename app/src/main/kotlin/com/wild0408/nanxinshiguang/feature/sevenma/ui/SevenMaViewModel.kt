@@ -66,9 +66,6 @@ class SevenMaViewModel(
     init {
         viewModelScope.launch {
             repository.ensureLoaded()
-            if (repository.authState.value is SevenMaAuthState.LoggedIn) {
-                repository.refreshOverview(force = false)
-            }
         }
     }
 
@@ -253,7 +250,6 @@ class SevenMaViewModel(
                         )
                     }
                     onSuccess()
-                    repository.refreshOverview(force = true)
                 }
 
                 is SevenMaResult.SessionKicked -> {
@@ -286,17 +282,11 @@ class SevenMaViewModel(
     }
 
     fun selectOrderType(type: Int) {
-        viewModelScope.launch {
-            when (val res = repository.selectOrderType(type)) {
-                is SevenMaResult.Success -> Unit
-                is SevenMaResult.SessionKicked -> {
-                    _uiState.update { it.copy(actionFeedbackMessage = res.message) }
-                }
-                is SevenMaResult.Error -> {
-                    _uiState.update { it.copy(actionFeedbackMessage = res.message) }
-                }
-            }
-        }
+        viewModelScope.launch { repository.selectOrderType(type) }
+    }
+
+    fun loadMoreOrders() {
+        viewModelScope.launch { repository.loadMoreOrders() }
     }
 
     fun startRealtime() = repository.startRealtime()

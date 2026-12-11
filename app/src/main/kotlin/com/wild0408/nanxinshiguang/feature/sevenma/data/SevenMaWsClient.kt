@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
@@ -40,6 +41,7 @@ import org.koin.core.annotation.Single
 import java.util.Base64
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.min
 
 private const val TAG = "SevenMaWsClient"
@@ -230,7 +232,7 @@ class SevenMaWsClient() {
     private val commandMutex = Mutex()
     @Volatile private var session: DefaultClientWebSocketSession? = null
     private var readerJob: Job? = null
-    private var heartbeatJob: Job? = null
+    private val heartbeatJob = AtomicReference<Job?>(null)
     private var reconnectJob: Job? = null
     @Volatile private var connectedKey: SevenMaSharedKey? = null
     @Volatile private var desiredSharedKey: SevenMaSharedKey? = null
@@ -269,8 +271,7 @@ class SevenMaWsClient() {
         authReply?.complete(SevenMaResult.Error("连接已关闭"))
         readerJob?.cancel()
         readerJob = null
-        heartbeatJob?.cancel()
-        heartbeatJob = null
+        heartbeatJob.getAndSet(null)?.cancel()
         session?.cancel()
         session = null
     }
@@ -366,7 +367,7 @@ class SevenMaWsClient() {
         authReply = authenticated
         val lastInboundAt = AtomicLong(System.currentTimeMillis())
         var authenticatedSuccessfully = false
-        heartbeatJob = connectionScope.launch {
+        val connectionHeartbeat = connectionScope.launch(start = CoroutineStart.LAZY) {
             try {
                 while (isActive && connectionEpoch.accepts(epoch) && session === socket) {
                     delay(HEARTBEAT_CHECK_INTERVAL_MS)
@@ -386,6 +387,8 @@ class SevenMaWsClient() {
                 // The reader reports the disconnect and schedules recovery.
             }
         }
+        heartbeatJob.set(connectionHeartbeat)
+        connectionHeartbeat.start()
         readerJob = connectionScope.launch {
             try {
                 for (incoming in socket.incoming) {
@@ -456,7 +459,7 @@ class SevenMaWsClient() {
             } catch (_: Exception) {
                 // Do not log connection URLs or authentication payloads.
             } finally {
-                heartbeatJob?.cancel()
+                cancelHeartbeatIfOwned(heartbeatJob, connectionHeartbeat)
                 if (session === socket) {
                     connectedKey = null
                     authenticated.complete(SevenMaResult.Error("实时连接已断开"))
@@ -638,6 +641,14 @@ class SevenMaWsClient() {
     }
 
     companion object {
+        internal fun cancelHeartbeatIfOwned(
+            activeHeartbeat: AtomicReference<Job?>,
+            connectionHeartbeat: Job,
+        ) {
+            connectionHeartbeat.cancel()
+            activeHeartbeat.compareAndSet(connectionHeartbeat, null)
+        }
+
         internal fun matchesCommand(action: Int, fn: String, type: String, expectedAction: Int, expectedFn: String): Boolean {
             if (type == "lock_state") return false
             if (fn.isNotBlank()) return fn == expectedFn
