@@ -18,6 +18,7 @@ class PortalQrHelperTest {
         assertNull(PortalQrHelper.extractNuistQrUuid("https://evil.example.com/authserver/qrCode/qrCodeLogin.do?uuid=QR-123"))
         assertNull(PortalQrHelper.extractNuistQrUuid("https://authserver.nuist.edu.cn/authserver/login"))
         assertNull(PortalQrHelper.extractNuistQrUuid("not-a-url"))
+        assertNull(PortalQrHelper.extractNuistQrUuid("https://authserver.nuist.edu.cn/authserver/qrCode/qrCodeLogin.do?uuid=QR-123%26evil%3D1"))
     }
 
     @Test
@@ -40,5 +41,32 @@ class PortalQrHelperTest {
         assertEquals("POST", spec.method)
         assertEquals("QR-abc", spec.fields["uuid"])
         assertEquals("LT-123", spec.fields["lt"])
+    }
+
+    @Test
+    fun parsesConfirmScriptWithContextPath() {
+        val html = """
+            <script>
+            var contextPath = "/authserver";
+            function confirmLogin() {
+                $.ajax({
+                    type: "GET",
+                    url: contextPath+"/qrCode/qrCodeConfirm.do",
+                    dataType: "json",
+                    data: {"uuid": "", "gid": ""},
+                });
+            }
+            </script>
+        """.trimIndent()
+        val spec = PortalQrHelper.parseQrConfirmSpec(
+            landedUrl = "https://authserver.nuist.edu.cn/authserver/qrCode/qrCodeLogin.do?uuid=QR-abc",
+            html = html,
+            uuid = "QR-abc",
+        )
+        assertNotNull(spec)
+        assertEquals("https://authserver.nuist.edu.cn/authserver/qrCode/qrCodeConfirm.do", spec.actionUrl)
+        assertEquals("GET", spec.method)
+        assertEquals("", spec.fields["uuid"])
+        assertEquals("", spec.fields["gid"])
     }
 }

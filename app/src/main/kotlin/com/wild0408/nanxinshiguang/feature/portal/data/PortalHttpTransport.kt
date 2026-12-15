@@ -159,6 +159,17 @@ internal class PortalHttpTransport {
         runCatching {
             val cm = CookieManager.getInstance()
             cm.setAcceptCookie(true)
+            // 清除旧路径下同名会话 Cookie，避免 WebView 同时携带多个 CASTGC/JSESSIONID 导致 CAS 登录循环。
+            mapOf(
+                "CASTGC" to listOf("/", "/authserver"),
+                "JSESSIONID" to listOf("/", "/authserver", "/personalInfo"),
+                "MOD_AUTH_CAS" to listOf("/", "/authserver"),
+                "route" to listOf("/", "/authserver", "/personalInfo"),
+            ).forEach { (name, paths) ->
+                paths.forEach { path ->
+                    cm.setCookie(PORTAL_ORIGIN, "$name=; Max-Age=0; Path=$path")
+                }
+            }
             cookies.forEach { (k, v) ->
                 val path = if (k.equals("CASTGC", ignoreCase = true)) "/authserver" else "/"
                 cm.setCookie(PORTAL_ORIGIN, "$k=$v; Path=$path")

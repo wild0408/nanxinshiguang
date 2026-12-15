@@ -1,13 +1,9 @@
 package com.wild0408.nanxinshiguang.feature.portal.ui
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import com.wild0408.nanxinshiguang.core.common.AppLog
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
@@ -126,44 +122,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 private val QrSuccessGreen = Color(0xFF2E9E5B)
 
-private const val CLICK_QR_CONFIRM_JS = """
-(function() {
-  var selectors = 'button, a, input[type="button"], input[type="submit"], .btn, [onclick], div, span';
-  var nodes = document.querySelectorAll(selectors);
-  var target = null;
-  for (var i = 0; i < nodes.length; i++) {
-    var el = nodes[i];
-    if (el.children && el.children.length > 0 && (el.tagName === 'DIV' || el.tagName === 'SPAN')) continue;
-    var text = (el.textContent || el.value || '').replace(/\s+/g, '');
-    if (text === '确认登录' || text === '确认授权' || text === '允许登录') {
-      target = el;
-      break;
-    }
-  }
-  if (!target) {
-    for (var j = 0; j < nodes.length; j++) {
-      var el2 = nodes[j];
-      var text2 = (el2.textContent || el2.value || '').replace(/\s+/g, '');
-      if (text2.indexOf('确认登录') !== -1 && (el2.tagName === 'BUTTON' || el2.tagName === 'A' || el2.tagName === 'INPUT')) {
-        target = el2;
-        break;
-      }
-    }
-  }
-  if (!target) return 'not_found:' + document.body.innerText.slice(0, 60);
-  try { target.click(); } catch (e) {}
-  try { target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); } catch (e) {}
-  return 'clicked:' + target.tagName;
-})();
-"""
-
 /**
  * 统一门户电脑端扫码登录底部弹窗（直接从统一门户页右上角按钮拉起）：
  * - 摄像头铺满弹窗，底部悬浮「手电筒」与「相册选图」两枚胶囊按钮；
  * - 扫码成功后整个相机画面淡出，展示当前账号登录信息与「确认登录 / 取消」；
  * - 点击确认后触发动态绘制的绿色「√」动画并自动收起弹窗。
  */
-@SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun PortalQrScanBottomSheet(
     show: Boolean,
@@ -187,9 +151,6 @@ fun PortalQrScanBottomSheet(
     }
     var torchEnabled by remember { mutableStateOf(false) }
     var boundCamera by remember { mutableStateOf<Camera?>(null) }
-    var hiddenWebView by remember { mutableStateOf<WebView?>(null) }
-    var hiddenWebReady by remember { mutableStateOf(false) }
-    var hiddenWebConfirmed by remember { mutableStateOf(false) }
     val scanLock = remember { AtomicBoolean(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -202,8 +163,6 @@ fun PortalQrScanBottomSheet(
         if (show) {
             scanLock.set(false)
             torchEnabled = false
-            hiddenWebReady = false
-            hiddenWebConfirmed = false
             viewModel.resetToScan()
             val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
                 PackageManager.PERMISSION_GRANTED
@@ -214,7 +173,6 @@ fun PortalQrScanBottomSheet(
         } else {
             torchEnabled = false
             boundCamera?.cameraControl?.enableTorch(false)
-            hiddenWebView?.stopLoading()
             viewModel.cancelPending()
         }
     }
@@ -228,8 +186,6 @@ fun PortalQrScanBottomSheet(
         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
         torchEnabled = false
         boundCamera?.cameraControl?.enableTorch(false)
-        hiddenWebReady = false
-        hiddenWebConfirmed = false
         viewModel.authorizeQr(rawText)
     }
 
@@ -256,8 +212,6 @@ fun PortalQrScanBottomSheet(
 
     fun resetToScan() {
         scanLock.set(false)
-        hiddenWebReady = false
-        hiddenWebConfirmed = false
         viewModel.resetToScan()
     }
 
@@ -312,39 +266,6 @@ fun PortalQrScanBottomSheet(
                 .fillMaxWidth()
                 .then(if (expanded) Modifier.fillMaxHeight() else Modifier.height(500.dp)),
         ) {
-            // 后台带真实尺寸的静默 WebView（被上层不透明原生界面完全遮盖，不露出白屏）
-            val jsConfirmStage = (stage as? QrSheetStage.ReadyToConfirm)?.takeIf { it.confirmSpec == null }
-            if (jsConfirmStage != null) {
-                AndroidView(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .alpha(0f),
-                    factory = { ctx ->
-                        WebView(ctx).apply {
-                            settings.javaScriptEnabled = true
-                            settings.domStorageEnabled = true
-                            android.webkit.CookieManager.getInstance().setAcceptCookie(true)
-                            webViewClient = object : WebViewClient() {
-                                override fun onPageFinished(view: WebView?, url: String?) {
-                                    AppLog.d("PortalQr", "hiddenWeb finished url=${url?.substringBefore('?')}")
-                                    when {
-                                        url?.contains("/qrCode/success", ignoreCase = true) == true -> {
-                                            hiddenWebConfirmed = true
-                                        }
-                                        url?.contains("qrCodeLogin", ignoreCase = true) == true -> {
-                                            hiddenWebReady = true
-                                        }
-                                    }
-                                }
-                            }
-                            hiddenWebView = this
-                            loadUrl(jsConfirmStage.landedUrl)
-                        }
-                    },
-                    update = { hiddenWebView = it },
-                )
-            }
-
             AnimatedContent(
                 targetState = stage,
                 transitionSpec = {
@@ -507,8 +428,8 @@ fun PortalQrScanBottomSheet(
                     }
 
                     is QrSheetStage.ReadyToConfirm -> {
-                        val spec = current.confirmSpec
-                        val canConfirm = !current.submitting && (spec != null || hiddenWebReady)
+                        val spec = current.confirmSpec ?: PortalQrHelper.buildQrConfirmSpec()
+                        val canConfirm = !current.submitting
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -570,31 +491,16 @@ fun PortalQrScanBottomSheet(
                                 NexioTextButton(
                                     text = when {
                                         current.submitting -> "正在确认登录…"
-                                        !canConfirm -> "准备确认中…"
                                         else -> "确认登录"
                                     },
                                     onClick = {
-                                        if (spec != null) {
-                                            viewModel.confirmQrNative(
-                                                current = current,
-                                                spec = spec,
-                                                onConfirmed = {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                                },
-                                            )
-                                        } else {
-                                            hiddenWebConfirmed = false
-                                            hiddenWebView?.evaluateJavascript(CLICK_QR_CONFIRM_JS) { result ->
-                                                AppLog.d("PortalQr", "confirmJs=$result")
-                                            }
-                                            viewModel.confirmQrViaWebPoll(
-                                                current = current,
-                                                isWebConfirmed = { hiddenWebConfirmed },
-                                                onConfirmed = {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                                },
-                                            )
-                                        }
+                                        viewModel.confirmQrNative(
+                                            current = current,
+                                            spec = spec,
+                                            onConfirmed = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                            },
+                                        )
                                     },
                                     enabled = canConfirm,
                                     primary = true,

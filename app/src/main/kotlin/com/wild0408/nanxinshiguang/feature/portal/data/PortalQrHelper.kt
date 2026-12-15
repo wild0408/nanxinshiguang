@@ -12,6 +12,7 @@ data class PortalQrConfirmSpec(
 
 object PortalQrHelper {
     private const val ALLOWED_HOST = "authserver.nuist.edu.cn"
+    private const val QR_CONFIRM_PATH = "/authserver/qrCode/qrCodeConfirm.do"
 
     /**
      * 校验扫码内容是否为南信大统一身份认证电脑端登录二维码，并提取 uuid。
@@ -32,7 +33,9 @@ object PortalQrHelper {
                 val value = runCatching {
                     URLDecoder.decode(parts[1], StandardCharsets.UTF_8.name())
                 }.getOrDefault(parts[1]).trim()
-                if (value.isNotBlank()) return value
+                if (value.isNotBlank() && value.none { it == '&' || it == '?' || it == '#' || it.isWhitespace() }) {
+                    return value
+                }
             }
         }
         return null
@@ -53,6 +56,51 @@ object PortalQrHelper {
             conn.disconnect()
         }
     }.getOrNull()
+
+    fun buildQrConfirmSpec(): PortalQrConfirmSpec = PortalQrConfirmSpec(
+        actionUrl = "https://$ALLOWED_HOST$QR_CONFIRM_PATH",
+        method = "GET",
+        fields = linkedMapOf("uuid" to "", "gid" to ""),
+    )
+
+    /**
+     * 解析确认页内的确认入口（兼容表单与页面内联脚本 `confirmLogin()`）。
+     */
+    fun parseQrConfirmSpec(landedUrl: String, html: String, uuid: String): PortalQrConfirmSpec? {
+        parseQrConfirmForm(landedUrl, html, uuid)?.let { return it }
+        val contextPath = Regex("""contextPath\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+            .find(html)?.groupValues?.getOrNull(1).orEmpty().trim()
+        val rawPath = Regex("""url\s*:\s*contextPath\s*\+\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+            .find(html)?.groupValues?.getOrNull(1)
+            ?: Regex("""url\s*:\s*["']([^"']*qrCodeConfirm\.do[^"']*)["']""", RegexOption.IGNORE_CASE)
+                .find(html)?.groupValues?.getOrNull(1)
+            ?: return null
+        val pathWithContext = when {
+            rawPath.startsWith("https://", ignoreCase = true) -> rawPath
+            rawPath.startsWith("http://", ignoreCase = true) -> return null
+            contextPath.isNotBlank() && !rawPath.startsWith(contextPath, ignoreCase = true) ->
+                "${contextPath.trimEnd('/')}/${rawPath.trimStart('/')}"
+            else -> rawPath
+        }
+        val actionUrl = runCatching { URI("https://$ALLOWED_HOST").resolve(pathWithContext).toString() }
+            .getOrNull()
+            ?: return null
+        if (!actionUrl.startsWith("https://$ALLOWED_HOST/", ignoreCase = true)) return null
+        val dataBody = Regex("""data\s*:\s*\{([^}]*)\}""", RegexOption.IGNORE_CASE)
+            .find(html)?.groupValues?.getOrNull(1).orEmpty()
+        val fields = linkedMapOf<String, String>()
+        Regex("""["']?(uuid|gid)["']?\s*:\s*["']([^"']*)["']""", RegexOption.IGNORE_CASE)
+            .findAll(dataBody).forEach { match ->
+                fields[match.groupValues[1]] = match.groupValues[2]
+            }
+        if ("uuid" !in fields) fields["uuid"] = ""
+        if ("gid" !in fields) fields["gid"] = ""
+        return PortalQrConfirmSpec(
+            actionUrl = actionUrl,
+            method = "GET",
+            fields = fields,
+        )
+    }
 
     /**
      * 从 qrCodeLogin.do 返回的确认页 HTML 中解析确认登录表单（若存在）。

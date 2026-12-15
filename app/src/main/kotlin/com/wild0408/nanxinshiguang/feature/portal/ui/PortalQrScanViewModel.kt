@@ -5,19 +5,15 @@ import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalUserProfile
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalQrConfirmResult
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalQrConfirmSpec
-import com.wild0408.nanxinshiguang.feature.portal.data.PortalQrHelper
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalQrScanResult
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalSession
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalCredentialRepository
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.koin.core.annotation.KoinViewModel
 
 sealed interface QrSheetStage {
@@ -95,38 +91,6 @@ class PortalQrScanViewModel(
                 is PortalQrConfirmResult.Error -> {
                     _stage.value = QrSheetStage.Error(res.message)
                 }
-            }
-        }
-    }
-
-    fun confirmQrViaWebPoll(
-        current: QrSheetStage.ReadyToConfirm,
-        isWebConfirmed: () -> Boolean,
-        onConfirmed: () -> Unit,
-    ) {
-        activeJob?.cancel()
-        _stage.value = current.copy(submitting = true)
-        activeJob = viewModelScope.launch {
-            var confirmed = false
-            for (attempt in 0 until 15) {
-                delay(150)
-                if (isWebConfirmed()) {
-                    confirmed = true
-                    break
-                }
-                val st = withContext(Dispatchers.IO) {
-                    PortalQrHelper.fetchQrStatusSync(current.uuid)
-                }
-                if (st == "1") {
-                    confirmed = true
-                    break
-                }
-            }
-            if (confirmed) {
-                onConfirmed()
-                _stage.value = QrSheetStage.Confirmed("电脑端已确认登录")
-            } else {
-                _stage.value = QrSheetStage.Error("未检测到电脑端确认结果，请刷新电脑端二维码后重试")
             }
         }
     }

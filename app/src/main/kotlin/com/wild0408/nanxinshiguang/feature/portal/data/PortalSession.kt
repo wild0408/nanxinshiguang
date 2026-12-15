@@ -33,6 +33,8 @@ import kotlinx.serialization.json.putJsonObject
 private const val ASSERTION_PATH = "/authserver/startAssertion"
 private const val CASTGC_COOKIE_NAME = "CASTGC"
 private const val CAS_RATE_LIMIT_COOLDOWN_MS = 15 * 60 * 1000L
+private const val PORTAL_QR_USER_AGENT =
+    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
 private val CAS_RATE_LIMIT_KEYWORDS = listOf(
     "登录频繁",
@@ -207,12 +209,48 @@ internal class AndroidPortalSession(
 
         when (val loginRes = login(PortalService.AUTH_SERVER, force = true)) {
             is PortalLoginResult.Success -> {
-                transport.syncCookiesToWebView()
+                // authserver 的 qrCodeLogin.do 对桌面 Firefox UA 会直接返回 500，
+                // 必须使用移动端 WebView UA 才能拿到确认页。
+                val landed = transport.follow(
+                    PortalHttpRequest(
+                        method = "GET",
+                        url = serviceUrl,
+                        accept = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                        upgradeInsecureRequests = true,
+                        extraHeaders = mapOf("User-Agent" to PORTAL_QR_USER_AGENT),
+                    ),
+                )
+                AppLog.d(
+                    PORTAL_LOG_TAG,
+                    "qr login landed path=${landed.url.substringBefore('?')} status=${landed.status} hasConfirm=${landed.body.contains("qrCodeConfirm", ignoreCase = true)}",
+                )
+                if (landed.status >= 400) {
+                    val visible = Regex("<(script|style)[^>]*>[\\s\\S]*?</\\1>", RegexOption.IGNORE_CASE)
+                        .replace(landed.body, " ")
+                        .replace(Regex("<[^>]+>"), " ")
+                        .replace(Regex("\\s+"), " ")
+                        .replace(Regex("[A-Za-z0-9_%+.-]{24,}"), "<token>")
+                        .trim()
+                    AppLog.w(
+                        PORTAL_LOG_TAG,
+                        "qr login error page visible=${visible.take(200)}",
+                    )
+                    return@withContext PortalQrScanResult.Error("扫码确认页加载失败（HTTP ${landed.status}）")
+                }
+                if (landed.url.contains(PORTAL_LOGIN_PATH, ignoreCase = true)) {
+                    return@withContext PortalQrScanResult.NotLoggedIn("统一身份认证会话未建立，请刷新电脑端二维码后重试")
+                }
+                val confirmSpec = PortalQrHelper.parseQrConfirmSpec(landed.url, landed.body, uuid)
+                    ?: PortalQrHelper.buildQrConfirmSpec()
+                AppLog.d(
+                    PORTAL_LOG_TAG,
+                    "qr confirm spec action=${confirmSpec.actionUrl.substringBefore('?')} method=${confirmSpec.method} fields=${confirmSpec.fields.entries.joinToString(",") { "${it.key}:${it.value.length}" }}",
+                )
                 PortalQrScanResult.ReadyToConfirm(
                     uuid = uuid,
-                    landedUrl = serviceUrl,
-                    landedHtml = "",
-                    confirmSpec = null,
+                    landedUrl = landed.url,
+                    landedHtml = landed.body,
+                    confirmSpec = confirmSpec,
                 )
             }
             is PortalLoginResult.CredentialInvalid -> PortalQrScanResult.NotLoggedIn(loginRes.message)
@@ -225,15 +263,45 @@ internal class AndroidPortalSession(
     override suspend fun confirmPortalQr(spec: PortalQrConfirmSpec, referer: String): PortalQrConfirmResult =
         withContext(Dispatchers.IO) {
             try {
-                val resp = if (spec.method.equals("GET", ignoreCase = true)) {
-                    transport.follow(PortalHttpRequest.get(spec.actionUrl, referer = referer))
-                } else {
-                    transport.follow(PortalHttpRequest.postForm(spec.actionUrl, spec.fields, referer = referer))
+                val actionUri = runCatching { URI(spec.actionUrl) }.getOrNull()
+                if (actionUri?.scheme?.equals("https", ignoreCase = true) != true ||
+                    actionUri.host?.lowercase() != "authserver.nuist.edu.cn"
+                ) {
+                    return@withContext PortalQrConfirmResult.Error("确认地址非法")
                 }
-                if (resp.status in 200..399 && !resp.url.contains(PORTAL_LOGIN_PATH, ignoreCase = true)) {
-                    PortalQrConfirmResult.Success("已确认电脑端登录")
+                val isGet = spec.method.equals("GET", ignoreCase = true)
+                val request = if (isGet) {
+                    val query = spec.fields.entries.joinToString("&") { (k, v) ->
+                        "${URLEncoder.encode(k, StandardCharsets.UTF_8.name())}=${URLEncoder.encode(v, StandardCharsets.UTF_8.name())}"
+                    }
+                    val targetUrl = if (query.isEmpty()) {
+                        spec.actionUrl
+                    } else {
+                        val sep = if (spec.actionUrl.contains('?')) "&" else "?"
+                        "${spec.actionUrl}$sep$query"
+                    }
+                    PortalHttpRequest(
+                        method = "GET",
+                        url = targetUrl,
+                        referer = referer,
+                        accept = "application/json, text/javascript, */*; q=0.01",
+                        requestedWith = true,
+                        extraHeaders = mapOf("User-Agent" to PORTAL_QR_USER_AGENT),
+                    )
                 } else {
-                    PortalQrConfirmResult.Error("确认登录失败（HTTP ${resp.status}）")
+                    PortalHttpRequest.postForm(spec.actionUrl, spec.fields, referer = referer).copy(
+                        extraHeaders = mapOf("User-Agent" to PORTAL_QR_USER_AGENT),
+                    )
+                }
+                val resp = transport.follow(request)
+                val res = parsePortalJsonObject(resp.body)?.get("res")?.jsonPrimitive?.contentOrNull
+                if (resp.status in 200..299 && res == "1") {
+                    PortalQrConfirmResult.Success("已确认电脑端登录")
+                } else if (resp.url.contains(PORTAL_LOGIN_PATH, ignoreCase = true)) {
+                    PortalQrConfirmResult.Error("电脑端登录会话已失效，请刷新二维码后重试")
+                } else {
+                    AppLog.d(PORTAL_LOG_TAG, "qr confirm status=${resp.status} res=${res ?: "-"}")
+                    PortalQrConfirmResult.Error("确认登录失败（${res?.let { "res=$it" } ?: "HTTP ${resp.status}"}）")
                 }
             } catch (e: IOException) {
                 PortalQrConfirmResult.Error("网络连接异常，请重试")
