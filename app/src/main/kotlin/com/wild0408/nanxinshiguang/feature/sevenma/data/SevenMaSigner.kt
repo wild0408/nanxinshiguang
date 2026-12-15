@@ -104,13 +104,30 @@ object SevenMaSigner {
     }
 
     /**
-     * WGS-84（Android GPS 标准坐标）转 GCJ-02（火星坐标系），用于调用 7MA 周边车辆与开关锁接口。
+     * WGS-84（Android GPS 标准坐标）转 GCJ-02（火星坐标系），用于调用 7MA 开关锁及展示距离。
      * 中国大陆范围外保持原坐标不变。
      */
     fun wgs84ToGcj02(lng: Double, lat: Double): Pair<Double, Double> {
         if (outOfChina(lng, lat)) {
             return lng to lat
         }
+        val (dLng, dLat) = gcjDelta(lng, lat)
+        return (lng + dLng) to (lat + dLat)
+    }
+
+    /**
+     * GCJ-02（火星坐标系）转 WGS-84，用于调用 `/api/fence/nearbyCars` 等电子围栏接口。
+     * 公式与 7MA 小程序 `gcj02ToWgs84` 一致；中国大陆范围外保持原坐标不变。
+     */
+    fun gcj02ToWgs84(lng: Double, lat: Double): Pair<Double, Double> {
+        if (outOfChina(lng, lat)) {
+            return lng to lat
+        }
+        val (dLng, dLat) = gcjDelta(lng, lat)
+        return (lng - dLng) to (lat - dLat)
+    }
+
+    private fun gcjDelta(lng: Double, lat: Double): Pair<Double, Double> {
         val a = 6378245.0
         val ee = 0.00669342162296594323
         var dLat = transformLat(lng - 105.0, lat - 35.0)
@@ -121,7 +138,7 @@ object SevenMaSigner {
         val sqrtMagic = sqrt(magic)
         dLat = (dLat * 180.0) / ((a * (1.0 - ee)) / (magic * sqrtMagic) * PI)
         dLng = (dLng * 180.0) / (a / sqrtMagic * cos(radLat) * PI)
-        return (lng + dLng) to (lat + dLat)
+        return dLng to dLat
     }
 
     fun maskPhone(phone: String): String {

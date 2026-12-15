@@ -191,6 +191,8 @@ data class SevenMaSurroundingCar(
     val longitude: Double = 0.0,
     val latitude: Double = 0.0,
     val carmodelId: Int = 0,
+    val electricity: String = "",
+    val mileage: String = "",
 )
 
 @Serializable

@@ -7,9 +7,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
@@ -31,10 +34,13 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Refresh
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overscroll.overScrollVertical
+import com.haooz.nexioui.text.NexioText
+import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
@@ -104,7 +110,10 @@ fun SevenMaScreen(
     LaunchedEffect(uiState.pendingAlipayOrderInfo) {
         val orderInfo = uiState.pendingAlipayOrderInfo ?: return@LaunchedEffect
         viewModel.consumeAlipayOrderInfo()
-        launchAlipayOrder(context, orderInfo)
+        val outcome = launchAlipayOrder(context, orderInfo)
+        if (outcome.shouldRefreshOverview) {
+            viewModel.refreshOverview(force = true)
+        }
     }
 
     LaunchedEffect(uiState.actionFeedbackMessage) {
@@ -121,6 +130,20 @@ fun SevenMaScreen(
                 delay(30_000L)
                 viewModel.refreshCyclingOrder()
             }
+        }
+    }
+
+    // 状态需要同步时在后台静默刷新，不弹出顶部提示条打断页面布局
+    LaunchedEffect(isLoggedIn, overviewState.authorityStale, overviewState.verificationRequired, screenResumed) {
+        if (
+            isLoggedIn &&
+            overviewState.authorityStale &&
+            !overviewState.verificationRequired &&
+            !overviewState.isLoading &&
+            !uiState.isActionLoading &&
+            screenResumed
+        ) {
+            viewModel.refreshCyclingOrder()
         }
     }
 
@@ -208,11 +231,17 @@ fun SevenMaScreen(
                             }
                         },
                         onPayBalance = viewModel::payWithBalance,
-                        onPayAlipay = viewModel::payWithAlipay,
-                        onTempLock = { isCurrentlyTempLocked ->
+                        onPayAlipay = { order, orderType -> viewModel.payWithAlipay(order, orderType) },
+                        onTempLock = {
                             scope.launch {
                                 val (lng, lat) = resolveFreshGcj02Location(context)
-                                viewModel.tempLockRide(isCurrentlyTempLocked, lng, lat)
+                                viewModel.tempLockRide(lng, lat)
+                            }
+                        },
+                        onUnlockCar = {
+                            scope.launch {
+                                val (lng, lat) = resolveFreshGcj02Location(context)
+                                viewModel.unlockRide(lng, lat)
                             }
                         },
                         onToggleHelmet = viewModel::toggleHelmet,
@@ -382,8 +411,9 @@ private fun SevenMaDashboardContent(
     onOpenCarInput: () -> Unit,
     onOpenNearby: () -> Unit,
     onPayBalance: (SevenMaCyclingOrder) -> Unit,
-    onPayAlipay: (SevenMaCyclingOrder) -> Unit,
-    onTempLock: (Boolean) -> Unit,
+    onPayAlipay: (SevenMaCyclingOrder, Int) -> Unit,
+    onTempLock: () -> Unit,
+    onUnlockCar: () -> Unit,
     onToggleHelmet: (String, Boolean) -> Unit,
     onRingCar: (String) -> Unit,
     onRequestReturn: (SevenMaCyclingOrder) -> Unit,
@@ -446,18 +476,37 @@ private fun SevenMaDashboardContent(
         ) {
             val authority = overviewState.authority
             val activeOrder = authority?.order
-            if (overviewState.verificationRequired || overviewState.authorityStale) {
+            if (overviewState.verificationRequired) {
                 item(key = "sevenma_state_guard") {
-                    androidx.compose.foundation.layout.Column {
-                        com.haooz.nexioui.text.NexioText(
-                            text = stringResource(if (overviewState.verificationRequired)
-                                R.string.sevenma_verification_required else R.string.sevenma_state_stale),
-                        )
-                        if (overviewState.verificationRequired) {
-                            NexioTextButton(text = stringResource(R.string.sevenma_verification_open), onClick = onVerify)
-                            NexioTextButton(text = stringResource(R.string.sevenma_verification_refresh), onClick = onVerificationRefresh)
-                        } else {
-                            NexioTextButton(text = stringResource(R.string.sevenma_action_refresh_status), onClick = onRefreshRideStatus)
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            NexioText(
+                                text = stringResource(R.string.sevenma_verification_required),
+                                style = NexioTheme.textStyles.body2,
+                                color = NexioTheme.colorScheme.onSurface,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                NexioTextButton(
+                                    text = stringResource(R.string.sevenma_verification_open),
+                                    onClick = onVerify,
+                                    primary = true,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                NexioTextButton(
+                                    text = stringResource(R.string.sevenma_verification_refresh),
+                                    onClick = onVerificationRefresh,
+                                    primary = false,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
                         }
                     }
                 }
@@ -470,7 +519,7 @@ private fun SevenMaDashboardContent(
                         order = activeOrder,
                         isPaying = uiState.isPaying,
                         onPayBalance = { onPayBalance(activeOrder) },
-                        onPayAlipay = { onPayAlipay(activeOrder) },
+                        onPayAlipay = { onPayAlipay(activeOrder, 1) },
                     )
                 }
             }
@@ -481,7 +530,8 @@ private fun SevenMaDashboardContent(
                     SevenMaActiveRidingHeroCard(
                         order = activeOrder,
                         isActionLoading = uiState.isActionLoading,
-                        onTempLock = { onTempLock(activeOrder.temporaryLock == 1) },
+                        onTempLock = onTempLock,
+                        onUnlockCar = onUnlockCar,
                         onToggleHelmet = { onToggleHelmet(activeOrder.carNumber, activeOrder.helmetStatus != 1) },
                         onRingCar = { onRingCar(activeOrder.carNumber) },
                         onRequestReturn = { onRequestReturn(activeOrder) },
@@ -517,6 +567,8 @@ private fun SevenMaDashboardContent(
                     if (authority?.hasUnpaidOrder == true && activeOrder != null) {
                         scope.launch { listState.animateScrollToItem(0) }
                     } else {
+                        val targetOrderType = record.orderType.takeIf { it in 1..3 }
+                            ?: overviewState.selectedOrderType
                         onPayAlipay(
                             SevenMaCyclingOrder(
                                 orderId = record.orderId,
@@ -527,6 +579,7 @@ private fun SevenMaDashboardContent(
                                 createdAt = record.createdAt,
                                 carStartTime = record.carStartTime,
                             ),
+                            targetOrderType,
                         )
                     }
                 },

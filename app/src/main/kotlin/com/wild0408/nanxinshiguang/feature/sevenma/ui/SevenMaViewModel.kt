@@ -549,16 +549,28 @@ class SevenMaViewModel(
     }
 
     fun tempLockRide(
-        isCurrentlyTempLocked: Boolean,
         gcjLng: Double = NUIST_CENTER_GCJ_LNG,
         gcjLat: Double = NUIST_CENTER_GCJ_LAT,
     ) {
         runRideAction(
-            defaultSuccess = if (isCurrentlyTempLocked) "开锁成功" else "临时锁车成功",
+            defaultSuccess = "临时锁车成功",
             refreshOverview = true,
             refreshCycling = true,
         ) {
-            repository.tempLock(gcjLng, gcjLat, isCurrentlyTempLocked)
+            repository.tempLockCar(gcjLng, gcjLat)
+        }
+    }
+
+    fun unlockRide(
+        gcjLng: Double = NUIST_CENTER_GCJ_LNG,
+        gcjLat: Double = NUIST_CENTER_GCJ_LAT,
+    ) {
+        runRideAction(
+            defaultSuccess = "开锁成功",
+            refreshOverview = true,
+            refreshCycling = true,
+        ) {
+            repository.resumeFromTempLock(gcjLng, gcjLat)
         }
     }
 
@@ -585,14 +597,25 @@ class SevenMaViewModel(
         action: suspend () -> SevenMaResult<String>,
     ) {
         if (_uiState.value.isActionLoading) return
-        if (requiresActiveRide && !overviewState.value.canControlRide) {
-            _uiState.update { it.copy(actionFeedbackMessage = "订单状态尚未确认，请先验证或刷新状态") }
+        if (requiresActiveRide && overviewState.value.verificationRequired) {
+            _uiState.update { it.copy(actionFeedbackMessage = "请先完成人工验证后再操作车辆") }
             return
         }
-        if (requiresActiveRide) repository.invalidateAuthority()
         _uiState.update { it.copy(isActionLoading = true) }
         viewModelScope.launch {
             try {
+                if (requiresActiveRide && !overviewState.value.canControlRide) {
+                    val synced = repository.refreshCyclingOrder()
+                    if (synced !is SevenMaResult.Success || !overviewState.value.canControlRide) {
+                        val msg = when (synced) {
+                            is SevenMaResult.Error -> synced.message
+                            is SevenMaResult.SessionKicked -> synced.message
+                            is SevenMaResult.Success -> "当前行程不在骑行中，已刷新最新状态"
+                        }
+                        _uiState.update { it.copy(actionFeedbackMessage = msg) }
+                        return@launch
+                    }
+                }
                 when (val res = action()) {
                     is SevenMaResult.Success -> {
                         _uiState.update {
@@ -602,11 +625,6 @@ class SevenMaViewModel(
                             repository.refreshOverview(force = true)
                         } else {
                             repository.refreshCyclingOrder()
-                        }
-                        if (overviewState.value.authorityStale) {
-                            _uiState.update {
-                                it.copy(actionFeedbackMessage = "指令已处理，但订单状态刷新失败；请先验证或刷新状态")
-                            }
                         }
                     }
                     is SevenMaResult.SessionKicked -> {
@@ -657,15 +675,16 @@ class SevenMaViewModel(
         }
     }
 
-    fun payWithAlipay(order: SevenMaCyclingOrder) {
+    fun payWithAlipay(order: SevenMaCyclingOrder, orderType: Int = 1) {
         if (_uiState.value.isPaying) return
+        val effectiveOrderType = orderType.takeIf { it in 1..3 } ?: 1
         viewModelScope.launch {
             _uiState.update { it.copy(isPaying = true) }
             when (
                 val res = repository.payOrder(
                     paymentId = 3,
                     orderId = order.orderId,
-                    orderType = 1,
+                    orderType = effectiveOrderType,
                     createdAt = order.createdAt,
                 )
             ) {

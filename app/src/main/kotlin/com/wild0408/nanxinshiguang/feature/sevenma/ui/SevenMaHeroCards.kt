@@ -265,6 +265,7 @@ internal fun SevenMaActiveRidingHeroCard(
     order: SevenMaCyclingOrder,
     isActionLoading: Boolean,
     onTempLock: () -> Unit,
+    onUnlockCar: () -> Unit,
     onToggleHelmet: () -> Unit,
     onRingCar: () -> Unit,
     onRequestReturn: () -> Unit,
@@ -365,38 +366,82 @@ internal fun SevenMaActiveRidingHeroCard(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SevenMaAuxControlTile(
-                    label = stringResource(
-                        if (isTempLocked) R.string.sevenma_action_resume_temp_lock else R.string.sevenma_action_temp_lock,
-                    ),
-                    iconRes = R.drawable.schedule_24px,
-                    tint = if (isTempLocked) SevenMaAmber else NexioTheme.colorScheme.onSurface,
-                    containerColor = if (isTempLocked) SevenMaAmber.copy(alpha = 0.14f) else NexioTheme.colorScheme.onSurface.copy(alpha = 0.05f),
-                    enabled = !isActionLoading,
-                    onClick = onTempLock,
-                    modifier = Modifier.weight(1f),
-                )
-                if (order.showOpenCloseHelmetBtn) {
+            if (order.showOpenCloseHelmetBtn) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SevenMaAuxControlTile(
+                            label = stringResource(R.string.sevenma_action_temp_lock),
+                            iconRes = R.drawable.schedule_24px,
+                            tint = if (isTempLocked) SevenMaAmber else NexioTheme.colorScheme.onSurface,
+                            containerColor = if (isTempLocked) SevenMaAmber.copy(alpha = 0.14f) else NexioTheme.colorScheme.onSurface.copy(alpha = 0.05f),
+                            enabled = !isActionLoading,
+                            onClick = onTempLock,
+                            modifier = Modifier.weight(1f),
+                        )
+                        SevenMaAuxControlTile(
+                            label = stringResource(R.string.sevenma_action_unlock),
+                            iconRes = R.drawable.pedal_bike_24px,
+                            tint = SevenMaGreen,
+                            containerColor = SevenMaGreen.copy(alpha = 0.12f),
+                            enabled = !isActionLoading,
+                            onClick = onUnlockCar,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SevenMaAuxControlTile(
+                            label = stringResource(R.string.sevenma_action_helmet),
+                            iconRes = R.drawable.check_circle_24px,
+                            tint = NexioTheme.colorScheme.onSurface,
+                            containerColor = NexioTheme.colorScheme.onSurface.copy(alpha = 0.05f),
+                            enabled = !isActionLoading,
+                            onClick = onToggleHelmet,
+                            modifier = Modifier.weight(1f),
+                        )
+                        SevenMaAuxControlTile(
+                            label = stringResource(R.string.sevenma_action_ring),
+                            iconRes = R.drawable.ic_notification,
+                            tint = NexioTheme.colorScheme.onSurface,
+                            containerColor = NexioTheme.colorScheme.onSurface.copy(alpha = 0.05f),
+                            enabled = !isActionLoading,
+                            onClick = onRingCar,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            } else {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SevenMaAuxControlTile(
-                        label = stringResource(R.string.sevenma_action_helmet),
-                        iconRes = R.drawable.check_circle_24px,
+                        label = stringResource(R.string.sevenma_action_temp_lock),
+                        iconRes = R.drawable.schedule_24px,
+                        tint = if (isTempLocked) SevenMaAmber else NexioTheme.colorScheme.onSurface,
+                        containerColor = if (isTempLocked) SevenMaAmber.copy(alpha = 0.14f) else NexioTheme.colorScheme.onSurface.copy(alpha = 0.05f),
+                        enabled = !isActionLoading,
+                        onClick = onTempLock,
+                        modifier = Modifier.weight(1f),
+                    )
+                    SevenMaAuxControlTile(
+                        label = stringResource(R.string.sevenma_action_unlock),
+                        iconRes = R.drawable.pedal_bike_24px,
+                        tint = SevenMaGreen,
+                        containerColor = SevenMaGreen.copy(alpha = 0.12f),
+                        enabled = !isActionLoading,
+                        onClick = onUnlockCar,
+                        modifier = Modifier.weight(1f),
+                    )
+                    SevenMaAuxControlTile(
+                        label = stringResource(R.string.sevenma_action_ring),
+                        iconRes = R.drawable.ic_notification,
                         tint = NexioTheme.colorScheme.onSurface,
                         containerColor = NexioTheme.colorScheme.onSurface.copy(alpha = 0.05f),
                         enabled = !isActionLoading,
-                        onClick = onToggleHelmet,
+                        onClick = onRingCar,
                         modifier = Modifier.weight(1f),
                     )
                 }
-                SevenMaAuxControlTile(
-                    label = stringResource(R.string.sevenma_action_ring),
-                    iconRes = R.drawable.ic_notification,
-                    tint = NexioTheme.colorScheme.onSurface,
-                    containerColor = NexioTheme.colorScheme.onSurface.copy(alpha = 0.05f),
-                    enabled = !isActionLoading,
-                    onClick = onRingCar,
-                    modifier = Modifier.weight(1f),
-                )
             }
 
             Box(

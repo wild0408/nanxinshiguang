@@ -287,15 +287,28 @@ internal object SevenMaResponseParser {
         )
     }
 
-    fun parseSurroundingCars(data: JsonElement): List<SevenMaSurroundingCar> =
-        extractArray(data, "list", "cars", "data").mapNotNull { el ->
+    fun parseSurroundingCars(
+        data: JsonElement,
+        convertWgs84ToGcj02: Boolean = false,
+    ): List<SevenMaSurroundingCar> =
+        extractArray(data, "cars", "list", "data").mapNotNull { el ->
             val obj = el as? JsonObject ?: return@mapNotNull null
+            val rawLng = obj.double("longitude", "lng")
+            val rawLat = obj.double("latitude", "lat")
+            val (lng, lat) = if (convertWgs84ToGcj02 && (rawLng != 0.0 || rawLat != 0.0)) {
+                SevenMaSigner.wgs84ToGcj02(rawLng, rawLat)
+            } else {
+                rawLng to rawLat
+            }
+            val modelId = obj.int("carmodel_id", "carmodelId").takeIf { it > 0 } ?: 1
             SevenMaSurroundingCar(
                 id = obj.long("id", "car_id"),
-                number = obj.str("number", "car_number"),
-                longitude = obj.double("longitude", "lng"),
-                latitude = obj.double("latitude", "lat"),
-                carmodelId = obj.int("carmodel_id", "carmodelId"),
+                number = obj.str("number", "car_number", "carNumber"),
+                longitude = lng,
+                latitude = lat,
+                carmodelId = modelId,
+                electricity = obj.str("electricity", "battery"),
+                mileage = obj.str("mileage", "remain_mileage"),
             )
         }
 
@@ -322,7 +335,7 @@ internal object SevenMaResponseParser {
 
     fun parsePayResult(data: JsonElement, paymentId: Int): SevenMaPayResult {
         val obj = data as? JsonObject
-        val payInfo = obj?.str("payinfo", "pay_info", "order_info")?.takeIf { it.isNotBlank() }
+        val payInfo = obj?.str("payinfo", "pay_info", "order_info", "cashier_url")?.takeIf { it.isNotBlank() }
         val paidDirectly = paymentId == PAYMENT_ID_BALANCE || (paymentId != PAYMENT_ID_ALIPAY && payInfo == null)
         return SevenMaPayResult(
             paymentId = paymentId,

@@ -113,7 +113,6 @@ class SevenMaRepository(
             wsClient.lockChanges.collect { epoch ->
                 if (!wsClient.acceptsEpoch(epoch)) return@collect
                 if (realtimeEnabled && cachedSession != null && !_overviewState.value.verificationRequired) {
-                    invalidateAuthority()
                     refreshCyclingOrder()
                 }
             }
@@ -518,7 +517,32 @@ class SevenMaRepository(
         gcjLng: Double,
         gcjLat: Double,
     ): SevenMaResult<String> = withSharedKey { s, sharedKey ->
+        if (_overviewState.value.authority?.order == null) {
+            return@withSharedKey SevenMaResult.Error("当前订单不存在，请刷新")
+        }
+        if (_overviewState.value.authority?.isRiding != true) {
+            return@withSharedKey SevenMaResult.Error("当前行程不在骑行中，请刷新")
+        }
         wsClient.openCar(
+            sharedKey = sharedKey,
+            deviceId = s.deviceId,
+            gcjLng = gcjLng,
+            gcjLat = gcjLat,
+            actionType = 1,
+        )
+    }
+
+    suspend fun tempLockCar(
+        gcjLng: Double,
+        gcjLat: Double,
+    ): SevenMaResult<String> = withSharedKey { s, sharedKey ->
+        if (_overviewState.value.authority?.order == null) {
+            return@withSharedKey SevenMaResult.Error("当前订单不存在，请刷新")
+        }
+        if (_overviewState.value.authority?.isRiding != true) {
+            return@withSharedKey SevenMaResult.Error("当前行程不在骑行中，请刷新")
+        }
+        wsClient.closeCar(
             sharedKey = sharedKey,
             deviceId = s.deviceId,
             gcjLng = gcjLng,

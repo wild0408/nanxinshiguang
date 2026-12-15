@@ -608,6 +608,10 @@
     <string name="sevenma_pay_alipay">Pay with Alipay</string>
     <string name="sevenma_alipay_not_installed">Alipay app not detected. Please install Alipay or pay with balance.</string>
     <string name="sevenma_alipay_launch_failed">Could not open Alipay. Please retry or pay with balance.</string>
+    <string name="sevenma_alipay_success">Alipay payment completed. Refreshing order status…</string>
+    <string name="sevenma_alipay_pending">Payment confirmation in progress. Refreshing order status…</string>
+    <string name="sevenma_alipay_cancelled">Alipay payment cancelled</string>
+    <string name="sevenma_alipay_failed_with_code">Alipay payment incomplete (code %1$s)</string>
     <string name="sevenma_status_riding">Riding</string>
     <string name="sevenma_status_temp_locked">Temp Locked</string>
     <string name="sevenma_status_logged_in">Signed In</string>
@@ -616,6 +620,7 @@
     <string name="sevenma_riding_manual_return_banner">This bike requires manually closing the rear wheel lock to return. Refresh status afterward.</string>
     <string name="sevenma_riding_force_finish_hint">Already locked but trip still active? Force finish</string>
     <string name="sevenma_action_temp_lock">Temp Lock</string>
+    <string name="sevenma_action_unlock">Unlock</string>
     <string name="sevenma_action_resume_temp_lock">Resume Ride</string>
     <string name="sevenma_action_helmet">Helmet Lock</string>
     <string name="sevenma_action_ring">Ring Bike</string>

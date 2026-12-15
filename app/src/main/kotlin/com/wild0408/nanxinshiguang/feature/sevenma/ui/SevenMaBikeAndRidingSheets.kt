@@ -2,8 +2,10 @@ package com.wild0408.nanxinshiguang.feature.sevenma.ui
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
@@ -11,6 +13,7 @@ import android.location.LocationManager
 import android.net.Uri
 import android.os.Build
 import android.os.CancellationSignal
+import com.alipay.sdk.app.PayTask
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -62,6 +65,7 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.wild0408.nanxinshiguang.R
+import com.wild0408.nanxinshiguang.core.common.AppLog
 import com.wild0408.nanxinshiguang.core.ui.components.NexioConfirmDialog
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
@@ -70,9 +74,10 @@ import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaCarDetail
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaSigner
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaSurroundingCar
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.net.URLEncoder
 import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.math.asin
@@ -87,25 +92,133 @@ internal val SevenMaAmber = Color(0xFFD9822B)
 internal val SevenMaRed = Color(0xFFD93F3C)
 internal val SevenMaBlue = Color(0xFF2B8AE2)
 
+private const val ALIPAY_LOG_TAG = "SevenMaAlipay"
+
+sealed interface SevenMaAlipayOutcome {
+    val shouldRefreshOverview: Boolean
+
+    data object Success : SevenMaAlipayOutcome {
+        override val shouldRefreshOverview: Boolean = true
+    }
+
+    data object PendingConfirmation : SevenMaAlipayOutcome {
+        override val shouldRefreshOverview: Boolean = true
+    }
+
+    data object Cancelled : SevenMaAlipayOutcome {
+        override val shouldRefreshOverview: Boolean = false
+    }
+
+    data object ExternalLaunched : SevenMaAlipayOutcome {
+        override val shouldRefreshOverview: Boolean = false
+    }
+
+    data class Failed(
+        val resultStatus: String = "",
+        val memo: String = "",
+    ) : SevenMaAlipayOutcome {
+        override val shouldRefreshOverview: Boolean = false
+    }
+}
+
+internal fun classifyAlipayPayV2Result(resultStatus: String?, memo: String?): SevenMaAlipayOutcome {
+    val code = resultStatus.orEmpty().trim()
+    val cleanMemo = memo.orEmpty().trim()
+    return when (code) {
+        "9000" -> SevenMaAlipayOutcome.Success
+        "8000", "6004" -> SevenMaAlipayOutcome.PendingConfirmation
+        "6001" -> SevenMaAlipayOutcome.Cancelled
+        else -> SevenMaAlipayOutcome.Failed(resultStatus = code, memo = cleanMemo)
+    }
+}
+
+internal fun isDirectAlipayRedirectUri(orderInfo: String): Boolean {
+    val trimmed = orderInfo.trim()
+    return trimmed.startsWith("http://", ignoreCase = true) ||
+        trimmed.startsWith("https://", ignoreCase = true) ||
+        trimmed.startsWith("alipays://", ignoreCase = true)
+}
+
+private tailrec fun Context.findHostActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findHostActivity()
+    else -> null
+}
+
 /**
- * 零 SDK 纯 Intent 拉起支付宝客户端支付。
+ * 使用支付宝官方 Android SDK（[PayTask.payV2]）发起 7MA App 支付；
+ * 若服务端下发的是直跳 URL（`https://` / `alipays://`），则直接通过系统 Intent 打开。
  */
-fun launchAlipayOrder(context: Context, orderInfo: String) {
-    val encoded = runCatching { URLEncoder.encode(orderInfo, "UTF-8") }.getOrNull()
-    if (encoded.isNullOrBlank()) {
+suspend fun launchAlipayOrder(context: Context, orderInfo: String): SevenMaAlipayOutcome {
+    val trimmed = orderInfo.trim()
+    if (trimmed.isEmpty()) {
         ToastManager.show(context.getString(R.string.sevenma_alipay_launch_failed))
-        return
+        return SevenMaAlipayOutcome.Failed()
     }
-    val uri = Uri.parse("alipays://platformapi/startapp?appId=20000125&orderSuffix=$encoded")
-    val intent = Intent(Intent.ACTION_VIEW, uri).apply {
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    if (isDirectAlipayRedirectUri(trimmed)) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(trimmed)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            context.startActivity(intent)
+            SevenMaAlipayOutcome.ExternalLaunched
+        } catch (_: ActivityNotFoundException) {
+            ToastManager.show(context.getString(R.string.sevenma_alipay_not_installed))
+            SevenMaAlipayOutcome.Failed(resultStatus = "NOT_INSTALLED")
+        } catch (_: Exception) {
+            ToastManager.show(context.getString(R.string.sevenma_alipay_launch_failed))
+            SevenMaAlipayOutcome.Failed()
+        }
     }
-    try {
-        context.startActivity(intent)
-    } catch (_: ActivityNotFoundException) {
-        ToastManager.show(context.getString(R.string.sevenma_alipay_not_installed))
-    } catch (_: Exception) {
+
+    val activity = context.findHostActivity()
+    if (activity == null || activity.isFinishing || activity.isDestroyed) {
+        AppLog.w(ALIPAY_LOG_TAG, "Host Activity unavailable for PayTask")
         ToastManager.show(context.getString(R.string.sevenma_alipay_launch_failed))
+        return SevenMaAlipayOutcome.Failed(resultStatus = "NO_ACTIVITY")
+    }
+
+    val payResult = runCatching {
+        withContext(Dispatchers.IO) {
+            PayTask(activity).payV2(trimmed, true)
+        }
+    }.getOrElse { err ->
+        AppLog.w(ALIPAY_LOG_TAG, "PayTask.payV2 threw: ${err.javaClass.simpleName}", err)
+        ToastManager.show(context.getString(R.string.sevenma_alipay_launch_failed))
+        return SevenMaAlipayOutcome.Failed(memo = err.message.orEmpty())
+    }
+
+    val resultStatus = payResult["resultStatus"].orEmpty().trim()
+    val memo = payResult["memo"].orEmpty().trim()
+    AppLog.d(ALIPAY_LOG_TAG, "PayTask resultStatus=$resultStatus memo=$memo")
+
+    return when (val outcome = classifyAlipayPayV2Result(resultStatus, memo)) {
+        SevenMaAlipayOutcome.Success -> {
+            ToastManager.show(context.getString(R.string.sevenma_alipay_success))
+            outcome
+        }
+        SevenMaAlipayOutcome.PendingConfirmation -> {
+            ToastManager.show(context.getString(R.string.sevenma_alipay_pending))
+            outcome
+        }
+        SevenMaAlipayOutcome.Cancelled -> {
+            ToastManager.show(context.getString(R.string.sevenma_alipay_cancelled))
+            outcome
+        }
+        SevenMaAlipayOutcome.ExternalLaunched -> outcome
+        is SevenMaAlipayOutcome.Failed -> {
+            val message = when {
+                outcome.memo.isNotBlank() -> outcome.memo
+                outcome.resultStatus.isNotBlank() -> context.getString(
+                    R.string.sevenma_alipay_failed_with_code,
+                    outcome.resultStatus,
+                )
+                else -> context.getString(R.string.sevenma_alipay_launch_failed)
+            }
+            ToastManager.show(message)
+            outcome
+        }
     }
 }
 
@@ -560,10 +673,31 @@ fun SevenMaSurroundingCarsSheet(
                 ) {
                     sortedCars.forEach { (car, meters) ->
                         val isEbike = isSevenMaEbike(car.carmodelId, "")
+                        val displayNumber = car.number.ifBlank { "#${car.id}" }
+                        val canLookup = SevenMaSigner.extractCarNumber(car.number) != null
+                        val batteryText = car.electricity.trim().takeIf { it.isNotBlank() }?.let {
+                            if (it.endsWith("%")) it else "$it%"
+                        }
+                        val mileageText = car.mileage.trim().takeIf { it.isNotBlank() }?.let {
+                            if (it.endsWith("km", ignoreCase = true)) it else "${it}km"
+                        }
+                        val baseSubtitle = stringResource(
+                            R.string.sevenma_nearby_distance_format,
+                            stringResource(
+                                if (isEbike) R.string.sevenma_vehicle_ebike
+                                else R.string.sevenma_vehicle_bicycle,
+                            ),
+                            meters,
+                        )
+                        val subtitleParts = buildList {
+                            add(baseSubtitle)
+                            batteryText?.let { add(stringResource(R.string.sevenma_riding_battery_compact, it)) }
+                            mileageText?.let { add(stringResource(R.string.sevenma_riding_mileage_compact, it)) }
+                        }
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onSelectCar(car.number) },
+                                .clickable(enabled = canLookup) { onSelectCar(car.number) },
                         ) {
                             Row(
                                 modifier = Modifier
@@ -573,6 +707,7 @@ fun SevenMaSurroundingCarsSheet(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Row(
+                                    modifier = Modifier.weight(1f),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
@@ -594,7 +729,7 @@ fun SevenMaSurroundingCarsSheet(
                                     }
                                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         NexioText(
-                                            text = car.number,
+                                            text = displayNumber,
                                             style = NexioTheme.textStyles.body1.copy(
                                                 fontFeatureSettings = TabularNumberFontFeature,
                                             ),
@@ -602,25 +737,20 @@ fun SevenMaSurroundingCarsSheet(
                                             color = NexioTheme.colorScheme.onSurface,
                                         )
                                         NexioText(
-                                            text = stringResource(
-                                                R.string.sevenma_nearby_distance_format,
-                                                stringResource(
-                                                    if (isEbike) R.string.sevenma_vehicle_ebike
-                                                    else R.string.sevenma_vehicle_bicycle,
-                                                ),
-                                                meters,
-                                            ),
+                                            text = subtitleParts.joinToString(" · "),
                                             style = NexioTheme.textStyles.footnote1,
                                             color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                                         )
                                     }
                                 }
-                                NexioIcon(
-                                    imageVector = NexioIcons.ChevronForward,
-                                    contentDescription = null,
-                                    tint = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                                    modifier = Modifier.size(16.dp),
-                                )
+                                if (canLookup) {
+                                    NexioIcon(
+                                        imageVector = NexioIcons.ChevronForward,
+                                        contentDescription = null,
+                                        tint = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
                             }
                         }
                     }

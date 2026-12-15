@@ -275,16 +275,26 @@ class SevenMaApiClient() {
         deviceId: String,
         gcjLng: Double,
         gcjLat: Double,
-    ): SevenMaResult<List<SevenMaSurroundingCar>> = executeGet(
-        path = "/surrounding/car",
-        queryParams = mapOf(
-            "longitude" to gcjLng.toString(),
-            "latitude" to gcjLat.toString(),
-        ),
-        token = token,
-        userId = userId,
-        deviceId = deviceId,
-    ).mapData(SevenMaResponseParser::parseSurroundingCars)
+        radiusMeter: Int = DEFAULT_NEARBY_RADIUS_METER,
+        limit: Int = DEFAULT_NEARBY_LIMIT,
+    ): SevenMaResult<List<SevenMaSurroundingCar>> {
+        val (wgsLng, wgsLat) = SevenMaSigner.gcj02ToWgs84(gcjLng, gcjLat)
+        val body = buildJsonObject {
+            put("longitude", wgsLng)
+            put("latitude", wgsLat)
+            put("radiusMeter", radiusMeter)
+            put("limit", limit)
+        }
+        return executePost(
+            prefix = FENCE_PREFIX,
+            path = "/nearbyCars",
+            clientType = CLIENT_WECHAT_MINIAPP,
+            deviceId = deviceId,
+            bodyJson = json.encodeToString(JsonObject.serializer(), body),
+            token = token,
+            userId = userId,
+        ).mapData { SevenMaResponseParser.parseSurroundingCars(it, convertWgs84ToGcj02 = true) }
+    }
 
     suspend fun getPayments(
         token: String,
@@ -693,6 +703,9 @@ class SevenMaApiClient() {
     companion object {
         private const val AUTH_PREFIX = "/auth"
         private const val API_V1_PREFIX = "/api/v1"
+        private const val FENCE_PREFIX = "/api/fence"
+        private const val DEFAULT_NEARBY_RADIUS_METER = 1000
+        private const val DEFAULT_NEARBY_LIMIT = 100
         private const val ACCEPT_HEADER = "application/vnd.ws.v1+json"
         private const val CLIENT_WECHAT_MINIAPP = "Wechat_MiniAPP"
         private const val CLIENT_ANDROID_APP = "Android_APP"

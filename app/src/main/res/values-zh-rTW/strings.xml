@@ -608,6 +608,10 @@
     <string name="sevenma_pay_alipay">支付寶直付</string>
     <string name="sevenma_alipay_not_installed">未偵測到支付寶用戶端，請安裝支付寶或使用餘額支付</string>
     <string name="sevenma_alipay_launch_failed">開啟支付寶失敗，請稍後重試或使用餘額支付</string>
+    <string name="sevenma_alipay_success">支付寶支付已完成，正在重新整理訂單狀態</string>
+    <string name="sevenma_alipay_pending">支付結果確認中，正在重新整理訂單狀態</string>
+    <string name="sevenma_alipay_cancelled">已取消支付寶支付</string>
+    <string name="sevenma_alipay_failed_with_code">支付寶支付未完成（狀態碼 %1$s）</string>
     <string name="sevenma_status_riding">騎行中</string>
     <string name="sevenma_status_temp_locked">臨時鎖車中</string>
     <string name="sevenma_status_logged_in">已登入</string>
@@ -616,6 +620,7 @@
     <string name="sevenma_riding_manual_return_banner">該單車需手動扣合後輪馬蹄鎖還車，扣鎖後請點擊重新整理狀態。</string>
     <string name="sevenma_riding_force_finish_hint">已鎖車但訂單未結束？嘗試異常強結</string>
     <string name="sevenma_action_temp_lock">臨時鎖車</string>
+    <string name="sevenma_action_unlock">開鎖</string>
     <string name="sevenma_action_resume_temp_lock">解除臨鎖</string>
     <string name="sevenma_action_helmet">開頭盔鎖</string>
     <string name="sevenma_action_ring">尋車響鈴</string>

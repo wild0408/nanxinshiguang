@@ -37,6 +37,7 @@ coil = "3.5.0"
 aboutLibraries = "15.0.4"
 camerax = "1.4.2"
 zxingCore = "3.5.3"
+alipaySdk = "15.8.43"
 
 # 测试依赖
 androidx-test-ext-junit = "1.2.1"
@@ -98,6 +99,7 @@ androidx-camera-camera2 = { group = "androidx.camera", name = "camera-camera2", 
 androidx-camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "camerax" }
 androidx-camera-view = { group = "androidx.camera", name = "camera-view", version.ref = "camerax" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxingCore" }
+alipay-sdk-android = { module = "com.alipay.sdk:alipaysdk-android", version.ref = "alipaySdk" }
 
 # Koin 依赖注入
 koin-bom = { module = "io.insert-koin:koin-bom", version.ref = "koin" }

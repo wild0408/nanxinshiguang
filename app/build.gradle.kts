@@ -176,6 +176,9 @@ dependencies {
     implementation(libs.androidx.camera.view)
     implementation(libs.zxing.core)
 
+    // 支付宝 App 支付官方 SDK（用于 7MA 待支付订单唤起支付宝）
+    implementation(libs.alipay.sdk.android)
+
     // 单元测试与仪器测试
     testImplementation(libs.kotlin.test)
     androidTestImplementation(platform(libs.androidx.compose.bom))

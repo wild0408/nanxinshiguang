@@ -1,9 +1,13 @@
 package com.wild0408.nanxinshiguang.feature.sevenma.data
 
+import com.wild0408.nanxinshiguang.feature.sevenma.ui.SevenMaAlipayOutcome
+import com.wild0408.nanxinshiguang.feature.sevenma.ui.classifyAlipayPayV2Result
+import com.wild0408.nanxinshiguang.feature.sevenma.ui.isDirectAlipayRedirectUri
 import com.wild0408.nanxinshiguang.feature.sevenma.ui.isSevenMaCardExpired
 import com.wild0408.nanxinshiguang.feature.sevenma.ui.isSevenMaOrderRiding
 import com.wild0408.nanxinshiguang.feature.sevenma.ui.isSevenMaOrderUnpaid
 import kotlinx.serialization.json.Json
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -414,5 +418,85 @@ class SevenMaSignerTest {
         val fallbackUnpaidRiding = SevenMaOrderRecord(orderType = 0, orderState = 30, paymentName = "")
         assertTrue(isSevenMaOrderUnpaid(fallbackUnpaidRiding, activeOrderType = 1))
         assertFalse(isSevenMaOrderUnpaid(fallbackUnpaidRiding, activeOrderType = 3))
+    }
+
+    @Test
+    fun gcj02ToWgs84_roundTripsNuistCoordinatesAndPreservesOutsideChina() {
+        val wgsLng = 118.7087
+        val wgsLat = 32.2067
+        val (gcjLng, gcjLat) = SevenMaSigner.wgs84ToGcj02(wgsLng, wgsLat)
+        val (roundTripLng, roundTripLat) = SevenMaSigner.gcj02ToWgs84(gcjLng, gcjLat)
+
+        assertTrue(abs(roundTripLng - wgsLng) < 1e-4, "Longitude round-trip drift too large: $roundTripLng vs $wgsLng")
+        assertTrue(abs(roundTripLat - wgsLat) < 1e-4, "Latitude round-trip drift too large: $roundTripLat vs $wgsLat")
+
+        val (sfLng, sfLat) = SevenMaSigner.gcj02ToWgs84(-122.4194, 37.7749)
+        assertEquals(-122.4194, sfLng)
+        assertEquals(37.7749, sfLat)
+    }
+
+    @Test
+    fun parseSurroundingCars_parsesFenceNearbyCarsAndConvertsCoordinates() {
+        val json = Json.parseToJsonElement(
+            """
+            {
+              "cars": [
+                {
+                  "id": 1001,
+                  "number": "23113248",
+                  "longitude": 118.7087,
+                  "latitude": 32.2067,
+                  "carmodel_id": 2,
+                  "electricity": "86",
+                  "mileage": "28"
+                },
+                {
+                  "id": 1002,
+                  "number": "23119999",
+                  "longitude": 118.7090,
+                  "latitude": 32.2070
+                }
+              ]
+            }
+            """.trimIndent(),
+        )
+        val cars = SevenMaResponseParser.parseSurroundingCars(json, convertWgs84ToGcj02 = true)
+        assertEquals(2, cars.size)
+
+        val ebike = cars[0]
+        val (expectedGcjLng, expectedGcjLat) = SevenMaSigner.wgs84ToGcj02(118.7087, 32.2067)
+        assertEquals(1001L, ebike.id)
+        assertEquals("23113248", ebike.number)
+        assertEquals(2, ebike.carmodelId)
+        assertEquals("86", ebike.electricity)
+        assertEquals("28", ebike.mileage)
+        assertEquals(expectedGcjLng, ebike.longitude, 1e-9)
+        assertEquals(expectedGcjLat, ebike.latitude, 1e-9)
+
+        val bike = cars[1]
+        assertEquals(1, bike.carmodelId)
+        assertEquals("", bike.electricity)
+    }
+
+    @Test
+    fun alipayHelpers_classifyPayV2ResultsAndDetectRedirectUris() {
+        assertEquals(SevenMaAlipayOutcome.Success, classifyAlipayPayV2Result("9000", ""))
+        assertEquals(SevenMaAlipayOutcome.PendingConfirmation, classifyAlipayPayV2Result("8000", ""))
+        assertEquals(SevenMaAlipayOutcome.PendingConfirmation, classifyAlipayPayV2Result("6004", ""))
+        assertEquals(SevenMaAlipayOutcome.Cancelled, classifyAlipayPayV2Result("6001", "用户中途取消"))
+        val failed = classifyAlipayPayV2Result("4000", "订单支付失败")
+        assertTrue(failed is SevenMaAlipayOutcome.Failed)
+        assertEquals("4000", failed.resultStatus)
+        assertEquals("订单支付失败", failed.memo)
+        assertFalse(failed.shouldRefreshOverview)
+
+        assertTrue(isDirectAlipayRedirectUri("https://openapi.alipay.com/gateway.do?x=1"))
+        assertTrue(isDirectAlipayRedirectUri("alipays://platformapi/startapp?appId=20000067"))
+        assertFalse(isDirectAlipayRedirectUri("app_id=20210000&method=alipay.trade.app.pay&sign=abc"))
+
+        val cashierJson = Json.parseToJsonElement("""{"cashier_url":"https://pay.example.com/h5"}""")
+        val payResult = SevenMaResponseParser.parsePayResult(cashierJson, paymentId = 3)
+        assertEquals("https://pay.example.com/h5", payResult.alipayOrderInfo)
+        assertFalse(payResult.paidDirectly)
     }
 }
