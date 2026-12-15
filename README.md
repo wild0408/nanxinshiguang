@@ -4,7 +4,7 @@
 
 面向**南京信息工程大学（NUIST）**的纯 Android 原生课程表与校园信息工具。
 
-本项目基于[拾光课程表](https://github.com/ShiGuangSchedule/shiguangschedule)二次开发。自 **v2.0.0** 起，工程全面重构为**纯 Android + NexioUI + SoftGlass** 统一设计体系，聚焦 NUIST 教务与校园服务深度集成，并持续优化冷启动、校园网 VPN、通知和本地数据体验。`v2.14.0` 优化 7MA 骑行状态同步、断线恢复和历史订单浏览。
+本项目基于[拾光课程表](https://github.com/ShiGuangSchedule/shiguangschedule)二次开发。自 **v2.0.0** 起，工程全面重构为**纯 Android + NexioUI + SoftGlass** 统一设计体系，聚焦 NUIST 教务与校园服务深度集成，并持续优化冷启动、校园网 VPN、通知和本地数据体验。`v2.14.1` 修复 7MA 支付宝支付与附近车辆、优化骑行控制按钮，并修复门户扫码登录确认流程。
 
 > 本项目为社区维护的非官方项目，与南京信息工程大学及其官方信息系统没有隶属或授权关系。
 
@@ -35,15 +35,15 @@
 - **冷启动秒开与本地优先**：应用启动阶段并发预热设置、样式、壁纸与 Room 课表数据，首帧即完整课表；课表、成绩、考试、电费与双创数据均本地持久化（敏感数据加密存储）。
 - **开源协议**：GNU Affero General Public License v3.0（AGPL-3.0，见 [`LICENSE`](LICENSE)），上游归属与修改声明见 [`NOTICE`](NOTICE)。
 
-当前版本 **2.14.0（versionCode 31）**，要求 Android 8.0（API 26）及以上，提供 `arm64-v8a`、`armeabi-v7a`、`x86_64` 三个 ABI 的独立 APK（附 `SHA256SUMS.txt`）。
+当前版本 **2.14.1（versionCode 32）**，要求 Android 8.0（API 26）及以上，提供 `arm64-v8a`、`armeabi-v7a`、`x86_64` 三个 ABI 的独立 APK（附 `SHA256SUMS.txt`）。
 
-## v2.14.0 更新重点
+## v2.14.1 更新重点
 
-- **7MA 实时骑行**：连接恢复后重新同步骑行状态，骑行控制卡出现时自动回到页面顶部。
-- **历史订单**：分类切换后按页加载，支持继续查看更早的记录。
-- **人工验证**：遇到服务端验证要求时提示前往验证页面，完成后可刷新状态。
+- **7MA 支付宝与附近车辆**：接入支付宝官方 SDK，修复附近车辆接口并展示车辆电量与续航。
+- **骑行控制体验**：临时锁车与开锁改为独立按钮，状态刷新改为后台静默，减少页面顶部提示反复跳动。
+- **门户扫码登录**：修复电脑端统一身份认证扫码确认流程。
 
-[查看 v2.14.0 发布说明与下载](https://github.com/wild0408/nanxinshiguang/releases/tag/v2.14.0)
+[查看 v2.14.1 发布说明与下载](https://github.com/wild0408/nanxinshiguang/releases/tag/v2.14.1)
 
 ---
 
@@ -103,7 +103,7 @@
 前往 [GitHub Releases](https://github.com/wild0408/nanxinshiguang/releases) 或 [Gitee Releases（国内镜像）](https://gitee.com/anonymous-001/nanxinshiguang/releases) 下载与设备 ABI 对应的 APK（主流安卓手机优先选 `arm64-v8a`）。
 
 ```powershell
-adb install -r nanxinshiguang-v2.14.0-arm64-v8a-release.apk
+adb install -r nanxinshiguang-v2.14.1-arm64-v8a-release.apk
 ```
 
 - `-r` 仅适用于同包名且签名兼容的已安装版本。Debug 与 Release 使用不同证书，不能互相覆盖；如需切换签名，请先导出备份课表与通行密钥，**不要为了安装而直接卸载现有应用**。
