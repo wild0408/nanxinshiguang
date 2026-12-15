@@ -62,7 +62,19 @@ jobs:
           git fetch origin --tags
           git remote add gitee "https://oauth2:${GITEE_TOKEN}@gitee.com/anonymous-001/nanxinshiguang.git"
           git push gitee HEAD:refs/heads/main || true
-          git push gitee "refs/tags/${TARGET_TAG}:refs/tags/${TARGET_TAG}"
+          LOCAL_SHA="$(git rev-parse "refs/tags/${TARGET_TAG}^{commit}")"
+          REMOTE_TAG="$(git ls-remote --tags gitee "refs/tags/${TARGET_TAG}" || true)"
+          if [[ -n "$REMOTE_TAG" ]]; then
+            if [[ "$REMOTE_TAG" != *"$LOCAL_SHA"* ]]; then
+              echo "::error::Gitee 已有标签 ${TARGET_TAG} 指向不同提交，拒绝覆盖。"
+              echo "本地提交: ${LOCAL_SHA}"
+              echo "远端标签: ${REMOTE_TAG}"
+              exit 1
+            fi
+            echo "Gitee 标签 ${TARGET_TAG} 已存在且指向同一提交，跳过推送。"
+          else
+            git push gitee "refs/tags/${TARGET_TAG}:refs/tags/${TARGET_TAG}"
+          fi
 
       - name: 从 GitHub 下载 Release 元数据与附件
         if: steps.check_token.outputs.enabled == 'true'
