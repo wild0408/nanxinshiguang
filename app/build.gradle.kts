@@ -106,6 +106,9 @@ android {
                 "META-INF/*.version",
                 "META-INF/native-image/**",
                 "DebugProbesKt.bin",
+                "kotlin/**/*.kotlin_builtins",
+                "**/*.kotlin_metadata",
+                "**/*.kotlin_module",
             )
         }
     }
@@ -162,7 +165,6 @@ dependencies {
     implementation(libs.ktor.client.cio)
     implementation(libs.ktor.client.content.negotiation)
     implementation(libs.ktor.serialization.kotlinx.json)
-    implementation(libs.ktor.client.auth)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.serialization.cbor)
     implementation(libs.kotlinx.datetime)

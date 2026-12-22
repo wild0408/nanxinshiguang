@@ -3,7 +3,7 @@
 # -------------------------------------------------------------------------
 
 # 基础全局设置 ---
--keepattributes SourceFile,LineNumberTable,Signature,InnerClasses,EnclosingMethod,AnnotationDefault,*Annotation*
+-keepattributes SourceFile,LineNumberTable,Signature,InnerClasses,*Annotation*
 
 # 依赖注入 (Koin) ---
 # 本项目使用 Koin 编译器插件（org.koin.plugin.module.dsl + @KoinApplication），
@@ -36,15 +36,15 @@
 # Wire Protobuf ---
 # kotlinx.serialization 的 @Serializable / $$serializer 规则已由
 # kotlinx-serialization-core-jvm consumer proguard 规则完整覆盖。
--keep class * implements com.squareup.wire.Message {
+-keep,allowobfuscation class * implements com.squareup.wire.Message {
     <fields>;
     <methods>;
 }
--keep class * implements com.squareup.wire.WireEnum { *; }
--keepclassmembers class * implements com.squareup.wire.Message {
+-keep,allowobfuscation class * implements com.squareup.wire.WireEnum { *; }
+-keepclassmembers,allowobfuscation class * implements com.squareup.wire.Message {
     public static *** ADAPTER;
 }
--keep class * extends com.squareup.wire.ProtoAdapter { *; }
+-keep,allowobfuscation class * extends com.squareup.wire.ProtoAdapter { *; }
 
 # 数据库 ---
 # Room / androidx.sqlite / ViewModel / AppWidgetProvider / WorkManager

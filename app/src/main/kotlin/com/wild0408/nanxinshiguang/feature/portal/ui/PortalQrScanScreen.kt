@@ -89,13 +89,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
-import com.google.zxing.DecodeHintType
-import com.google.zxing.MultiFormatReader
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.qrcode.QRCodeReader
 import com.haooz.nexioui.blurbottomsheet.BlurBottomSheet
 import com.haooz.nexioui.blurbottomsheet.LocalBlurBottomSheetContentExpanded
 import com.haooz.nexioui.blurbottomsheet.LocalSheetContentBackdrop
@@ -775,11 +773,7 @@ private fun QrCameraPreview(
     modifier: Modifier = Modifier,
 ) {
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
-    val reader = remember {
-        MultiFormatReader().apply {
-            setHints(mapOf(DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE)))
-        }
-    }
+    val reader = remember { QRCodeReader() }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -827,7 +821,7 @@ private fun QrCameraPreview(
     )
 }
 
-private fun decodeQrFromImageProxy(image: ImageProxy, reader: MultiFormatReader): String? {
+private fun decodeQrFromImageProxy(image: ImageProxy, reader: QRCodeReader): String? {
     val plane = image.planes.firstOrNull() ?: return null
     val buffer = plane.buffer
     val data = ByteArray(buffer.remaining())
@@ -850,7 +844,7 @@ private fun decodeQrFromImageProxy(image: ImageProxy, reader: MultiFormatReader)
     return try {
         val source = PlanarYUVLuminanceSource(yData, width, height, 0, 0, width, height, false)
         val bitmap = BinaryBitmap(HybridBinarizer(source))
-        reader.decodeWithState(bitmap)?.text
+        reader.decode(bitmap)?.text
     } catch (_: Exception) {
         null
     } finally {
@@ -863,12 +857,10 @@ private fun decodeQrFromBitmap(bitmap: Bitmap): String? {
     val height = bitmap.height
     val pixels = IntArray(width * height)
     bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
-    val reader = MultiFormatReader().apply {
-        setHints(mapOf(DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE)))
-    }
+    val reader = QRCodeReader()
     return try {
         val source = RGBLuminanceSource(width, height, pixels)
-        reader.decodeWithState(BinaryBitmap(HybridBinarizer(source)))?.text
+        reader.decode(BinaryBitmap(HybridBinarizer(source)))?.text
     } catch (_: Exception) {
         null
     } finally {

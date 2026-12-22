@@ -2,9 +2,6 @@ package com.wild0408.nanxinshiguang.feature.settings.data
 
 import io.ktor.client.*
 import io.ktor.client.plugins.*
-import io.ktor.client.plugins.auth.Auth
-import io.ktor.client.plugins.auth.providers.BasicAuthCredentials
-import io.ktor.client.plugins.auth.providers.basic
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
@@ -12,6 +9,8 @@ import io.ktor.utils.io.readAvailable
 import okio.FileSystem
 import okio.Path
 import okio.SYSTEM
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
 /**
  * WebDAV 协议通信客户端
@@ -21,15 +20,16 @@ class WebDavClient(
     private val config: WebDavConfig
 ) {
 
+    @OptIn(ExperimentalEncodingApi::class)
+    private val basicAuthHeader: String by lazy {
+        val encoded = Base64.encode("${config.username}:${config.password}".encodeToByteArray())
+        "Basic $encoded"
+    }
+
     private val client by lazy {
         HttpClient {
-            install(Auth) {
-                basic {
-                    credentials {
-                        BasicAuthCredentials(username = config.username, password = config.password)
-                    }
-                    sendWithoutRequest { true }
-                }
+            defaultRequest {
+                header(HttpHeaders.Authorization, basicAuthHeader)
             }
             install(HttpTimeout) {
                 requestTimeoutMillis = 30000
