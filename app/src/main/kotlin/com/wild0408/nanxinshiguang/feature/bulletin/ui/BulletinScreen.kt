@@ -58,6 +58,7 @@ import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinCategory
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinSearchScope
 import com.wild0408.nanxinshiguang.core.network.CampusVpnGateway
 import com.wild0408.nanxinshiguang.core.ui.components.ArrowUpwardIcon
+import com.wild0408.nanxinshiguang.core.ui.components.CampusTunnelConnectingHintCard
 import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
 import com.wild0408.nanxinshiguang.core.ui.components.NexioPullRefreshBox
@@ -568,39 +569,6 @@ private fun CategoryFilterPill(
                 fontSize = 13.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 color = textColor,
-            )
-        }
-    }
-}
-
-@Composable
-internal fun CampusTunnelConnectingHintCard(
-    text: String = stringResource(R.string.bulletin_tunnel_connecting_hint),
-) {
-    val primary = NexioTheme.colorScheme.primary
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics(mergeDescendants = true) {},
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(primary),
-            )
-            NexioText(
-                text = text,
-                style = NexioTheme.textStyles.footnote1,
-                fontWeight = FontWeight.Medium,
-                color = primary,
             )
         }
     }

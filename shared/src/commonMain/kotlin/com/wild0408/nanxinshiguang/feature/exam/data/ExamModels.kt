@@ -27,3 +27,12 @@ data class ExamScheduleSnapshot(
     val exams: List<ExamRecord> = emptyList(),
     val fetchedAtMillis: Long = 0L,
 )
+
+enum class ExamScheduleStatus { Idle, Loading, Success, Empty, NotLoggedIn, Error }
+
+data class ExamScheduleState(
+    val snapshot: ExamScheduleSnapshot? = null,
+    val loading: Boolean = false,
+    val error: String? = null,
+    val status: ExamScheduleStatus = ExamScheduleStatus.Idle,
+)

@@ -25,15 +25,6 @@ import com.wild0408.nanxinshiguang.feature.portal.data.PortalCredentialRepositor
 private const val TAG = "ExamScheduleRepository"
 private const val CACHE_FILE_NAME = "exam_schedule_cache.enc.json"
 
-enum class ExamScheduleStatus { Idle, Loading, Success, Empty, NotLoggedIn, Error }
-
-data class ExamScheduleState(
-    val snapshot: ExamScheduleSnapshot? = null,
-    val loading: Boolean = false,
-    val error: String? = null,
-    val status: ExamScheduleStatus = ExamScheduleStatus.Idle,
-)
-
 @Serializable
 private data class EncryptedExamCacheEnvelope(
     val iv: String,

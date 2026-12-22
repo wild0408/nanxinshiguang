@@ -71,6 +71,7 @@ import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinAttachment
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinBlock
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinItem
 import com.wild0408.nanxinshiguang.core.network.CampusVpnGateway
+import com.wild0408.nanxinshiguang.core.ui.components.CampusTunnelConnectingHintCard
 import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import org.koin.compose.viewmodel.koinViewModel
