@@ -49,6 +49,7 @@ enum class WidgetPreviewKind {
     ELECTRICITY_COMPACT,
     ELECTRICITY_DETAILED,
     BULLETIN,
+    EXPRESS,
 }
 
 /**
@@ -143,6 +144,7 @@ internal fun WidgetLivePreviewCard(
             WidgetPreviewKind.ELECTRICITY_COMPACT -> ElectricityCompactPreviewContent(palette)
             WidgetPreviewKind.ELECTRICITY_DETAILED -> ElectricityDetailedPreviewContent(palette)
             WidgetPreviewKind.BULLETIN -> BulletinPreviewContent(palette)
+            WidgetPreviewKind.EXPRESS -> ExpressWidgetPreviewContent()
         }
     }
 }

@@ -11,6 +11,7 @@ import com.wild0408.nanxinshiguang.widget.bulletin.BulletinWidgetProvider
 import com.wild0408.nanxinshiguang.widget.compact.CompactNativeProvider
 import com.wild0408.nanxinshiguang.widget.double_days.DoubleDaysNativeProvider
 import com.wild0408.nanxinshiguang.widget.electricity.ElectricityWidgetProvider
+import com.wild0408.nanxinshiguang.widget.express.ExpressWidgetProvider
 import com.wild0408.nanxinshiguang.widget.list_vertical.ListVerticalNativeProvider
 import com.wild0408.nanxinshiguang.widget.tiny.TinyNativeProvider
 
@@ -80,6 +81,11 @@ object WidgetPinHelper {
             title = "校园公告（4×2）",
             subtitle = "桌面直览最新订阅与全校公告列表",
             providerClass = BulletinWidgetProvider::class.java,
+        ),
+        PinnableWidgetSpec(
+            title = "快递取件码（4×2）",
+            subtitle = "桌面滚动查看待取件码与驿站，支持一键标记已取",
+            providerClass = ExpressWidgetProvider::class.java,
         ),
     )
 

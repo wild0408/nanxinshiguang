@@ -81,6 +81,7 @@ import com.wild0408.nanxinshiguang.widget.bulletin.BulletinWidgetProvider
 import com.wild0408.nanxinshiguang.widget.compact.CompactNativeProvider
 import com.wild0408.nanxinshiguang.widget.double_days.DoubleDaysNativeProvider
 import com.wild0408.nanxinshiguang.widget.electricity.ElectricityWidgetProvider
+import com.wild0408.nanxinshiguang.widget.express.ExpressWidgetProvider
 import com.wild0408.nanxinshiguang.widget.list_vertical.ListVerticalNativeProvider
 import com.wild0408.nanxinshiguang.widget.tiny.TinyNativeProvider
 import kotlin.math.abs
@@ -93,6 +94,7 @@ private enum class WidgetCategory(
     SCHEDULE(R.string.widget_gallery_cat_schedule),
     ELECTRICITY(R.string.widget_gallery_cat_electricity),
     BULLETIN(R.string.widget_gallery_cat_bulletin),
+    EXPRESS(R.string.widget_gallery_cat_express),
 }
 
 private enum class WidgetAspectType {
@@ -219,6 +221,21 @@ private val AllGalleryWidgets: List<WidgetGalleryItem> = listOf(
             R.string.widget_gallery_feat_bulletin_jump,
         ),
         providerClass = BulletinWidgetProvider::class.java,
+    ),
+    WidgetGalleryItem(
+        id = "express",
+        category = WidgetCategory.EXPRESS,
+        previewKind = WidgetPreviewKind.EXPRESS,
+        aspectType = WidgetAspectType.WIDE_4X2,
+        sizeBadge = "4×2",
+        titleRes = R.string.widget_gallery_express_title,
+        descriptionRes = R.string.widget_gallery_express_desc,
+        featureResIds = listOf(
+            R.string.widget_gallery_feat_express_codes,
+            R.string.widget_gallery_feat_express_pick,
+            R.string.widget_gallery_feat_express_sync,
+        ),
+        providerClass = ExpressWidgetProvider::class.java,
     ),
 )
 

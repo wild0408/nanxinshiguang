@@ -3,6 +3,8 @@ package com.wild0408.nanxinshiguang.widget.express
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
+import android.os.Build
+import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.core.common.AppLog
 import com.wild0408.nanxinshiguang.feature.express.data.ExpressRepository
 import org.koin.core.component.KoinComponent
@@ -26,9 +28,13 @@ object ExpressWidgetUpdateHelper {
             val repo = ExpressWidgetDependencies.expressRepository
             repo.ensureLoaded()
             val pending = repo.state.value.pendingParcels
-            val views = ExpressWidgetRenderer.render(context, pending)
             ids.forEach { widgetId ->
+                val views = ExpressWidgetRenderer.render(context, widgetId, pending)
                 appWidgetManager.updateAppWidget(widgetId, views)
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                    @Suppress("DEPRECATION")
+                    appWidgetManager.notifyAppWidgetViewDataChanged(widgetId, R.id.lv_express_parcels)
+                }
             }
         } catch (e: Exception) {
             AppLog.w(TAG, "刷新快递微件失败: ${e.message}", e)

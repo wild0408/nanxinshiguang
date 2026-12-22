@@ -19,6 +19,11 @@ import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleRepository
 import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleState
 import com.wild0408.nanxinshiguang.feature.express.data.ExpressRepository
 import com.wild0408.nanxinshiguang.feature.express.data.ExpressState
+import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceCardSpan
+import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceCardType
+import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceLayoutConfig
+import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceLayoutItem
+import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceLayoutRepository
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaAuthState
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaOverviewState
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaRepository
@@ -48,6 +53,8 @@ data class ServiceOverviewUiState(
     val sevenMaAuthState: SevenMaAuthState = SevenMaAuthState.LoggedOut,
     val sevenMaOverviewState: SevenMaOverviewState = SevenMaOverviewState(),
     val expressState: ExpressState = ExpressState(),
+    val layoutItems: List<ServiceLayoutItem> = ServiceLayoutConfig.defaultItems(),
+    val lastAddedCardEvent: Pair<String, Long>? = null,
 )
 
 @KoinViewModel
@@ -61,6 +68,7 @@ class ServiceOverviewViewModel(
     private val campusVpnGateway: CampusVpnGateway,
     private val sevenMaRepository: SevenMaRepository,
     private val expressRepository: ExpressRepository,
+    private val serviceLayoutRepository: ServiceLayoutRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -73,6 +81,7 @@ class ServiceOverviewViewModel(
             sevenMaAuthState = sevenMaRepository.authState.value,
             sevenMaOverviewState = sevenMaRepository.overviewState.value,
             expressState = expressRepository.state.value,
+            layoutItems = serviceLayoutRepository.items.value,
         ),
     )
     val uiState: StateFlow<ServiceOverviewUiState> = _uiState.asStateFlow()
@@ -131,6 +140,11 @@ class ServiceOverviewViewModel(
             }
         }
         viewModelScope.launch {
+            serviceLayoutRepository.items.collect { items ->
+                _uiState.update { it.copy(layoutItems = items) }
+            }
+        }
+        viewModelScope.launch {
             campusNetworkDetector.networkChangeVersion.collect { version ->
                 // 随系统默认网络切换（Wi-Fi ⇄ 流量）实时重探校园网状态；等待新路由与 DNS 稳定并自动取消旧探测
                 launchNetworkProbe(
@@ -145,10 +159,80 @@ class ServiceOverviewViewModel(
     /** 仅加载本地缓存，不触发额外业务网络请求。 */
     fun loadLocalCaches() {
         viewModelScope.launch {
+            serviceLayoutRepository.ensureLoaded()
             pocketUniRepository.ensureLoaded()
             sevenMaRepository.ensureLoaded()
             expressRepository.ensureLoaded()
             academicSummaryRepository.load()
+        }
+    }
+
+    fun saveLayoutOrder(newItems: List<ServiceLayoutItem>) {
+        _uiState.update { it.copy(layoutItems = newItems) }
+        viewModelScope.launch {
+            serviceLayoutRepository.saveOrder(newItems)
+        }
+    }
+
+    fun resizeLayoutItem(id: String, span: ServiceCardSpan) {
+        _uiState.update { state ->
+            state.copy(
+                layoutItems = state.layoutItems.map { item ->
+                    if (item.id == id) item.copy(span = item.type.normalizeSpan(span)) else item
+                },
+            )
+        }
+        viewModelScope.launch {
+            serviceLayoutRepository.resizeItem(id, span)
+        }
+    }
+
+    fun removeLayoutItem(id: String) {
+        _uiState.update { state ->
+            state.copy(layoutItems = state.layoutItems.filterNot { it.id == id })
+        }
+        viewModelScope.launch {
+            serviceLayoutRepository.removeItem(id)
+        }
+    }
+
+    fun addFunctionalCard(type: ServiceCardType, span: ServiceCardSpan = type.defaultSpan) {
+        viewModelScope.launch {
+            val created = serviceLayoutRepository.addFunctionalCard(type, span) ?: return@launch
+            _uiState.update {
+                it.copy(lastAddedCardEvent = created.id to System.nanoTime())
+            }
+        }
+    }
+
+    fun addSectionHeader(presetKey: String? = null, customTitle: String? = null) {
+        viewModelScope.launch {
+            val created = serviceLayoutRepository.addSectionHeader(presetKey, customTitle)
+            _uiState.update {
+                it.copy(lastAddedCardEvent = created.id to System.nanoTime())
+            }
+        }
+    }
+
+    fun renameSectionHeader(id: String, newTitle: String) {
+        viewModelScope.launch {
+            serviceLayoutRepository.renameSectionHeader(id, newTitle)
+        }
+    }
+
+    fun resetLayoutToDefault() {
+        viewModelScope.launch {
+            serviceLayoutRepository.resetToDefault()
+        }
+    }
+
+    fun consumeLastAddedCardEvent() {
+        _uiState.update { it.copy(lastAddedCardEvent = null) }
+    }
+
+    fun markExpressParcelPickedUp(parcelId: String) {
+        viewModelScope.launch {
+            expressRepository.markParcelPickedUp(parcelId)
         }
     }
 

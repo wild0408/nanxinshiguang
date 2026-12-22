@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="SpUsage"
+    android:id="@+id/item_express_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingVertical="7dp">
+
+    <!-- 左侧琥珀色圆角指示条 -->
+    <ImageView
+        android:layout_width="3.5dp"
+        android:layout_height="32dp"
+        android:layout_marginEnd="9dp"
+        android:contentDescription="@null"
+        android:src="@drawable/widget_indicator_shape"
+        android:tint="@color/widget_status_warn"
+        tools:ignore="UseAppTint" />
+
+    <!-- 中间主体：取件码 + 快递品牌胶囊 / 驿站地点 -->
+    <LinearLayout
+        android:id="@+id/item_express_content"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="8dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tv_item_express_code"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFeatureSettings="tnum"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/widget_text_primary"
+                android:textSize="15.5dp"
+                android:textStyle="bold"
+                tools:text="213-1-7599" />
+
+            <TextView
+                android:id="@+id/tv_item_express_carrier"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/widget_pill_neutral"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:paddingHorizontal="6dp"
+                android:paddingVertical="2dp"
+                android:textColor="@color/widget_text_secondary"
+                android:textSize="9.5dp"
+                tools:text="圆通快递" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tv_item_express_station"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="@color/widget_text_secondary"
+            android:textSize="11dp"
+            tools:text="南信大气象谷驿站 · 4号柜" />
+    </LinearLayout>
+
+    <!-- 右侧独立「已取」一键核销胶囊 -->
+    <TextView
+        android:id="@+id/btn_item_express_pick"
+        android:layout_width="wrap_content"
+        android:layout_height="26dp"
+        android:background="@drawable/widget_status_pill_normal"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:paddingHorizontal="10dp"
+        android:text="@string/widget_express_pick_action"
+        android:textColor="@color/widget_status_ok"
+        android:textSize="10.5dp"
+        android:textStyle="bold" />
+
+</LinearLayout>

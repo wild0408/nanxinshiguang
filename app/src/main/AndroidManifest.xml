@@ -300,11 +300,17 @@
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.wild0408.nanxinshiguang.ACTION_REFRESH_EXPRESS_WIDGET" />
                 <action android:name="com.wild0408.nanxinshiguang.ACTION_MARK_EXPRESS_PICKED_UP" />
+                <action android:name="com.wild0408.nanxinshiguang.ACTION_EXPRESS_WIDGET_ITEM_CLICK" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/nanxinshiguang_express_widget" />
         </receiver>
+
+        <service
+            android:name=".widget.express.ExpressRemoteViewsService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
 
 
 
