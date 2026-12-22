@@ -39,122 +39,6 @@ import java.time.format.DateTimeFormatter
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
-@Immutable
-data class NextCourseMapTarget(
-    val courseName: String,
-    val rawPosition: String,
-    val startTime: String,
-    val matchedPoi: CampusPoi,
-)
-
-@Immutable
-data class CampusOverlayBusPin(
-    val id: String,
-    val online: Boolean,
-    val x: Float,
-    val y: Float,
-)
-
-@Immutable
-data class CampusOverlaySevenMaPin(
-    val id: Long,
-    val number: String,
-    val isEbike: Boolean,
-    val x: Float,
-    val y: Float,
-)
-
-@Immutable
-data class CampusOverlayExpressPin(
-    val station: String,
-    val pendingCount: Int,
-    val x: Float,
-    val y: Float,
-    val matchedPoi: CampusPoi,
-)
-
-@Immutable
-data class CampusMapUiState(
-    val allPois: List<CampusPoi> = emptyList(),
-    val isLoadingPois: Boolean = false,
-    val selectedGroup: CampusMapGroup = CampusMapGroup.ALL,
-    val searchQuery: String = "",
-    val selectedPoi: CampusPoi? = null,
-    val selectedPoiPhoto: File? = null,
-    val routeStartPoint: CampusMapPoint? = null,
-    val routeStartLabel: String? = null,
-    val activeRoute: CampusWalkRoute? = null,
-    val isRouting: Boolean = false,
-    val isNavigating: Boolean = false,
-    val isFollowingLocation: Boolean = false,
-    val routeProgressIndex: Int = 0,
-    val remainingDistanceMeters: Int? = null,
-    val myLocation: CampusMapPoint? = null,
-    val isLocating: Boolean = false,
-    val showPoiMarkers: Boolean = true,
-    val showBusLayer: Boolean = false,
-    val busOverlayPins: List<CampusOverlayBusPin> = emptyList(),
-    val showSevenMaLayer: Boolean = false,
-    val sevenMaOverlayPins: List<CampusOverlaySevenMaPin> = emptyList(),
-    val showExpressLayer: Boolean = true,
-    val expressOverlayPins: List<CampusOverlayExpressPin> = emptyList(),
-    val routeNearbySevenMaMeters: Int? = null,
-    val nextCourseTarget: NextCourseMapTarget? = null,
-    val toastMessage: String? = null,
-) {
-    val searchResults: List<CampusPoi>
-        get() {
-            val q = searchQuery.trim()
-            if (q.isEmpty()) return emptyList()
-            val compactQ = compactQuery(q)
-            return allPois
-                .filter { poi ->
-                    poi.title.contains(q, ignoreCase = true) ||
-                        poi.address.contains(q, ignoreCase = true) ||
-                        poi.groupLabel.contains(q, ignoreCase = true) ||
-                        (compactQ.length >= 2 && compactQuery(poi.title).contains(compactQ, ignoreCase = true))
-                }
-                .sortedByDescending {
-                    when {
-                        it.title.startsWith(q, ignoreCase = true) -> 3
-                        it.title.contains(q, ignoreCase = true) -> 2
-                        else -> 1
-                    }
-                }
-                .take(20)
-        }
-
-    val effectiveRemainingMeters: Int
-        get() = remainingDistanceMeters ?: activeRoute?.distanceMeters ?: 0
-
-    val effectiveRemainingMinutes: Int
-        get() = ((effectiveRemainingMeters / 75.0).toInt()).coerceAtLeast(1)
-
-    val filteredPois: List<CampusPoi>
-        get() = if (selectedGroup == CampusMapGroup.ALL) {
-            allPois
-        } else {
-            allPois.filter { selectedGroup.matches(it.category) }
-        }
-
-    val categorySheetResults: List<Pair<CampusPoi, Int?>>
-        get() {
-            if (selectedGroup == CampusMapGroup.ALL) return emptyList()
-            val list = filteredPois
-            val me = myLocation
-            return if (me != null) {
-                list.map { poi ->
-                    poi to CampusMapProjection.estimateDistanceMeters(me, CampusMapPoint(poi.x, poi.y))
-                }.sortedBy { it.second }.take(40)
-            } else {
-                list.map { it to null }.take(40)
-            }
-        }
-}
-
-private fun compactQuery(raw: String): String =
-    raw.replace("园", "").replace("栋", "").replace("楼", "").replace(" ", "")
-
 @KoinViewModel
 class CampusMapViewModel(
     private val repository: CampusMapRepository,
@@ -455,14 +339,14 @@ class CampusMapViewModel(
     }
 
     fun selectPoi(poi: CampusPoi?) {
-        _uiState.update { it.copy(selectedPoi = poi, selectedPoiPhoto = null) }
+        _uiState.update { it.copy(selectedPoi = poi, selectedPoiPhotoBytes = null) }
         val targetPoi = poi ?: return
         val photoUrl = targetPoi.fullImageUrl ?: targetPoi.thumbUrl ?: return
         viewModelScope.launch {
-            runCatching { repository.downloadPhoto(photoUrl) }
-                .onSuccess { file ->
-                    if (_uiState.value.selectedPoi?.id == targetPoi.id) {
-                        _uiState.update { it.copy(selectedPoiPhoto = file) }
+            runCatching { repository.downloadPhoto(photoUrl)?.readBytes() }
+                .onSuccess { bytes ->
+                    if (bytes != null && _uiState.value.selectedPoi?.id == targetPoi.id) {
+                        _uiState.update { it.copy(selectedPoiPhotoBytes = bytes) }
                     }
                 }
         }

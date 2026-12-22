@@ -1,6 +1,5 @@
 package com.wild0408.nanxinshiguang.feature.campusmap.ui
 
-import android.graphics.BlurMaskFilter
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -30,23 +29,17 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -92,7 +85,6 @@ internal val MAP_SHEET_TABLET_MAX_WIDTH = 560.dp
 internal val MapSheetEnterEasing = CubicBezierEasing(0.34f, 1.12f, 0.3f, 1f)
 internal val MapSheetExitEasing = CubicBezierEasing(0.34f, 1f, 0.3f, 1f)
 
-/** 官方 BlurBottomSheet 同款边缘高光着色器（仅沿 2.2dp 边缘与圆角走光）。 */
 private const val MAP_SHEET_RIM_SHADER = """
 uniform float2 uSize;
 uniform float uRadius;
@@ -142,7 +134,6 @@ half4 main(float2 fragCoord) {
 }
 """
 
-/** 弹窗上下方向的高光描边，复刻官方 BlurBottomSheet 边缘光效。 */
 @Composable
 internal fun Modifier.mapSheetRimHighlight(
     isDark: Boolean,
@@ -185,7 +176,6 @@ internal fun Modifier.mapSheetRimHighlight(
     }
 }
 
-/** 内容顶部随滚动渐隐的离屏遮罩（与官方 sheetTopOpacityMask 同款 BlendMode.DstOut）。 */
 internal fun Modifier.mapSheetTopOpacityMask(
     height: Dp,
     strength: () -> Float,
@@ -219,9 +209,6 @@ internal fun Modifier.mapSheetTopOpacityMask(
     }
 }
 
-/**
- * 弹窗内容滚动追踪状态：向下滚动为负、回到顶部归零，驱动标题栏玻璃与顶缘消隐显隐。
- */
 @Stable
 internal class MapSheetScrollState {
     var contentOffset by mutableFloatStateOf(0f)
@@ -268,7 +255,6 @@ internal class MapSheetScrollState {
     }
 }
 
-/** 顶部拖拽把手（与官方 BlurBottomSheetDragHandle 同款尺寸、色值与按压放大反馈）。 */
 @Composable
 internal fun MapSheetDragHandle(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
@@ -318,10 +304,6 @@ internal fun MapSheetDragHandle(modifier: Modifier = Modifier) {
     }
 }
 
-/**
- * 与官方 IconButton 同款玻璃材质、按压高光与弹性形变的旋转图标按钮。
- * 将旋转图标放进按压形变层内部，避免按住拖动时玻璃底板缩放位移而箭头静止脱节。
- */
 @Composable
 internal fun MapRotatingGlassIconButton(
     onClick: () -> Unit,
@@ -384,12 +366,6 @@ internal fun MapRotatingGlassIconButton(
     val buttonOnDrawSurface: DrawScope.() -> Unit = remember(resolvedContainerColor) {
         { drawRect(resolvedContainerColor) }
     }
-    val shadowPaint = remember {
-        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            style = android.graphics.Paint.Style.FILL
-        }
-    }
-    val shadowRingPath = remember { Path() }
 
     Box(
         modifier = modifier
@@ -411,34 +387,22 @@ internal fun MapRotatingGlassIconButton(
             .drawBehind {
                 val sa = shadowAlphaProvider()
                 if (sa > 0.01f) {
-                    val blurRadius = (10f * density * sa).coerceAtLeast(0.5f)
-                    val shadowSpread = 2f * density * sa
-                    val outerRadius = size.minDimension / 2f + shadowSpread
-                    val innerRadius = size.minDimension / 2f
-                    shadowRingPath.reset()
-                    shadowRingPath.addOval(
-                        Rect(
-                            center.x - outerRadius,
-                            center.y - outerRadius,
-                            center.x + outerRadius,
-                            center.y + outerRadius,
+                    val outerRadius = size.minDimension / 2f + 10.dp.toPx() * sa
+                    val innerStop = ((size.minDimension / 2f) / outerRadius).coerceIn(0.4f, 0.95f)
+                    val haloColor = shadowColor.copy(alpha = (shadowColor.alpha * 2.4f * sa).coerceAtMost(0.4f))
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colorStops = arrayOf(
+                                0f to Color.Transparent,
+                                innerStop to haloColor,
+                                1f to Color.Transparent,
+                            ),
+                            center = center,
+                            radius = outerRadius,
                         ),
-                        Path.Direction.Clockwise,
+                        radius = outerRadius,
+                        center = center,
                     )
-                    shadowRingPath.addOval(
-                        Rect(
-                            center.x - innerRadius,
-                            center.y - innerRadius,
-                            center.x + innerRadius,
-                            center.y + innerRadius,
-                        ),
-                        Path.Direction.CounterClockwise,
-                    )
-                    shadowPaint.color = shadowColor.copy(alpha = (shadowColor.alpha * 3.2f * sa).coerceAtMost(1f)).toArgb()
-                    shadowPaint.maskFilter = BlurMaskFilter(blurRadius, BlurMaskFilter.Blur.NORMAL)
-                    drawIntoCanvas { canvas ->
-                        canvas.nativeCanvas.drawPath(shadowRingPath.asAndroidPath(), shadowPaint)
-                    }
                 }
             },
         contentAlignment = Alignment.Center,

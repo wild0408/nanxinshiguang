@@ -1,9 +1,6 @@
 package com.wild0408.nanxinshiguang.feature.campusmap.ui
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.widget.Toast
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -35,9 +31,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -46,25 +44,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import coil3.compose.AsyncImage
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.smalltitle.SmallTitle
-import com.wild0408.nanxinshiguang.core.ui.components.NexioSwitch
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSwitch
+import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
+import com.wild0408.nanxinshiguang.core.ui.platform.decodeImageBitmap
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapGroup
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapPoint
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapProjection
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusPoi
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusWalkRoute
-import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
-import java.io.File
 
-/**
- * 校园地图顶部悬浮多图层切换胶囊（7MA 车辆 / 实时公交 / 待取快递驿站）。
- */
 @Composable
 internal fun CampusMapLayerToggleRow(
     showSevenMa: Boolean,
@@ -165,9 +159,6 @@ private fun CampusMapLayerChip(
     }
 }
 
-/**
- * 底部步行路线 / 实时导航状态卡片（有底部面板展开时由外层自动避让隐藏）。
- */
 @Composable
 internal fun CampusMapRouteStatusCard(
     route: CampusWalkRoute,
@@ -349,8 +340,6 @@ internal fun CampusMapToolsContent(
             ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-
-        // 1. 今日下节课一键导航卡片（当天有待上课程且匹配到教学楼时自动出现）
         nextCourseTarget?.let { target ->
             val distText = myLocation?.let { me ->
                 val meters = CampusMapProjection.estimateDistanceMeters(
@@ -409,7 +398,6 @@ internal fun CampusMapToolsContent(
             }
         }
 
-        // 2. 快捷工具一行按钮
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -438,7 +426,6 @@ internal fun CampusMapToolsContent(
             }
         }
 
-        // 3. 地点分类筛选 + 弹窗内直接展示筛选结果卡片（按距离由近到远排序）
         SmallTitle(text = "地点分类筛选")
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -507,7 +494,6 @@ internal fun CampusMapToolsContent(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            // 独立的地点详情点击区，列表末尾也保持完整的实际命中边界。
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
@@ -571,7 +557,6 @@ internal fun CampusMapToolsContent(
             }
         }
 
-        // 4. 地图显示设置
         Card(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
@@ -612,7 +597,7 @@ internal fun CampusMapToolsContent(
 @Composable
 internal fun CampusPoiDetailContent(
     poi: CampusPoi,
-    photoFile: File?,
+    photoBytes: ByteArray?,
     isRouting: Boolean,
     onPlanRoute: (CampusPoi) -> Unit,
     onSetAsStart: (CampusPoi) -> Unit,
@@ -624,6 +609,7 @@ internal fun CampusPoiDetailContent(
     val primary = NexioTheme.colorScheme.primary
     val currentPoi = poi
     val scrollState = rememberScrollState()
+    val photoBitmap = remember(photoBytes) { photoBytes?.let(::decodeImageBitmap) }
 
     Column(
         modifier = Modifier
@@ -638,10 +624,9 @@ internal fun CampusPoiDetailContent(
             ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-
-        if (photoFile != null) {
-            AsyncImage(
-                model = photoFile,
+        if (photoBitmap != null) {
+            Image(
+                bitmap = photoBitmap,
                 contentDescription = currentPoi.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -770,14 +755,5 @@ private fun SheetSecondaryButton(
             fontWeight = FontWeight.Medium,
             color = NexioTheme.colorScheme.onSurface,
         )
-    }
-}
-
-internal fun openExternalMapSearch(context: Context, title: String) {
-    val uri = Uri.parse("geo:32.2063,118.7176?q=${Uri.encode("南京信息工程大学 $title")}")
-    runCatching {
-        context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-    }.onFailure {
-        Toast.makeText(context, "未找到可用的地图导航应用", Toast.LENGTH_SHORT).show()
     }
 }

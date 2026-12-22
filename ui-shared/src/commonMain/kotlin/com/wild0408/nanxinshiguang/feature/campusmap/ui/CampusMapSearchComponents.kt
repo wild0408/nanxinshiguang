@@ -51,7 +51,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -77,15 +76,18 @@ import com.haooz.softglass.glass.SOFT_GLASS_LIVE_SHADER
 import com.haooz.softglass.glass.ThemeFill
 import com.haooz.softglass.glass.applySoftGlass
 import com.haooz.softglass.shape.ContinuousCapsule
-import com.wild0408.nanxinshiguang.R
+import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapGroup
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusPoi
-import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
+import com.wild0408.nanxinshiguang.uishared.resources.Res
+import com.wild0408.nanxinshiguang.uishared.resources.add_24px
+import com.wild0408.nanxinshiguang.uishared.resources.more_vert_24px
+import com.wild0408.nanxinshiguang.uishared.resources.my_location_24px
+import com.wild0408.nanxinshiguang.uishared.resources.remove_24px
+import com.wild0408.nanxinshiguang.uishared.resources.search_24px
+import org.jetbrains.compose.resources.vectorResource
 import kotlin.math.roundToInt
 
-/**
- * 顶部悬浮控制区：左侧返回 + 右侧单容器弹性形变搜索胶囊 + 分类筛选胶囊 + 搜索结果浮层。
- */
 @Composable
 internal fun CampusMapTopSearchOverlay(
     searchExpanded: Boolean,
@@ -148,10 +150,8 @@ internal fun CampusMapTopSearchOverlay(
                 )
                 val p = expandProgress.coerceIn(0f, 1f)
                 val pillWidth = lerpDp(pillHeight, maxWidth, p)
-                // 图标与叉号都绑定同一条弹簧进度：收起时输入框/叉号在前半程就原地淡出，绝不硬截断或跳位。
                 val innerAlpha = ((p - 0.35f) / 0.65f).coerceIn(0f, 1f)
                 val closeScale = 0.72f + 0.28f * innerAlpha
-                // 42dp 正圆中 20dp 图标居中恰好距左 11dp，展开后平滑微调至 14dp，全程紧贴左缘跟随。
                 val iconStartPadding = lerpDp(11.dp, 14.dp, p)
                 val searchIconTint = lerpColor(
                     NexioTheme.colorScheme.onSurface,
@@ -159,8 +159,6 @@ internal fun CampusMapTopSearchOverlay(
                     p,
                 )
 
-                // 官方 SearchBar 同款玻璃参数：胶囊形状 + 模糊 + 软玻璃着色
-                // drawBackdrop 按引用比较 shape / effects / layerBlock / onDrawSurface，全部 remember 缓存避免动画帧重录。
                 val searchPillShape = remember { ContinuousCapsule() }
                 val searchPillShapeBlock: () -> Shape = remember(searchPillShape) { { searchPillShape } }
                 val searchPillLayerBlock: GraphicsLayerScope.() -> Unit = remember { { alpha = 1f } }
@@ -232,9 +230,8 @@ internal fun CampusMapTopSearchOverlay(
                             },
                         ),
                 ) {
-                    // 左侧搜索图标：永久锚定在 CenterStart，随胶囊左缘同步平滑移动，收起时恰好落回正圆中心。
                     NexioIcon(
-                        imageVector = ImageVector.vectorResource(R.drawable.search_24px),
+                        imageVector = vectorResource(Res.drawable.search_24px),
                         contentDescription = "搜索校园地点",
                         tint = searchIconTint,
                         modifier = Modifier
@@ -243,7 +240,6 @@ internal fun CampusMapTopSearchOverlay(
                             .size(20.dp),
                     )
 
-                    // 中间输入区与右侧叉号：透明归零后才移出组合树，且叉号固定锚定右缘 8dp，收起时原地缩放淡出不右跳。
                     if (searchExpanded || innerAlpha > 0.01f) {
                         Box(
                             modifier = Modifier
@@ -306,7 +302,6 @@ internal fun CampusMapTopSearchOverlay(
             }
         }
 
-        // 若当前在「探索与工具」中激活了分类筛选，顶部仅浮一枚极轻提示胶囊（支持一键取消）
         AnimatedVisibility(
             visible = !searchExpanded && selectedGroup != CampusMapGroup.ALL,
             enter = fadeIn(tween(180)),
@@ -344,7 +339,6 @@ internal fun CampusMapTopSearchOverlay(
             }
         }
 
-        // 搜索联想结果卡片
         AnimatedVisibility(
             visible = searchQuery.isNotBlank(),
             enter = fadeIn(),
@@ -422,9 +416,6 @@ internal fun CampusMapTopSearchOverlay(
     }
 }
 
-/**
- * 选中地点的名称气泡（直接跟随地图红点，拖图时实时同步）。
- */
 @Composable
 internal fun CampusMapSelectedPoiBubble(
     selectedPoi: CampusPoi?,
@@ -475,9 +466,6 @@ internal fun CampusMapSelectedPoiBubble(
     }
 }
 
-/**
- * 右下角悬浮工具列（半屏面板展开时自动上移避让，全屏时淡出隐藏）。
- */
 @Composable
 internal fun CampusMapFloatingControls(
     activeSheetMode: MapSheetMode,
@@ -526,7 +514,7 @@ internal fun CampusMapFloatingControls(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             MapToolPill(
-                icon = ImageVector.vectorResource(R.drawable.add_24px),
+                icon = vectorResource(Res.drawable.add_24px),
                 contentDescription = "放大地图",
                 backdrop = mapGlassBackdrop,
             ) {
@@ -534,7 +522,7 @@ internal fun CampusMapFloatingControls(
                 onZoomIn()
             }
             MapToolPill(
-                icon = ImageVector.vectorResource(R.drawable.remove_24px),
+                icon = vectorResource(Res.drawable.remove_24px),
                 contentDescription = "缩小地图",
                 backdrop = mapGlassBackdrop,
             ) {
@@ -547,11 +535,10 @@ internal fun CampusMapFloatingControls(
                     onLocateMe()
                 },
                 backdrop = mapGlassBackdrop,
-                icon = ImageVector.vectorResource(R.drawable.my_location_24px),
+                icon = vectorResource(Res.drawable.my_location_24px),
                 contentDescription = "回正到我的位置并跟随",
                 backdropAlpha = 1f,
                 shadowAlpha = 1f,
-                // 震动已在 onClick 中手动触发，关掉官方内置震动避免连震两下。
                 performHapticFeedback = false,
                 iconTint = if (isFollowingActive) LocationBlue else NexioTheme.colorScheme.onSurface,
             )
@@ -561,7 +548,7 @@ internal fun CampusMapFloatingControls(
                     onOpenTools()
                 },
                 backdrop = mapGlassBackdrop,
-                icon = ImageVector.vectorResource(R.drawable.more_vert_24px),
+                icon = vectorResource(Res.drawable.more_vert_24px),
                 contentDescription = "更多地图功能",
                 enabled = activeSheetMode == MapSheetMode.NONE,
                 backdropAlpha = 1f,
@@ -591,7 +578,6 @@ private fun MapToolPill(
         contentDescription = contentDescription,
         backdropAlpha = 1f,
         shadowAlpha = 1f,
-        // onClick 内已手动触发震动，关掉官方内置震动避免连震两下。
         performHapticFeedback = false,
     )
 }

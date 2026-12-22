@@ -51,7 +51,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -71,14 +70,11 @@ import com.haooz.softglass.backdrop.backdrops.rememberCanvasBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.wild0408.nanxinshiguang.core.ui.components.ArrowUpwardIcon
+import com.wild0408.nanxinshiguang.core.ui.components.rememberAdaptiveWindowMetrics
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/**
- * 地图非模态底部面板：刻意保留「无背景压暗、外部地图可继续拖动缩放」的非模态交互语义，
- * 视觉材质、边缘高光、顶栏渐隐、按钮滚动浮现与拖拽把手完全对齐官方 BlurBottomSheet。
- */
 @Composable
 internal fun MapNonModalSheetContainer(
     mode: MapSheetMode,
@@ -94,7 +90,7 @@ internal fun MapNonModalSheetContainer(
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
-    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val screenWidthDp = rememberAdaptiveWindowMetrics().widthDp
     val halfHeightPx = with(density) { halfHeight.toPx() }
     val fullHeightPx = with(density) { fullHeight.toPx() }
     val minDragHeightPx = with(density) { 180.dp.toPx() }
@@ -106,7 +102,6 @@ internal fun MapNonModalSheetContainer(
     val sheetHeightAnim = remember { Animatable(halfHeightPx) }
     var isDraggingSheet by remember { mutableStateOf(false) }
 
-    // 首次打开或模式恢复时对齐目标高度；展开态切换时以弹簧动画过渡（拖拽过程不干扰跟手）。
     LaunchedEffect(sheetVisible) {
         if (sheetVisible) {
             sheetHeightAnim.snapTo(if (expanded) fullHeightPx else halfHeightPx)
@@ -134,8 +129,6 @@ internal fun MapNonModalSheetContainer(
         )
     }
 
-    // 与官方 BlurBottomSheet 一致的底色口径：
-    // 莫奈取色用 surfaceContainer；非莫奈暗色 #1E1E1E / 亮色 #F2F2F2。
     val isDarkSheet = NexioTheme.isDark
     val sheetBgColor = if (NexioTheme.isDynamicColor) {
         NexioTheme.colorScheme.surfaceContainer
@@ -145,7 +138,6 @@ internal fun MapNonModalSheetContainer(
         Color(0xFFF2F2F2)
     }
 
-    // 顶栏材质随内容滚动显隐（官方同款：静止透明无框，滚动时平滑浮现玻璃与顶部遮罩）。
     val sheetScrollState = remember { MapSheetScrollState() }
     LaunchedEffect(mode) {
         sheetScrollState.reset()
@@ -166,7 +158,6 @@ internal fun MapNonModalSheetContainer(
         launch { backdropAlpha.animateTo(target, spec) }
     }
 
-    // 内容采样层：录制时先铺弹窗底色，保证内部玻璃组件的底边与外壳颜色连续（官方同款做法）。
     val sheetContentBackdrop = rememberLayerBackdrop(
         onDraw = remember(sheetBgColor) {
             {
@@ -175,7 +166,6 @@ internal fun MapNonModalSheetContainer(
             }
         },
     )
-    // 进入动画早期挂载采样层（官方 80ms 延迟），避开首帧未录制即采样。
     val materialNone = NexioMaterial.isNone()
     var sheetBackdropMounted by remember { mutableStateOf(false) }
     LaunchedEffect(sheetVisible, isDarkSheet, materialNone) {
@@ -255,12 +245,9 @@ internal fun MapNonModalSheetContainer(
                     fallbackShape = sheetShape,
                 )
                 .pointerInput(Unit) {
-                    // 消费弹窗空白处点击，防止穿透到底层地图 Canvas 误触。
                     detectTapGestures(onTap = {})
                 },
         ) {
-            // 1. 内容区域：nestedScroll → 顶部 DstOut 消隐 → layerBackdrop 录制。
-            // 标题栏与底色渐变层必须是它的兄弟节点，绝不能放进其内部以免形成 RenderThread 采样自环。
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -283,7 +270,6 @@ internal fun MapNonModalSheetContainer(
                 }
             }
 
-            // 2. 官方同款：与标题栏等高（76.dp）的 5 段底色渐隐层
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -303,8 +289,6 @@ internal fun MapNonModalSheetContainer(
                     ),
             )
 
-            // 3. 独立 76.dp 标题栏（内含贴顶居中的 22.dp 拖拽把手）：
-            // 把手作为子节点，确保手指直接拖把手或拖标题栏空白都能冒泡给 draggable 跟手拖动。
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -322,9 +306,7 @@ internal fun MapNonModalSheetContainer(
                             val basePx = if (wasExpanded) fullHeightPx else halfHeightPx
                             val deltaPx = sheetHeightAnim.value - basePx
                             val settleExpanded = when {
-                                // 快速上甩或上拉过阈值：展开全屏
                                 !wasExpanded && (velocityY < -velocityThresholdPx || deltaPx > dragThresholdPx) -> true
-                                // 快速下甩或下拉过阈值
                                 wasExpanded && (velocityY > velocityThresholdPx || deltaPx < -dragThresholdPx) -> false
                                 !wasExpanded && (velocityY > velocityThresholdPx || deltaPx < -dragThresholdPx * 1.15f) -> null
                                 else -> wasExpanded

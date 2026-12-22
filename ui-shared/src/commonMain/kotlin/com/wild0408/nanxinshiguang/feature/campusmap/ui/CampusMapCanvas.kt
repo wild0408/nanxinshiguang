@@ -17,6 +17,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -40,14 +41,15 @@ import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapGroup
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapPoint
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapProjection
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusPoi
+import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusWalkRoute
 import com.wild0408.nanxinshiguang.feature.campusmap.data.TileCoord
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.hypot
 
-internal const val MIN_PPP = 0.85f
-internal const val MAX_PPP = 20f
-internal const val INITIAL_PPP = 8.0f
+const val MIN_PPP = 0.85f
+const val MAX_PPP = 20f
+const val INITIAL_PPP = 8.0f
 
 internal val MapCanvasBackdrop = Color(0xFFE9EFE7)
 internal val RouteGreen = Color(0xFF2E9E5B)
@@ -59,7 +61,7 @@ internal val PinRed = Color(0xFFE5484D)
  * 拖拽/缩放期间不会触发外层 Compose 重组，保证 120fps 满帧流畅度。
  */
 @Stable
-internal class CampusMapCameraState {
+class CampusMapCameraState {
     var centerX by mutableFloatStateOf(CampusMapProjection.DEFAULT_CENTER_X)
     var centerY by mutableFloatStateOf(CampusMapProjection.DEFAULT_CENTER_Y)
     var ppp by mutableFloatStateOf(INITIAL_PPP)
@@ -116,7 +118,6 @@ internal class CampusMapCameraState {
                 tiles.add(TileCoord(z, tx, ty))
             }
         }
-        // 按距视口中心由近到远排序，优先清晰化用户注视区域
         tiles.sortBy { coord ->
             val dx = (coord.x + 0.5f) - centerTx
             val dy = (coord.y + 0.5f) - centerTy
@@ -139,9 +140,11 @@ internal fun CampusMapTileCanvas(
     uiState: CampusMapUiState,
     tileRevision: Int,
     camera: CampusMapCameraState,
-    viewModel: CampusMapViewModel,
+    peekTileImage: (TileCoord) -> ImageBitmap?,
     mapGlassBackdrop: LayerBackdrop,
     mapRecordPredicate: () -> Boolean,
+    onSetFollowingLocation: (Boolean) -> Unit,
+    onPlanWalkRouteToMapPoint: (CampusMapPoint, (CampusWalkRoute) -> Unit) -> Unit,
     onFlyTo: (Float, Float, Float, Boolean) -> Unit,
     onSelectPoi: (CampusPoi) -> Unit,
 ) {
@@ -153,8 +156,9 @@ internal fun CampusMapTileCanvas(
     val latestUiState by rememberUpdatedState(uiState)
     val latestOnFlyTo by rememberUpdatedState(onFlyTo)
     val latestOnSelectPoi by rememberUpdatedState(onSelectPoi)
+    val latestOnSetFollowing by rememberUpdatedState(onSetFollowingLocation)
+    val latestOnPlanRoute by rememberUpdatedState(onPlanWalkRouteToMapPoint)
 
-    // 1. 底层全屏纯 Compose 瓦片地图画布（零重组 120fps 绘制 + 多级父瓦片精确裁剪占位）
     Canvas(
         modifier = Modifier
             .fillMaxSize()
@@ -172,7 +176,7 @@ internal fun CampusMapTileCanvas(
             .pointerInput(camera) {
                 detectTransformGestures { centroid, pan, zoom, _ ->
                     if (latestUiState.isFollowingLocation && (pan != Offset.Zero || zoom != 1f)) {
-                        viewModel.setFollowingLocation(false)
+                        latestOnSetFollowing(false)
                     }
                     val oldPpp = camera.ppp
                     val newPpp = (oldPpp / zoom).coerceIn(MIN_PPP, MAX_PPP)
@@ -196,7 +200,7 @@ internal fun CampusMapTileCanvas(
                     onLongPress = { offset ->
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         val pt = camera.screenToMap(offset.x, offset.y)
-                        viewModel.planWalkRouteToMapPoint(pt) { route ->
+                        latestOnPlanRoute(pt) { route ->
                             val mid = route.points[route.points.size / 2]
                             latestOnFlyTo(mid.x, mid.y, camera.ppp.coerceAtLeast(4.5f).coerceAtMost(9.5f), false)
                         }
@@ -229,23 +233,20 @@ internal fun CampusMapTileCanvas(
                 )
             },
     ) {
-        // 读取 tileRevision，新瓦片落地后自动触发 Canvas 重绘
         @Suppress("UNUSED_VARIABLE")
         val rev = tileRevision
 
         val targetZ = camera.targetZoom()
         val tiles = camera.computeVisibleTiles(targetZ)
 
-        // 1a. 逐块绘制当前层瓦片；缺失时按 z-1 → z-2 → ... → z=1 精确裁剪父瓦片无缝占位
         tiles.forEach { coord ->
             drawTileWithParentFallback(
                 coord = coord,
                 camera = camera,
-                viewModel = viewModel,
+                peekTileImage = peekTileImage,
             )
         }
 
-        // 1b. 绘制官方步行导航路线（导航中自动灰化已走路段，高亮剩余路段）
         val state = latestUiState
         state.activeRoute?.let { route ->
             if (route.points.size >= 2) {
@@ -255,7 +256,6 @@ internal fun CampusMapTileCanvas(
                     0
                 }
 
-                // 已走路段（柔和灰线）
                 if (splitIdx > 0) {
                     val walkedPath = Path()
                     for (idx in 0..splitIdx) {
@@ -269,7 +269,6 @@ internal fun CampusMapTileCanvas(
                     )
                 }
 
-                // 剩余路段（白边 + 鲜绿主线）
                 val remainPath = Path()
                 for (idx in splitIdx..route.points.lastIndex) {
                     val p = camera.mapToScreen(route.points[idx].x, route.points[idx].y)
@@ -294,7 +293,6 @@ internal fun CampusMapTileCanvas(
             }
         }
 
-        // 1c. 绘制当前视口 POI 标注圆点（受「显示地图地点圆点」开关控制）
         val visiblePois = if (state.showPoiMarkers) {
             selectVisiblePois(
                 filteredPois = state.filteredPois,
@@ -315,7 +313,6 @@ internal fun CampusMapTileCanvas(
             drawCircle(pinColor, radius = innerR, center = pos)
         }
 
-        // 1c-2. 绘制多图层叠加标点（待取快递驿站 / 7MA 附近车辆 / 实时校园公交）
         if (state.showExpressLayer && state.expressOverlayPins.isNotEmpty()) {
             state.expressOverlayPins.forEach { pin ->
                 val pos = camera.mapToScreen(pin.x, pin.y)
@@ -344,7 +341,6 @@ internal fun CampusMapTileCanvas(
             }
         }
 
-        // 1d. 绘制水滴形前向箭头定位标 + 高德同款朝向光束
         state.myLocation?.let { me ->
             val pos = camera.mapToScreen(me.x, me.y)
             val screenAngle = camera.headingDeg?.let {
@@ -358,11 +354,6 @@ internal fun CampusMapTileCanvas(
     }
 }
 
-/**
- * 绘制高德同款水滴形前向箭头定位标：
- * - 外层淡蓝朝向光束扇形；
- * - 放大版水滴外白边 + 亮蓝主体（尖端指向正前方）+ 内置白色前向箭头。
- */
 private fun DrawScope.drawLocationTeardropMarker(
     center: Offset,
     screenAngleDeg: Float?,
@@ -388,10 +379,8 @@ private fun DrawScope.drawLocationTeardropMarker(
         )
     }
 
-    // 柔光外圈
     drawCircle(LocationBlue.copy(alpha = 0.18f), radius = 34f, center = center)
 
-    // 旋转使水滴尖端朝向 screenAngleDeg（默认向上绘制即 -90°，故旋转 screenAngleDeg + 90f）
     val rotDeg = (screenAngleDeg ?: -90f) + 90f
     rotate(degrees = rotDeg, pivot = center) {
         val outerR = 22f
@@ -440,7 +429,6 @@ private fun DrawScope.drawLocationTeardropMarker(
         }
         drawPath(path = innerDrop, color = LocationBlue)
 
-        // 中心白色方向箭头
         val arrow = Path().apply {
             moveTo(center.x, center.y - 11f)
             lineTo(center.x + 8f, center.y + 7f)
@@ -452,14 +440,10 @@ private fun DrawScope.drawLocationTeardropMarker(
     }
 }
 
-/**
- * 绘制目标瓦片；若当前清晰度瓦片尚未落地，则沿 z-1 -> z-2 -> ... -> 1 逐级查找已缓存的父瓦片，
- * 并精确裁剪对应的子区域绘制到目标矩形，确保缩放全程零闪烁、零黑块。
- */
 private fun DrawScope.drawTileWithParentFallback(
     coord: TileCoord,
     camera: CampusMapCameraState,
-    viewModel: CampusMapViewModel,
+    peekTileImage: (TileCoord) -> ImageBitmap?,
 ) {
     val bounds = CampusMapProjection.tileBoundsPixel(coord)
     val tl = camera.mapToScreen(bounds.left, bounds.top)
@@ -470,7 +454,7 @@ private fun DrawScope.drawTileWithParentFallback(
         (ceil(br.y) - floor(tl.y)).toInt().coerceAtLeast(1),
     )
 
-    val exact = viewModel.peekTileImage(coord)
+    val exact = peekTileImage(coord)
     if (exact != null) {
         drawImage(
             image = exact,
@@ -480,14 +464,13 @@ private fun DrawScope.drawTileWithParentFallback(
         return
     }
 
-    // 逐级向上找最清晰的已缓存父瓦片裁剪占位
     var shift = 1
     var pz = coord.z - 1
     while (pz >= CampusMapProjection.MIN_ZOOM) {
         val factor = 1 shl shift
         val ptx = coord.x shr shift
         val pty = coord.y shr shift
-        val parentImg = viewModel.peekTileImage(TileCoord(pz, ptx, pty))
+        val parentImg = peekTileImage(TileCoord(pz, ptx, pty))
         if (parentImg != null) {
             val subW = (parentImg.width / factor).coerceAtLeast(1)
             val subH = (parentImg.height / factor).coerceAtLeast(1)
