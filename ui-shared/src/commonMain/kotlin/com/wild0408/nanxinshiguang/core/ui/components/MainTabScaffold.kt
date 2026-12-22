@@ -71,6 +71,11 @@ fun MainTabScaffold(
     }
 
     val surfaceColor = NexioTheme.colorScheme.surface
+    val isDark = NexioTheme.isDark
+    val themeBackdropKey = remember(isDark, surfaceColor) { isDark to surfaceColor }
+    val effectiveRecordKey = remember(backdropRecordKey, themeBackdropKey) {
+        backdropRecordKey to themeBackdropKey
+    }
     val pageOverScroll = remember { OverScrollState() }
     val statusBarTop = rememberTopSystemBarInset()
     val bottomBarReserve = appBottomBarHeight() + 24.dp
@@ -107,7 +112,7 @@ fun MainTabScaffold(
                             } else {
                                 Modifier.layerBackdrop(
                                     backdrop = contentBackdrop,
-                                    recordKey = backdropRecordKey,
+                                    recordKey = effectiveRecordKey,
                                     mustRecord = combinedMustRecord,
                                 )
                             },
@@ -131,7 +136,11 @@ fun MainTabScaffold(
                 }
 
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    ProgressiveBlurTopBar(backdrop = contentBackdrop) {
+                    ProgressiveBlurTopBar(
+                        backdrop = contentBackdrop,
+                        tintColor = surfaceColor,
+                        resampleKey = themeBackdropKey.hashCode(),
+                    ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()

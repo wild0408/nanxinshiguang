@@ -421,6 +421,8 @@ fun WeeklyScheduleScreen(
                     ProgressiveBlurTopBar(
                         backdrop = contentBackdrop,
                         height = statusBarTop + measuredBarHeight + style.dayHeaderHeight,
+                        tintColor = surfaceColor,
+                        resampleKey = (NexioTheme.isDark to surfaceColor).hashCode(),
                     ) {
                         Column(
                             modifier = Modifier

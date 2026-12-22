@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -86,6 +87,8 @@ fun DocumentPageScaffold(
     }
 
     val surfaceColor = NexioTheme.colorScheme.surface
+    val isDark = NexioTheme.isDark
+    val themeBackdropKey = remember(isDark, surfaceColor) { isDark to surfaceColor }
     val pageOverScroll = remember { OverScrollState() }
     val liquidGlassBackdrop = rememberLayerBackdrop()
     val statusBarTop = rememberTopSystemBarInset()
@@ -120,6 +123,7 @@ fun DocumentPageScaffold(
                                     } else {
                                         Modifier.layerBackdrop(
                                             backdrop = liquidGlassBackdrop,
+                                            recordKey = themeBackdropKey,
                                             mustRecord = rememberScrollRecordPredicate(scrollBehavior, pageOverScroll),
                                         )
                                     },
@@ -139,7 +143,11 @@ fun DocumentPageScaffold(
                         }
 
                         Box(modifier = Modifier.fillMaxWidth()) {
-                            ProgressiveBlurTopBar(backdrop = liquidGlassBackdrop) {
+                            ProgressiveBlurTopBar(
+                                backdrop = liquidGlassBackdrop,
+                                tintColor = surfaceColor,
+                                resampleKey = themeBackdropKey.hashCode(),
+                            ) {
                                 CollapsibleTopAppBar(
                                     title = title,
                                     largeTitle = title,
@@ -189,7 +197,7 @@ fun DocumentPageScaffold(
     }
 }
 
-/** 首帧必录（Float.NaN 初始化），标题折叠、列表滚动或越界回弹变化时触发重录。 */
+/** 首帧必录（Float.NaN 初始化），标题折叠、列表滚动、越界回弹或主题切换时触发重录。 */
 @Composable
 fun rememberScrollRecordPredicate(
     scrollBehavior: SharedScrollBehavior,
@@ -197,15 +205,23 @@ fun rememberScrollRecordPredicate(
 ): () -> Boolean {
     val currentHeightOffset = rememberUpdatedState(scrollBehavior.state.heightOffset)
     val currentOverScroll = rememberUpdatedState(overScrollState.offset)
+    val currentIsDark = rememberUpdatedState(NexioTheme.isDark)
+    val currentSurface = rememberUpdatedState(NexioTheme.colorScheme.surface)
     return remember(scrollBehavior, overScrollState) {
         var lastHeight = Float.NaN
         var lastOverScroll = Float.NaN
+        var lastIsDark: Boolean? = null
+        var lastSurface = Color.Unspecified
         {
             val h = currentHeightOffset.value
             val o = currentOverScroll.value
-            (h != lastHeight || o != lastOverScroll).also {
+            val dark = currentIsDark.value
+            val surface = currentSurface.value
+            (h != lastHeight || o != lastOverScroll || dark != lastIsDark || surface != lastSurface).also {
                 lastHeight = h
                 lastOverScroll = o
+                lastIsDark = dark
+                lastSurface = surface
             }
         }
     }

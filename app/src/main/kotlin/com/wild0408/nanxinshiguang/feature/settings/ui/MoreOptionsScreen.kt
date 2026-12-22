@@ -294,6 +294,7 @@ fun MoreOptionsScreen(
                                 } else {
                                     Modifier.layerBackdrop(
                                         backdrop = liquidGlassBackdrop,
+                                        recordKey = NexioTheme.isDark to surfaceColor,
                                         mustRecord = rememberScrollRecordPredicate(scrollBehavior, pageOverScroll),
                                     )
                                 },
@@ -555,7 +556,11 @@ fun MoreOptionsScreen(
                             .fillMaxWidth()
                             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
                     ) {
-                        ProgressiveBlurTopBar(backdrop = liquidGlassBackdrop) {
+                        ProgressiveBlurTopBar(
+                            backdrop = liquidGlassBackdrop,
+                            tintColor = surfaceColor,
+                            resampleKey = (NexioTheme.isDark to surfaceColor).hashCode(),
+                        ) {
                             CollapsibleTopAppBar(
                                 title = stringResource(R.string.item_about_app),
                                 largeTitle = stringResource(R.string.item_about_app),
