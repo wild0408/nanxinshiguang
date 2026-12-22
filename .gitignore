@@ -28,6 +28,9 @@ render.experimental.xml
 
 node_modules/
 
+# Local Gitee sync token (never commit)
+.gitee_token.local
+
 # JVM crash/replay logs & Perfetto traces
 hs_err_pid*.log
 replay_pid*.log

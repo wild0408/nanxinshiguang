@@ -1,12 +1,11 @@
 name: 同步 Release 到 Gitee
 
 on:
-  release:
-    types: [published, edited]
+  # 改为仅手动触发：GitHub 海外机房直传 Gitee 大附件易超时，日常请优先在本地运行 tools/sync_gitee_release.py
   workflow_dispatch:
     inputs:
       tag_name:
-        description: '需要同步的 Release Tag（例如 v2.2.1）'
+        description: '需要同步的 Release Tag（例如 v2.16.0）'
         required: true
         type: string
 
