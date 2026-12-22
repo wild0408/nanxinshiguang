@@ -1,7 +1,5 @@
 package com.wild0408.nanxinshiguang.feature.campuscard.ui
 
-import android.content.Context
-import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,9 +32,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -61,17 +58,27 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
+import com.wild0408.nanxinshiguang.core.ui.components.OverlayDropdownMenu
+import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
+import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
+import com.wild0408.nanxinshiguang.core.ui.platform.decodeImageBitmap
+import com.wild0408.nanxinshiguang.core.ui.utils.formatDecimal
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardAccount
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardBillItem
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardSubAccount
 import com.wild0408.nanxinshiguang.feature.campuscard.data.formatAmountYuan
-import com.wild0408.nanxinshiguang.core.platform.oem.SystemShareAndClipboard
-import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
-import com.wild0408.nanxinshiguang.core.ui.components.OverlayDropdownMenu
-import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.util.Locale
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
+
+@OptIn(ExperimentalEncodingApi::class)
+private fun decodeBase64KeyImage(raw: String): ImageBitmap? = runCatching {
+    val pure = raw.substringAfter("base64,", raw).filterNot { it.isWhitespace() }
+    val bytes = Base64.decode(pure)
+    decodeImageBitmap(bytes)
+}.getOrNull()
 
 @Composable
 internal fun CampusCardSheetCloseAction(
@@ -110,9 +117,6 @@ internal fun CampusCardSheetBackAction(onClick: () -> Unit) {
     }
 }
 
-/**
- * 原生安全数字键盘弹窗（使用 NexioUI 官方 Button，带深浅色自适应着色与官方按压动效）。
- */
 @Composable
 internal fun SecureNumberKeyboardSheet(
     state: SecureKeyboardDialogState,
@@ -171,7 +175,6 @@ internal fun SecureNumberKeyboardSheet(
                 )
             }
 
-            // 6 位密码圆点指示器
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 repeat(6) { idx ->
                     val filled = idx < state.inputMapped.length
@@ -221,10 +224,10 @@ internal fun SecureNumberKeyboardSheet(
                 }
             } else {
                 val kb = state.keyboard
-                val bitmaps by produceState<List<Bitmap?>>(initialValue = emptyList(), key1 = kb?.uuid) {
+                val bitmaps by produceState<List<ImageBitmap?>>(initialValue = emptyList(), key1 = kb?.uuid) {
                     value = if (kb != null) {
                         withContext(Dispatchers.Default) {
-                            kb.keyImagesBase64.map { CampusCardMediaUtils.decodeBase64Bitmap(it) }
+                            kb.keyImagesBase64.map { decodeBase64KeyImage(it) }
                         }
                     } else {
                         emptyList()
@@ -283,7 +286,7 @@ internal fun SecureNumberKeyboardSheet(
 
 @Composable
 private fun SecureKeyButton(
-    bitmap: Bitmap?,
+    bitmap: ImageBitmap?,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
@@ -294,9 +297,8 @@ private fun SecureKeyButton(
         colors = colors,
     ) {
         if (bitmap != null) {
-            // 服务端返回的键位 PNG 是透明底数字图，使用 ColorFilter.tint(onSurface) 自动适配深浅色主题
             Image(
-                bitmap = bitmap.asImageBitmap(),
+                bitmap = bitmap,
                 contentDescription = "数字键",
                 modifier = Modifier.size(28.dp),
                 contentScale = ContentScale.Fit,
@@ -306,9 +308,6 @@ private fun SecureKeyButton(
     }
 }
 
-/**
- * 消费限额修改弹窗（使用 NexioUI TextField + NexioTextButton）。
- */
 @Composable
 internal fun PayLimitEditSheet(
     show: Boolean,
@@ -445,15 +444,12 @@ internal fun PayLimitEditSheet(
     }
 }
 
-/**
- * 单笔账单详情弹窗。
- */
 @Composable
 internal fun BillDetailSheet(
     item: CampusCardBillItem?,
     onDismiss: () -> Unit,
 ) {
-    val context = LocalContext.current
+    val platformHost = LocalPlatformUiHost.current
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
@@ -496,7 +492,7 @@ internal fun BillDetailSheet(
                         )
                         val sign = if (item.isIncome) "+" else "-"
                         NexioText(
-                            text = "${sign}¥${String.format(Locale.US, "%.2f", item.tranAmtYuan)}",
+                            text = "${sign}¥${formatDecimal(item.tranAmtYuan, 2)}",
                             fontSize = 28.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (item.isIncome) CampusCardIncomeGreen else NexioTheme.colorScheme.onSurface,
@@ -518,7 +514,8 @@ internal fun BillDetailSheet(
                                 value = item.orderId,
                                 actionLabel = "复制",
                                 onClick = {
-                                    copyCampusCardTextToClipboard(context, "订单编号", item.orderId, "已复制订单编号")
+                                    platformHost.copyText("订单编号", item.orderId, sensitive = true)
+                                    ToastManager.show("已复制订单编号")
                                 },
                             )
                         }
@@ -527,7 +524,7 @@ internal fun BillDetailSheet(
                         if (item.fromAccount.isNotBlank()) BillDetailRow("付款账户", item.fromAccount)
                         if (item.toAccount.isNotBlank()) BillDetailRow("对方账户", item.toAccount)
                         item.cardBalanceYuan?.let { bal ->
-                            BillDetailRow("交易后余额", "¥${String.format(Locale.US, "%.2f", bal)}")
+                            BillDetailRow("交易后余额", "¥${formatDecimal(bal, 2)}")
                         }
                     }
                 }
@@ -579,14 +576,4 @@ private fun BillDetailRow(
             }
         }
     }
-}
-
-internal fun copyCampusCardTextToClipboard(context: Context, label: String, text: String, toast: String) {
-    SystemShareAndClipboard.copyText(
-        context = context,
-        label = label,
-        text = text,
-        sensitive = true,
-    )
-    ToastManager.show(toast)
 }

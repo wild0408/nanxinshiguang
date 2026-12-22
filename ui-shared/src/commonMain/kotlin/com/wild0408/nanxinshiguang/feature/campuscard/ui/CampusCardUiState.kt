@@ -1,6 +1,7 @@
 package com.wild0408.nanxinshiguang.feature.campuscard.ui
 
 import androidx.compose.runtime.Immutable
+import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardAccount
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardBillItem
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardCategoryStat
@@ -14,8 +15,10 @@ import com.wild0408.nanxinshiguang.feature.campuscard.data.ElecLocationOption
 import com.wild0408.nanxinshiguang.feature.campuscard.data.RechargeFeeConfig
 import com.wild0408.nanxinshiguang.feature.campuscard.data.RechargeTargetOption
 import com.wild0408.nanxinshiguang.feature.campuscard.data.SecureNumberKeyboard
-import java.util.Calendar
-import java.util.Locale
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.number
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Instant
 
 enum class CampusCardTab { BILLS, STATS }
 
@@ -137,28 +140,80 @@ data class CampusCardUiState(
         }
 }
 
-internal fun campusCardCurrentYearInt(): Int = Calendar.getInstance().get(Calendar.YEAR)
+@Immutable
+data class CampusCardActions(
+    val onConsumeToast: () -> Unit = {},
+    val onRefreshAll: (forceNetwork: Boolean) -> Unit = {},
+    val onOpenRechargeSheet: () -> Unit = {},
+    val onOpenElectricityRechargeSheet: () -> Unit = {},
+    val onOpenUnlostKeyboard: () -> Unit = {},
+    val onLostCard: () -> Unit = {},
+    val onSwitchTab: (CampusCardTab) -> Unit = {},
+    val onUpdateSearchQuery: (String) -> Unit = {},
+    val onSubmitSearch: () -> Unit = {},
+    val onClearSearch: () -> Unit = {},
+    val onSelectTurnoverType: (String?) -> Unit = {},
+    val onShiftBillMonth: (Int) -> Unit = {},
+    val onToggleFilterByMonth: (Boolean) -> Unit = {},
+    val onLoadMoreBills: () -> Unit = {},
+    val onSetStatsYearly: (Boolean) -> Unit = {},
+    val onShiftStatsPeriod: (Int) -> Unit = {},
+    val onDismissRechargeSheet: () -> Unit = {},
+    val onStepBackRechargeSheet: () -> Unit = {},
+    val onUpdateRechargeTarget: (String) -> Unit = {},
+    val onUpdateRechargeAmount: (String) -> Unit = {},
+    val onStartEditingElecRoom: () -> Unit = {},
+    val onCancelEditingElecRoom: () -> Unit = {},
+    val onSelectElecCampus: (ElecLocationOption) -> Unit = {},
+    val onSelectElecBuilding: (ElecLocationOption) -> Unit = {},
+    val onSelectElecRoom: (ElecLocationOption) -> Unit = {},
+    val onProceedToPayMethod: () -> Unit = {},
+    val onSelectPayMethod: (CashierPayMethod) -> Unit = {},
+    val onConfirmCashierPay: () -> Unit = {},
+    val onCheckQrPaymentNow: () -> Unit = {},
+    val onDismissSecureKeyboard: () -> Unit = {},
+    val onSecureKeyClick: (Int) -> Unit = {},
+    val onSecureKeyBackspace: () -> Unit = {},
+    val onReloadSecureKeyboard: () -> Unit = {},
+    val onModifyPayLimit: (
+        accType: String,
+        dayLimit: Double,
+        singleLimit: Double,
+        nonPwdLimit: Double,
+        onSuccess: () -> Unit,
+    ) -> Unit = { _, _, _, _, _ -> },
+    val onSaveQrCode: ((qrUrl: String, fileName: String) -> Unit)? = null,
+)
 
-internal fun campusCardCurrentMonthInt(): Int = Calendar.getInstance().get(Calendar.MONTH) + 1
+private fun currentLocalDate() =
+    Instant.fromEpochMilliseconds(currentTimeMillis()).toLocalDateTime(TimeZone.currentSystemDefault()).date
 
-internal fun campusCardCurrentYearMonthString(): String =
-    String.format(Locale.US, "%04d-%02d", campusCardCurrentYearInt(), campusCardCurrentMonthInt())
+fun campusCardCurrentYearInt(): Int = currentLocalDate().year
 
-internal fun campusCardParseYearMonth(ym: String): Pair<Int, Int> {
+fun campusCardCurrentMonthInt(): Int = currentLocalDate().month.number
+
+fun campusCardCurrentYearMonthString(): String {
+    val d = currentLocalDate()
+    return "${d.year.toString().padStart(4, '0')}-${d.month.number.toString().padStart(2, '0')}"
+}
+
+fun campusCardParseYearMonth(ym: String): Pair<Int, Int> {
     val parts = ym.split("-")
     val y = parts.getOrNull(0)?.toIntOrNull() ?: campusCardCurrentYearInt()
     val m = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(1, 12) ?: campusCardCurrentMonthInt()
     return y to m
 }
 
-internal fun campusCardMonthDateBounds(ym: String): Pair<String, String> {
+fun campusCardMonthDateBounds(ym: String): Pair<String, String> {
     val (y, m) = campusCardParseYearMonth(ym)
-    val cal = Calendar.getInstance().apply {
-        set(Calendar.YEAR, y)
-        set(Calendar.MONTH, m - 1)
-        set(Calendar.DAY_OF_MONTH, 1)
+    val maxDay = when (m) {
+        1, 3, 5, 7, 8, 10, 12 -> 31
+        4, 6, 9, 11 -> 30
+        2 -> if ((y % 4 == 0 && y % 100 != 0) || (y % 400 == 0)) 29 else 28
+        else -> 30
     }
-    val maxDay = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
-    return String.format(Locale.US, "%04d-%02d-01", y, m) to
-        String.format(Locale.US, "%04d-%02d-%02d", y, m, maxDay)
+    val ys = y.toString().padStart(4, '0')
+    val ms = m.toString().padStart(2, '0')
+    val ds = maxDay.toString().padStart(2, '0')
+    return "$ys-$ms-01" to "$ys-$ms-$ds"
 }

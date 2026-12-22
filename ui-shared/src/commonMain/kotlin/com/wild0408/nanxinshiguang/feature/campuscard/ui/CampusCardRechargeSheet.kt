@@ -25,7 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,14 +37,13 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
+import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
+import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
+import com.wild0408.nanxinshiguang.core.ui.utils.formatDecimal
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CashierPayMethod
 import com.wild0408.nanxinshiguang.feature.campuscard.data.ElecLocationOption
-import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
-import java.util.Locale
 
-/**
- * 原生充值弹窗（支持电子账户充值与宿舍电费充值；支持电子账户余额扣款 + 银行卡直充 + 微信/支付宝原生二维码）。
- */
 @Composable
 internal fun CampusCardRechargeSheet(
     state: RechargeSheetState,
@@ -62,6 +60,7 @@ internal fun CampusCardRechargeSheet(
     onSelectPayMethod: (CashierPayMethod) -> Unit,
     onConfirmPay: () -> Unit,
     onCheckPaymentNow: () -> Unit,
+    onSaveQrCode: ((qrUrl: String, fileName: String) -> Unit)? = null,
 ) {
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -128,6 +127,7 @@ internal fun CampusCardRechargeSheet(
                 RechargeStep.QR_CODE -> CampusCardRechargeQrCodeStep(
                     state = state,
                     onCheckPaymentNow = onCheckPaymentNow,
+                    onSaveQrCode = onSaveQrCode,
                 )
 
                 RechargeStep.RESULT -> CampusCardRechargeResultStep(
@@ -199,7 +199,7 @@ private fun CampusCardRechargeAmountStep(
                             color = NexioTheme.colorScheme.onSurface,
                         )
                         NexioText(
-                            text = if (target.isLost) "已挂失，暂不可充值" else "当前余额 ¥${String.format(Locale.US, "%.2f", target.balanceYuan)}",
+                            text = if (target.isLost) "已挂失，暂不可充值" else "当前余额 ¥${formatDecimal(target.balanceYuan, 2)}",
                             fontSize = 12.sp,
                             color = if (target.isLost) CampusCardDangerRed else NexioTheme.colorScheme.onSurfaceVariantSummary,
                         )
@@ -220,7 +220,6 @@ private fun CampusCardRechargeAmountStep(
         }
     }
 
-    // 快捷金额档位（未加载完成前不渲染占位档位，避免从 4 项闪变为真实 3 项）
     NexioText(
         text = "充值金额（元）",
         fontSize = 13.sp,
@@ -251,7 +250,7 @@ private fun CampusCardRechargeAmountStep(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     row.forEach { amt ->
-                        val amtText = if (amt % 1.0 == 0.0) amt.toLong().toString() else String.format(Locale.US, "%.2f", amt)
+                        val amtText = if (amt % 1.0 == 0.0) amt.toLong().toString() else formatDecimal(amt, 2)
                         val selected = state.amountInput == amtText
                         NexioTextButton(
                             text = "¥$amtText",
@@ -265,7 +264,6 @@ private fun CampusCardRechargeAmountStep(
         }
     }
 
-    // 自定义金额输入（NexioUI 官方 TextField）
     if (state.feeConfig?.allowCustomInput != false) {
         TextField(
             value = state.amountInput,
@@ -300,7 +298,7 @@ private fun CampusCardRechargePayMethodStep(
     onSelectPayMethod: (CashierPayMethod) -> Unit,
     onConfirmPay: () -> Unit,
 ) {
-    val context = LocalContext.current
+    val platformHost = LocalPlatformUiHost.current
     val primary = NexioTheme.colorScheme.primary
     val order = state.orderInfo ?: return
 
@@ -317,7 +315,7 @@ private fun CampusCardRechargePayMethodStep(
                 color = NexioTheme.colorScheme.onSurfaceVariantSummary,
             )
             NexioText(
-                text = "¥${String.format(Locale.US, "%.2f", order.tranAmtYuan)}",
+                text = "¥${formatDecimal(order.tranAmtYuan, 2)}",
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
                 color = NexioTheme.colorScheme.onSurface,
@@ -326,7 +324,8 @@ private fun CampusCardRechargePayMethodStep(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.clickable {
-                    copyCampusCardTextToClipboard(context, "订单号", order.orderId, "已复制订单号")
+                    platformHost.copyText("订单号", order.orderId, sensitive = true)
+                    ToastManager.show("已复制订单号")
                 },
             ) {
                 NexioText(

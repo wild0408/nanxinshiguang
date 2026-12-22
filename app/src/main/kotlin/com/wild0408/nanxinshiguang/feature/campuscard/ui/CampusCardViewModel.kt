@@ -76,19 +76,20 @@ class CampusCardViewModel(
                 val matching = cached?.takeIf { studentId != null && it.studentId == studentId }
                 var clearedStaleCard = false
                 _state.update { state ->
+                    val currentCard = state.card
                     val staleCard = matching != null &&
-                        state.card != null &&
+                        currentCard != null &&
                         matching.updatedAt > lastCardLoadedAt &&
                         (
-                            matching.account != state.card.account ||
-                                kotlin.math.abs(matching.elecBalanceYuan - state.card.primaryDisplayBalanceYuan) >= 0.005 ||
-                                matching.isLost != state.card.isLost ||
-                                matching.isFrozen != state.card.isFrozen
+                            matching.account != currentCard.account ||
+                                kotlin.math.abs(matching.elecBalanceYuan - currentCard.primaryDisplayBalanceYuan) >= 0.005 ||
+                                matching.isLost != currentCard.isLost ||
+                                matching.isFrozen != currentCard.isFrozen
                             )
                     if (staleCard) clearedStaleCard = true
                     state.copy(
                         cachedSummary = matching,
-                        card = if (staleCard) null else state.card,
+                        card = if (staleCard) null else currentCard,
                     )
                 }
                 if (clearedStaleCard) {

@@ -1,8 +1,5 @@
 package com.wild0408.nanxinshiguang.feature.campuscard.ui
 
-import android.content.Intent
-import android.graphics.Bitmap
-import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,14 +18,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -41,27 +36,27 @@ import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
-import com.wild0408.nanxinshiguang.feature.campuscard.data.ElecLocationOption
+import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.core.ui.components.OverlayDropdownMenu
-import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
+import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
+import com.wild0408.nanxinshiguang.core.ui.utils.formatDecimal
+import com.wild0408.nanxinshiguang.feature.campuscard.data.ElecLocationOption
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Locale
 
 @Composable
 internal fun CampusCardRechargeQrCodeStep(
     state: RechargeSheetState,
     onCheckPaymentNow: () -> Unit,
+    onSaveQrCode: ((qrUrl: String, fileName: String) -> Unit)? = null,
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val platformHost = LocalPlatformUiHost.current
     val qrUrl = state.qrCodeUrl.orEmpty()
-    val qrBitmap by produceState<Bitmap?>(initialValue = null, key1 = qrUrl) {
+    val qrBitmap by produceState<ImageBitmap?>(initialValue = null, key1 = qrUrl, key2 = platformHost) {
         value = if (qrUrl.isNotBlank()) {
             withContext(Dispatchers.Default) {
-                CampusCardMediaUtils.generateQrBitmap(qrUrl, 560)
+                platformHost.generateQrBitmap(qrUrl, 560)
             }
         } else {
             null
@@ -76,7 +71,7 @@ internal fun CampusCardRechargeQrCodeStep(
     ) {
         if (order != null) {
             NexioText(
-                text = "¥${String.format(Locale.US, "%.2f", order.tranAmtYuan)}",
+                text = "¥${formatDecimal(order.tranAmtYuan, 2)}",
                 fontSize = 26.sp,
                 fontWeight = FontWeight.Bold,
                 color = NexioTheme.colorScheme.onSurface,
@@ -93,7 +88,7 @@ internal fun CampusCardRechargeQrCodeStep(
             val renderedQr = qrBitmap
             if (renderedQr != null) {
                 Image(
-                    bitmap = renderedQr.asImageBitmap(),
+                    bitmap = renderedQr,
                     contentDescription = "支付二维码",
                     modifier = Modifier.size(200.dp),
                     contentScale = ContentScale.Fit,
@@ -125,43 +120,32 @@ internal fun CampusCardRechargeQrCodeStep(
             NexioText(text = err, fontSize = 12.sp, color = CampusCardDangerRed, textAlign = TextAlign.Center)
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            NexioTextButton(
-                text = "保存到相册",
-                onClick = {
-                    val bmp = qrBitmap ?: return@NexioTextButton
-                    val name = "icard_pay_${order?.orderId ?: System.currentTimeMillis()}"
-                    scope.launch {
-                        val res = withContext(Dispatchers.IO) {
-                            CampusCardMediaUtils.saveBitmapToGallery(context, bmp, name)
-                        }
-                        res.onSuccess {
-                            ToastManager.show("二维码已保存到相册，可打开扫一扫付款")
-                        }.onFailure {
-                            ToastManager.show(it.message ?: "保存失败")
-                        }
-                    }
-                },
-                modifier = Modifier.weight(1f),
-            )
-            if (qrUrl.startsWith("http", ignoreCase = true) || qrUrl.startsWith("alipays://", ignoreCase = true)) {
-                NexioTextButton(
-                    text = "唤起应用支付",
-                    onClick = {
-                        runCatching {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(qrUrl)).apply {
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val canLaunchAppPay = qrUrl.startsWith("http", ignoreCase = true) ||
+            (platformHost.capabilities.supportsAlipayAppPay && qrUrl.startsWith("alipays://", ignoreCase = true))
+        if (onSaveQrCode != null || canLaunchAppPay) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (onSaveQrCode != null) {
+                    NexioTextButton(
+                        text = "保存到相册",
+                        onClick = {
+                            if (qrUrl.isNotBlank()) {
+                                val name = "icard_pay_${order?.orderId ?: currentTimeMillis()}"
+                                onSaveQrCode(qrUrl, name)
                             }
-                            context.startActivity(intent)
-                        }.onFailure {
-                            ToastManager.show("未找到可直接打开的应用，请保存二维码扫码")
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                )
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (canLaunchAppPay) {
+                    NexioTextButton(
+                        text = "唤起应用支付",
+                        onClick = { platformHost.openUrl(qrUrl) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
 
@@ -212,7 +196,7 @@ internal fun CampusCardRechargeResultStep(
         )
         state.resultAmountYuan?.let { amt ->
             NexioText(
-                text = "¥${String.format(Locale.US, "%.2f", amt)}",
+                text = "¥${formatDecimal(amt, 2)}",
                 fontSize = 26.sp,
                 fontWeight = FontWeight.Bold,
                 color = CampusCardIncomeGreen,
@@ -234,11 +218,6 @@ internal fun CampusCardRechargeResultStep(
     }
 }
 
-/**
- * 宿舍电费充值宿舍选择器：
- * - 默认直接展示电费页已绑定宿舍；
- * - 点击「更改宿舍」后统一使用项目标准的 [OverlayDropdownMenu] 三级下拉（校区 / 楼栋 / 房间），与电费中心页完全一致。
- */
 @Composable
 internal fun CampusCardElectricityRoomPickerSection(
     state: RechargeSheetState,

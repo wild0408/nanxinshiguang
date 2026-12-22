@@ -48,9 +48,6 @@ import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
-import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardBillItem
-import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardCategoryStat
-import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardTrendPoint
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
 import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedControl
 import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedOption
@@ -59,7 +56,10 @@ import com.wild0408.nanxinshiguang.core.ui.components.NexioSkeletonListCard
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
-import java.util.Locale
+import com.wild0408.nanxinshiguang.core.ui.utils.formatDecimal
+import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardBillItem
+import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardCategoryStat
+import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardTrendPoint
 
 private val CampusCardChartPalette = listOf(
     Color(0xFF2F6FED),
@@ -84,7 +84,6 @@ internal fun CampusCardBillFilterSection(
     val hasSearchKeyword = state.searchQuery.trim().isNotEmpty()
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // 搜索栏（与 PocketUniScreen 规范一致：Card + NexioUI TextField + NexioTextButton）
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier
@@ -127,7 +126,6 @@ internal fun CampusCardBillFilterSection(
             }
         }
 
-        // 月份切换 + 区间汇总
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -195,7 +193,7 @@ internal fun CampusCardBillFilterSection(
             }
 
             NexioText(
-                text = "支出 ¥${String.format(Locale.US, "%.2f", state.billSummary.expensesYuan)} · 收入 ¥${String.format(Locale.US, "%.2f", state.billSummary.incomeYuan)}",
+                text = "支出 ¥${formatDecimal(state.billSummary.expensesYuan, 2)} · 收入 ¥${formatDecimal(state.billSummary.incomeYuan, 2)}",
                 style = TextStyle(
                     fontSize = 11.sp,
                     fontFeatureSettings = TabularNumberFontFeature,
@@ -204,7 +202,6 @@ internal fun CampusCardBillFilterSection(
             )
         }
 
-        // 交易类型横向筛选条
         if (state.turnoverTypes.isNotEmpty()) {
             Row(
                 modifier = Modifier
@@ -303,7 +300,7 @@ internal fun CampusCardBillRowCard(
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 val sign = if (item.isIncome) "+" else "-"
                 NexioText(
-                    text = "${sign}¥${String.format(Locale.US, "%.2f", item.tranAmtYuan)}",
+                    text = "${sign}¥${formatDecimal(item.tranAmtYuan, 2)}",
                     style = TextStyle(
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -313,7 +310,7 @@ internal fun CampusCardBillRowCard(
                 )
                 item.cardBalanceYuan?.let { bal ->
                     NexioText(
-                        text = "余 ¥${String.format(Locale.US, "%.2f", bal)}",
+                        text = "余 ¥${formatDecimal(bal, 2)}",
                         style = TextStyle(
                             fontSize = 11.sp,
                             fontFeatureSettings = TabularNumberFontFeature,
@@ -336,11 +333,10 @@ internal fun CampusCardStatsSection(
     val periodTitle = if (state.statsYearly) {
         "${state.statsYear} 年"
     } else {
-        String.format(Locale.US, "%04d 年 %02d 月", state.statsYear, state.statsMonth)
+        "${state.statsYear.toString().padStart(4, '0')} 年 ${state.statsMonth.toString().padStart(2, '0')} 月"
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // 周期切换栏
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -408,7 +404,6 @@ internal fun CampusCardStatsSection(
             )
         }
 
-        // 收支概览双卡
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -428,7 +423,7 @@ internal fun CampusCardStatsSection(
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                     )
                     NexioText(
-                        text = "¥${String.format(Locale.US, "%.2f", state.statsSummary.expensesYuan)}",
+                        text = "¥${formatDecimal(state.statsSummary.expensesYuan, 2)}",
                         style = TextStyle(
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
@@ -453,7 +448,7 @@ internal fun CampusCardStatsSection(
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                     )
                     NexioText(
-                        text = "¥${String.format(Locale.US, "%.2f", state.statsSummary.incomeYuan)}",
+                        text = "¥${formatDecimal(state.statsSummary.incomeYuan, 2)}",
                         style = TextStyle(
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
@@ -470,7 +465,6 @@ internal fun CampusCardStatsSection(
             return
         }
 
-        // 趋势柱状图
         SmallTitle(text = if (state.statsYearly) "月度支出趋势" else "每日支出趋势")
         Card(modifier = Modifier.fillMaxWidth()) {
             ExpenseBarChart(
@@ -482,7 +476,6 @@ internal fun CampusCardStatsSection(
             )
         }
 
-        // 分类占比环形图 + 排行
         SmallTitle(text = "消费分类占比")
         Card(modifier = Modifier.fillMaxWidth()) {
             ExpenseCategoryDonutCard(
@@ -534,9 +527,9 @@ private fun ExpenseBarChart(
                     color = NexioTheme.colorScheme.onSurface,
                 )
                 val summary = buildString {
-                    append("支出 ¥${String.format(Locale.US, "%.2f", selectedPoint.expenseYuan)}")
+                    append("支出 ¥${formatDecimal(selectedPoint.expenseYuan, 2)}")
                     if (selectedPoint.incomeYuan > 0.0) {
-                        append(" · 收入 ¥${String.format(Locale.US, "%.2f", selectedPoint.incomeYuan)}")
+                        append(" · 收入 ¥${formatDecimal(selectedPoint.incomeYuan, 2)}")
                     }
                 }
                 NexioText(
@@ -567,7 +560,6 @@ private fun ExpenseBarChart(
             val count = points.size.coerceAtLeast(1)
             val slotW = size.width / count
             val barW = (slotW * 0.56f).coerceIn(4f, 28f)
-            // 两条水平参考线
             drawLine(gridColor, Offset(0f, size.height * 0.5f), Offset(size.width, size.height * 0.5f), strokeWidth = 1f)
             drawLine(gridColor, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1f)
 
@@ -604,7 +596,7 @@ private fun ExpenseBarChart(
             )
             NexioText(
                 text = if (selectedPoint == null) {
-                    "峰值 ¥${String.format(Locale.US, "%.2f", maxVal)} · 点柱查明细"
+                    "峰值 ¥${formatDecimal(maxVal, 2)} · 点柱查明细"
                 } else {
                     "再次点击取消选中"
                 },
@@ -704,7 +696,7 @@ private fun ExpenseCategoryDonutCard(
                         )
                     }
                     NexioText(
-                        text = "¥${String.format(Locale.US, "%.1f", cat.amountYuan)} (${String.format(Locale.US, "%.0f", pct)}%)",
+                        text = "¥${formatDecimal(cat.amountYuan, 1)} (${formatDecimal(pct, 0)}%)",
                         style = TextStyle(
                             fontSize = 11.sp,
                             fontFeatureSettings = TabularNumberFontFeature,

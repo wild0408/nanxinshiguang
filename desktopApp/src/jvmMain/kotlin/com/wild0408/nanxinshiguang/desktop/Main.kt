@@ -40,9 +40,21 @@ import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
 import com.wild0408.nanxinshiguang.core.ui.platform.decodeImageBitmap
 import com.wild0408.nanxinshiguang.core.ui.theme.NanxinBaseTheme
+import com.wild0408.nanxinshiguang.feature.booking.data.BookingVenueAvailabilityPreview
+import com.wild0408.nanxinshiguang.feature.booking.ui.CampusBookingActions
+import com.wild0408.nanxinshiguang.feature.booking.ui.CampusBookingContent
+import com.wild0408.nanxinshiguang.feature.booking.ui.CampusBookingUiState
 import com.wild0408.nanxinshiguang.feature.bus.data.createBusRepository
 import com.wild0408.nanxinshiguang.feature.bus.ui.BusMapContent
 import com.wild0408.nanxinshiguang.feature.bus.ui.BusMapUiState
+import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardAccount
+import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardBillItem
+import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardCategoryStat
+import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardTrendPoint
+import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardTurnoverCount
+import com.wild0408.nanxinshiguang.feature.campuscard.ui.CampusCardActions
+import com.wild0408.nanxinshiguang.feature.campuscard.ui.CampusCardContent
+import com.wild0408.nanxinshiguang.feature.campuscard.ui.CampusCardUiState
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapClient
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapProjection
 import com.wild0408.nanxinshiguang.feature.campusmap.data.TileCoord
@@ -59,9 +71,32 @@ import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleState
 import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleStatus
 import com.wild0408.nanxinshiguang.feature.exam.ui.ExamScheduleContent
 import com.wild0408.nanxinshiguang.feature.express.data.ExpressSmsParser
+import com.wild0408.nanxinshiguang.feature.grade.data.AcademicSummary
+import com.wild0408.nanxinshiguang.feature.grade.data.GradeRecord
+import com.wild0408.nanxinshiguang.feature.grade.data.InnovationCreditItem
+import com.wild0408.nanxinshiguang.feature.grade.data.InnovationCreditSnapshot
+import com.wild0408.nanxinshiguang.feature.grade.data.InnovationCreditState
+import com.wild0408.nanxinshiguang.feature.grade.data.InnovationCreditStatus
+import com.wild0408.nanxinshiguang.feature.grade.data.LaborOfficialResult
+import com.wild0408.nanxinshiguang.feature.grade.data.LaborScore
+import com.wild0408.nanxinshiguang.feature.grade.data.LaborScoreState
+import com.wild0408.nanxinshiguang.feature.grade.data.LaborScoreStatus
+import com.wild0408.nanxinshiguang.feature.grade.data.summarizeGradeRecords
+import com.wild0408.nanxinshiguang.feature.grade.ui.AcademicSummaryUiState
+import com.wild0408.nanxinshiguang.feature.grade.ui.GradeCenterContent
+import com.wild0408.nanxinshiguang.feature.grade.ui.GradeCenterUiState
+import com.wild0408.nanxinshiguang.feature.grade.ui.GradeSyncUiState
 import com.wild0408.nanxinshiguang.feature.library.data.LibraryBookSummary
 import com.wild0408.nanxinshiguang.feature.library.ui.LibraryContent
 import com.wild0408.nanxinshiguang.feature.library.ui.LibraryUiState
+import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniActivityItem
+import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniAuthState
+import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniConstants
+import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniCreditSummary
+import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniUserProfile
+import com.wild0408.nanxinshiguang.feature.pocketuni.ui.PocketUniActions
+import com.wild0408.nanxinshiguang.feature.pocketuni.ui.PocketUniContent
+import com.wild0408.nanxinshiguang.feature.pocketuni.ui.PocketUniUiState
 import com.wild0408.nanxinshiguang.feature.servicehub.data.CampusWeatherSnapshot
 import com.wild0408.nanxinshiguang.feature.servicehub.data.createCampusWeatherApi
 import com.wild0408.nanxinshiguang.uishared.resources.Res
@@ -79,6 +114,10 @@ private enum class DesktopRoute(val label: String) {
     CLASSROOM("空教室"),
     LIBRARY("图书馆"),
     ELECTRICITY("寝室电费"),
+    GRADE("成绩中心"),
+    POCKETUNI("第二课堂"),
+    BOOKING("场馆预约"),
+    CAMPUSCARD("校园一卡通"),
 }
 
 fun main() = application {
@@ -119,6 +158,10 @@ fun main() = application {
                         DesktopRoute.CLASSROOM -> DesktopClassroomDemo(onBack = { route = DesktopRoute.HOME })
                         DesktopRoute.LIBRARY -> DesktopLibraryDemo(onBack = { route = DesktopRoute.HOME })
                         DesktopRoute.ELECTRICITY -> DesktopElectricityDemo(onBack = { route = DesktopRoute.HOME })
+                        DesktopRoute.GRADE -> DesktopGradeDemo(onBack = { route = DesktopRoute.HOME })
+                        DesktopRoute.POCKETUNI -> DesktopPocketUniDemo(onBack = { route = DesktopRoute.HOME })
+                        DesktopRoute.BOOKING -> DesktopBookingDemo(onBack = { route = DesktopRoute.HOME })
+                        DesktopRoute.CAMPUSCARD -> DesktopCampusCardDemo(onBack = { route = DesktopRoute.HOME })
                     }
                 }
             }
@@ -168,7 +211,7 @@ private fun DesktopHomeHub(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         NexioText(
-                            text = "Phase 3A 跨平台页面直达（:ui-shared）",
+                            text = "Phase 3A + 3B 跨平台页面直达（:ui-shared · 9 大功能）",
                             style = NexioTheme.textStyles.headline1,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -198,6 +241,30 @@ private fun DesktopHomeHub(
                             NexioTextButton(
                                 text = "图书馆",
                                 onClick = { onNavigate(DesktopRoute.LIBRARY) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            NexioTextButton(
+                                text = "成绩中心",
+                                onClick = { onNavigate(DesktopRoute.GRADE) },
+                                modifier = Modifier.weight(1f),
+                            )
+                            NexioTextButton(
+                                text = "第二课堂",
+                                onClick = { onNavigate(DesktopRoute.POCKETUNI) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            NexioTextButton(
+                                text = "场馆预约",
+                                onClick = { onNavigate(DesktopRoute.BOOKING) },
+                                modifier = Modifier.weight(1f),
+                            )
+                            NexioTextButton(
+                                text = "校园一卡通",
+                                onClick = { onNavigate(DesktopRoute.CAMPUSCARD) },
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -485,5 +552,217 @@ private fun DesktopElectricityDemo(onBack: () -> Unit) {
         onSelectBuilding = {},
         onSelectRoom = {},
         onSaveAndQuery = {},
+    )
+}
+
+@Composable
+private fun DesktopGradeDemo(onBack: () -> Unit) {
+    val now = remember { currentTimeMillis() }
+    var detailsMode by remember { mutableStateOf(false) }
+    val records = remember {
+        listOf(
+            GradeRecord("1", "数据结构与算法", "专业必修", "4.0", "94", "4.4", "2026-2027-1", teacher = "张教授"),
+            GradeRecord("2", "高等数学（上）", "公共必修", "5.5", "91", "4.1", "2026-2027-1", teacher = "李教授"),
+            GradeRecord("3", "大学英语（三）", "公共必修", "3.0", "88", "3.8", "2026-2027-1", teacher = "王老师"),
+        )
+    }
+    val gradeState = remember(records) {
+        val sem = "2026-2027-1"
+        val summary = summarizeGradeRecords(records, sem)
+        GradeCenterUiState(
+            semesters = listOf(sem),
+            selectedSemester = sem,
+            summary = summary,
+            records = records,
+            semesterSummaries = mapOf(sem to summary),
+        )
+    }
+    val academicState = remember(now) {
+        AcademicSummaryUiState(
+            portalBound = true,
+            loading = false,
+            summary = AcademicSummary(
+                studentId = "202483290001",
+                requiredCredits = "160",
+                earnedCredits = "98.5",
+                averageGradePoint = "4.12",
+                gpa = "4.18",
+                averageScore = "91.2",
+                weightedAverageScore = "91.6",
+                classRank = "3/36",
+                majorRank = "12/210",
+                passRate = "1.0",
+                creditProgress = "61.6%",
+                fetchedAt = now,
+            ),
+        )
+    }
+    val laborState = remember(now) {
+        LaborScoreState(
+            status = LaborScoreStatus.Success,
+            score = LaborScore(
+                official = LaborOfficialResult("18", "20", "15", "22", "12", "10", "85.0", "是", "2026-12-10", "是", "2026-12-12"),
+                liveLife = "20",
+                liveService = "15",
+                liveMajor = null,
+                fetchedAt = now,
+            ),
+        )
+    }
+    val innovationState = remember(now) {
+        InnovationCreditState(
+            status = InnovationCreditStatus.Success,
+            snapshot = InnovationCreditSnapshot(
+                totalScore = "4.5",
+                gradeText = "合格",
+                items = listOf(
+                    InnovationCreditItem("全国大学生计算机设计大赛省一等奖", "2026-08", "学科竞赛", "省级", "一等奖", "2.5", "2.5", "2026秋", "已通过"),
+                    InnovationCreditItem("校级大学生创新创业训练项目结题", "2026-06", "科研创新", "校级", "优秀", "2.0", "2.0", "2026春", "已通过"),
+                ),
+                fetchedAtMillis = now,
+            ),
+        )
+    }
+    GradeCenterContent(
+        details = detailsMode,
+        effectiveUiState = gradeState,
+        syncState = GradeSyncUiState(),
+        academicState = academicState,
+        laborState = laborState,
+        innovationState = innovationState,
+        onRefreshAll = { ToastManager.show("成绩中心演示数据已刷新") },
+        onRefreshGrades = { ToastManager.show("成绩明细已刷新") },
+        onRefreshLabor = { ToastManager.show("劳动积分已刷新") },
+        onOpenPortalAccount = {},
+        onOpenGradeDetails = { detailsMode = true },
+        onOpenLaborDetails = { ToastManager.show("可在移动端查看劳动积分详情") },
+        onOpenInnovationDetails = { ToastManager.show("可在移动端查看双创学分详情") },
+        onBack = { if (detailsMode) detailsMode = false else onBack() },
+    )
+}
+
+@Composable
+private fun DesktopPocketUniDemo(onBack: () -> Unit) {
+    var uiState by remember {
+        mutableStateOf(
+            PocketUniUiState(
+                activitiesTotal = 2,
+                activities = listOf(
+                    PocketUniActivityItem(101L, "南信大人工智能前沿学术讲座", "", 0.5, 0.5, 200, "2026-12-26 14:00", "2026-12-26 16:00", "进行中", "2 天后开始"),
+                    PocketUniActivityItem(102L, "气象谷冬季校园志愿服务", "", 1.0, 1.0, 80, "2026-12-28 09:00", "2026-12-28 11:30", "未开始", "4 天后开始"),
+                ),
+            ),
+        )
+    }
+    val profile = remember {
+        PocketUniUserProfile(username = "202483290001", realname = "林拾光", degreeName = "本科生", roleAliasName = "学生")
+    }
+    val summary = remember {
+        PocketUniCreditSummary(totalCredit = 12.5, activityCredit = 9.5, applyCredit = 3.0, rank = 128, overPercent = 91.4, level = "A")
+    }
+    PocketUniContent(
+        authState = PocketUniAuthState.LoggedIn(
+            username = "202483290001",
+            sid = PocketUniConstants.NUIST_SID,
+            hasPassword = true,
+        ),
+        profile = profile,
+        creditSummary = summary,
+        uiState = uiState,
+        actions = PocketUniActions(
+            onSelectTab = { uiState = uiState.copy(activeTab = it) },
+            onSelectCreditSubTab = { uiState = uiState.copy(creditSubTab = it) },
+            onUpdateActivityQuery = { uiState = uiState.copy(activityQuery = it) },
+            onSelectActivitySort = { uiState = uiState.copy(activitySort = it) },
+            onSelectMyActivityType = { uiState = uiState.copy(myActivityType = it) },
+            onRefreshCurrentTab = { ToastManager.show("PU 第二课堂预览已刷新") },
+            onOpenActivityDetail = { _, title -> ToastManager.show("活动：$title") },
+        ),
+        onBack = onBack,
+    )
+}
+
+@Composable
+private fun DesktopBookingDemo(onBack: () -> Unit) {
+    var uiState by remember {
+        mutableStateOf(
+            CampusBookingUiState(
+                portalBound = true,
+                venuePreviews = mapOf(
+                    "badminton" to BookingVenueAvailabilityPreview(
+                        eventId = "badminton",
+                        primaryDate = "2026-12-23",
+                        primaryAvailable = 6,
+                    ),
+                ),
+            ),
+        )
+    }
+    CampusBookingContent(
+        uiState = uiState,
+        actions = CampusBookingActions(
+            onSelectTab = { uiState = uiState.copy(activeTab = it) },
+            onToggleSecondaryCampus = { uiState = uiState.copy(secondaryCampusExpanded = !uiState.secondaryCampusExpanded) },
+            onSelectMyBookingFilter = { uiState = uiState.copy(myBookingFilter = it) },
+            onOpenVenue = { ToastManager.show("场馆：${it.name}（需绑定统一门户拉取实时槽位）") },
+            onRefreshCurrentView = { ToastManager.show("场馆预约预览已刷新") },
+        ),
+        onOpenPortalBind = {},
+        onBack = onBack,
+    )
+}
+
+@Composable
+private fun DesktopCampusCardDemo(onBack: () -> Unit) {
+    val now = remember { currentTimeMillis() }
+    var state by remember {
+        mutableStateOf(
+            CampusCardUiState(
+                initialized = true,
+                card = CampusCardAccount(
+                    account = "202483290001",
+                    cardName = "南信大校园一卡通",
+                    elecAccAmtFen = 12860L,
+                    bankAcc = "6222021001123456",
+                ),
+                billLastSyncedAt = now,
+                billSummary = CampusCardTurnoverCount(expensesFen = 34250L, incomeFen = 40000L),
+                bills = listOf(
+                    CampusCardBillItem("ord1", "中苑第一食堂二楼风味窗", 1450L, false, "校园卡消费", "2026-12-22 12:18", "2026-12-22", "午餐", "", "", "POS01", 12860L),
+                    CampusCardBillItem("ord2", "西苑超市便利店", 680L, false, "校园卡消费", "2026-12-21 19:42", "2026-12-21", "饮品", "", "", "POS09", 14310L),
+                    CampusCardBillItem("ord3", "电子账户银行卡直充", 10000L, true, "银行卡充值", "2026-12-20 08:30", "2026-12-20", "充值", "", "", "", 14990L),
+                ),
+                billsTotal = 3,
+                billsNextPage = 0,
+                statsSummary = CampusCardTurnoverCount(expensesFen = 34250L, incomeFen = 40000L),
+                trendPoints = listOf(
+                    CampusCardTrendPoint("12-17", "17日", 24.5, 0.0),
+                    CampusCardTrendPoint("12-18", "18日", 31.2, 0.0),
+                    CampusCardTrendPoint("12-19", "19日", 19.8, 0.0),
+                    CampusCardTrendPoint("12-20", "20日", 28.0, 100.0),
+                    CampusCardTrendPoint("12-21", "21日", 22.6, 0.0),
+                    CampusCardTrendPoint("12-22", "22日", 14.5, 0.0),
+                ),
+                expenseCategories = listOf(
+                    CampusCardCategoryStat("1", "食堂餐饮", 248.5),
+                    CampusCardCategoryStat("2", "校园商超", 56.0),
+                    CampusCardCategoryStat("3", "洗浴水电", 38.0),
+                ),
+            ),
+        )
+    }
+    CampusCardContent(
+        state = state,
+        actions = CampusCardActions(
+            onConsumeToast = { state = state.copy(toastMessage = null) },
+            onRefreshAll = { ToastManager.show("一卡通演示数据已刷新") },
+            onSwitchTab = { state = state.copy(activeTab = it) },
+            onUpdateSearchQuery = { state = state.copy(searchQuery = it) },
+            onClearSearch = { state = state.copy(searchQuery = "") },
+            onToggleFilterByMonth = { state = state.copy(filterByMonth = it) },
+            onSetStatsYearly = { state = state.copy(statsYearly = it) },
+        ),
+        onOpenPortalBind = {},
+        onBack = onBack,
     )
 }
