@@ -42,10 +42,11 @@ data class PlatformCapabilities(
 interface PlatformUiHost {
     val capabilities: PlatformCapabilities get() = PlatformCapabilities()
     fun openUrl(url: String) = Unit
-    fun copyText(label: String, text: String) = Unit
+    fun copyText(label: String, text: String, sensitive: Boolean = false) = Unit
     fun shareText(text: String, title: String? = null) = Unit
     fun showToast(message: String) = Unit
     fun performHaptic(type: PlatformHaptic) = Unit
+    fun generateQrBitmap(content: String, sizePx: Int): ImageBitmap? = null
 }
 
 object NoOpPlatformUiHost : PlatformUiHost

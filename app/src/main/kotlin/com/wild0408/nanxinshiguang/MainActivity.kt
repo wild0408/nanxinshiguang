@@ -5,6 +5,8 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -19,6 +21,8 @@ import com.wild0408.nanxinshiguang.feature.settings.data.UpdateCoordinator
 import com.wild0408.nanxinshiguang.core.navigation.Destination
 import com.wild0408.nanxinshiguang.core.navigation.NanxinApp
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
+import com.wild0408.nanxinshiguang.core.ui.platform.AndroidPlatformUiHost
+import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
 import com.wild0408.nanxinshiguang.widget.WidgetCourseHelper
 import com.wild0408.nanxinshiguang.widget.bulletin.BulletinWidgetRenderer
 import com.wild0408.nanxinshiguang.widget.electricity.ElectricityWidgetRenderer
@@ -43,9 +47,12 @@ class MainActivity : ComponentActivity() {
         targetDestinationFlow.value = parseDestination(intent)
 
         setContent {
-            NanxinApp(
-                targetDestinationFlow = targetDestinationFlow
-            )
+            val platformHost = remember(this) { AndroidPlatformUiHost(applicationContext) }
+            CompositionLocalProvider(LocalPlatformUiHost provides platformHost) {
+                NanxinApp(
+                    targetDestinationFlow = targetDestinationFlow
+                )
+            }
         }
 
     }

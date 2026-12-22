@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 import com.wild0408.nanxinshiguang.feature.booking.data.BookingDayPeriod
 import com.wild0408.nanxinshiguang.feature.booking.data.BookingEventDetail
 import com.wild0408.nanxinshiguang.feature.booking.data.BookingResourceSlots
@@ -34,11 +35,7 @@ import com.wild0408.nanxinshiguang.feature.booking.data.BookingSpaceResource
 import com.wild0408.nanxinshiguang.feature.booking.data.BookingTimeSlot
 import com.wild0408.nanxinshiguang.feature.booking.data.BookingTimeSlotGroup
 import com.wild0408.nanxinshiguang.feature.booking.data.CampusBookingAggregator
-import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 
-/**
- * 核心卡片：以「时间段」为主角，下方直接铺开所有空余场地胶囊，点一下直接进入预约确认。
- */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TimeSlotGroupCard(

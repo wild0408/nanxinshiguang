@@ -34,7 +34,7 @@ class DesktopPlatformUiHost(
         }
     }
 
-    override fun copyText(label: String, text: String) {
+    override fun copyText(label: String, text: String, sensitive: Boolean) {
         runCatching {
             Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
             onToast("已复制：$label")

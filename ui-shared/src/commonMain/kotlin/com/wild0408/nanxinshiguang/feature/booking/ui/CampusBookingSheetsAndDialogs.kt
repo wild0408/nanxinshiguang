@@ -1,8 +1,5 @@
 package com.wild0408.nanxinshiguang.feature.booking.ui
 
-import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.Color as AndroidColor
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -39,10 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -50,10 +44,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.EncodeHintType
-import com.google.zxing.qrcode.QRCodeWriter
 import com.haooz.nexioui.blurbottomsheet.BlurBottomSheet
 import com.haooz.nexioui.blurbottomsheet.LocalBlurBottomSheetContentExpanded
 import com.haooz.nexioui.blurbottomsheet.LocalSheetContentBackdrop
@@ -66,27 +56,24 @@ import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
-import com.wild0408.nanxinshiguang.feature.booking.data.BookingQrCodeRecord
-import com.wild0408.nanxinshiguang.core.platform.oem.SystemShareAndClipboard
+import com.wild0408.nanxinshiguang.core.ui.components.AnimatedCheckmarkBadge
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
-import com.wild0408.nanxinshiguang.feature.portal.ui.AnimatedCheckmarkBadge
+import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
+import com.wild0408.nanxinshiguang.feature.booking.data.BookingQrCodeRecord
+import com.wild0408.nanxinshiguang.feature.booking.data.BookingVenueSnapshot
 import kotlinx.coroutines.delay
-
-// ---------------------------------------------------------------------------
-// 弹窗：场馆规则与须知 / 预约确认 / 预约详情与签到码
-// ---------------------------------------------------------------------------
 
 @Composable
 internal fun VenueRulesBottomSheet(
-    viewModel: CampusBookingViewModel,
+    show: Boolean,
+    snapshot: BookingVenueSnapshot?,
     onDismiss: () -> Unit,
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     BlurBottomSheet(
-        show = uiState.showRulesSheet && uiState.venueSnapshot != null,
+        show = show && snapshot != null,
         title = "规则与入场须知",
         dimBackground = true,
         onDismissRequest = onDismiss,
@@ -106,9 +93,8 @@ internal fun VenueRulesBottomSheet(
             }
         },
     ) {
-        val innerState by viewModel.uiState.collectAsStateWithLifecycle()
-        val snapshot = innerState.venueSnapshot ?: return@BlurBottomSheet
-        val detail = snapshot.detail
+        val currentSnapshot = snapshot ?: return@BlurBottomSheet
+        val detail = currentSnapshot.detail
         val scrollState = rememberScrollState()
 
         Column(
@@ -129,7 +115,7 @@ internal fun VenueRulesBottomSheet(
         ) {
             Spacer(modifier = Modifier.height(68.dp))
 
-            if (snapshot.rules.isNotEmpty()) {
+            if (currentSnapshot.rules.isNotEmpty()) {
                 SmallTitle(text = "开放与限约规则")
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(
@@ -138,7 +124,7 @@ internal fun VenueRulesBottomSheet(
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
-                        snapshot.rules.forEach { rule ->
+                        currentSnapshot.rules.forEach { rule ->
                             NexioText(
                                 text = "• ${rule.summary}",
                                 style = NexioTheme.textStyles.footnote1,
@@ -168,18 +154,16 @@ internal fun VenueRulesBottomSheet(
 
 @Composable
 internal fun BookingConfirmBottomSheet(
-    viewModel: CampusBookingViewModel,
+    sheetState: BookingConfirmSheetState?,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val outerSheet = uiState.confirmSheet
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     BlurBottomSheet(
-        show = outerSheet != null,
-        title = if (outerSheet?.succeeded == true) "预约成功" else "确认预约",
+        show = sheetState != null,
+        title = if (sheetState?.succeeded == true) "预约成功" else "确认预约",
         dimBackground = true,
         onDismissRequest = onDismiss,
         startAction = {
@@ -198,8 +182,7 @@ internal fun BookingConfirmBottomSheet(
             }
         },
     ) {
-        val innerUiState by viewModel.uiState.collectAsStateWithLifecycle()
-        val sheet = innerUiState.confirmSheet ?: return@BlurBottomSheet
+        val sheet = sheetState ?: return@BlurBottomSheet
         val sel = sheet.selection
         val scrollState = rememberScrollState()
 
@@ -282,19 +265,17 @@ internal fun BookingConfirmBottomSheet(
 
 @Composable
 internal fun BookingMineDetailBottomSheet(
-    viewModel: CampusBookingViewModel,
+    sheetState: BookingMineDetailSheetState?,
     onDismiss: () -> Unit,
     onRequestCancel: () -> Unit,
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val outerSheet = uiState.mineDetailSheet
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val context = LocalContext.current
+    val platformHost = LocalPlatformUiHost.current
 
     BlurBottomSheet(
-        show = outerSheet != null,
-        title = if (outerSheet?.cancelSucceeded == true) "取消成功" else "预约详情",
+        show = sheetState != null,
+        title = if (sheetState?.cancelSucceeded == true) "取消成功" else "预约详情",
         dimBackground = true,
         onDismissRequest = onDismiss,
         startAction = {
@@ -313,8 +294,7 @@ internal fun BookingMineDetailBottomSheet(
             }
         },
     ) {
-        val innerUiState by viewModel.uiState.collectAsStateWithLifecycle()
-        val sheet = innerUiState.mineDetailSheet ?: return@BlurBottomSheet
+        val sheet = sheetState ?: return@BlurBottomSheet
         val mine = sheet.detail?.mine ?: sheet.fallbackItem
         val qrRecords = sheet.detail?.qrRecords.orEmpty()
         val scrollState = rememberScrollState()
@@ -390,7 +370,7 @@ internal fun BookingMineDetailBottomSheet(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(8.dp))
                                             .clickable {
-                                                copyToClipboard(context, "预约码", mine.bookCode)
+                                                platformHost.copyText("预约码", mine.bookCode, sensitive = true)
                                                 copiedHint = mine.bookCode
                                             }
                                             .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -427,7 +407,7 @@ internal fun BookingMineDetailBottomSheet(
                                 record = rec,
                                 copied = copiedHint == rec.qrCode,
                                 onCopy = {
-                                    copyToClipboard(context, "签到码", rec.qrCode)
+                                    platformHost.copyText("签到码", rec.qrCode, sensitive = true)
                                     copiedHint = rec.qrCode
                                 },
                             )
@@ -444,7 +424,7 @@ internal fun BookingMineDetailBottomSheet(
                             ),
                             copied = copiedHint == mine.bookCode,
                             onCopy = {
-                                copyToClipboard(context, "预约码", mine.bookCode)
+                                platformHost.copyText("预约码", mine.bookCode, sensitive = true)
                                 copiedHint = mine.bookCode
                             },
                         )
@@ -528,7 +508,10 @@ private fun QrCodeRecordCard(
     copied: Boolean,
     onCopy: () -> Unit,
 ) {
-    val qrBitmap = remember(record.qrCode) { generateQrImageBitmap(record.qrCode, 480) }
+    val platformHost = LocalPlatformUiHost.current
+    val qrBitmap = remember(record.qrCode, platformHost) {
+        platformHost.generateQrBitmap(record.qrCode, 480)
+    }
 
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -617,28 +600,3 @@ private fun BookingMetaRow(
         )
     }
 }
-
-private fun copyToClipboard(context: Context, label: String, text: String) {
-    SystemShareAndClipboard.copyText(
-        context = context,
-        label = label,
-        text = text,
-        sensitive = true,
-    )
-}
-
-private fun generateQrImageBitmap(content: String, sizePx: Int): ImageBitmap? = runCatching {
-    val hints = mapOf(
-        EncodeHintType.CHARACTER_SET to "UTF-8",
-        EncodeHintType.MARGIN to 1,
-    )
-    val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
-    val pixels = IntArray(sizePx * sizePx) { index ->
-        val x = index % sizePx
-        val y = index / sizePx
-        if (matrix[x, y]) AndroidColor.BLACK else AndroidColor.WHITE
-    }
-    val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-    bmp.setPixels(pixels, 0, sizePx, 0, 0, sizePx, sizePx)
-    bmp.asImageBitmap()
-}.getOrNull()

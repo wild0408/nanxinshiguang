@@ -26,14 +26,10 @@ import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
-import com.wild0408.nanxinshiguang.feature.booking.data.BookingMineItem
 import com.wild0408.nanxinshiguang.core.ui.components.NexioSkeletonListCard
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
-
-// ---------------------------------------------------------------------------
-// 待使用快捷亮码横幅 & 我的预约 Tab
-// ---------------------------------------------------------------------------
+import com.wild0408.nanxinshiguang.feature.booking.data.BookingMineItem
 
 @Composable
 internal fun PendingBookingQuickBanner(

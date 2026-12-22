@@ -22,7 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -33,19 +32,15 @@ import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
-import com.wild0408.nanxinshiguang.feature.booking.data.BookingDayPeriod
-import com.wild0408.nanxinshiguang.feature.booking.data.BookingSlotSelection
-import com.wild0408.nanxinshiguang.feature.booking.data.CampusBookingAggregator
-import com.wild0408.nanxinshiguang.feature.booking.data.VenueViewMode
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
 import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedControl
 import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedOption
 import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedStyle
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
-
-// ---------------------------------------------------------------------------
-// 场馆详情页：日期条贴顶 → 单行规则条 → 时段/视角筛选 → 空余时段优先展示
-// ---------------------------------------------------------------------------
+import com.wild0408.nanxinshiguang.feature.booking.data.BookingDayPeriod
+import com.wild0408.nanxinshiguang.feature.booking.data.BookingSlotSelection
+import com.wild0408.nanxinshiguang.feature.booking.data.CampusBookingAggregator
+import com.wild0408.nanxinshiguang.feature.booking.data.VenueViewMode
 
 internal fun LazyListScope.venueDetailItems(
     uiState: CampusBookingUiState,
@@ -80,7 +75,6 @@ internal fun LazyListScope.venueDetailItems(
     val snapshot = uiState.venueSnapshot ?: return
     val detail = snapshot.detail
 
-    // 1. 日期切换条直接贴顶（用户第一时间选日期、看余量）
     if (snapshot.visibleDates.isNotEmpty()) {
         item(key = "venue_date_strip") {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -96,7 +90,6 @@ internal fun LazyListScope.venueDetailItems(
         }
     }
 
-    // 2. 紧凑单行规则与须知条（释放首屏空间，点开看完整内容）
     item(key = "venue_compact_rules_strip") {
         CompactRulesStrip(
             summary = snapshot.compactRuleSummary,
@@ -105,7 +98,6 @@ internal fun LazyListScope.venueDetailItems(
         )
     }
 
-    // 3. 仅在受限时展示紧凑提醒
     detail.restrictionNotice?.let { notice ->
         item(key = "venue_restriction_notice") {
             Card(modifier = Modifier.fillMaxWidth()) {
@@ -156,7 +148,6 @@ internal fun LazyListScope.venueDetailItems(
         return
     }
 
-    // 4. 若当日 0 余量且有下一天，主动展示一键跳到下一天引导卡
     val nextDate = snapshot.visibleDates.firstOrNull { it != snapshot.selectedDate }
     if (dayData.totalAvailableCount == 0 && !nextDate.isNullOrBlank()) {
         val nextCount = uiState.dayAvailableCounts[nextDate]
@@ -171,7 +162,6 @@ internal fun LazyListScope.venueDetailItems(
     }
 
     if (dayData.bookWay == 1) {
-        // 空间预约：同样优先按时段过滤 + 有空余排最前
         val sortedSpaces = CampusBookingAggregator.sortSpacesByAvailability(
             spaces = dayData.spaceResources,
             period = uiState.selectedPeriod,
@@ -204,7 +194,6 @@ internal fun LazyListScope.venueDetailItems(
         return
     }
 
-    // 5. 体育/球类场馆（bookWay == 2）：默认「按时段看空场」，一键切换「按场地看」
     val allCourts = dayData.courtResources
     if (allCourts.isEmpty()) {
         item(key = "court_empty") {
