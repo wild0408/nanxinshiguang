@@ -5,7 +5,15 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// iOS 原生目标默认关闭，避免 Windows/Linux 日常构建额外解析 Apple 工具链；
+// macOS / Xcode / CI 通过 `./gradlew -Pnanxin.ios=true ...` 开启。
+val enableIos = (project.findProperty("nanxin.ios") as? String)?.toBoolean() ?: false
+
 kotlin {
+    compilerOptions {
+        freeCompilerArgs.add("-Xexpect-actual-classes")
+    }
+
     // Android (:app) 与 JVM 单元测试直接消费该目标，零 Android SDK 依赖
     jvm {
         compilerOptions {
@@ -13,18 +21,26 @@ kotlin {
         }
     }
 
-    // iOS 原生目标：在 macOS/Xcode 环境可直接编译为 XCFramework 供 SwiftUI 壳层调用；
-    // 在 Windows/Linux 开发机上 Gradle 会自动跳过 Apple 专属任务，仅构建 commonMain 与 jvm。
-    iosArm64()
-    iosSimulatorArm64()
+    // iOS 原生目标（按需开启，支持导出静态 XCFramework 供 SwiftUI 壳层调用）
+    if (enableIos) {
+        listOf(
+            iosArm64(),
+            iosSimulatorArm64(),
+        ).forEach { target ->
+            target.binaries.framework {
+                baseName = "NanxinShared"
+                isStatic = true
+            }
+        }
+    }
 
-    // 后续接入鸿蒙原生端时，可在此启用 Kotlin/Native ohosArm64() 复用全部 commonMain 域层代码。
+    // 后续接入鸿蒙原生端时，建立独立 ohos/ Gradle 工程复用 src/commonMain/kotlin。
 
     sourceSets {
         commonMain.dependencies {
-            implementation(libs.kotlinx.serialization.json)
-            implementation(libs.kotlinx.datetime)
-            implementation(libs.okio)
+            api(libs.kotlinx.serialization.json)
+            api(libs.kotlinx.datetime)
+            api(libs.okio)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))

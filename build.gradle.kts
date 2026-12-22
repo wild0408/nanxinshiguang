@@ -11,11 +11,15 @@ plugins {
     alias(libs.plugins.wire) apply false
 }
 
+val pinnedDatetime = "org.jetbrains.kotlinx:kotlinx-datetime:${libs.versions.kotlinxDateTime.get()}"
+
 allprojects {
     configurations.all {
         exclude(group = "io.opencensus", module = "opencensus-api")
         exclude(group = "io.opencensus", module = "opencensus-proto")
         exclude(group = "io.opentelemetry", module = "opentelemetry-api")
         exclude(group = "io.opentelemetry", module = "opentelemetry-context")
+        // 锁定 kotlinx-datetime 单一版本，避免 KMP 与传递依赖带入不同版本导致链接冲突
+        resolutionStrategy.force(pinnedDatetime)
     }
 }

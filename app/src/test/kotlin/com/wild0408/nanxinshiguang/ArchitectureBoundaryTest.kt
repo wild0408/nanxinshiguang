@@ -507,7 +507,9 @@ class ArchitectureBoundaryTest {
 
     /**
      * KMP 三端纯 Kotlin 边界守卫 #4：`:shared` 模块的 `commonMain` 必须 100% 纯跨平台 Kotlin，
-     * 严禁任何 `android.*`、`androidx.*`、`java.*`、`javax.*` 导入，确保 Android / iOS / 鸿蒙三端无障碍编译。
+     * 严禁任何 `android.*`、`androidx.*`、`java.*`、`javax.*` 导入以及隐形 JVM 专有 API
+     *（如无限定 `@Volatile`、`Dispatchers.IO`、`System.currentTimeMillis`、`String.format`、
+     * `toByteArray()`、`synchronized`、`Thread`、`::class.java`），确保 Android / iOS / 鸿蒙三端无障碍编译。
      */
     @Test
     fun sharedCommonMainMustStayPureMultiplatformKotlin() {
@@ -522,6 +524,21 @@ class ArchitectureBoundaryTest {
             "import androidx.",
             "import java.",
             "import javax.",
+            "import kotlin.jvm.",
+        )
+
+        val forbiddenPatterns = listOf(
+            "Dispatchers.IO" to Regex("""Dispatchers\s*\.\s*IO\b"""),
+            "System.currentTimeMillis/nanoTime/getenv/getProperty" to Regex(
+                """\bSystem\s*\.\s*(currentTimeMillis|nanoTime|getenv|getProperty|arraycopy)\b""",
+            ),
+            "String.format" to Regex("""\bString\s*\.\s*format\s*\("""),
+            "string.format(...)" to Regex("""["”][^"\n]*["”]\s*\.\s*format\s*\("""),
+            "string.toByteArray()" to Regex(""""[^"\n]*"\s*\.\s*toByteArray\s*\("""),
+            "synchronized" to Regex("""(?<![\w.])synchronized\s*\("""),
+            "Thread/ThreadLocal" to Regex("""(?<![\w.])(Thread|ThreadLocal)\s*[.(<]"""),
+            "::class.java" to Regex("""::\s*class\s*\.\s*java\b"""),
+            "java.io/util/net FQN" to Regex("""(?<![\w.])java\s*\.\s*(io|util|net|nio|security|time)\s*\."""),
         )
 
         val sharedFiles = sharedRoot.walkTopDown()
@@ -536,15 +553,31 @@ class ArchitectureBoundaryTest {
         val violations = linkedMapOf<String, List<String>>()
         for (file in sharedFiles) {
             val rel = file.relativeTo(sharedRoot).invariantSeparatorsPath.removePrefix(ROOT_PACKAGE_PREFIX)
-            val hits = file.readLines()
-                .mapIndexedNotNull { index, line ->
-                    val trimmed = line.trim()
-                    if (forbiddenPrefixes.any { trimmed.startsWith(it) }) {
-                        "L${index + 1}: $trimmed"
-                    } else {
-                        null
+            val rawText = file.readText()
+            val hasKotlinVolatileImport = rawText.lines().any {
+                it.trim() == "import kotlin.concurrent.Volatile"
+            }
+            val cleaned = stripKotlinComments(rawText)
+            val hits = mutableListOf<String>()
+
+            cleaned.lines().forEachIndexed { index, line ->
+                val trimmed = line.trim()
+                val lineNo = index + 1
+                if (
+                    forbiddenPrefixes.any { trimmed.startsWith(it) } &&
+                    trimmed != "import kotlin.jvm.JvmInline"
+                ) {
+                    hits += "L$lineNo: $trimmed"
+                }
+                if (trimmed.contains("@Volatile") && !hasKotlinVolatileImport) {
+                    hits += "L$lineNo: unqualified @Volatile (use import kotlin.concurrent.Volatile)"
+                }
+                for ((label, regex) in forbiddenPatterns) {
+                    if (regex.containsMatchIn(line)) {
+                        hits += "L$lineNo: [$label] $trimmed"
                     }
                 }
+            }
             if (hits.isNotEmpty()) {
                 violations[rel] = hits
             }
