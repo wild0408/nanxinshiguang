@@ -122,6 +122,9 @@ composeCompiler {
 }
 
 dependencies {
+    // 跨平台共享纯 Kotlin 域层与协议解析模块（Android / iOS / 鸿蒙三端共用）
+    implementation(project(":shared"))
+
     // Jetpack Compose BOM
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

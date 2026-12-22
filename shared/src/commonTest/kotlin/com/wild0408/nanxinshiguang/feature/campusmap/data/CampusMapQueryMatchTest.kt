@@ -1,8 +1,8 @@
 package com.wild0408.nanxinshiguang.feature.campusmap.data
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 
 class CampusMapQueryMatchTest {
 
@@ -57,12 +57,12 @@ class CampusMapQueryMatchTest {
         cases.forEach { (rawInput, expectedTitle) ->
             val extracted = CampusMapQueryMatcher.extractCampusBuildingQuery(rawInput)
             val fromExtracted = CampusMapQueryMatcher.matchPoi(extracted, samplePois)
-            assertNotNull("Expected match for extracted '$extracted' (from '$rawInput')", fromExtracted)
-            assertEquals("Wrong match for extracted '$extracted'", expectedTitle, fromExtracted!!.title)
+            assertNotNull(fromExtracted, "Expected match for extracted '$extracted' (from '$rawInput')")
+            assertEquals(expectedTitle, fromExtracted.title, "Wrong match for extracted '$extracted'")
 
             val fromRaw = CampusMapQueryMatcher.matchPoi(rawInput, samplePois)
-            assertNotNull("Expected match for raw '$rawInput'", fromRaw)
-            assertEquals("Wrong match for raw '$rawInput'", expectedTitle, fromRaw!!.title)
+            assertNotNull(fromRaw, "Expected match for raw '$rawInput'")
+            assertEquals(expectedTitle, fromRaw.title, "Wrong match for raw '$rawInput'")
         }
     }
 }

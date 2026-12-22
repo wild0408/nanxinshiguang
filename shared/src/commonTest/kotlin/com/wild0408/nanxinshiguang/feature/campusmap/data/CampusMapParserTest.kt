@@ -1,10 +1,10 @@
 package com.wild0408.nanxinshiguang.feature.campusmap.data
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class CampusMapParserTest {
 
@@ -60,7 +60,7 @@ class CampusMapParserTest {
             toPoi = target,
         )
         assertNotNull(route)
-        assertEquals(3, route!!.points.size)
+        assertEquals(3, route.points.size)
         assertEquals(21258f, route.points[0].x, 0.01f)
         assertEquals(14266f, route.points[2].y, 0.01f)
         assertTrue(route.distanceMeters > 100)
@@ -70,7 +70,7 @@ class CampusMapParserTest {
     fun parseLngLatToPixel_rejectsOutOfCampusBounds() {
         val inside = CampusMapParser.parseLngLatToPixel("""{"x": 21258, "y": 12126}""")
         assertNotNull(inside)
-        assertEquals(21258f, inside!!.x, 0.01f)
+        assertEquals(21258f, inside.x, 0.01f)
 
         val outside = CampusMapParser.parseLngLatToPixel("""{"x": -500, "y": 99999}""")
         assertNull(outside)

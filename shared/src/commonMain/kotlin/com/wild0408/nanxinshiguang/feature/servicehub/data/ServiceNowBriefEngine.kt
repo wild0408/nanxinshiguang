@@ -208,7 +208,7 @@ object ServiceNowBriefEngine {
         if (elec != null && elec < 15.0) {
             return ServiceNowBrief(
                 badge = "寝室电费偏低",
-                headline = "剩余电量 ${String.format(java.util.Locale.US, "%.1f", elec)} 度",
+                headline = "剩余电量 ${formatOneDecimal(elec)} 度",
                 detail = "当前电量低于 15 度，建议及时充值避免寝室断电",
                 tone = NowBriefTone.URGENT,
                 primaryAction = NowQuickChip("去充电费", NowActionTarget.ELECTRICITY_CENTER),
@@ -257,5 +257,12 @@ object ServiceNowBriefEngine {
     private fun isRainLikelySoon(weather: CampusWeatherSnapshot?): Boolean {
         if (weather == null) return false
         return weather.condition.isRainy || maxRainProbNext2Hours(weather) >= 40
+    }
+
+    private fun formatOneDecimal(value: Double): String {
+        val tenths = (value * 10.0).roundToInt()
+        val sign = if (tenths < 0) "-" else ""
+        val absTenths = if (tenths < 0) -tenths else tenths
+        return "$sign${absTenths / 10}.${absTenths % 10}"
     }
 }

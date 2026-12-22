@@ -505,6 +505,58 @@ class ArchitectureBoundaryTest {
         )
     }
 
+    /**
+     * KMP 三端纯 Kotlin 边界守卫 #4：`:shared` 模块的 `commonMain` 必须 100% 纯跨平台 Kotlin，
+     * 严禁任何 `android.*`、`androidx.*`、`java.*`、`javax.*` 导入，确保 Android / iOS / 鸿蒙三端无障碍编译。
+     */
+    @Test
+    fun sharedCommonMainMustStayPureMultiplatformKotlin() {
+        val sharedRoot = listOf(
+            File("../shared/src/commonMain/kotlin"),
+            File("shared/src/commonMain/kotlin"),
+        ).firstOrNull { it.isDirectory }
+            ?: fail("Could not locate :shared commonMain Kotlin source root.")
+
+        val forbiddenPrefixes = listOf(
+            "import android.",
+            "import androidx.",
+            "import java.",
+            "import javax.",
+        )
+
+        val sharedFiles = sharedRoot.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .sortedBy { it.invariantSeparatorsPath }
+            .toList()
+        assertTrue(
+            sharedFiles.isNotEmpty(),
+            "Expected multiplatform Kotlin sources under ${sharedRoot.absolutePath}, found none.",
+        )
+
+        val violations = linkedMapOf<String, List<String>>()
+        for (file in sharedFiles) {
+            val rel = file.relativeTo(sharedRoot).invariantSeparatorsPath.removePrefix(ROOT_PACKAGE_PREFIX)
+            val hits = file.readLines()
+                .mapIndexedNotNull { index, line ->
+                    val trimmed = line.trim()
+                    if (forbiddenPrefixes.any { trimmed.startsWith(it) }) {
+                        "L${index + 1}: $trimmed"
+                    } else {
+                        null
+                    }
+                }
+            if (hits.isNotEmpty()) {
+                violations[rel] = hits
+            }
+        }
+
+        assertMatchesBaseline(
+            ruleName = "sharedCommonMainMustStayPureMultiplatformKotlin",
+            actualViolations = violations,
+            baselineAllowlist = emptySet(),
+        )
+    }
+
     private data class SourceFile(
         val relativePath: String,
         val file: File,
