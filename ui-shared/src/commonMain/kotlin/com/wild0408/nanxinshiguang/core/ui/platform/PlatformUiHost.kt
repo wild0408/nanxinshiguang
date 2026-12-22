@@ -43,6 +43,7 @@ interface PlatformUiHost {
     val capabilities: PlatformCapabilities get() = PlatformCapabilities()
     fun openUrl(url: String) = Unit
     fun copyText(label: String, text: String, sensitive: Boolean = false) = Unit
+    fun readClipboardText(): String? = null
     fun shareText(text: String, title: String? = null) = Unit
     fun showToast(message: String) = Unit
     fun performHaptic(type: PlatformHaptic) = Unit

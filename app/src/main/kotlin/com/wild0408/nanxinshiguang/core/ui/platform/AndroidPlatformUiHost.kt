@@ -49,6 +49,11 @@ class AndroidPlatformUiHost(
         )
     }
 
+    override fun readClipboardText(): String? = runCatching {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+        cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
+    }.getOrNull()
+
     override fun shareText(text: String, title: String?) {
         runCatching {
             val intent = Intent(Intent.ACTION_SEND).apply {

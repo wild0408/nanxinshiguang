@@ -25,11 +25,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,10 +38,26 @@ import com.haooz.nexioui.icon.extended.Ok
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
-import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import com.wild0408.nanxinshiguang.feature.express.data.ExpressParcel
+import com.wild0408.nanxinshiguang.uishared.resources.Res
+import com.wild0408.nanxinshiguang.uishared.resources.express_action_copy_code
+import com.wild0408.nanxinshiguang.uishared.resources.express_action_locate_map
+import com.wild0408.nanxinshiguang.uishared.resources.express_action_mark_picked_up
+import com.wild0408.nanxinshiguang.uishared.resources.express_notif_listener_disabled_desc
+import com.wild0408.nanxinshiguang.uishared.resources.express_notif_listener_disabled_title
+import com.wild0408.nanxinshiguang.uishared.resources.express_notif_listener_enable
+import com.wild0408.nanxinshiguang.uishared.resources.express_notif_listener_enabled_desc
+import com.wild0408.nanxinshiguang.uishared.resources.express_notif_listener_enabled_title
+import com.wild0408.nanxinshiguang.uishared.resources.express_notif_listener_manage
+import com.wild0408.nanxinshiguang.uishared.resources.express_station_group_count
+import com.wild0408.nanxinshiguang.uishared.resources.express_station_group_pick_all
+import com.wild0408.nanxinshiguang.uishared.resources.ic_notification
+import com.wild0408.nanxinshiguang.uishared.resources.inventory_2_24px
+import com.wild0408.nanxinshiguang.uishared.resources.location_on_24px
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.vectorResource
 
 private val GroupAmber = Color(0xFFCF7A1E)
 private val GroupGreen = Color(0xFF2E9E5B)
@@ -77,7 +90,7 @@ internal fun ExpressNotificationListenerCard(
                 contentAlignment = Alignment.Center,
             ) {
                 NexioIcon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_notification),
+                    imageVector = vectorResource(Res.drawable.ic_notification),
                     contentDescription = null,
                     tint = accent,
                     modifier = Modifier.size(18.dp),
@@ -89,8 +102,8 @@ internal fun ExpressNotificationListenerCard(
             ) {
                 NexioText(
                     text = stringResource(
-                        if (enabled) R.string.express_notif_listener_enabled_title
-                        else R.string.express_notif_listener_disabled_title,
+                        if (enabled) Res.string.express_notif_listener_enabled_title
+                        else Res.string.express_notif_listener_disabled_title,
                     ),
                     style = NexioTheme.textStyles.body2,
                     fontWeight = FontWeight.SemiBold,
@@ -98,8 +111,8 @@ internal fun ExpressNotificationListenerCard(
                 )
                 NexioText(
                     text = stringResource(
-                        if (enabled) R.string.express_notif_listener_enabled_desc
-                        else R.string.express_notif_listener_disabled_desc,
+                        if (enabled) Res.string.express_notif_listener_enabled_desc
+                        else Res.string.express_notif_listener_disabled_desc,
                     ),
                     style = NexioTheme.textStyles.footnote2,
                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
@@ -115,8 +128,8 @@ internal fun ExpressNotificationListenerCard(
             ) {
                 NexioText(
                     text = stringResource(
-                        if (enabled) R.string.express_notif_listener_manage
-                        else R.string.express_notif_listener_enable,
+                        if (enabled) Res.string.express_notif_listener_manage
+                        else Res.string.express_notif_listener_enable,
                     ),
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -151,7 +164,6 @@ internal fun ExpressStationGroupCard(
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // 顶部驿站聚合栏
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -172,7 +184,7 @@ internal fun ExpressStationGroupCard(
                         contentAlignment = Alignment.Center,
                     ) {
                         NexioIcon(
-                            imageVector = ImageVector.vectorResource(R.drawable.inventory_2_24px),
+                            imageVector = vectorResource(Res.drawable.inventory_2_24px),
                             contentDescription = null,
                             tint = GroupAmber,
                             modifier = Modifier.size(16.dp),
@@ -188,7 +200,7 @@ internal fun ExpressStationGroupCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                         NexioText(
-                            text = stringResource(R.string.express_station_group_count, parcels.size),
+                            text = stringResource(Res.string.express_station_group_count, parcels.size),
                             style = NexioTheme.textStyles.footnote2,
                             color = GroupAmber,
                         )
@@ -210,8 +222,8 @@ internal fun ExpressStationGroupCard(
                         contentAlignment = Alignment.Center,
                     ) {
                         NexioIcon(
-                            imageVector = ImageVector.vectorResource(R.drawable.location_on_24px),
-                            contentDescription = stringResource(R.string.express_action_locate_map),
+                            imageVector = vectorResource(Res.drawable.location_on_24px),
+                            contentDescription = stringResource(Res.string.express_action_locate_map),
                             tint = GroupBlue,
                             modifier = Modifier.size(15.dp),
                         )
@@ -227,7 +239,7 @@ internal fun ExpressStationGroupCard(
                             .padding(horizontal = 10.dp, vertical = 5.dp),
                     ) {
                         NexioText(
-                            text = stringResource(R.string.express_station_group_pick_all),
+                            text = stringResource(Res.string.express_station_group_pick_all),
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = GroupGreen,
@@ -236,7 +248,6 @@ internal fun ExpressStationGroupCard(
                 }
             }
 
-            // 展开的同驿站取件码紧凑行
             AnimatedVisibility(
                 visible = expanded,
                 enter = fadeIn() + expandVertically(),
@@ -310,7 +321,7 @@ internal fun ExpressStationGroupCard(
                                         .padding(horizontal = 9.dp, vertical = 5.dp),
                                 ) {
                                     NexioText(
-                                        text = stringResource(R.string.express_action_copy_code),
+                                        text = stringResource(Res.string.express_action_copy_code),
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = GroupAmber,
@@ -329,7 +340,7 @@ internal fun ExpressStationGroupCard(
                                 ) {
                                     NexioIcon(
                                         imageVector = NexioIcons.Ok,
-                                        contentDescription = stringResource(R.string.express_action_mark_picked_up),
+                                        contentDescription = stringResource(Res.string.express_action_mark_picked_up),
                                         tint = GroupGreen,
                                         modifier = Modifier.size(16.dp),
                                     )

@@ -1,26 +1,15 @@
 package com.wild0408.nanxinshiguang.feature.express.ui
 
-import android.content.ClipboardManager
-import android.content.Context
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -28,36 +17,19 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,17 +51,52 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
-import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
 import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedControl
 import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedOption
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
+import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
+import com.wild0408.nanxinshiguang.core.ui.platform.rememberPlatformTopSystemBarInset
+import com.wild0408.nanxinshiguang.core.ui.utils.formatYearMonthDayHourMinute
 import com.wild0408.nanxinshiguang.feature.express.data.ExpressParcel
 import com.wild0408.nanxinshiguang.feature.express.data.ExpressSmsParser
 import com.wild0408.nanxinshiguang.feature.express.data.ParsedExpressSms
-import kotlinx.coroutines.launch
+import com.wild0408.nanxinshiguang.uishared.resources.Res
+import com.wild0408.nanxinshiguang.uishared.resources.action_cancel
+import com.wild0408.nanxinshiguang.uishared.resources.action_close
+import com.wild0408.nanxinshiguang.uishared.resources.content_copy_24px
+import com.wild0408.nanxinshiguang.uishared.resources.express_action_add_parcel
+import com.wild0408.nanxinshiguang.uishared.resources.express_action_clear_input
+import com.wild0408.nanxinshiguang.uishared.resources.express_action_copy_code
+import com.wild0408.nanxinshiguang.uishared.resources.express_action_delete
+import com.wild0408.nanxinshiguang.uishared.resources.express_action_edit
+import com.wild0408.nanxinshiguang.uishared.resources.express_action_import
+import com.wild0408.nanxinshiguang.uishared.resources.express_action_import_count
+import com.wild0408.nanxinshiguang.uishared.resources.express_action_mark_picked_up
+import com.wild0408.nanxinshiguang.uishared.resources.express_action_open_map
+import com.wild0408.nanxinshiguang.uishared.resources.express_action_read_clipboard
+import com.wild0408.nanxinshiguang.uishared.resources.express_action_restore_pending
+import com.wild0408.nanxinshiguang.uishared.resources.express_action_save
+import com.wild0408.nanxinshiguang.uishared.resources.express_add_sheet_title
+import com.wild0408.nanxinshiguang.uishared.resources.express_clipboard_empty_toast
+import com.wild0408.nanxinshiguang.uishared.resources.express_detail_code_label
+import com.wild0408.nanxinshiguang.uishared.resources.express_detail_original_sms
+import com.wild0408.nanxinshiguang.uishared.resources.express_edit_dialog_title
+import com.wild0408.nanxinshiguang.uishared.resources.express_field_carrier_optional
+import com.wild0408.nanxinshiguang.uishared.resources.express_field_pickup_code
+import com.wild0408.nanxinshiguang.uishared.resources.express_field_station
+import com.wild0408.nanxinshiguang.uishared.resources.express_mode_manual
+import com.wild0408.nanxinshiguang.uishared.resources.express_mode_paste_sms
+import com.wild0408.nanxinshiguang.uishared.resources.express_paste_hint
+import com.wild0408.nanxinshiguang.uishared.resources.express_paste_placeholder
+import com.wild0408.nanxinshiguang.uishared.resources.express_paste_preview_count
+import com.wild0408.nanxinshiguang.uishared.resources.express_paste_preview_none
+import com.wild0408.nanxinshiguang.uishared.resources.express_tracking_tail_format
+import com.wild0408.nanxinshiguang.uishared.resources.location_on_24px
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.vectorResource
 
 internal enum class ExpressAddMode {
     PASTE_SMS,
@@ -104,8 +111,8 @@ internal fun ExpressAddOrPasteSheet(
     onImportSmsText: (String) -> Unit,
     onAddManual: (pickupCode: String, station: String, carrier: String) -> Unit,
 ) {
-    val context = LocalContext.current
-    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val platformHost = LocalPlatformUiHost.current
+    val statusBarTop = rememberPlatformTopSystemBarInset()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
 
@@ -125,11 +132,11 @@ internal fun ExpressAddOrPasteSheet(
         if (smsInput.isBlank()) emptyList() else ExpressSmsParser.parseBatch(smsInput)
     }
 
-    val clipboardEmptyText = stringResource(R.string.express_clipboard_empty_toast)
+    val clipboardEmptyText = stringResource(Res.string.express_clipboard_empty_toast)
 
     BlurBottomSheet(
         show = show,
-        title = stringResource(R.string.express_add_sheet_title),
+        title = stringResource(Res.string.express_add_sheet_title),
         dimBackground = true,
         onDismissRequest = onDismiss,
         startAction = {
@@ -140,7 +147,7 @@ internal fun ExpressAddOrPasteSheet(
                     onClick = onDismiss,
                     backdrop = backdrop,
                     icon = NexioIcons.Close,
-                    contentDescription = stringResource(R.string.action_close),
+                    contentDescription = stringResource(Res.string.action_close),
                     backdropAlpha = material.backdropAlpha,
                     shadowAlpha = material.shadowAlpha,
                     modifier = Modifier.padding(start = 16.dp),
@@ -167,8 +174,8 @@ internal fun ExpressAddOrPasteSheet(
             Spacer(modifier = Modifier.height(68.dp))
 
             ExpressSegmentedBar(
-                firstLabel = stringResource(R.string.express_mode_paste_sms),
-                secondLabel = stringResource(R.string.express_mode_manual),
+                firstLabel = stringResource(Res.string.express_mode_paste_sms),
+                secondLabel = stringResource(Res.string.express_mode_manual),
                 selectedIndex = if (mode == ExpressAddMode.PASTE_SMS) 0 else 1,
                 onSelect = { idx ->
                     mode = if (idx == 0) ExpressAddMode.PASTE_SMS else ExpressAddMode.MANUAL
@@ -177,7 +184,7 @@ internal fun ExpressAddOrPasteSheet(
 
             if (mode == ExpressAddMode.PASTE_SMS) {
                 NexioText(
-                    text = stringResource(R.string.express_paste_hint),
+                    text = stringResource(Res.string.express_paste_hint),
                     style = NexioTheme.textStyles.footnote1,
                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                 )
@@ -185,7 +192,7 @@ internal fun ExpressAddOrPasteSheet(
                 TextField(
                     value = smsInput,
                     onValueChange = { smsInput = it },
-                    label = stringResource(R.string.express_paste_placeholder),
+                    label = stringResource(Res.string.express_paste_placeholder),
                     useLabelAsPlaceholder = true,
                     singleLine = false,
                     modifier = Modifier
@@ -198,10 +205,9 @@ internal fun ExpressAddOrPasteSheet(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     NexioTextButton(
-                        text = stringResource(R.string.express_action_read_clipboard),
+                        text = stringResource(Res.string.express_action_read_clipboard),
                         onClick = {
-                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                            val clip = platformHost.readClipboardText().orEmpty()
                             if (clip.isBlank()) {
                                 ToastManager.show(clipboardEmptyText)
                             } else {
@@ -212,7 +218,7 @@ internal fun ExpressAddOrPasteSheet(
                     )
                     if (smsInput.isNotBlank()) {
                         NexioTextButton(
-                            text = stringResource(R.string.express_action_clear_input),
+                            text = stringResource(Res.string.express_action_clear_input),
                             onClick = { smsInput = "" },
                         )
                     }
@@ -228,14 +234,14 @@ internal fun ExpressAddOrPasteSheet(
                         ) {
                             if (previewParsed.isEmpty()) {
                                 NexioText(
-                                    text = stringResource(R.string.express_paste_preview_none),
+                                    text = stringResource(Res.string.express_paste_preview_none),
                                     style = NexioTheme.textStyles.footnote1,
                                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                                 )
                             } else {
                                 NexioText(
                                     text = stringResource(
-                                        R.string.express_paste_preview_count,
+                                        Res.string.express_paste_preview_count,
                                         previewParsed.size,
                                     ),
                                     fontSize = 12.5.sp,
@@ -286,9 +292,9 @@ internal fun ExpressAddOrPasteSheet(
 
                 NexioTextButton(
                     text = if (previewParsed.isNotEmpty()) {
-                        stringResource(R.string.express_action_import_count, previewParsed.size)
+                        stringResource(Res.string.express_action_import_count, previewParsed.size)
                     } else {
-                        stringResource(R.string.express_action_import)
+                        stringResource(Res.string.express_action_import)
                     },
                     onClick = { onImportSmsText(smsInput) },
                     enabled = previewParsed.isNotEmpty(),
@@ -299,7 +305,7 @@ internal fun ExpressAddOrPasteSheet(
                 TextField(
                     value = manualCode,
                     onValueChange = { manualCode = it },
-                    label = stringResource(R.string.express_field_pickup_code),
+                    label = stringResource(Res.string.express_field_pickup_code),
                     useLabelAsPlaceholder = true,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -307,7 +313,7 @@ internal fun ExpressAddOrPasteSheet(
                 TextField(
                     value = manualStation,
                     onValueChange = { manualStation = it },
-                    label = stringResource(R.string.express_field_station),
+                    label = stringResource(Res.string.express_field_station),
                     useLabelAsPlaceholder = true,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -315,14 +321,14 @@ internal fun ExpressAddOrPasteSheet(
                 TextField(
                     value = manualCarrier,
                     onValueChange = { manualCarrier = it },
-                    label = stringResource(R.string.express_field_carrier_optional),
+                    label = stringResource(Res.string.express_field_carrier_optional),
                     useLabelAsPlaceholder = true,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 NexioTextButton(
-                    text = stringResource(R.string.express_action_add_parcel),
+                    text = stringResource(Res.string.express_action_add_parcel),
                     onClick = { onAddManual(manualCode, manualStation, manualCarrier) },
                     enabled = manualCode.isNotBlank() && manualStation.isNotBlank(),
                     primary = true,
@@ -357,7 +363,6 @@ internal fun ExpressDetailDialog(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // 大号取件码展示区（点击复制）
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -373,7 +378,7 @@ internal fun ExpressDetailDialog(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         NexioText(
-                            text = stringResource(R.string.express_detail_code_label),
+                            text = stringResource(Res.string.express_detail_code_label),
                             fontSize = 11.5.sp,
                             color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                         )
@@ -388,15 +393,14 @@ internal fun ExpressDetailDialog(
                         )
                     }
                     NexioIcon(
-                        imageVector = ImageVector.vectorResource(R.drawable.content_copy_24px),
-                        contentDescription = stringResource(R.string.express_action_copy_code),
+                        imageVector = vectorResource(Res.drawable.content_copy_24px),
+                        contentDescription = stringResource(Res.string.express_action_copy_code),
                         tint = NexioTheme.colorScheme.primary,
                         modifier = Modifier.size(20.dp),
                     )
                 }
             }
 
-            // 取件地点 + 校园地图跳转
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -408,7 +412,7 @@ internal fun ExpressDetailDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     NexioIcon(
-                        imageVector = ImageVector.vectorResource(R.drawable.location_on_24px),
+                        imageVector = vectorResource(Res.drawable.location_on_24px),
                         contentDescription = null,
                         tint = NexioTheme.colorScheme.primary,
                         modifier = Modifier.size(16.dp),
@@ -433,7 +437,7 @@ internal fun ExpressDetailDialog(
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                     ) {
                         NexioText(
-                            text = stringResource(R.string.express_action_open_map),
+                            text = stringResource(Res.string.express_action_open_map),
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = NexioTheme.colorScheme.primary,
@@ -442,13 +446,12 @@ internal fun ExpressDetailDialog(
                 }
             }
 
-            // 元信息
             val metaParts = buildList {
                 if (activeParcel.platform.isNotBlank()) add(activeParcel.platform)
                 if (activeParcel.trackingTail.isNotBlank()) {
-                    add(stringResource(R.string.express_tracking_tail_format, activeParcel.trackingTail))
+                    add(stringResource(Res.string.express_tracking_tail_format, activeParcel.trackingTail))
                 }
-                add(formatExpressFullTime(activeParcel.receivedAtMillis))
+                add(formatYearMonthDayHourMinute(activeParcel.receivedAtMillis))
             }
             NexioText(
                 text = metaParts.joinToString(" · "),
@@ -457,7 +460,6 @@ internal fun ExpressDetailDialog(
                 color = NexioTheme.colorScheme.onSurfaceVariantSummary,
             )
 
-            // 原文短信
             if (activeParcel.rawSms.isNotBlank()) {
                 Box(
                     modifier = Modifier
@@ -468,7 +470,7 @@ internal fun ExpressDetailDialog(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         NexioText(
-                            text = stringResource(R.string.express_detail_original_sms),
+                            text = stringResource(Res.string.express_detail_original_sms),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
                             color = NexioTheme.colorScheme.onSurfaceVariantSummary,
@@ -483,7 +485,6 @@ internal fun ExpressDetailDialog(
                 }
             }
 
-            // 辅助操作行（编辑 / 删除）
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -509,7 +510,7 @@ internal fun ExpressDetailDialog(
                     )
                     Spacer(modifier = Modifier.size(6.dp))
                     NexioText(
-                        text = stringResource(R.string.express_action_edit),
+                        text = stringResource(Res.string.express_action_edit),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         color = NexioTheme.colorScheme.onSurface,
@@ -537,7 +538,7 @@ internal fun ExpressDetailDialog(
                     )
                     Spacer(modifier = Modifier.size(6.dp))
                     NexioText(
-                        text = stringResource(R.string.express_action_delete),
+                        text = stringResource(Res.string.express_action_delete),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         color = Color(0xFFD93F3C),
@@ -545,21 +546,20 @@ internal fun ExpressDetailDialog(
                 }
             }
 
-            // 主按钮行
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 NexioTextButton(
-                    text = stringResource(R.string.action_close),
+                    text = stringResource(Res.string.action_close),
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f),
                 )
                 NexioTextButton(
                     text = if (activeParcel.isPickedUp) {
-                        stringResource(R.string.express_action_restore_pending)
+                        stringResource(Res.string.express_action_restore_pending)
                     } else {
-                        stringResource(R.string.express_action_mark_picked_up)
+                        stringResource(Res.string.express_action_mark_picked_up)
                     },
                     onClick = {
                         onTogglePickedUp(activeParcel)
@@ -586,7 +586,7 @@ internal fun ExpressEditDialog(
 
     OverlayDialog(
         show = true,
-        title = stringResource(R.string.express_edit_dialog_title),
+        title = stringResource(Res.string.express_edit_dialog_title),
         onDismissRequest = onDismiss,
     ) {
         Column(
@@ -596,7 +596,7 @@ internal fun ExpressEditDialog(
             TextField(
                 value = code,
                 onValueChange = { code = it },
-                label = stringResource(R.string.express_field_pickup_code),
+                label = stringResource(Res.string.express_field_pickup_code),
                 useLabelAsPlaceholder = true,
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -604,7 +604,7 @@ internal fun ExpressEditDialog(
             TextField(
                 value = station,
                 onValueChange = { station = it },
-                label = stringResource(R.string.express_field_station),
+                label = stringResource(Res.string.express_field_station),
                 useLabelAsPlaceholder = true,
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -612,7 +612,7 @@ internal fun ExpressEditDialog(
             TextField(
                 value = carrier,
                 onValueChange = { carrier = it },
-                label = stringResource(R.string.express_field_carrier_optional),
+                label = stringResource(Res.string.express_field_carrier_optional),
                 useLabelAsPlaceholder = true,
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -623,12 +623,12 @@ internal fun ExpressEditDialog(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 NexioTextButton(
-                    text = stringResource(R.string.action_cancel),
+                    text = stringResource(Res.string.action_cancel),
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f),
                 )
                 NexioTextButton(
-                    text = stringResource(R.string.express_action_save),
+                    text = stringResource(Res.string.express_action_save),
                     onClick = {
                         onSave(active.id, code, station, carrier)
                         onDismiss()

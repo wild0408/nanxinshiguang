@@ -21,11 +21,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.koin.core.annotation.KoinViewModel
 
-enum class ExpressFilterTab {
-    PENDING,
-    PICKED_UP,
-}
-
 @Immutable
 data class ExpressUiState(
     val hasSmsPermission: Boolean = false,
