@@ -15,7 +15,6 @@ navigationevent = "1.1.2"
 
 # AndroidX 基础库
 coreKtx = "1.19.0"
-appcompat = "1.8.0"
 activityCompose = "1.13.0"
 lifecycle = "2.11.0"
 work-runtime = "2.11.2"
@@ -62,7 +61,6 @@ androidx-navigationevent-compose = { group = "androidx.navigationevent", name = 
 
 # AndroidX 基础库
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
-androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
 androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycle" }
 androidx-lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "lifecycle" }

@@ -106,6 +106,7 @@ android {
                 "META-INF/*.version",
                 "META-INF/native-image/**",
                 "DebugProbesKt.bin",
+                "kotlin/*.kotlin_builtins",
                 "kotlin/**/*.kotlin_builtins",
                 "**/*.kotlin_metadata",
                 "**/*.kotlin_module",
@@ -136,7 +137,6 @@ dependencies {
 
     // AndroidX 基础与生命周期
     implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.appcompat)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)

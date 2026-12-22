@@ -1,6 +1,5 @@
 package com.wild0408.nanxinshiguang.feature.settings.ui
 
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,11 +27,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haooz.nexioui.arrowpreference.ArrowPreference
 import com.haooz.nexioui.card.Card
@@ -48,6 +47,7 @@ import com.haooz.softglass.backdrop.backdrops.LayerBackdrop
 import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.core.navigation.Destination
 import com.wild0408.nanxinshiguang.core.navigation.LocalTabReselectFlow
+import com.wild0408.nanxinshiguang.core.platform.AppLocaleManager
 import com.wild0408.nanxinshiguang.core.platform.oem.RomDetector
 import com.wild0408.nanxinshiguang.core.ui.components.AdaptiveContentContainer
 import com.wild0408.nanxinshiguang.core.ui.components.MainTabScaffold
@@ -84,8 +84,9 @@ fun SettingsScreen(
             "en" to "English",
         )
     }
+    val context = LocalContext.current
     var selectedLanguageTag by remember {
-        mutableStateOf(AppCompatDelegate.getApplicationLocales().toLanguageTags())
+        mutableStateOf(AppLocaleManager.getLanguageTag(context))
     }
 
     val surfaceColor = NexioTheme.colorScheme.surface
@@ -273,12 +274,7 @@ fun SettingsScreen(
                                             selected = isSelected,
                                             onClick = {
                                                 selectedLanguageTag = tag
-                                                val locales = if (tag.isEmpty()) {
-                                                    LocaleListCompat.getEmptyLocaleList()
-                                                } else {
-                                                    LocaleListCompat.forLanguageTags(tag)
-                                                }
-                                                AppCompatDelegate.setApplicationLocales(locales)
+                                                AppLocaleManager.setLanguageTag(context, tag)
                                             },
                                         )
                                     },

@@ -1,13 +1,15 @@
 package com.wild0408.nanxinshiguang
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import androidx.activity.enableEdgeToEdge
-import androidx.appcompat.app.AppCompatActivity
+import com.wild0408.nanxinshiguang.core.platform.AppLocaleManager
 import com.wild0408.nanxinshiguang.feature.schedule.data.DailyScheduleAutoSync
 import com.wild0408.nanxinshiguang.core.platform.oem.ExternalFileImportBus
 import com.wild0408.nanxinshiguang.core.platform.oem.IncomingFileKind
@@ -23,12 +25,16 @@ import com.wild0408.nanxinshiguang.widget.electricity.ElectricityWidgetRenderer
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.koin.android.ext.android.inject
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : ComponentActivity() {
 
     private val targetDestinationFlow = MutableStateFlow<Destination?>(null)
     private val dailyScheduleAutoSync: DailyScheduleAutoSync by inject()
     private val updateCoordinator: UpdateCoordinator by inject()
     private val realtimeServiceRefreshCoordinator: RealtimeServiceRefreshCoordinator by inject()
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocaleManager.wrapContext(newBase))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
