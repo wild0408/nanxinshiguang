@@ -663,6 +663,45 @@ class ArchitectureBoundaryTest {
         )
     }
 
+    /**
+     * 资源一致性守卫 #6：`:ui-shared/composeResources/drawable` 中的共享矢量图标
+     * 必须与 `:app/res/drawable` 同名副本内容一致，防止双端图标漂移。
+     */
+    @Test
+    fun uiSharedComposeResourcesVectorsStayInSyncWithAppRes() {
+        val sharedDrawableDir = listOf(
+            File("../ui-shared/src/commonMain/composeResources/drawable"),
+            File("ui-shared/src/commonMain/composeResources/drawable"),
+        ).firstOrNull { it.isDirectory }
+            ?: fail("Could not locate :ui-shared composeResources/drawable directory.")
+        val appDrawableDir = listOf(
+            File("src/main/res/drawable"),
+            File("app/src/main/res/drawable"),
+        ).firstOrNull { it.isDirectory }
+            ?: fail("Could not locate :app res/drawable directory.")
+
+        val sharedVectors = sharedDrawableDir.listFiles { f -> f.isFile && f.extension == "xml" }
+            ?.sortedBy { it.name }
+            .orEmpty()
+        assertTrue(sharedVectors.isNotEmpty(), "Expected shared vector drawables in ${sharedDrawableDir.absolutePath}")
+
+        val mismatches = mutableListOf<String>()
+        for (sharedFile in sharedVectors) {
+            val appFile = File(appDrawableDir, sharedFile.name)
+            if (appFile.isFile) {
+                val a = sharedFile.readText().replace("\r\n", "\n").trim()
+                val b = appFile.readText().replace("\r\n", "\n").trim()
+                if (a != b) {
+                    mismatches += "${sharedFile.name}: content drifted between :ui-shared and :app"
+                }
+            }
+        }
+        assertTrue(
+            mismatches.isEmpty(),
+            "Shared vector drawables drifted:\n${mismatches.joinToString("\n")}",
+        )
+    }
+
     private data class SourceFile(
         val relativePath: String,
         val file: File,

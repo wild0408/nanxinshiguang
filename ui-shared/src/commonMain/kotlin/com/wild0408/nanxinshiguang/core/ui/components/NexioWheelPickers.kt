@@ -24,16 +24,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.numberpicker.NumberPicker
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
-import com.wild0408.nanxinshiguang.R
+import com.wild0408.nanxinshiguang.uishared.resources.Res
+import com.wild0408.nanxinshiguang.uishared.resources.action_cancel
+import com.wild0408.nanxinshiguang.uishared.resources.action_confirm
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.number
+import org.jetbrains.compose.resources.stringResource
 
 /**
  * NexioUI 原生三列滚轮日期选择弹窗（OverlayDialog + NumberPicker）。
@@ -129,12 +131,12 @@ fun NexioDatePickerDialog(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 NexioTextButton(
-                    text = stringResource(R.string.action_cancel),
+                    text = stringResource(Res.string.action_cancel),
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f),
                 )
                 NexioTextButton(
-                    text = stringResource(R.string.action_confirm),
+                    text = stringResource(Res.string.action_confirm),
                     primary = true,
                     onClick = {
                         val safeDay = day.coerceIn(1, daysInMonth(year, month))
@@ -292,12 +294,12 @@ fun NexioTimeRangePickerDialog(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 NexioTextButton(
-                    text = stringResource(R.string.action_cancel),
+                    text = stringResource(Res.string.action_cancel),
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f),
                 )
                 NexioTextButton(
-                    text = stringResource(R.string.action_confirm),
+                    text = stringResource(Res.string.action_confirm),
                     primary = true,
                     onClick = {
                         if (startHour * 60 + startMinute >= endHour * 60 + endMinute) {
@@ -370,12 +372,12 @@ fun NexioNumberPickerDialog(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 NexioTextButton(
-                    text = stringResource(R.string.action_cancel),
+                    text = stringResource(Res.string.action_cancel),
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f),
                 )
                 NexioTextButton(
-                    text = stringResource(R.string.action_confirm),
+                    text = stringResource(Res.string.action_confirm),
                     primary = true,
                     onClick = {
                         onConfirm(current)
