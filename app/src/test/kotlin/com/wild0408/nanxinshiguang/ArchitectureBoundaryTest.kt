@@ -391,6 +391,138 @@ class ArchitectureBoundaryTest {
         )
     }
 
+    /**
+     * KMP 三端纯 Kotlin 边界守卫 #1：`feature/<name>/data/` 禁止新增任何 `android.*` 平台依赖。
+     * 存量文件登记在单调递减白名单中，每清理一个文件必须同步移出白名单。
+     */
+    @Test
+    fun featureDataLayerMustNotAddAndroidImports() {
+        val baselineAllowlist = setOf(
+            "feature/bulletin/data/BulletinRepository.kt",
+            "feature/campusmap/data/CampusMapRepository.kt",
+            "feature/express/data/ExpressOemSmsGuide.kt",
+            "feature/express/data/ExpressSmsReader.kt",
+            "feature/portal/data/PortalCastgcStore.kt",
+            "feature/portal/data/PortalHttpTransport.kt",
+            "feature/portal/data/PortalNativeBinder.kt",
+            "feature/portal/data/PortalNativeBinderCrypto.kt",
+            "feature/portal/data/PortalNativeBinderHttp.kt",
+            "feature/portal/data/PortalSession.kt",
+            "feature/portal/data/PortalSessionModels.kt",
+            "feature/settings/data/UpdateApkInstaller.kt",
+            "feature/settings/data/UpdateDownloader.kt",
+            "feature/settings/data/UpdateTool.kt",
+            "feature/sevenma/data/SevenMaApiClient.kt",
+            "feature/sevenma/data/SevenMaRepository.kt",
+            "feature/sevenma/data/SevenMaWsClient.kt",
+        )
+
+        val violations = linkedMapOf<String, List<String>>()
+        for (source in productionKotlinFiles()) {
+            if (!FEATURE_DATA_REGEX.matches(source.relativePath)) continue
+            val hits = source.file.readLines()
+                .mapIndexedNotNull { index, line ->
+                    val trimmed = line.trim()
+                    if (trimmed.startsWith("import android.")) {
+                        "L${index + 1}: $trimmed"
+                    } else {
+                        null
+                    }
+                }
+            if (hits.isNotEmpty()) {
+                violations[source.relativePath] = hits
+            }
+        }
+
+        assertMatchesBaseline(
+            ruleName = "featureDataLayerMustNotAddAndroidImports",
+            actualViolations = violations,
+            baselineAllowlist = baselineAllowlist,
+        )
+    }
+
+    /**
+     * KMP 三端纯 Kotlin 边界守卫 #2：`feature/<name>/data/` 禁止新增 `java.net.HttpURLConnection`（应统一走 Ktor）。
+     */
+    @Test
+    fun featureDataLayerMustNotAddHttpUrlConnection() {
+        val baselineAllowlist = setOf(
+            "feature/bulletin/data/BulletinClient.kt",
+            "feature/campusmap/data/CampusMapClient.kt",
+            "feature/library/data/LibraryPublicClient.kt",
+            "feature/pocketuni/data/PocketUniClient.kt",
+            "feature/portal/data/PortalHttpTransport.kt",
+            "feature/portal/data/PortalNativeBinderHttp.kt",
+            "feature/portal/data/PortalQrHelper.kt",
+        )
+
+        val violations = linkedMapOf<String, List<String>>()
+        for (source in productionKotlinFiles()) {
+            if (!FEATURE_DATA_REGEX.matches(source.relativePath)) continue
+            val cleaned = stripKotlinComments(source.file.readText())
+            val hits = cleaned.lines()
+                .mapIndexedNotNull { index, line ->
+                    if (line.contains("HttpURLConnection")) {
+                        "L${index + 1}: ${line.trim()}"
+                    } else {
+                        null
+                    }
+                }
+            if (hits.isNotEmpty()) {
+                violations[source.relativePath] = hits
+            }
+        }
+
+        assertMatchesBaseline(
+            ruleName = "featureDataLayerMustNotAddHttpUrlConnection",
+            actualViolations = violations,
+            baselineAllowlist = baselineAllowlist,
+        )
+    }
+
+    /**
+     * KMP 三端纯 Kotlin 边界守卫 #3：`feature/<name>/data/` 禁止新增 `java.io.File`（应统一走 `AppPaths` + `Okio`）。
+     */
+    @Test
+    fun featureDataLayerMustNotAddJavaIoFile() {
+        val baselineAllowlist = setOf(
+            "feature/bulletin/data/BulletinClient.kt",
+            "feature/bulletin/data/BulletinRepository.kt",
+            "feature/campusmap/data/CampusMapClient.kt",
+            "feature/campusmap/data/CampusMapRepository.kt",
+            "feature/express/data/ExpressRepository.kt",
+            "feature/portal/data/PortalCastgcStore.kt",
+            "feature/servicehub/data/CampusWeatherRepository.kt",
+            "feature/servicehub/data/ServiceLayoutRepository.kt",
+            "feature/settings/data/UpdateApkInstaller.kt",
+            "feature/settings/data/UpdateDownloader.kt",
+            "feature/sevenma/data/SevenMaRepository.kt",
+        )
+
+        val violations = linkedMapOf<String, List<String>>()
+        for (source in productionKotlinFiles()) {
+            if (!FEATURE_DATA_REGEX.matches(source.relativePath)) continue
+            val hits = source.file.readLines()
+                .mapIndexedNotNull { index, line ->
+                    val trimmed = line.trim()
+                    if (trimmed.startsWith("import java.io.File")) {
+                        "L${index + 1}: $trimmed"
+                    } else {
+                        null
+                    }
+                }
+            if (hits.isNotEmpty()) {
+                violations[source.relativePath] = hits
+            }
+        }
+
+        assertMatchesBaseline(
+            ruleName = "featureDataLayerMustNotAddJavaIoFile",
+            actualViolations = violations,
+            baselineAllowlist = baselineAllowlist,
+        )
+    }
+
     private data class SourceFile(
         val relativePath: String,
         val file: File,
