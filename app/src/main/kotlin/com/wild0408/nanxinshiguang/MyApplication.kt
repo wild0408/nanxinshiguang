@@ -63,6 +63,7 @@ class MyApplication : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        com.wild0408.nanxinshiguang.core.platform.AndroidDeviceProfileBridge.install()
         AppStrings.init(this)
         com.wild0408.nanxinshiguang.core.platform.oem.RomDetector.init(this)
         NotificationChannels.ensureAll(this)
