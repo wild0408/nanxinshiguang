@@ -15,7 +15,7 @@ import com.wild0408.nanxinshiguang.feature.settings.data.StyleSettingsRepository
 import com.wild0408.nanxinshiguang.feature.schedule.ui.MergedCourseBlock
 import com.wild0408.nanxinshiguang.feature.schedule.ui.WeeklyScheduleUiState
 import com.wild0408.nanxinshiguang.feature.schedule.ui.ScheduleGridStyleComposed
-import com.wild0408.nanxinshiguang.feature.schedule.ui.ScheduleGridStyleComposed.Companion.toComposedStyle
+import com.wild0408.nanxinshiguang.feature.schedule.ui.toComposedStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.IO

@@ -18,10 +18,6 @@ data class CourseCardTextPalette(
 
 /**
  * 基于 WCAG 2.1 相对亮度计算课程卡片在浅色/深色/半透明背景下的自适应高对比文字配色。
- * - 若用户显式设置了 [explicitTextColor]，优先尊重用户设置；
- * - 否则将 [baseColor] 按 [alpha] 与底层背景 [backdropColor] 做 Alpha 合成后再比较对比度：
- *   - 浅色马卡龙卡片 / 浅色底低透明度 → 混入 14% 卡片色相的深墨色（类似 iOS / HyperOS 日历，对比度 ≥ 7:1）；
- *   - 深色 / 高饱和卡片 → 纯白文字。
  */
 fun resolveCourseCardTextPalette(
     baseColor: Color,

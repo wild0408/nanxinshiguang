@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -25,8 +24,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.stringArrayResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,22 +38,41 @@ import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
-import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
+import com.wild0408.nanxinshiguang.core.ui.platform.rememberPlatformTopSystemBarInset
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapQueryMatcher
 import com.wild0408.nanxinshiguang.feature.exam.data.ExamRecord
-import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleExamMapper
+import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleExamDateUtils
+import com.wild0408.nanxinshiguang.uishared.resources.Res
+import com.wild0408.nanxinshiguang.uishared.resources.action_close
+import com.wild0408.nanxinshiguang.uishared.resources.date_format_month_day
+import com.wild0408.nanxinshiguang.uishared.resources.exam_badge_short
+import com.wild0408.nanxinshiguang.uishared.resources.exam_countdown_days_left
+import com.wild0408.nanxinshiguang.uishared.resources.exam_countdown_today
+import com.wild0408.nanxinshiguang.uishared.resources.exam_countdown_tomorrow
+import com.wild0408.nanxinshiguang.uishared.resources.exam_detail_action_all_exams
+import com.wild0408.nanxinshiguang.uishared.resources.exam_detail_action_map
+import com.wild0408.nanxinshiguang.uishared.resources.exam_detail_date_label
+import com.wild0408.nanxinshiguang.uishared.resources.exam_detail_location_label
+import com.wild0408.nanxinshiguang.uishared.resources.exam_detail_location_tbd
+import com.wild0408.nanxinshiguang.uishared.resources.exam_detail_remark_label
+import com.wild0408.nanxinshiguang.uishared.resources.exam_detail_time_label
+import com.wild0408.nanxinshiguang.uishared.resources.exam_detail_title
+import com.wild0408.nanxinshiguang.uishared.resources.exam_status_finished
+import com.wild0408.nanxinshiguang.uishared.resources.week_days_names
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
+import org.jetbrains.compose.resources.stringArrayResource
+import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Clock
 
 /**
- * 周课表 / 今日课表共用的考试详情底部弹窗。
+ * 周课表 / 今日课表共用的考试详情底部弹窗（跨平台共享）。
  */
 @Composable
 fun ExamDetailBottomSheet(
@@ -70,12 +86,12 @@ fun ExamDetailBottomSheet(
         displayedExam = exam
     }
 
-    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val statusBarTop = rememberPlatformTopSystemBarInset()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     BlurBottomSheet(
         show = exam != null,
-        title = stringResource(R.string.exam_detail_title),
+        title = stringResource(Res.string.exam_detail_title),
         dimBackground = true,
         onDismissRequest = onDismiss,
         startAction = {
@@ -86,7 +102,7 @@ fun ExamDetailBottomSheet(
                     onClick = onDismiss,
                     backdrop = backdrop,
                     icon = NexioIcons.Close,
-                    contentDescription = stringResource(R.string.action_close),
+                    contentDescription = stringResource(Res.string.action_close),
                     backdropAlpha = material.backdropAlpha,
                     shadowAlpha = material.shadowAlpha,
                     modifier = Modifier.padding(start = 16.dp),
@@ -99,7 +115,7 @@ fun ExamDetailBottomSheet(
             Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
         }
         val examDate = remember(currentExam.date) {
-            ScheduleExamMapper.parseExamDate(currentExam)
+            ScheduleExamDateUtils.parseExamDate(currentExam)
         }
         val daysLeft = remember(examDate, today) {
             examDate?.let { today.daysUntil(it) }
@@ -125,7 +141,6 @@ fun ExamDetailBottomSheet(
         ) {
             Spacer(modifier = Modifier.height(68.dp))
 
-            // 头部：考徽标 + 课程名称 + 倒计时胶囊
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier
@@ -148,7 +163,7 @@ fun ExamDetailBottomSheet(
                                 .padding(horizontal = 8.dp, vertical = 4.dp),
                         ) {
                             NexioText(
-                                text = stringResource(R.string.exam_badge_short),
+                                text = stringResource(Res.string.exam_badge_short),
                                 style = NexioTheme.textStyles.footnote1,
                                 fontWeight = FontWeight.Bold,
                                 color = if (isFinished) NexioTheme.colorScheme.onSurfaceVariantSummary else primary,
@@ -168,10 +183,10 @@ fun ExamDetailBottomSheet(
 
                     if (daysLeft != null) {
                         val countdownText = when {
-                            daysLeft < 0 -> stringResource(R.string.exam_status_finished)
-                            daysLeft == 0 -> stringResource(R.string.exam_countdown_today)
-                            daysLeft == 1 -> stringResource(R.string.exam_countdown_tomorrow)
-                            else -> stringResource(R.string.exam_countdown_days_left, daysLeft)
+                            daysLeft < 0 -> stringResource(Res.string.exam_status_finished)
+                            daysLeft == 0 -> stringResource(Res.string.exam_countdown_today)
+                            daysLeft == 1 -> stringResource(Res.string.exam_countdown_tomorrow)
+                            else -> stringResource(Res.string.exam_countdown_days_left, daysLeft)
                         }
                         val chipBg = when {
                             daysLeft < 0 -> NexioTheme.colorScheme.surfaceContainer
@@ -202,7 +217,6 @@ fun ExamDetailBottomSheet(
                 }
             }
 
-            // 详情信息卡：日期、精确时间、考场地点、备注/座位
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier
@@ -211,25 +225,25 @@ fun ExamDetailBottomSheet(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     ExamDetailInfoRow(
-                        label = stringResource(R.string.exam_detail_date_label),
+                        label = stringResource(Res.string.exam_detail_date_label),
                         value = formatExamDetailDate(examDate, currentExam.date),
                         useTabularNums = true,
                     )
                     ExamDetailInfoRow(
-                        label = stringResource(R.string.exam_detail_time_label),
+                        label = stringResource(Res.string.exam_detail_time_label),
                         value = "${currentExam.startTime} - ${currentExam.endTime}",
                         useTabularNums = true,
                     )
                     ExamDetailInfoRow(
-                        label = stringResource(R.string.exam_detail_location_label),
+                        label = stringResource(Res.string.exam_detail_location_label),
                         value = currentExam.location.ifBlank {
-                            stringResource(R.string.exam_detail_location_tbd)
+                            stringResource(Res.string.exam_detail_location_tbd)
                         },
                         useTabularNums = false,
                     )
                     if (currentExam.remark.isNotBlank()) {
                         ExamDetailInfoRow(
-                            label = stringResource(R.string.exam_detail_remark_label),
+                            label = stringResource(Res.string.exam_detail_remark_label),
                             value = currentExam.remark,
                             useTabularNums = false,
                         )
@@ -237,13 +251,12 @@ fun ExamDetailBottomSheet(
                 }
             }
 
-            // 操作区：地图查看考场 & 全部考试安排
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 NexioTextButton(
-                    text = stringResource(R.string.exam_detail_action_map),
+                    text = stringResource(Res.string.exam_detail_action_map),
                     primary = true,
                     enabled = currentExam.location.isNotBlank(),
                     onClick = {
@@ -253,7 +266,7 @@ fun ExamDetailBottomSheet(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 NexioTextButton(
-                    text = stringResource(R.string.exam_detail_action_all_exams),
+                    text = stringResource(Res.string.exam_detail_action_all_exams),
                     primary = false,
                     onClick = onOpenAllExams,
                     modifier = Modifier.fillMaxWidth(),
@@ -296,7 +309,7 @@ private fun ExamDetailInfoRow(
 @Composable
 private fun formatExamDetailDate(date: LocalDate?, fallback: String): String {
     if (date == null) return fallback
-    val weekDays = stringArrayResource(R.array.week_days_names)
+    val weekDays = stringArrayResource(Res.array.week_days_names)
     val wdIdx = when (date.dayOfWeek) {
         DayOfWeek.MONDAY -> 0
         DayOfWeek.TUESDAY -> 1
@@ -307,6 +320,6 @@ private fun formatExamDetailDate(date: LocalDate?, fallback: String): String {
         DayOfWeek.SUNDAY -> 6
     }
     val wd = weekDays.getOrElse(wdIdx) { "" }
-    val monthDay = stringResource(R.string.date_format_month_day, date.month.number, date.day)
-    return "$monthDay $wd (${date})".trim()
+    val monthDay = stringResource(Res.string.date_format_month_day, date.month.number, date.day)
+    return "$monthDay $wd ($date)".trim()
 }

@@ -16,7 +16,6 @@ import com.wild0408.nanxinshiguang.feature.settings.data.AppSettingsRepository
 import com.wild0408.nanxinshiguang.feature.schedule.data.CourseTableRepository
 import com.wild0408.nanxinshiguang.feature.settings.data.StyleSettingsRepository
 import com.wild0408.nanxinshiguang.feature.schedule.data.TimeScheduleRepository
-import com.wild0408.nanxinshiguang.feature.schedule.ui.ScheduleGridStyleComposed.Companion.toComposedStyle
 import com.wild0408.nanxinshiguang.data.model.schedule_style.ScheduleModeProto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -207,7 +206,7 @@ class WeeklyScheduleViewModel(
                 snap.allCourses.filter { cw -> cw.weeks.any { it.weekNumber == currentWeek } }
             }
             if (weekCourses.isNotEmpty()) {
-                val mode = snap.style.toComposedStyle().scheduleMode
+                val mode = snap.style.scheduleMode
                 cache[mondayDate.toString()] = mergeCourses(weekCourses, snap.timeSlots, currentWeek, mode)
             }
         }
@@ -250,7 +249,7 @@ class WeeklyScheduleViewModel(
         val tableId = settings.currentCourseTableId
         val firstDayOfWeekInt = config?.firstDayOfWeek ?: DayOfWeek.MONDAY.isoDayNumber
         val firstDow = DayOfWeek(firstDayOfWeekInt)
-        val mode = style.toComposedStyle().scheduleMode
+        val mode = style.scheduleMode
         val showNonCurrent = settings.showNonCurrentWeekCourses
         val examsByMonday = if (settings.showExamsInSchedule) {
             ScheduleExamMapper.examsByWeekMonday(exams, firstDow)
@@ -595,7 +594,7 @@ class WeeklyScheduleViewModel(
                 val courseWrapper = state.floatingCourse ?: return@launch
                 if (ScheduleExamMapper.isExamCourseId(courseWrapper.course.id)) return@launch
                 val sourceWeek = state.floatingSourceWeek ?: return@launch
-                val mode = state.style.toComposedStyle().scheduleMode
+                val mode = state.style.scheduleMode
                 val slots = state.timeSlots
 
                 val currentSettings = appSettingsRepository.getAppSettingsOnce()
@@ -704,7 +703,7 @@ class WeeklyScheduleViewModel(
         viewModelScope.launch {
             try {
                 val state = _uiState.value
-                val mode = state.style.toComposedStyle().scheduleMode
+                val mode = state.style.scheduleMode
                 val slots = state.timeSlots
                 val currentWeek = state.weekIndexInPager ?: state.currentWeekNumber ?: return@launch
 

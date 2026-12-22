@@ -90,7 +90,6 @@ import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 import com.wild0408.nanxinshiguang.core.ui.components.rememberScrollRecordPredicate
 import com.wild0408.nanxinshiguang.core.ui.components.rememberTopSystemBarInset
 import com.wild0408.nanxinshiguang.feature.exam.data.ExamRecord
-import com.wild0408.nanxinshiguang.feature.schedule.ui.ScheduleGridStyleComposed.Companion.toComposedStyle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit

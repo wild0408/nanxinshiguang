@@ -268,16 +268,6 @@ class TodayScheduleViewModel(
 }
 
 @Immutable
-data class UpcomingExamBanner(
-    val courseName: String,
-    val date: String,
-    val startTime: String,
-    val endTime: String,
-    val location: String,
-    val daysLeft: Int,
-)
-
-@Immutable
 data class CourseDisplayModel(
     val course: Course,
     val startTime: String?,
@@ -286,8 +276,6 @@ data class CourseDisplayModel(
 ) {
     val isExam: Boolean get() = examRecord != null
 }
-
-enum class TodayStatus { Normal, NoSemesterConfig, SemesterEnded, Vacation }
 
 @Immutable
 sealed class TodayUiState {

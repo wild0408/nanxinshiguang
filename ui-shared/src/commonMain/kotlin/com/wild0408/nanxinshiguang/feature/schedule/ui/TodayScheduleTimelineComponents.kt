@@ -30,9 +30,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -44,16 +41,21 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
-import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 import com.wild0408.nanxinshiguang.feature.exam.data.ExamRecord
 import com.wild0408.nanxinshiguang.feature.schedule.data.DailyQuote
+import com.wild0408.nanxinshiguang.uishared.resources.Res
+import com.wild0408.nanxinshiguang.uishared.resources.exam_badge_short
+import com.wild0408.nanxinshiguang.uishared.resources.exam_status_finished
+import com.wild0408.nanxinshiguang.uishared.resources.location_on_24px
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.vectorResource
 
 @Composable
 internal fun CleanTimelineCourseItem(
-    item: CourseDisplayModel,
+    item: TodayCourseItem,
     dotColor: Color,
     phase: TodayCoursePhase,
     isFirst: Boolean,
@@ -78,7 +80,6 @@ internal fun CleanTimelineCourseItem(
             .height(IntrinsicSize.Min),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 左侧时间列
         Column(
             modifier = Modifier
                 .widthIn(min = 48.dp)
@@ -108,7 +109,6 @@ internal fun CleanTimelineCourseItem(
             }
         }
 
-        // 时间轴连线与课程色圆点
         Column(
             modifier = Modifier
                 .width(20.dp)
@@ -150,7 +150,6 @@ internal fun CleanTimelineCourseItem(
 
         Spacer(modifier = Modifier.width(6.dp))
 
-        // 右侧纯净课程卡（考试卡点击打开考试详情弹窗）
         val examRecord = item.examRecord
         Card(
             modifier = Modifier
@@ -189,7 +188,7 @@ internal fun CleanTimelineCourseItem(
                                 .padding(horizontal = 5.dp, vertical = 1.5.dp),
                         ) {
                             NexioText(
-                                text = stringResource(R.string.exam_badge_short),
+                                text = stringResource(Res.string.exam_badge_short),
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,
@@ -210,7 +209,7 @@ internal fun CleanTimelineCourseItem(
                     val trailingText = when {
                         item.isExam && isOngoing -> "考试进行中"
                         item.isExam && phase == TodayCoursePhase.UPCOMING -> "即将开考"
-                        item.isExam -> stringResource(R.string.exam_status_finished)
+                        item.isExam -> stringResource(Res.string.exam_status_finished)
                         isOngoing -> "上课中"
                         secStart != null && secEnd != null -> if (secStart == secEnd) "第${secStart}节" else "${secStart}–${secEnd}节"
                         else -> null
@@ -291,7 +290,7 @@ internal fun ClassroomLocationBadge(
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         NexioIcon(
-            imageVector = ImageVector.vectorResource(R.drawable.location_on_24px),
+            imageVector = vectorResource(Res.drawable.location_on_24px),
             contentDescription = null,
             tint = accentColor,
             modifier = Modifier.size(13.dp),

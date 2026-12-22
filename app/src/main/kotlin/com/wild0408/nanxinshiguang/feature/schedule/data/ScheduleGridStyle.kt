@@ -5,12 +5,7 @@ import com.wild0408.nanxinshiguang.data.model.schedule_style.DualColorProto
 import com.wild0408.nanxinshiguang.data.model.schedule_style.ScheduleGridStyleProto
 import com.wild0408.nanxinshiguang.data.model.schedule_style.ScheduleModeProto
 
-// 1. 纯业务模型（不依赖 Compose UI）
-
-/**
- * 浅色和深色模式下的 ARGB 颜色对。
- */
-data class DualColor(val lightArgb: Int, val darkArgb: Int)
+// 1. 纯业务模型（DualColor 现位于 :shared，同包名直接复用）
 
 /**
  * 课表网格样式配置的业务模型
@@ -68,20 +63,7 @@ data class ScheduleGridStyle(
         val DEFAULT_BLOCK_ALPHA = 1f
         val DEFAULT_FONT_SCALE = 1f
 
-        val DEFAULT_COLOR_MAPS = listOf(
-            DualColor(lightArgb = 0xFFFFCC99.toInt(), darkArgb = 0xFF663300.toInt()),
-            DualColor(lightArgb = 0xFFFFE699.toInt(), darkArgb = 0xFF664D00.toInt()),
-            DualColor(lightArgb = 0xFFE6FF99.toInt(), darkArgb = 0xFF4D6600.toInt()),
-            DualColor(lightArgb = 0xFFCCFF99.toInt(), darkArgb = 0xFF336600.toInt()),
-            DualColor(lightArgb = 0xFF99FFB3.toInt(), darkArgb = 0xFF00661A.toInt()),
-            DualColor(lightArgb = 0xFF99FFE6.toInt(), darkArgb = 0xFF00664D.toInt()),
-            DualColor(lightArgb = 0xFF99FFFF.toInt(), darkArgb = 0xFF006666.toInt()),
-            DualColor(lightArgb = 0xFF99E6FF.toInt(), darkArgb = 0xFF004D66.toInt()),
-            DualColor(lightArgb = 0xFFB399FF.toInt(), darkArgb = 0xFF1A0066.toInt()),
-            DualColor(lightArgb = 0xFFFF99E6.toInt(), darkArgb = 0xFF66004D.toInt()),
-            DualColor(lightArgb = 0xFFFF99CC.toInt(), darkArgb = 0xFF660033.toInt()),
-            DualColor(lightArgb = 0xFFFF99B3.toInt(), darkArgb = 0xFF66001A.toInt()),
-        )
+        val DEFAULT_COLOR_MAPS = DEFAULT_SCHEDULE_COLOR_MAPS
 
         /**
          * 默认样式对象，用于首次启动或重置样式。
