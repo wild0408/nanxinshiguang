@@ -35,4 +35,5 @@ rootProject.name = "nanxinshiguang"
 
 include(":shared")
 include(":ui-shared")
+include(":desktopApp")
 include(":app")
