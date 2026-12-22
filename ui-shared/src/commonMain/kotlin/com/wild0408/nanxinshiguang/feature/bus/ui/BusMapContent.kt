@@ -68,6 +68,7 @@ import com.wild0408.nanxinshiguang.core.ui.utils.formatDecimal
 import com.wild0408.nanxinshiguang.feature.bus.data.BusVehicle
 import com.wild0408.nanxinshiguang.feature.campusmap.data.TileCoord
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
+import com.wild0408.nanxinshiguang.core.ui.components.rememberAdaptiveWindowMetrics
 import kotlin.math.roundToInt
 
 @Composable
@@ -123,10 +124,17 @@ fun BusMapContent(
     )
     val pillBorder = NexioTheme.colorScheme.outline.copy(alpha = 0.16f)
 
+    val windowMetrics = rememberAdaptiveWindowMetrics()
+    val mapIsDark = NexioTheme.isDark
+    val mapSurfaceColor = NexioTheme.colorScheme.surface
+    val mapBackdropRecordKey = remember(mapIsDark, mapSurfaceColor, windowMetrics.widthDp, windowMetrics.heightDp) {
+        listOf(mapIsDark, mapSurfaceColor, windowMetrics.widthDp, windowMetrics.heightDp)
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(NexioTheme.colorScheme.surface),
+            .background(mapSurfaceColor),
     ) {
         // 全屏沉浸式校园地图层（供所有悬浮玻璃按钮实时采样）
         Box(
@@ -136,10 +144,11 @@ fun BusMapContent(
                     if (NexioMaterial.isNone()) Modifier
                     else Modifier.layerBackdrop(
                         backdrop = mapBackdrop,
+                        recordKey = mapBackdropRecordKey,
                         mustRecord = mapRecordPredicate,
                     ),
                 )
-                .background(NexioTheme.colorScheme.surface),
+                .background(mapSurfaceColor),
         ) {
             BusMapViewport(
                 state = viewportState,

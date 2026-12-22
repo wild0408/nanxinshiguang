@@ -88,11 +88,14 @@ fun DocumentPageScaffold(
 
     val surfaceColor = NexioTheme.colorScheme.surface
     val isDark = NexioTheme.isDark
-    val themeBackdropKey = remember(isDark, surfaceColor) { isDark to surfaceColor }
+    val statusBarTop = rememberTopSystemBarInset()
+    val noTopStatusBar = statusBarTop <= 0.dp
+    val backdropSyncKey = remember(isDark, surfaceColor, windowMetrics.widthDp, windowMetrics.heightDp, noTopStatusBar) {
+        listOf(isDark, surfaceColor, windowMetrics.widthDp, windowMetrics.heightDp, noTopStatusBar)
+    }
     val pageOverScroll = remember { OverScrollState() }
     val liquidGlassBackdrop = rememberLayerBackdrop()
-    val statusBarTop = rememberTopSystemBarInset()
-    var measuredBarHeight by remember { mutableStateOf(if (effectiveCollapsedOnly) 56.dp else 108.dp) }
+    var measuredBarHeight by remember { mutableStateOf(if (effectiveCollapsedOnly || windowMetrics.isExpandedWidth) 52.dp else 108.dp) }
     val totalTopInset = statusBarTop + measuredBarHeight
 
     Scaffold(
@@ -123,7 +126,7 @@ fun DocumentPageScaffold(
                                     } else {
                                         Modifier.layerBackdrop(
                                             backdrop = liquidGlassBackdrop,
-                                            recordKey = themeBackdropKey,
+                                            recordKey = backdropSyncKey,
                                             mustRecord = rememberScrollRecordPredicate(scrollBehavior, pageOverScroll),
                                         )
                                     },
@@ -146,7 +149,8 @@ fun DocumentPageScaffold(
                             ProgressiveBlurTopBar(
                                 backdrop = liquidGlassBackdrop,
                                 tintColor = surfaceColor,
-                                resampleKey = themeBackdropKey.hashCode(),
+                                noTopStatusBar = noTopStatusBar,
+                                resampleKey = backdropSyncKey.hashCode(),
                             ) {
                                 CollapsibleTopAppBar(
                                     title = title,
@@ -197,31 +201,47 @@ fun DocumentPageScaffold(
     }
 }
 
-/** 首帧必录（Float.NaN 初始化），标题折叠、列表滚动、越界回弹或主题切换时触发重录。 */
+/** 首帧必录（Float.NaN 初始化），标题折叠、列表滚动、越界回弹、主题切换或窗口尺寸变化时触发重录。 */
 @Composable
 fun rememberScrollRecordPredicate(
     scrollBehavior: SharedScrollBehavior,
     overScrollState: OverScrollState,
 ): () -> Boolean {
+    val windowMetrics = rememberAdaptiveWindowMetrics()
     val currentHeightOffset = rememberUpdatedState(scrollBehavior.state.heightOffset)
     val currentOverScroll = rememberUpdatedState(overScrollState.offset)
     val currentIsDark = rememberUpdatedState(NexioTheme.isDark)
     val currentSurface = rememberUpdatedState(NexioTheme.colorScheme.surface)
+    val currentWidthDp = rememberUpdatedState(windowMetrics.widthDp)
+    val currentHeightDp = rememberUpdatedState(windowMetrics.heightDp)
     return remember(scrollBehavior, overScrollState) {
         var lastHeight = Float.NaN
         var lastOverScroll = Float.NaN
         var lastIsDark: Boolean? = null
         var lastSurface = Color.Unspecified
+        var lastWidthDp = -1
+        var lastHeightDp = -1
         {
             val h = currentHeightOffset.value
             val o = currentOverScroll.value
             val dark = currentIsDark.value
             val surface = currentSurface.value
-            (h != lastHeight || o != lastOverScroll || dark != lastIsDark || surface != lastSurface).also {
+            val w = currentWidthDp.value
+            val vh = currentHeightDp.value
+            (
+                h != lastHeight ||
+                    o != lastOverScroll ||
+                    dark != lastIsDark ||
+                    surface != lastSurface ||
+                    w != lastWidthDp ||
+                    vh != lastHeightDp
+                ).also {
                 lastHeight = h
                 lastOverScroll = o
                 lastIsDark = dark
                 lastSurface = surface
+                lastWidthDp = w
+                lastHeightDp = vh
             }
         }
     }

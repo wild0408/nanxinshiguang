@@ -559,6 +559,7 @@ fun MoreOptionsScreen(
                         ProgressiveBlurTopBar(
                             backdrop = liquidGlassBackdrop,
                             tintColor = surfaceColor,
+                            noTopStatusBar = statusBarTop <= 0.dp,
                             resampleKey = (NexioTheme.isDark to surfaceColor).hashCode(),
                         ) {
                             CollapsibleTopAppBar(

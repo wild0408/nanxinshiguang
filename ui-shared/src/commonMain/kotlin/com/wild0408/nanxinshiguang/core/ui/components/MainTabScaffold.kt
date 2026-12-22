@@ -72,16 +72,19 @@ fun MainTabScaffold(
 
     val surfaceColor = NexioTheme.colorScheme.surface
     val isDark = NexioTheme.isDark
-    val themeBackdropKey = remember(isDark, surfaceColor) { isDark to surfaceColor }
-    val effectiveRecordKey = remember(backdropRecordKey, themeBackdropKey) {
-        backdropRecordKey to themeBackdropKey
+    val statusBarTop = rememberTopSystemBarInset()
+    val noTopStatusBar = statusBarTop <= 0.dp
+    val backdropSyncKey = remember(isDark, surfaceColor, windowMetrics.widthDp, windowMetrics.heightDp, noTopStatusBar) {
+        listOf(isDark, surfaceColor, windowMetrics.widthDp, windowMetrics.heightDp, noTopStatusBar)
+    }
+    val effectiveRecordKey = remember(backdropRecordKey, backdropSyncKey) {
+        backdropRecordKey to backdropSyncKey
     }
     val pageOverScroll = remember { OverScrollState() }
-    val statusBarTop = rememberTopSystemBarInset()
     val bottomBarReserve = appBottomBarHeight() + 24.dp
     // CollapsibleTopAppBar.contentPadding 上报的是不含状态栏高度的栏体高度，
     // 因此总顶部避让必须叠加 statusBarTop。
-    var measuredBarHeight by remember { mutableStateOf(if (effectiveCollapsedOnly) 56.dp else 108.dp) }
+    var measuredBarHeight by remember { mutableStateOf(if (effectiveCollapsedOnly || windowMetrics.isExpandedWidth) 52.dp else 108.dp) }
     val totalTopInset = statusBarTop + measuredBarHeight
 
     CompositionLocalProvider(LocalOverScrollState provides pageOverScroll) {
@@ -139,7 +142,8 @@ fun MainTabScaffold(
                     ProgressiveBlurTopBar(
                         backdrop = contentBackdrop,
                         tintColor = surfaceColor,
-                        resampleKey = themeBackdropKey.hashCode(),
+                        noTopStatusBar = noTopStatusBar,
+                        resampleKey = backdropSyncKey.hashCode(),
                     ) {
                         Box(
                             modifier = Modifier
