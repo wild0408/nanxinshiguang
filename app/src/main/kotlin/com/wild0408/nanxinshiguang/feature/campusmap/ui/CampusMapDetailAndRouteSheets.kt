@@ -50,7 +50,7 @@ import coil3.compose.AsyncImage
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.smalltitle.SmallTitle
-import com.haooz.nexioui.switch.Switch
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSwitch
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
@@ -597,7 +597,7 @@ internal fun CampusMapToolsContent(
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
-                Switch(
+                NexioSwitch(
                     checked = showPoiMarkers,
                     onCheckedChange = {
                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)

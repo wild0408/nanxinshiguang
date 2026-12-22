@@ -52,7 +52,7 @@ import com.haooz.nexioui.arrowpreference.ArrowPreference
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.smalltitle.SmallTitle
-import com.haooz.nexioui.switchpreference.SwitchPreference
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSwitchPreference
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textbutton.TextButton
 import com.haooz.nexioui.theme.NexioTheme
@@ -287,7 +287,7 @@ fun NotificationSettingsScreen(
             item(key = "basic_reminder") {
                 SmallTitle(text = stringResource(R.string.item_course_reminder))
                 Card(modifier = Modifier.fillMaxWidth()) {
-                    SwitchPreference(
+                    NexioSwitchPreference(
                         checked = uiState.reminderEnabled,
                         onCheckedChange = { enabled ->
                             if (enabled) {
@@ -360,13 +360,13 @@ fun NotificationSettingsScreen(
                                 }
                             }
 
-                            SwitchPreference(
+                            NexioSwitchPreference(
                                 checked = uiState.compatWearableSync,
                                 onCheckedChange = viewModel::updateCompatWearableSync,
                                 title = "穿戴设备兼容同步",
                                 summary = "关闭实况常驻与分钟刷新，便于手环/手表抓取",
                             )
-                            SwitchPreference(
+                            NexioSwitchPreference(
                                 checked = uiState.highPriorityAlarmEnabled,
                                 onCheckedChange = viewModel::updateHighPriorityAlarmEnabled,
                                 title = "高优先级准时提醒（防休眠延迟）",
@@ -384,7 +384,7 @@ fun NotificationSettingsScreen(
             item(key = "auto_mode") {
                 SmallTitle(text = "上课自动化")
                 Card(modifier = Modifier.fillMaxWidth()) {
-                    SwitchPreference(
+                    NexioSwitchPreference(
                         checked = uiState.autoModeEnabled,
                         onCheckedChange = { enabled ->
                             requestAutoModePermission(enabled, uiState.autoControlMode)

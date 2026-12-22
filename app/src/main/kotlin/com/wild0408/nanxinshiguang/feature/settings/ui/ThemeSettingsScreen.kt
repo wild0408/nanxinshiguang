@@ -44,7 +44,7 @@ import com.haooz.nexioui.dropdown.DropdownItem
 import com.haooz.nexioui.material.NexioMaterialLevel
 import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.smalltitle.SmallTitle
-import com.haooz.nexioui.switchpreference.SwitchPreference
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSwitchPreference
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.wild0408.nanxinshiguang.R
@@ -130,7 +130,7 @@ fun ThemeSettingsScreen(
                             ),
                         ),
                     ) {
-                        SwitchPreference(
+                        NexioSwitchPreference(
                             checked = settings.trueProgressiveBlur,
                             onCheckedChange = viewModel::onTrueProgressiveBlurChanged,
                             title = stringResource(R.string.nexio_true_progressive_blur),
@@ -143,13 +143,13 @@ fun ThemeSettingsScreen(
             item(key = "interaction") {
                 SmallTitle(text = stringResource(R.string.nexio_interaction_section))
                 Card(modifier = Modifier.fillMaxWidth()) {
-                    SwitchPreference(
+                    NexioSwitchPreference(
                         checked = settings.predictiveBackEnabled,
                         onCheckedChange = viewModel::onPredictiveBackEnabledChanged,
                         title = stringResource(R.string.nexio_predictive_back),
                         summary = stringResource(R.string.nexio_predictive_back_summary),
                     )
-                    SwitchPreference(
+                    NexioSwitchPreference(
                         checked = settings.hapticFeedbackEnabled,
                         onCheckedChange = viewModel::onHapticFeedbackEnabledChanged,
                         title = stringResource(R.string.nexio_haptic_feedback),

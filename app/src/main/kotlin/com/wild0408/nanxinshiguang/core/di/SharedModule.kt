@@ -9,6 +9,8 @@ import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardApi
 import com.wild0408.nanxinshiguang.feature.campuscard.data.createCampusCardApi
 import com.wild0408.nanxinshiguang.feature.schedule.data.DailyQuoteApi
 import com.wild0408.nanxinshiguang.feature.schedule.data.createDailyQuoteApi
+import com.wild0408.nanxinshiguang.feature.servicehub.data.CampusWeatherApi
+import com.wild0408.nanxinshiguang.feature.servicehub.data.createCampusWeatherApi
 import com.wild0408.nanxinshiguang.core.network.AndroidCampusNetworkDetector
 import com.wild0408.nanxinshiguang.core.network.CampusNetworkDetector
 import com.wild0408.nanxinshiguang.core.network.CampusVpnGateway
@@ -49,6 +51,10 @@ class SharedModule {
     /** 每日一言接口（自带超时与 JSON 反序列化） */
     @Single
     fun provideDailyQuoteApi(): DailyQuoteApi = createDailyQuoteApi()
+
+    /** 南信大校园天气接口（Open-Meteo 校本部坐标，直连免密钥） */
+    @Single
+    fun provideCampusWeatherApi(): CampusWeatherApi = createCampusWeatherApi()
 
     @Single
     fun providePortalSession(

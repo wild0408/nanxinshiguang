@@ -62,6 +62,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -114,6 +115,7 @@ internal fun ServiceBentoGrid(
     items: List<ServiceLayoutItem>,
     columns: Int,
     isEditMode: Boolean,
+    pauseAnimations: Boolean = false,
     selectedEditItemId: String?,
     scrollState: ScrollState,
     viewportHeightPx: Float,
@@ -142,9 +144,9 @@ internal fun ServiceBentoGrid(
         label = "dividerRowHeight",
     )
 
-    // 全网格共享唯一一个抖动相位时钟，仅在 graphicsLayer 绘制阶段读取，编辑态实现 0 重组 / 120fps 稳定帧率
+    // 全网格共享唯一一个抖动相位时钟，弹窗覆盖时自动暂停以彻底释放后台毛玻璃重绘开销
     val idlePhaseState = remember { mutableFloatStateOf(0f) }
-    val sharedJigglePhaseState: State<Float> = if (isEditMode) {
+    val sharedJigglePhaseState: State<Float> = if (isEditMode && !pauseAnimations) {
         val transition = rememberInfiniteTransition(label = "bentoSharedJiggle")
         transition.animateFloat(
             initialValue = 0f,
@@ -826,6 +828,11 @@ private fun BentoGridItemContainer(
                 scaleY = totalScale
                 alpha = enterAlpha.value * (if (isDragging) 0.94f else 1f)
                 val strength = jiggleStrengthState.value
+                compositingStrategy = if (strength > 0.001f) {
+                    CompositingStrategy.Offscreen
+                } else {
+                    CompositingStrategy.Auto
+                }
                 rotationZ = if (strength > 0.001f) {
                     sin((jigglePhaseState.value + phaseOffset).toDouble()).toFloat() * jiggleMaxDeg * strength
                 } else {

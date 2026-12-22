@@ -93,7 +93,7 @@ import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.smalltitle.SmallTitle
-import com.haooz.nexioui.switchpreference.SwitchPreference
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSwitchPreference
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
@@ -398,7 +398,7 @@ fun MoreOptionsScreen(
                                                 }
                                             }
 
-                                            SwitchPreference(
+                                            NexioSwitchPreference(
                                                 checked = uiState.appSettings.autoCheckUpdateEnabled,
                                                 onCheckedChange = viewModel::onAutoCheckUpdateEnabledChanged,
                                                 title = stringResource(R.string.item_auto_check_update),

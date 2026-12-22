@@ -19,14 +19,21 @@ import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleRepository
 import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleState
 import com.wild0408.nanxinshiguang.feature.express.data.ExpressRepository
 import com.wild0408.nanxinshiguang.feature.express.data.ExpressState
+import com.wild0408.nanxinshiguang.feature.servicehub.data.CampusWeatherRepository
+import com.wild0408.nanxinshiguang.feature.servicehub.data.CampusWeatherState
+import com.wild0408.nanxinshiguang.feature.servicehub.data.NowCourseSlot
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceCardSpan
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceCardType
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceLayoutConfig
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceLayoutItem
+import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceLayoutPreset
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceLayoutRepository
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaAuthState
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaOverviewState
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaRepository
+import com.wild0408.nanxinshiguang.widget.WidgetRepository
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -53,6 +60,9 @@ data class ServiceOverviewUiState(
     val sevenMaAuthState: SevenMaAuthState = SevenMaAuthState.LoggedOut,
     val sevenMaOverviewState: SevenMaOverviewState = SevenMaOverviewState(),
     val expressState: ExpressState = ExpressState(),
+    val weatherState: CampusWeatherState = CampusWeatherState(),
+    val todayCourses: List<NowCourseSlot> = emptyList(),
+    val tomorrowCourses: List<NowCourseSlot> = emptyList(),
     val layoutItems: List<ServiceLayoutItem> = ServiceLayoutConfig.defaultItems(),
     val lastAddedCardEvent: Pair<String, Long>? = null,
 )
@@ -69,6 +79,8 @@ class ServiceOverviewViewModel(
     private val sevenMaRepository: SevenMaRepository,
     private val expressRepository: ExpressRepository,
     private val serviceLayoutRepository: ServiceLayoutRepository,
+    private val campusWeatherRepository: CampusWeatherRepository,
+    private val widgetRepository: WidgetRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -81,6 +93,7 @@ class ServiceOverviewViewModel(
             sevenMaAuthState = sevenMaRepository.authState.value,
             sevenMaOverviewState = sevenMaRepository.overviewState.value,
             expressState = expressRepository.state.value,
+            weatherState = campusWeatherRepository.state.value,
             layoutItems = serviceLayoutRepository.items.value,
         ),
     )
@@ -145,6 +158,27 @@ class ServiceOverviewViewModel(
             }
         }
         viewModelScope.launch {
+            campusWeatherRepository.state.collect { weather ->
+                _uiState.update { it.copy(weatherState = weather) }
+            }
+        }
+        viewModelScope.launch {
+            val today = LocalDate.now()
+            val todayStr = today.format(DateTimeFormatter.ISO_LOCAL_DATE)
+            val tomorrowStr = today.plusDays(1).format(DateTimeFormatter.ISO_LOCAL_DATE)
+            widgetRepository.getWidgetCoursesByDateRange(todayStr, tomorrowStr).collect { rawCourses ->
+                val valid = rawCourses.filter { !it.isSkipped && it.startTime.isNotBlank() && it.endTime.isNotBlank() }
+                val todaySlots = valid.filter { it.date == todayStr }.mapNotNull(::toNowCourseSlot).sortedBy { it.startMinuteOfDay }
+                val tomorrowSlots = valid.filter { it.date == tomorrowStr }.mapNotNull(::toNowCourseSlot).sortedBy { it.startMinuteOfDay }
+                _uiState.update {
+                    it.copy(
+                        todayCourses = todaySlots,
+                        tomorrowCourses = tomorrowSlots,
+                    )
+                }
+            }
+        }
+        viewModelScope.launch {
             campusNetworkDetector.networkChangeVersion.collect { version ->
                 // 随系统默认网络切换（Wi-Fi ⇄ 流量）实时重探校园网状态；等待新路由与 DNS 稳定并自动取消旧探测
                 launchNetworkProbe(
@@ -156,7 +190,7 @@ class ServiceOverviewViewModel(
         loadLocalCaches()
     }
 
-    /** 仅加载本地缓存，不触发额外业务网络请求。 */
+    /** 仅加载本地缓存，不触发额外业务网络请求（天气仅在缓存过期后静默拉取）。 */
     fun loadLocalCaches() {
         viewModelScope.launch {
             serviceLayoutRepository.ensureLoaded()
@@ -164,6 +198,40 @@ class ServiceOverviewViewModel(
             sevenMaRepository.ensureLoaded()
             expressRepository.ensureLoaded()
             academicSummaryRepository.load()
+        }
+        viewModelScope.launch {
+            campusWeatherRepository.ensureLoaded()
+        }
+    }
+
+    fun refreshWeather() {
+        viewModelScope.launch {
+            campusWeatherRepository.refresh(force = true)
+            campusWeatherRepository.ensureRadarLoaded(force = true)
+        }
+    }
+
+    fun ensureWeatherRadarLoaded() {
+        viewModelScope.launch {
+            campusWeatherRepository.ensureRadarLoaded(force = false)
+        }
+    }
+
+    suspend fun fetchRadarTileBytes(url: String): ByteArray? =
+        campusWeatherRepository.fetchCachedTileBytes(url)
+
+    fun applyLayoutPreset(preset: ServiceLayoutPreset) {
+        viewModelScope.launch {
+            serviceLayoutRepository.applyPreset(preset)
+        }
+    }
+
+    fun exportLayoutShareCode(): String = serviceLayoutRepository.exportShareCode()
+
+    fun importLayoutShareCode(rawCode: String, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val ok = serviceLayoutRepository.importShareCode(rawCode)
+            onResult(ok)
         }
     }
 
@@ -263,4 +331,28 @@ class ServiceOverviewViewModel(
             }
         }
     }
+}
+
+private fun toNowCourseSlot(
+    course: com.wild0408.nanxinshiguang.core.storage.db.widget.WidgetCourse,
+): NowCourseSlot? {
+    val startMin = parseHhMmMinutes(course.startTime) ?: return null
+    val endMin = parseHhMmMinutes(course.endTime) ?: return null
+    return NowCourseSlot(
+        name = course.name.trim(),
+        location = course.position.trim(),
+        startMinuteOfDay = startMin,
+        endMinuteOfDay = endMin,
+        startTimeText = course.startTime.trim().take(5),
+        endTimeText = course.endTime.trim().take(5),
+    )
+}
+
+private fun parseHhMmMinutes(raw: String): Int? {
+    val parts = raw.trim().split(":")
+    if (parts.size < 2) return null
+    val h = parts[0].toIntOrNull() ?: return null
+    val m = parts[1].toIntOrNull() ?: return null
+    if (h !in 0..23 || m !in 0..59) return null
+    return h * 60 + m
 }

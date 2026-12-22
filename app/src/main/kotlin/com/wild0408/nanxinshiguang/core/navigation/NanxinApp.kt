@@ -432,7 +432,10 @@ private fun MainShell(
                             if (NexioMaterial.isNone()) {
                                 Modifier
                             } else {
-                                Modifier.layerBackdrop(backdrop = bottomBarSampleBackdrop)
+                                Modifier.layerBackdrop(
+                                    backdrop = bottomBarSampleBackdrop,
+                                    recordKey = Triple(selectedIndex, hasUpdateBadge, surfaceColor.value),
+                                )
                             },
                         ),
                 ) {
@@ -501,6 +504,7 @@ private fun MainShell(
                         )
                         Destination.Service -> ServiceScreen(
                             contentBackdrop = serviceBackdrop,
+                            isTabActive = router.activeTab == Destination.Service && !router.hasOverlay,
                             onNavigate = onNavigate,
                         )
                         Destination.Settings -> SettingsScreen(

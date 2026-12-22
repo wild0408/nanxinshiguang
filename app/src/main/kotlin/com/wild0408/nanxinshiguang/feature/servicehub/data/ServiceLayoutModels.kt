@@ -62,6 +62,27 @@ enum class ServiceCardType(
             ServiceCardSpan.FOUR_BY_TWO,
         ),
     ),
+    WEATHER(
+        category = ServiceCardCategory.CAMPUS_LIFE,
+        defaultSpan = ServiceCardSpan.FOUR_BY_ONE,
+        supportedSpans = listOf(
+            ServiceCardSpan.ONE_BY_ONE,
+            ServiceCardSpan.TWO_BY_ONE,
+            ServiceCardSpan.TWO_BY_TWO,
+            ServiceCardSpan.FOUR_BY_ONE,
+            ServiceCardSpan.FOUR_BY_TWO,
+        ),
+    ),
+    NOW_ACTION(
+        category = ServiceCardCategory.ASSETS,
+        defaultSpan = ServiceCardSpan.FOUR_BY_ONE,
+        supportedSpans = listOf(
+            ServiceCardSpan.TWO_BY_ONE,
+            ServiceCardSpan.TWO_BY_TWO,
+            ServiceCardSpan.FOUR_BY_ONE,
+            ServiceCardSpan.FOUR_BY_TWO,
+        ),
+    ),
     GRADE(
         category = ServiceCardCategory.ACADEMIC,
         defaultSpan = ServiceCardSpan.TWO_BY_ONE,
@@ -228,98 +249,225 @@ data class ServiceLayoutConfig(
     val knownFunctionalTypes: List<ServiceCardType> = ServiceCardType.functionalTypes,
 ) {
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 1
+        const val CURRENT_SCHEMA_VERSION = 3
 
-        fun defaultItems(): List<ServiceLayoutItem> = listOf(
-            ServiceLayoutItem(
-                id = ServiceCardType.CAMPUS_CARD.name,
-                type = ServiceCardType.CAMPUS_CARD,
-                span = ServiceCardSpan.TWO_BY_TWO,
-            ),
-            ServiceLayoutItem(
-                id = ServiceCardType.ELECTRICITY.name,
-                type = ServiceCardType.ELECTRICITY,
-                span = ServiceCardSpan.TWO_BY_TWO,
-            ),
-            ServiceLayoutItem(
-                id = "section_${ServiceSectionPresets.ACADEMIC}",
-                type = ServiceCardType.SECTION_HEADER,
-                span = ServiceCardSpan.FOUR_BY_ONE,
-                sectionPresetKey = ServiceSectionPresets.ACADEMIC,
-            ),
-            ServiceLayoutItem(
-                id = ServiceCardType.GRADE.name,
-                type = ServiceCardType.GRADE,
-                span = ServiceCardSpan.TWO_BY_ONE,
-            ),
-            ServiceLayoutItem(
-                id = ServiceCardType.EXAM.name,
-                type = ServiceCardType.EXAM,
-                span = ServiceCardSpan.TWO_BY_ONE,
-            ),
-            ServiceLayoutItem(
-                id = ServiceCardType.FREE_CLASSROOM.name,
-                type = ServiceCardType.FREE_CLASSROOM,
-                span = ServiceCardSpan.TWO_BY_ONE,
-            ),
-            ServiceLayoutItem(
-                id = ServiceCardType.POCKET_UNI.name,
-                type = ServiceCardType.POCKET_UNI,
-                span = ServiceCardSpan.TWO_BY_ONE,
-            ),
-            ServiceLayoutItem(
-                id = "section_${ServiceSectionPresets.CAMPUS_LIFE}",
-                type = ServiceCardType.SECTION_HEADER,
-                span = ServiceCardSpan.FOUR_BY_ONE,
-                sectionPresetKey = ServiceSectionPresets.CAMPUS_LIFE,
-            ),
-            ServiceLayoutItem(
-                id = ServiceCardType.SEVEN_MA.name,
-                type = ServiceCardType.SEVEN_MA,
-                span = ServiceCardSpan.TWO_BY_ONE,
-            ),
-            ServiceLayoutItem(
-                id = ServiceCardType.EXPRESS.name,
-                type = ServiceCardType.EXPRESS,
-                span = ServiceCardSpan.TWO_BY_ONE,
-            ),
-            ServiceLayoutItem(
-                id = ServiceCardType.CAMPUS_MAP.name,
-                type = ServiceCardType.CAMPUS_MAP,
-                span = ServiceCardSpan.TWO_BY_ONE,
-            ),
-            ServiceLayoutItem(
-                id = ServiceCardType.BUS_MAP.name,
-                type = ServiceCardType.BUS_MAP,
-                span = ServiceCardSpan.TWO_BY_ONE,
-            ),
-            ServiceLayoutItem(
-                id = ServiceCardType.BOOKING.name,
-                type = ServiceCardType.BOOKING,
-                span = ServiceCardSpan.TWO_BY_ONE,
-            ),
-            ServiceLayoutItem(
-                id = ServiceCardType.LIBRARY.name,
-                type = ServiceCardType.LIBRARY,
-                span = ServiceCardSpan.TWO_BY_ONE,
-            ),
-            ServiceLayoutItem(
-                id = "section_${ServiceSectionPresets.BULLETIN}",
-                type = ServiceCardType.SECTION_HEADER,
-                span = ServiceCardSpan.FOUR_BY_ONE,
-                sectionPresetKey = ServiceSectionPresets.BULLETIN,
-            ),
-            ServiceLayoutItem(
-                id = ServiceCardType.BULLETIN.name,
-                type = ServiceCardType.BULLETIN,
-                span = ServiceCardSpan.FOUR_BY_THREE,
-            ),
-        )
+        fun defaultItems(): List<ServiceLayoutItem> = presetItems(ServiceLayoutPreset.BALANCED)
+
+        fun presetItems(preset: ServiceLayoutPreset): List<ServiceLayoutItem> = when (preset) {
+            ServiceLayoutPreset.BALANCED -> listOf(
+                ServiceLayoutItem(ServiceCardType.WEATHER.name, ServiceCardType.WEATHER, ServiceCardSpan.FOUR_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.NOW_ACTION.name, ServiceCardType.NOW_ACTION, ServiceCardSpan.FOUR_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.CAMPUS_CARD.name, ServiceCardType.CAMPUS_CARD, ServiceCardSpan.TWO_BY_TWO),
+                ServiceLayoutItem(ServiceCardType.ELECTRICITY.name, ServiceCardType.ELECTRICITY, ServiceCardSpan.TWO_BY_TWO),
+                ServiceLayoutItem(
+                    id = "section_${ServiceSectionPresets.ACADEMIC}",
+                    type = ServiceCardType.SECTION_HEADER,
+                    span = ServiceCardSpan.FOUR_BY_ONE,
+                    sectionPresetKey = ServiceSectionPresets.ACADEMIC,
+                ),
+                ServiceLayoutItem(ServiceCardType.GRADE.name, ServiceCardType.GRADE, ServiceCardSpan.TWO_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.EXAM.name, ServiceCardType.EXAM, ServiceCardSpan.TWO_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.FREE_CLASSROOM.name, ServiceCardType.FREE_CLASSROOM, ServiceCardSpan.TWO_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.POCKET_UNI.name, ServiceCardType.POCKET_UNI, ServiceCardSpan.TWO_BY_ONE),
+                ServiceLayoutItem(
+                    id = "section_${ServiceSectionPresets.CAMPUS_LIFE}",
+                    type = ServiceCardType.SECTION_HEADER,
+                    span = ServiceCardSpan.FOUR_BY_ONE,
+                    sectionPresetKey = ServiceSectionPresets.CAMPUS_LIFE,
+                ),
+                ServiceLayoutItem(ServiceCardType.SEVEN_MA.name, ServiceCardType.SEVEN_MA, ServiceCardSpan.TWO_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.EXPRESS.name, ServiceCardType.EXPRESS, ServiceCardSpan.TWO_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.CAMPUS_MAP.name, ServiceCardType.CAMPUS_MAP, ServiceCardSpan.TWO_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.BUS_MAP.name, ServiceCardType.BUS_MAP, ServiceCardSpan.TWO_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.BOOKING.name, ServiceCardType.BOOKING, ServiceCardSpan.TWO_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.LIBRARY.name, ServiceCardType.LIBRARY, ServiceCardSpan.TWO_BY_ONE),
+                ServiceLayoutItem(
+                    id = "section_${ServiceSectionPresets.BULLETIN}",
+                    type = ServiceCardType.SECTION_HEADER,
+                    span = ServiceCardSpan.FOUR_BY_ONE,
+                    sectionPresetKey = ServiceSectionPresets.BULLETIN,
+                ),
+                ServiceLayoutItem(ServiceCardType.BULLETIN.name, ServiceCardType.BULLETIN, ServiceCardSpan.FOUR_BY_THREE),
+            )
+
+            ServiceLayoutPreset.MINIMAL_ICONS -> listOf(
+                ServiceLayoutItem(ServiceCardType.WEATHER.name, ServiceCardType.WEATHER, ServiceCardSpan.FOUR_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.NOW_ACTION.name, ServiceCardType.NOW_ACTION, ServiceCardSpan.FOUR_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.CAMPUS_CARD.name, ServiceCardType.CAMPUS_CARD, ServiceCardSpan.TWO_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.ELECTRICITY.name, ServiceCardType.ELECTRICITY, ServiceCardSpan.TWO_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.EXPRESS.name, ServiceCardType.EXPRESS, ServiceCardSpan.ONE_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.SEVEN_MA.name, ServiceCardType.SEVEN_MA, ServiceCardSpan.ONE_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.CAMPUS_MAP.name, ServiceCardType.CAMPUS_MAP, ServiceCardSpan.ONE_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.BUS_MAP.name, ServiceCardType.BUS_MAP, ServiceCardSpan.ONE_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.GRADE.name, ServiceCardType.GRADE, ServiceCardSpan.ONE_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.EXAM.name, ServiceCardType.EXAM, ServiceCardSpan.ONE_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.FREE_CLASSROOM.name, ServiceCardType.FREE_CLASSROOM, ServiceCardSpan.ONE_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.POCKET_UNI.name, ServiceCardType.POCKET_UNI, ServiceCardSpan.ONE_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.BOOKING.name, ServiceCardType.BOOKING, ServiceCardSpan.ONE_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.LIBRARY.name, ServiceCardType.LIBRARY, ServiceCardSpan.ONE_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.BULLETIN.name, ServiceCardType.BULLETIN, ServiceCardSpan.TWO_BY_ONE),
+            )
+
+            ServiceLayoutPreset.DASHBOARD_RICH -> listOf(
+                ServiceLayoutItem(ServiceCardType.WEATHER.name, ServiceCardType.WEATHER, ServiceCardSpan.FOUR_BY_TWO),
+                ServiceLayoutItem(ServiceCardType.NOW_ACTION.name, ServiceCardType.NOW_ACTION, ServiceCardSpan.FOUR_BY_TWO),
+                ServiceLayoutItem(ServiceCardType.CAMPUS_CARD.name, ServiceCardType.CAMPUS_CARD, ServiceCardSpan.TWO_BY_TWO),
+                ServiceLayoutItem(ServiceCardType.ELECTRICITY.name, ServiceCardType.ELECTRICITY, ServiceCardSpan.TWO_BY_TWO),
+                ServiceLayoutItem(ServiceCardType.EXPRESS.name, ServiceCardType.EXPRESS, ServiceCardSpan.FOUR_BY_TWO),
+                ServiceLayoutItem(ServiceCardType.SEVEN_MA.name, ServiceCardType.SEVEN_MA, ServiceCardSpan.FOUR_BY_TWO),
+                ServiceLayoutItem(ServiceCardType.GRADE.name, ServiceCardType.GRADE, ServiceCardSpan.FOUR_BY_TWO),
+                ServiceLayoutItem(ServiceCardType.EXAM.name, ServiceCardType.EXAM, ServiceCardSpan.TWO_BY_TWO),
+                ServiceLayoutItem(ServiceCardType.POCKET_UNI.name, ServiceCardType.POCKET_UNI, ServiceCardSpan.TWO_BY_TWO),
+                ServiceLayoutItem(ServiceCardType.CAMPUS_MAP.name, ServiceCardType.CAMPUS_MAP, ServiceCardSpan.ONE_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.BUS_MAP.name, ServiceCardType.BUS_MAP, ServiceCardSpan.ONE_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.FREE_CLASSROOM.name, ServiceCardType.FREE_CLASSROOM, ServiceCardSpan.ONE_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.LIBRARY.name, ServiceCardType.LIBRARY, ServiceCardSpan.ONE_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.BULLETIN.name, ServiceCardType.BULLETIN, ServiceCardSpan.FOUR_BY_TWO),
+            )
+
+            ServiceLayoutPreset.EXAM_SPRINT -> listOf(
+                ServiceLayoutItem(ServiceCardType.NOW_ACTION.name, ServiceCardType.NOW_ACTION, ServiceCardSpan.FOUR_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.EXAM.name, ServiceCardType.EXAM, ServiceCardSpan.FOUR_BY_TWO),
+                ServiceLayoutItem(ServiceCardType.FREE_CLASSROOM.name, ServiceCardType.FREE_CLASSROOM, ServiceCardSpan.TWO_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.LIBRARY.name, ServiceCardType.LIBRARY, ServiceCardSpan.TWO_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.GRADE.name, ServiceCardType.GRADE, ServiceCardSpan.FOUR_BY_TWO),
+                ServiceLayoutItem(ServiceCardType.WEATHER.name, ServiceCardType.WEATHER, ServiceCardSpan.FOUR_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.CAMPUS_CARD.name, ServiceCardType.CAMPUS_CARD, ServiceCardSpan.TWO_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.ELECTRICITY.name, ServiceCardType.ELECTRICITY, ServiceCardSpan.TWO_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.EXPRESS.name, ServiceCardType.EXPRESS, ServiceCardSpan.TWO_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.SEVEN_MA.name, ServiceCardType.SEVEN_MA, ServiceCardSpan.TWO_BY_ONE),
+                ServiceLayoutItem(ServiceCardType.BULLETIN.name, ServiceCardType.BULLETIN, ServiceCardSpan.FOUR_BY_TWO),
+            )
+        }
 
         fun defaultConfig(): ServiceLayoutConfig = ServiceLayoutConfig(
             schemaVersion = CURRENT_SCHEMA_VERSION,
             items = defaultItems(),
             knownFunctionalTypes = ServiceCardType.functionalTypes,
         )
+    }
+}
+
+/**
+ * 服务页官方一键 Bento 布局预设。
+ */
+enum class ServiceLayoutPreset {
+    BALANCED,
+    MINIMAL_ICONS,
+    DASHBOARD_RICH,
+    EXAM_SPRINT,
+}
+
+/**
+ * 紧凑布局分享码编解码器（前缀 `NXSG1:`），便于室友间一键复制/导入同款 Bento 桌面布局。
+ */
+object ServiceLayoutCodec {
+    private const val PREFIX = "NXSG1:"
+
+    private val typeToCode = mapOf(
+        ServiceCardType.WEATHER to "W",
+        ServiceCardType.NOW_ACTION to "N",
+        ServiceCardType.CAMPUS_CARD to "C",
+        ServiceCardType.ELECTRICITY to "E",
+        ServiceCardType.GRADE to "G",
+        ServiceCardType.EXAM to "X",
+        ServiceCardType.FREE_CLASSROOM to "R",
+        ServiceCardType.POCKET_UNI to "P",
+        ServiceCardType.SEVEN_MA to "7",
+        ServiceCardType.EXPRESS to "D",
+        ServiceCardType.CAMPUS_MAP to "M",
+        ServiceCardType.BUS_MAP to "B",
+        ServiceCardType.BOOKING to "K",
+        ServiceCardType.LIBRARY to "L",
+        ServiceCardType.BULLETIN to "I",
+    )
+    private val codeToType = typeToCode.entries.associate { (k, v) -> v to k }
+
+    private val spanToCode = mapOf(
+        ServiceCardSpan.ONE_BY_ONE to "11",
+        ServiceCardSpan.TWO_BY_ONE to "21",
+        ServiceCardSpan.TWO_BY_TWO to "22",
+        ServiceCardSpan.FOUR_BY_ONE to "41",
+        ServiceCardSpan.FOUR_BY_TWO to "42",
+        ServiceCardSpan.FOUR_BY_THREE to "43",
+    )
+    private val codeToSpan = spanToCode.entries.associate { (k, v) -> v to k }
+
+    fun encode(items: List<ServiceLayoutItem>): String {
+        val tokens = items.mapNotNull { item ->
+            if (item.type == ServiceCardType.SECTION_HEADER) {
+                val custom = item.customTitle?.trim()?.replace(",", " ")?.replace(":", " ")?.take(16)
+                when {
+                    !custom.isNullOrBlank() -> "SC:$custom"
+                    !item.sectionPresetKey.isNullOrBlank() -> "SP:${item.sectionPresetKey}"
+                    else -> null
+                }
+            } else {
+                val tc = typeToCode[item.type] ?: return@mapNotNull null
+                val sc = spanToCode[item.normalizedSpan] ?: return@mapNotNull null
+                "$tc$sc"
+            }
+        }
+        return PREFIX + tokens.joinToString(",")
+    }
+
+    fun decode(raw: String): List<ServiceLayoutItem>? {
+        val trimmed = raw.trim()
+        if (!trimmed.startsWith(PREFIX, ignoreCase = true)) return null
+        val payload = trimmed.substring(PREFIX.length).trim()
+        if (payload.isEmpty()) return null
+
+        val result = mutableListOf<ServiceLayoutItem>()
+        val seenTypes = mutableSetOf<ServiceCardType>()
+        var customIdx = 0
+
+        for (token in payload.split(',')) {
+            val t = token.trim()
+            if (t.isEmpty()) continue
+            when {
+                t.startsWith("SP:") -> {
+                    val key = t.substring(3).trim()
+                    if (key in ServiceSectionPresets.allPresetKeys) {
+                        val id = if (result.none { it.id == "section_$key" }) "section_$key" else "section_${key}_${++customIdx}"
+                        result.add(
+                            ServiceLayoutItem(
+                                id = id,
+                                type = ServiceCardType.SECTION_HEADER,
+                                span = ServiceCardSpan.FOUR_BY_ONE,
+                                sectionPresetKey = key,
+                            ),
+                        )
+                    }
+                }
+                t.startsWith("SC:") -> {
+                    val title = t.substring(3).trim().take(16)
+                    if (title.isNotEmpty()) {
+                        result.add(
+                            ServiceLayoutItem(
+                                id = "section_imp_${++customIdx}",
+                                type = ServiceCardType.SECTION_HEADER,
+                                span = ServiceCardSpan.FOUR_BY_ONE,
+                                customTitle = title,
+                            ),
+                        )
+                    }
+                }
+                t.length == 3 -> {
+                    val type = codeToType[t.substring(0, 1)] ?: continue
+                    val span = codeToSpan[t.substring(1, 3)] ?: type.defaultSpan
+                    if (type in seenTypes) continue
+                    seenTypes.add(type)
+                    result.add(
+                        ServiceLayoutItem(
+                            id = type.name,
+                            type = type,
+                            span = type.normalizeSpan(span),
+                        ),
+                    )
+                }
+            }
+        }
+
+        return result.takeIf { it.isNotEmpty() }
     }
 }

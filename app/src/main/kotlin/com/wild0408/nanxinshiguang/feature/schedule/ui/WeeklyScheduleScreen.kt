@@ -266,6 +266,26 @@ fun WeeklyScheduleScreen(
                     }
                 }
 
+                val scheduleBackdropRecordKey = remember(
+                    surfaceColor.value,
+                    uiState.courseCache,
+                    style,
+                    effectiveWallpaperPath,
+                    uiState.wallpaperBlurDp,
+                    uiState.showWeekends,
+                    uiState.pagerMondayDate,
+                ) {
+                    listOf(
+                        surfaceColor.value,
+                        uiState.courseCache,
+                        style,
+                        effectiveWallpaperPath,
+                        uiState.wallpaperBlurDp,
+                        uiState.showWeekends,
+                        uiState.pagerMondayDate,
+                    )
+                }
+
                 // 整页采样层供顶栏与悬浮底栏采样（background 必须在 layerBackdrop 之后）
                 Box(
                     modifier = Modifier
@@ -276,6 +296,7 @@ fun WeeklyScheduleScreen(
                             } else {
                                 Modifier.layerBackdrop(
                                     backdrop = contentBackdrop,
+                                    recordKey = scheduleBackdropRecordKey,
                                     mustRecord = scheduleRecordPredicate,
                                 )
                             },

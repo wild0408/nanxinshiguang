@@ -116,8 +116,10 @@ class ServiceLayoutEngineTest {
 
     @Test
     fun sanitizeConfigPreservesManualDeletionAndAppendsNewTypes() {
-        val knownBeforeUpdate = ServiceCardType.functionalTypes.filterNot { it == ServiceCardType.EXPRESS }
-        // 假设用户主动删掉了 LIBRARY，而 EXPRESS 是新版本新增的卡片
+        val knownBeforeUpdate = ServiceCardType.functionalTypes.filterNot {
+            it == ServiceCardType.EXPRESS || it == ServiceCardType.WEATHER
+        }
+        // 假设用户主动删掉了 LIBRARY，而 EXPRESS 和 WEATHER 是新版本新增的卡片
         val persisted = ServiceLayoutConfig(
             schemaVersion = 1,
             items = listOf(
@@ -128,12 +130,19 @@ class ServiceLayoutEngineTest {
         val sanitized = ServiceLayoutEngine.sanitizeConfig(persisted)
         val types = sanitized.items.map { it.type }
 
+        // 新版本引入的 WEATHER 默认置顶
+        assertEquals(ServiceCardType.WEATHER, sanitized.items.first().type)
         // 非法比例 4×3 对 CAMPUS_CARD 应自动回退到 defaultSpan (2×2)
-        assertEquals(ServiceCardSpan.TWO_BY_TWO, sanitized.items.first().span)
+        assertEquals(
+            ServiceCardSpan.TWO_BY_TWO,
+            sanitized.items.first { it.type == ServiceCardType.CAMPUS_CARD }.span,
+        )
         // 用户删掉的 LIBRARY 不复活
         assertFalse(ServiceCardType.LIBRARY in types)
         // 新版本引入的 EXPRESS 自动追加
         assertTrue(ServiceCardType.EXPRESS in types)
+        // 默认布局首位同样为 WEATHER
+        assertEquals(ServiceCardType.WEATHER, ServiceLayoutConfig.defaultItems().first().type)
     }
 
     @Test

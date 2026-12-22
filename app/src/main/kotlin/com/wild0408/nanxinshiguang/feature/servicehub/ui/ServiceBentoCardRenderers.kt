@@ -61,6 +61,7 @@ internal fun ServiceBentoCardContent(
     item: ServiceLayoutItem,
     data: ServiceBentoRenderData,
     isEditMode: Boolean,
+    animateWeather: Boolean = true,
     onNavigate: (Destination) -> Unit,
     onMarkExpressPickedUp: (String) -> Unit,
     onBulletinItemClick: (BulletinItem) -> Unit,
@@ -87,6 +88,23 @@ internal fun ServiceBentoCardContent(
         modifier = Modifier.fillMaxSize(),
     ) { activeSpan ->
         when {
+            item.type == ServiceCardType.WEATHER -> {
+                WeatherBentoCard(
+                    span = activeSpan,
+                    weatherState = data.weatherState,
+                    animate = animateWeather,
+                )
+            }
+
+            item.type == ServiceCardType.NOW_ACTION -> {
+                NowActionBentoCard(
+                    span = activeSpan,
+                    brief = data.nowBrief,
+                    isEditMode = isEditMode,
+                    onNavigate = onNavigate,
+                )
+            }
+
             item.type == ServiceCardType.BULLETIN &&
                 (activeSpan == ServiceCardSpan.FOUR_BY_TWO || activeSpan == ServiceCardSpan.FOUR_BY_THREE) -> {
                 BulletinBentoRichCard(

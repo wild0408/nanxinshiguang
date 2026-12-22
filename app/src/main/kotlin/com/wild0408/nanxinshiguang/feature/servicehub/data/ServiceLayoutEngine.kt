@@ -376,14 +376,29 @@ object ServiceLayoutEngine {
                 knownSet.add(type)
                 if (type !in seenSingleTypes) {
                     seenSingleTypes.add(type)
-                    cleaned.add(
-                        ServiceLayoutItem(
-                            id = type.name,
-                            type = type,
-                            span = type.defaultSpan,
-                        ),
+                    val newItem = ServiceLayoutItem(
+                        id = type.name,
+                        type = type,
+                        span = type.defaultSpan,
                     )
+                    when (type) {
+                        ServiceCardType.WEATHER -> cleaned.add(0, newItem)
+                        ServiceCardType.NOW_ACTION -> {
+                            val insertAt = if (cleaned.firstOrNull()?.type == ServiceCardType.WEATHER) 1 else 0
+                            cleaned.add(insertAt, newItem)
+                        }
+                        else -> cleaned.add(newItem)
+                    }
                 }
+            }
+        }
+
+        // v1 -> v2 迁移：将默认新加入的天气卡片置顶到最上方
+        if (raw.schemaVersion < 2) {
+            val weatherIdx = cleaned.indexOfFirst { it.type == ServiceCardType.WEATHER }
+            if (weatherIdx > 0) {
+                val weatherItem = cleaned.removeAt(weatherIdx)
+                cleaned.add(0, weatherItem)
             }
         }
 

@@ -16,7 +16,9 @@ import com.wild0408.nanxinshiguang.feature.grade.data.AcademicSummary
 import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniAuthState
 import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniCreditSummary
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
+import com.wild0408.nanxinshiguang.feature.servicehub.data.CampusWeatherState
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceCardType
+import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceNowBrief
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceLayoutItem
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceSectionPresets
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaAuthState
@@ -54,6 +56,8 @@ internal data class ServiceBentoRenderData(
     val sevenMaAuthState: SevenMaAuthState,
     val sevenMaOverviewState: SevenMaOverviewState,
     val pendingExpressParcels: List<ExpressParcel>,
+    val weatherState: CampusWeatherState,
+    val nowBrief: ServiceNowBrief,
     val bulletinItems: List<BulletinItem>,
     val bulletinReadIds: Set<String>,
     val bulletinLoading: Boolean,
@@ -336,6 +340,45 @@ internal fun resolveServiceCardMeta(
             badgeText = badge,
             badgeColor = BentoExpressAmber,
             tinyBadge = pending.size.takeIf { it > 0 }?.toString(),
+        )
+    }
+
+    ServiceCardType.WEATHER -> {
+        val snap = data.weatherState.snapshot
+        val accent = snap?.let { weatherAccentColor(it.condition) } ?: WeatherSunAmber
+        val cond = snap?.let { weatherConditionLabel(it.condition) }
+        val subtitle = if (snap != null && cond != null) {
+            "${formatTemp(snap.temperatureC)} · $cond · ${formatTemp(snap.todayMinC)}~${formatTemp(snap.todayMaxC)}"
+        } else {
+            stringResource(R.string.service_weather_picker_subtitle)
+        }
+        ServiceCardMeta(
+            title = stringResource(R.string.service_weather_title),
+            shortTitle = stringResource(R.string.service_short_weather),
+            subtitle = subtitle,
+            heroValue = snap?.let { formatTemp(it.temperatureC) } ?: "--°",
+            isNumericHero = snap != null,
+            iconRes = R.drawable.wb_sunny_24px,
+            accent = accent,
+            destination = Destination.Service,
+            badgeText = cond,
+            badgeColor = accent,
+        )
+    }
+
+    ServiceCardType.NOW_ACTION -> {
+        val accent = nowBriefAccent(data.nowBrief.tone)
+        ServiceCardMeta(
+            title = stringResource(R.string.service_now_card_title),
+            shortTitle = stringResource(R.string.service_short_now),
+            subtitle = "${data.nowBrief.badge} · ${data.nowBrief.headline}",
+            heroValue = data.nowBrief.headline,
+            isNumericHero = false,
+            iconRes = R.drawable.schedule_24px,
+            accent = accent,
+            destination = destinationForNowChip(data.nowBrief.primaryAction),
+            badgeText = data.nowBrief.badge,
+            badgeColor = accent,
         )
     }
 

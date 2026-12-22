@@ -59,7 +59,7 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.slider.Slider
 import com.haooz.nexioui.smalltitle.SmallTitle
-import com.haooz.nexioui.switchpreference.SwitchPreference
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSwitchPreference
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
@@ -326,32 +326,32 @@ fun StyleSettingsScreen(
             item(key = "switches") {
                 SmallTitle(text = "显示选项")
                 Card(modifier = Modifier.fillMaxWidth()) {
-                    SwitchPreference(
+                    NexioSwitchPreference(
                         checked = style.hideGridLines,
                         onCheckedChange = viewModel::updateHideGridLines,
                         title = "隐藏网格线",
                     )
-                    SwitchPreference(
+                    NexioSwitchPreference(
                         checked = style.hideSectionTime,
                         onCheckedChange = viewModel::updateHideSectionTime,
                         title = "隐藏节次时间",
                     )
-                    SwitchPreference(
+                    NexioSwitchPreference(
                         checked = style.hideDateUnderDay,
                         onCheckedChange = viewModel::updateHideDateUnderDay,
                         title = "隐藏星期下方日期",
                     )
-                    SwitchPreference(
+                    NexioSwitchPreference(
                         checked = style.hideLocation,
                         onCheckedChange = viewModel::updateHideLocation,
                         title = "隐藏上课地点",
                     )
-                    SwitchPreference(
+                    NexioSwitchPreference(
                         checked = style.hideTeacher,
                         onCheckedChange = viewModel::updateHideTeacher,
                         title = "隐藏授课教师",
                     )
-                    SwitchPreference(
+                    NexioSwitchPreference(
                         checked = style.textAlignCenterHorizontal,
                         onCheckedChange = viewModel::updateTextAlignCenterHorizontal,
                         title = "课程文字水平居中",

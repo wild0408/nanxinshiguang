@@ -61,8 +61,11 @@ import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinViewModel
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
 import com.wild0408.nanxinshiguang.feature.portal.ui.PortalAccountViewModel
 import com.wild0408.nanxinshiguang.feature.portal.ui.PortalQrScanBottomSheet
+import com.wild0408.nanxinshiguang.feature.servicehub.data.NowBriefInput
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceCardType
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceLayoutItem
+import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceNowBriefEngine
+import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaAuthState
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.daysUntil
@@ -74,6 +77,7 @@ import kotlin.time.Clock
 fun ServiceScreen(
     contentBackdrop: LayerBackdrop,
     onNavigate: (Destination) -> Unit,
+    isTabActive: Boolean = true,
     portalViewModel: PortalAccountViewModel = koinViewModel(),
     bulletinViewModel: BulletinViewModel = koinViewModel(),
     overviewViewModel: ServiceOverviewViewModel = koinViewModel(),
@@ -84,6 +88,7 @@ fun ServiceScreen(
     val haptic = LocalHapticFeedback.current
 
     var showQrScanSheet by remember { mutableStateOf(false) }
+    var showWeatherDetailSheet by remember { mutableStateOf(false) }
     var isEditMode by remember { mutableStateOf(false) }
     var selectedEditItemId by remember { mutableStateOf<String?>(null) }
     var showCardPickerSheet by remember { mutableStateOf(false) }
@@ -114,6 +119,38 @@ fun ServiceScreen(
         overviewState.expressState.pendingParcels
     }
 
+    val nowBrief = remember(
+        overviewState.todayCourses,
+        overviewState.tomorrowCourses,
+        overviewState.weatherState.snapshot,
+        pendingExpress,
+        overviewState.sevenMaAuthState,
+        overviewState.sevenMaOverviewState,
+        overviewState.electricityConfig,
+    ) {
+        val nowLocal = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+        val nowMinute = nowLocal.hour * 60 + nowLocal.minute
+        val sevenMaLoggedIn = overviewState.sevenMaAuthState is SevenMaAuthState.LoggedIn
+        val sevenMaAuth = overviewState.sevenMaOverviewState.authority
+        ServiceNowBriefEngine.compute(
+            NowBriefInput(
+                nowMinuteOfDay = nowMinute,
+                todayCourses = overviewState.todayCourses,
+                tomorrowCourses = overviewState.tomorrowCourses,
+                weather = overviewState.weatherState.snapshot,
+                pendingParcels = pendingExpress,
+                sevenMaRiding = sevenMaLoggedIn && sevenMaAuth?.isRiding == true,
+                sevenMaRidingCar = sevenMaAuth?.order?.carNumber,
+                sevenMaUnpaidAmount = if (sevenMaLoggedIn && sevenMaAuth?.hasUnpaidOrder == true) {
+                    sevenMaAuth.order?.orderAmount
+                } else {
+                    null
+                },
+                electricityBalance = overviewState.electricityConfig?.cachedBalance,
+            ),
+        )
+    }
+
     val renderData = ServiceBentoRenderData(
         portalState = portalState,
         cardSummary = overviewState.cardSummary,
@@ -125,6 +162,8 @@ fun ServiceScreen(
         sevenMaAuthState = overviewState.sevenMaAuthState,
         sevenMaOverviewState = overviewState.sevenMaOverviewState,
         pendingExpressParcels = pendingExpress,
+        weatherState = overviewState.weatherState,
+        nowBrief = nowBrief,
         bulletinItems = bulletinPreview.items,
         bulletinReadIds = bulletinPreview.readIds,
         bulletinLoading = bulletinPreview.isLoading,
@@ -135,6 +174,45 @@ fun ServiceScreen(
     val portalBound = portalState is PortalBindingState.Bound
     val removedToastText = stringResource(R.string.service_bento_removed_toast)
     val expressPickedToast = stringResource(R.string.service_bento_express_picked_toast)
+    val surfaceColor = NexioTheme.colorScheme.surface
+    val scrollState = rememberScrollState()
+    val anySheetOpen = showCardPickerSheet || showWeatherDetailSheet || showQrScanSheet
+    val backdropRecordKey = remember(
+        surfaceColor.value,
+        isEditMode,
+        selectedEditItemId,
+        overviewState.layoutItems,
+        overviewState.weatherState.snapshot,
+        overviewState.cardSummary,
+        overviewState.electricityConfig,
+        overviewState.academicSummary,
+        overviewState.expressState.parcels.size,
+        overviewState.sevenMaOverviewState,
+        bulletinPreview.items.size,
+        portalBound,
+    ) {
+        listOf(
+            surfaceColor.value,
+            isEditMode,
+            selectedEditItemId,
+            overviewState.layoutItems,
+            overviewState.weatherState.snapshot,
+            overviewState.cardSummary,
+            overviewState.electricityConfig,
+            overviewState.academicSummary,
+            overviewState.expressState.parcels.size,
+            overviewState.sevenMaOverviewState,
+            bulletinPreview.items.size,
+            portalBound,
+        )
+    }
+    val scrollRecordPredicate = remember(scrollState) {
+        var lastScrollValue = Int.MIN_VALUE
+        {
+            val cur = scrollState.value
+            (cur != lastScrollValue).also { lastScrollValue = cur }
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         MainTabScaffold(
@@ -144,6 +222,8 @@ fun ServiceScreen(
                 stringResource(R.string.nav_service)
             },
             contentBackdrop = contentBackdrop,
+            backdropRecordKey = backdropRecordKey,
+            extraMustRecord = scrollRecordPredicate,
             endAction = when {
                 isEditMode -> {
                     { backdropAlpha, shadowAlpha, backdrop ->
@@ -198,7 +278,6 @@ fun ServiceScreen(
                 AdaptiveWindowTier.LARGE_TABLET -> 8
             }
 
-            val scrollState = rememberScrollState()
             var viewportHeightPx by remember { mutableFloatStateOf(0f) }
 
             val tabReselectFlow = LocalTabReselectFlow.current
@@ -254,6 +333,7 @@ fun ServiceScreen(
                                 items = overviewState.layoutItems,
                                 columns = columns,
                                 isEditMode = isEditMode,
+                                pauseAnimations = !isTabActive || anySheetOpen,
                                 selectedEditItemId = selectedEditItemId,
                                 scrollState = scrollState,
                                 viewportHeightPx = viewportHeightPx,
@@ -265,9 +345,23 @@ fun ServiceScreen(
                                 },
                                 onSelectEditItem = { selectedEditItemId = it },
                                 onCardClick = { clicked ->
-                                    if (!clicked.type.isSectionHeader) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                        onNavigate(destinationForCardType(clicked.type))
+                                    when {
+                                        clicked.type.isSectionHeader -> Unit
+                                        clicked.type == ServiceCardType.WEATHER -> {
+                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                            if (overviewState.weatherState.snapshot == null) {
+                                                overviewViewModel.refreshWeather()
+                                            }
+                                            showWeatherDetailSheet = true
+                                        }
+                                        clicked.type == ServiceCardType.NOW_ACTION -> {
+                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                            onNavigate(destinationForNowChip(nowBrief.primaryAction))
+                                        }
+                                        else -> {
+                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                            onNavigate(destinationForCardType(clicked.type))
+                                        }
                                     }
                                 },
                                 onSectionRenameRequest = { sectionItem ->
@@ -284,6 +378,7 @@ fun ServiceScreen(
                                         item = item,
                                         data = renderData,
                                         isEditMode = editMode,
+                                        animateWeather = isTabActive && !anySheetOpen && !editMode,
                                         onNavigate = onNavigate,
                                         onMarkExpressPickedUp = { parcelId ->
                                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -326,8 +421,25 @@ fun ServiceScreen(
             renderData = renderData,
             onDismiss = { showCardPickerSheet = false },
             onAddFunctionalCard = overviewViewModel::addFunctionalCard,
+            onResizeExistingCard = overviewViewModel::resizeLayoutItem,
+            onRemoveExistingCard = overviewViewModel::removeLayoutItem,
             onAddSectionHeader = overviewViewModel::addSectionHeader,
+            onApplyPreset = overviewViewModel::applyLayoutPreset,
+            onExportShareCode = overviewViewModel::exportLayoutShareCode,
+            onImportShareCode = overviewViewModel::importLayoutShareCode,
             onResetDefault = overviewViewModel::resetLayoutToDefault,
+        )
+
+        ServiceWeatherDetailSheet(
+            show = showWeatherDetailSheet,
+            weatherState = overviewState.weatherState,
+            onDismiss = { showWeatherDetailSheet = false },
+            onRefresh = {
+                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                overviewViewModel.refreshWeather()
+            },
+            onEnsureRadarLoaded = overviewViewModel::ensureWeatherRadarLoaded,
+            onFetchRadarTileBytes = overviewViewModel::fetchRadarTileBytes,
         )
 
         val sectionToRename = renamingSectionItem
@@ -382,6 +494,8 @@ private fun destinationForCardType(type: ServiceCardType): Destination = when (t
     ServiceCardType.BUS_MAP -> Destination.BusMap
     ServiceCardType.BOOKING -> Destination.CampusBooking
     ServiceCardType.LIBRARY -> Destination.Library
+    ServiceCardType.WEATHER -> Destination.Service
+    ServiceCardType.NOW_ACTION -> Destination.TodaySchedule
     ServiceCardType.BULLETIN -> Destination.Bulletin()
     ServiceCardType.SECTION_HEADER -> Destination.Service
 }

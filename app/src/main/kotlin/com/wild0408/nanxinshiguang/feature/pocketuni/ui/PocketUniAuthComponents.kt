@@ -44,7 +44,7 @@ import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overscroll.overScrollVertical
-import com.haooz.nexioui.switch.Switch
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSwitch
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
@@ -248,7 +248,7 @@ internal fun PocketUniLoginContent(
                                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                                 )
                             }
-                            Switch(
+                            NexioSwitch(
                                 checked = uiState.rememberPassword,
                                 onCheckedChange = viewModel::updateRememberPassword,
                                 enabled = !uiState.loginLoading,

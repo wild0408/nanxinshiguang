@@ -176,13 +176,39 @@ class ServiceLayoutRepository(
         }
     }
 
-    suspend fun resetToDefault() {
+    suspend fun applyPreset(preset: ServiceLayoutPreset) {
         ensureLoaded()
         mutex.withLock {
-            val fresh = ServiceLayoutConfig.defaultConfig()
-            currentConfig = fresh
-            _items.value = fresh.items
-            store.write(fresh)
+            val next = ServiceLayoutConfig(
+                schemaVersion = ServiceLayoutConfig.CURRENT_SCHEMA_VERSION,
+                items = ServiceLayoutConfig.presetItems(preset),
+                knownFunctionalTypes = ServiceCardType.functionalTypes,
+            )
+            currentConfig = next
+            _items.value = next.items
+            store.write(next)
         }
+    }
+
+    suspend fun importShareCode(rawCode: String): Boolean {
+        val decoded = ServiceLayoutCodec.decode(rawCode) ?: return false
+        ensureLoaded()
+        mutex.withLock {
+            val next = ServiceLayoutConfig(
+                schemaVersion = ServiceLayoutConfig.CURRENT_SCHEMA_VERSION,
+                items = decoded,
+                knownFunctionalTypes = ServiceCardType.functionalTypes,
+            )
+            currentConfig = next
+            _items.value = next.items
+            store.write(next)
+        }
+        return true
+    }
+
+    fun exportShareCode(): String = ServiceLayoutCodec.encode(_items.value)
+
+    suspend fun resetToDefault() {
+        applyPreset(ServiceLayoutPreset.BALANCED)
     }
 }

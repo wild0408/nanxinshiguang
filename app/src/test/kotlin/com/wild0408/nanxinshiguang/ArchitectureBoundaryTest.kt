@@ -190,6 +190,37 @@ class ArchitectureBoundaryTest {
     }
 
     @Test
+    fun noUpstreamNexioSwitchImports() {
+        val baselineAllowlist = emptySet<String>()
+        val forbiddenImports = setOf(
+            "import com.haooz.nexioui.switch.Switch",
+            "import com.haooz.nexioui.switchpreference.SwitchPreference",
+        )
+
+        val violations = linkedMapOf<String, List<String>>()
+        for (source in productionKotlinFiles()) {
+            val hits = source.file.readLines()
+                .mapIndexedNotNull { index, line ->
+                    val trimmed = line.trim()
+                    if (trimmed in forbiddenImports) {
+                        "L${index + 1}: $trimmed (use NexioSwitch / NexioSwitchPreference instead)"
+                    } else {
+                        null
+                    }
+                }
+            if (hits.isNotEmpty()) {
+                violations[source.relativePath] = hits
+            }
+        }
+
+        assertMatchesBaseline(
+            ruleName = "noUpstreamNexioSwitchImports",
+            actualViolations = violations,
+            baselineAllowlist = baselineAllowlist,
+        )
+    }
+
+    @Test
     fun noGlobalKoinLookupInData() {
         val baselineAllowlist = emptySet<String>()
 

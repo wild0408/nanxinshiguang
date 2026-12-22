@@ -133,9 +133,36 @@ fun TodayScheduleScreen(
         }
     }
 
+    val surfaceColor = NexioTheme.colorScheme.surface
+    val listState = rememberLazyListState()
+    val backdropRecordKey = remember(
+        surfaceColor.value,
+        uiState,
+        gridStyle,
+        dailyQuote,
+        nextSoonExam,
+        nowTime,
+    ) {
+        listOf(surfaceColor.value, uiState, gridStyle, dailyQuote, nextSoonExam, nowTime)
+    }
+    val listScrollRecordPredicate = remember(listState) {
+        var lastIdx = Int.MIN_VALUE
+        var lastOff = Int.MIN_VALUE
+        {
+            val idx = listState.firstVisibleItemIndex
+            val off = listState.firstVisibleItemScrollOffset
+            (idx != lastIdx || off != lastOff).also {
+                lastIdx = idx
+                lastOff = off
+            }
+        }
+    }
+
     MainTabScaffold(
         title = stringResource(R.string.nav_today_schedule),
         contentBackdrop = contentBackdrop,
+        backdropRecordKey = backdropRecordKey,
+        extraMustRecord = listScrollRecordPredicate,
         endAction = { backdropAlpha, shadowAlpha, backdrop ->
             val menuBackdrop = if (NexioMaterial.isNone()) {
                 null
@@ -227,7 +254,6 @@ fun TodayScheduleScreen(
             }
         },
     ) { contentPadding, scrollBehavior, _ ->
-        val listState = rememberLazyListState()
         val tabReselectFlow = LocalTabReselectFlow.current
         LaunchedEffect(tabReselectFlow, scrollBehavior, listState) {
             tabReselectFlow.collect { tab ->

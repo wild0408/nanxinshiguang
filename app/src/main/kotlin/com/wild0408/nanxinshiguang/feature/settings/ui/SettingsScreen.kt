@@ -41,7 +41,7 @@ import com.haooz.nexioui.dropdown.DropdownItem
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.smalltitle.SmallTitle
-import com.haooz.nexioui.switchpreference.SwitchPreference
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSwitchPreference
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.backdrops.LayerBackdrop
@@ -88,10 +88,50 @@ fun SettingsScreen(
         mutableStateOf(AppCompatDelegate.getApplicationLocales().toLanguageTags())
     }
 
+    val surfaceColor = NexioTheme.colorScheme.surface
+    val listState = rememberLazyListState()
+    val backdropRecordKey = remember(
+        surfaceColor.value,
+        uiState,
+        portalState,
+        portalProfile,
+        networkState,
+        networkProbing,
+        vpnState,
+        badgeUpdate,
+        selectedLanguageTag,
+    ) {
+        listOf(
+            surfaceColor.value,
+            uiState,
+            portalState,
+            portalProfile,
+            networkState,
+            networkProbing,
+            vpnState,
+            badgeUpdate,
+            selectedLanguageTag,
+        )
+    }
+    val listScrollRecordPredicate = remember(listState) {
+        var lastIdx = Int.MIN_VALUE
+        var lastOff = Int.MIN_VALUE
+        {
+            val idx = listState.firstVisibleItemIndex
+            val off = listState.firstVisibleItemScrollOffset
+            (idx != lastIdx || off != lastOff).also {
+                lastIdx = idx
+                lastOff = off
+            }
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         MainTabScaffold(
             title = stringResource(R.string.nav_settings),
             contentBackdrop = contentBackdrop,
+            backdropRecordKey = backdropRecordKey,
+            extraMustRecord = listScrollRecordPredicate,
             endAction = if (portalBound) {
                 { backdropAlpha, shadowAlpha, backdrop ->
                     IconButton(
@@ -107,7 +147,6 @@ fun SettingsScreen(
                 null
             },
         ) { contentPadding, scrollBehavior, _ ->
-            val listState = rememberLazyListState()
             val tabReselectFlow = LocalTabReselectFlow.current
             LaunchedEffect(tabReselectFlow, scrollBehavior, listState) {
                 tabReselectFlow.collect { tab ->
@@ -175,17 +214,17 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.height(12.dp))
                         SmallTitle(text = stringResource(R.string.title_schedule_display_options))
                         Card(modifier = Modifier.fillMaxWidth()) {
-                            SwitchPreference(
+                            NexioSwitchPreference(
                                 checked = config?.showWeekends ?: false,
                                 onCheckedChange = viewModel::onShowWeekendsChanged,
                                 title = stringResource(R.string.item_show_weekends),
                             )
-                            SwitchPreference(
+                            NexioSwitchPreference(
                                 checked = settings.showNonCurrentWeekCourses,
                                 onCheckedChange = viewModel::onShowNonCurrentWeekChanged,
                                 title = stringResource(R.string.item_show_non_current_week),
                             )
-                            SwitchPreference(
+                            NexioSwitchPreference(
                                 checked = settings.showExamsInSchedule,
                                 onCheckedChange = viewModel::onShowExamsInScheduleChanged,
                                 title = stringResource(R.string.item_show_exams_in_schedule),

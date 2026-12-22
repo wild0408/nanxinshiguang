@@ -60,7 +60,7 @@ import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.smalltitle.SmallTitle
-import com.haooz.nexioui.switchpreference.SwitchPreference
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSwitchPreference
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
@@ -241,7 +241,7 @@ fun CourseTableConversionScreen(
                         enabled = !uiState.isLoading,
                         onClick = { viewModel.onNuistImportClick() },
                     )
-                    SwitchPreference(
+                    NexioSwitchPreference(
                         checked = uiState.dailyAutoSyncSchedule,
                         onCheckedChange = viewModel::onDailyAutoSyncChanged,
                         title = "每日自动更新课表",

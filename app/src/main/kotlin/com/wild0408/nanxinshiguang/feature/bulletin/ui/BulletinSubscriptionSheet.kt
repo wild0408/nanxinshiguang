@@ -55,7 +55,7 @@ import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.smalltitle.SmallTitle
-import com.haooz.nexioui.switch.Switch
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSwitch
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
@@ -334,7 +334,7 @@ internal fun BulletinSubscriptionSheet(
                             )
                         }
                         Spacer(Modifier.width(12.dp))
-                        Switch(
+                        NexioSwitch(
                             checked = config.notifyEnabled,
                             onCheckedChange = { checked ->
                                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -342,7 +342,7 @@ internal fun BulletinSubscriptionSheet(
                                     refreshDeliveryStatus()
                                     if (deliveryStatus != NotificationDeliveryStatus.READY) {
                                         handleNotificationGuardRedirect(deliveryStatus)
-                                        return@Switch
+                                        return@NexioSwitch
                                     }
                                 }
                                 onSetNotifyEnabled(checked)

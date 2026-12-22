@@ -49,6 +49,8 @@ fun MainTabScaffold(
     modifier: Modifier = Modifier,
     collapsedOnly: Boolean = false,
     showLargeTitle: Boolean? = null,
+    backdropRecordKey: Any? = null,
+    extraMustRecord: (() -> Boolean)? = null,
     startAction: (@Composable (backdropAlpha: Float, shadowAlpha: Float, backdrop: GlassBackdrop) -> Unit)? = null,
     endAction: (@Composable (backdropAlpha: Float, shadowAlpha: Float, backdrop: GlassBackdrop) -> Unit)? = null,
     content: @Composable (
@@ -88,6 +90,19 @@ fun MainTabScaffold(
             Box(
                 modifier = modifier.fillMaxSize(),
             ) {
+                val scrollMustRecord = rememberScrollRecordPredicate(scrollBehavior, pageOverScroll)
+                val combinedMustRecord = remember(scrollMustRecord, extraMustRecord) {
+                    if (extraMustRecord == null) {
+                        scrollMustRecord
+                    } else {
+                        {
+                            // 同时调用两个谓词以保持各自的 last 状态同步，避免短路漏记
+                            val a = scrollMustRecord()
+                            val b = extraMustRecord()
+                            a || b
+                        }
+                    }
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -97,7 +112,8 @@ fun MainTabScaffold(
                             } else {
                                 Modifier.layerBackdrop(
                                     backdrop = contentBackdrop,
-                                    mustRecord = rememberScrollRecordPredicate(scrollBehavior, pageOverScroll),
+                                    recordKey = backdropRecordKey,
+                                    mustRecord = combinedMustRecord,
                                 )
                             },
                         )
