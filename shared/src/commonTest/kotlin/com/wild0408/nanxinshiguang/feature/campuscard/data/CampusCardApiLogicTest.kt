@@ -2,14 +2,12 @@ package com.wild0408.nanxinshiguang.feature.campuscard.data
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
-import java.util.Date
-import java.util.TimeZone
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class CampusCardApiLogicTest {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -112,13 +110,9 @@ class CampusCardApiLogicTest {
 
     @Test
     fun signerTimestampAlwaysUsesShanghaiTimezone() {
-        val originalTz = TimeZone.getDefault()
-        try {
-            TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
-            assertEquals("19700101080000", IcardRequestSigner.formatTimestamp(Date(0L)))
-        } finally {
-            TimeZone.setDefault(originalTz)
-        }
+        assertEquals("19700101080000", IcardRequestSigner.formatTimestamp(0L))
+        // 2024-02-29T16:30:45Z -> 2024-03-01 00:30:45 (UTC+8, leap-year boundary check)
+        assertEquals("20240301003045", IcardRequestSigner.formatTimestamp(1_709_224_245_000L))
     }
 
     @Test

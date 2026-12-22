@@ -32,7 +32,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
-import java.util.Locale
 import kotlin.math.roundToLong
 
 /**
@@ -715,12 +714,14 @@ class CampusCardApi(
 
 internal fun yuanToFen(yuan: Double): Long = (yuan * 100.0).roundToLong()
 
-internal fun formatAmountYuan(yuan: Double): String {
+fun formatAmountYuan(yuan: Double): String {
     val fen = yuanToFen(yuan)
     return if (fen % 100L == 0L) {
         (fen / 100L).toString()
     } else {
-        String.format(Locale.US, "%.2f", fen / 100.0)
+        val sign = if (fen < 0L) "-" else ""
+        val absFen = if (fen < 0L) -fen else fen
+        "$sign${absFen / 100L}.${(absFen % 100L).toString().padStart(2, '0')}"
     }
 }
 

@@ -1,6 +1,7 @@
 package com.wild0408.nanxinshiguang.feature.bus.data
 
 import com.wild0408.nanxinshiguang.core.network.HttpClientFactory
+import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
@@ -84,7 +85,7 @@ class BusRepository(private val client: HttpClient) {
                 gpsTime = item["gt"]?.jsonPrimitive?.content,
             )
         }
-        return BusSnapshot(vehicles, kotlin.time.Clock.System.now().toEpochMilliseconds())
+        return BusSnapshot(vehicles, currentTimeMillis())
     }
 
     private suspend fun login(): String {

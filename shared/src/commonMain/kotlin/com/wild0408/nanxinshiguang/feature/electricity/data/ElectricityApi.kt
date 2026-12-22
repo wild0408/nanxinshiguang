@@ -17,7 +17,7 @@ import kotlinx.serialization.json.jsonPrimitive
 
 data class ElectricityLocation(val name: String, val value: String)
 
-internal fun extractIcardSsoTicket(landingUrl: String): String? = runCatching {
+fun extractIcardSsoTicket(landingUrl: String): String? = runCatching {
     val url = Url(landingUrl)
     url.parameters["synjones-auth"]?.trim()?.takeIf(String::isNotEmpty)
         ?: url.parameters["ticket"]?.trim()?.takeIf(String::isNotEmpty)

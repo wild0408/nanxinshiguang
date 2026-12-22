@@ -1,5 +1,6 @@
 package com.wild0408.nanxinshiguang.feature.settings.data
 
+import com.wild0408.nanxinshiguang.core.network.HttpClientFactory
 import io.ktor.client.*
 import io.ktor.client.plugins.*
 import io.ktor.client.request.*
@@ -27,13 +28,13 @@ class WebDavClient(
     }
 
     private val client by lazy {
-        HttpClient {
+        HttpClientFactory.createDirectClient(
+            connectTimeoutMs = 15_000L,
+            requestTimeoutMs = 30_000L,
+            socketTimeoutMs = 30_000L,
+        ) {
             defaultRequest {
                 header(HttpHeaders.Authorization, basicAuthHeader)
-            }
-            install(HttpTimeout) {
-                requestTimeoutMillis = 30000
-                connectTimeoutMillis = 15000
             }
         }
     }

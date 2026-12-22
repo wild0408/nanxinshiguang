@@ -1,6 +1,7 @@
 package com.wild0408.nanxinshiguang.feature.servicehub.data
 
 import com.wild0408.nanxinshiguang.core.network.HttpClientFactory
+import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.get
@@ -12,11 +13,11 @@ import kotlinx.serialization.json.Json
 import kotlin.math.min
 
 /** 南京信息工程大学（校本部 / 盘城）坐标 */
-internal const val NUIST_WEATHER_LAT = 32.205
-internal const val NUIST_WEATHER_LNG = 118.712
+const val NUIST_WEATHER_LAT = 32.205
+const val NUIST_WEATHER_LNG = 118.712
 
 @Serializable
-internal data class OpenMeteoCurrentDto(
+data class OpenMeteoCurrentDto(
     val time: String = "",
     @SerialName("temperature_2m") val temperatureC: Double? = null,
     @SerialName("apparent_temperature") val apparentTempC: Double? = null,
@@ -30,7 +31,7 @@ internal data class OpenMeteoCurrentDto(
 )
 
 @Serializable
-internal data class OpenMeteoHourlyDto(
+data class OpenMeteoHourlyDto(
     val time: List<String> = emptyList(),
     @SerialName("temperature_2m") val temperatureC: List<Double> = emptyList(),
     @SerialName("weather_code") val weatherCode: List<Int> = emptyList(),
@@ -39,7 +40,7 @@ internal data class OpenMeteoHourlyDto(
 )
 
 @Serializable
-internal data class OpenMeteoDailyDto(
+data class OpenMeteoDailyDto(
     val time: List<String> = emptyList(),
     @SerialName("weather_code") val weatherCode: List<Int> = emptyList(),
     @SerialName("temperature_2m_max") val maxTempC: List<Double> = emptyList(),
@@ -51,31 +52,31 @@ internal data class OpenMeteoDailyDto(
 )
 
 @Serializable
-internal data class OpenMeteoForecastResponse(
+data class OpenMeteoForecastResponse(
     val current: OpenMeteoCurrentDto? = null,
     val hourly: OpenMeteoHourlyDto? = null,
     val daily: OpenMeteoDailyDto? = null,
 )
 
 @Serializable
-internal data class RainViewerFrameDto(
+data class RainViewerFrameDto(
     val time: Long = 0L,
     val path: String = "",
 )
 
 @Serializable
-internal data class RainViewerRadarDto(
+data class RainViewerRadarDto(
     val past: List<RainViewerFrameDto> = emptyList(),
     val nowcast: List<RainViewerFrameDto> = emptyList(),
 )
 
 @Serializable
-internal data class RainViewerMapsResponse(
+data class RainViewerMapsResponse(
     val host: String = "https://tilecache.rainviewer.com",
     val radar: RainViewerRadarDto? = null,
 )
 
-internal fun OpenMeteoForecastResponse.toCampusWeatherSnapshot(
+fun OpenMeteoForecastResponse.toCampusWeatherSnapshot(
     fetchedAtMillis: Long,
 ): CampusWeatherSnapshot? {
     val cur = current ?: return null
@@ -160,7 +161,7 @@ internal fun OpenMeteoForecastResponse.toCampusWeatherSnapshot(
     )
 }
 
-internal fun RainViewerMapsResponse.toRadarSnapshot(fetchedAtMillis: Long): RainRadarSnapshot? {
+fun RainViewerMapsResponse.toRadarSnapshot(fetchedAtMillis: Long): RainRadarSnapshot? {
     val r = radar ?: return null
     val pastFrames = r.past
         .filter { it.path.isNotBlank() && it.time > 0L }
@@ -197,12 +198,12 @@ class OpenMeteoCampusWeatherApi(
             "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max" +
             "&timezone=Asia%2FShanghai&forecast_days=4"
         val response: OpenMeteoForecastResponse = client.get(url).body()
-        return response.toCampusWeatherSnapshot(fetchedAtMillis = System.currentTimeMillis())
+        return response.toCampusWeatherSnapshot(fetchedAtMillis = currentTimeMillis())
     }
 
     override suspend fun fetchRainRadar(): RainRadarSnapshot? {
         val response: RainViewerMapsResponse = client.get("https://api.rainviewer.com/public/weather-maps.json").body()
-        return response.toRadarSnapshot(fetchedAtMillis = System.currentTimeMillis())
+        return response.toRadarSnapshot(fetchedAtMillis = currentTimeMillis())
     }
 
     override suspend fun fetchTileBytes(url: String): ByteArray? {
