@@ -1,11 +1,15 @@
 package com.wild0408.nanxinshiguang.core.ui.platform
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Dp
 import org.jetbrains.skia.Image
 
 actual fun decodeImageBitmap(bytes: ByteArray): ImageBitmap? {
@@ -23,5 +27,10 @@ actual fun rememberPlatformWindowMetrics(): PlatformWindowMetrics {
     return PlatformWindowMetrics(
         widthDp = (container.width / density).toInt(),
         heightDp = (container.height / density).toInt(),
+        isInMultiWindowMode = false,
     )
 }
+
+@Composable
+actual fun rememberPlatformTopSystemBarInset(): Dp =
+    WindowInsets.statusBars.asPaddingValues().calculateTopPadding()

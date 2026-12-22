@@ -65,6 +65,7 @@ class MyApplication : Application(), Configuration.Provider {
         super.onCreate()
         com.wild0408.nanxinshiguang.core.common.AppLogAndroidBridge.install()
         com.wild0408.nanxinshiguang.core.platform.AndroidDeviceProfileBridge.install()
+        com.wild0408.nanxinshiguang.core.ui.components.AndroidToastBridge.install(this)
         AppStrings.init(this)
         com.wild0408.nanxinshiguang.core.platform.oem.RomDetector.init(this)
         NotificationChannels.ensureAll(this)

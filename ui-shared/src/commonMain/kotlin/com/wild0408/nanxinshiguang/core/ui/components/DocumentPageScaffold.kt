@@ -24,7 +24,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -46,7 +45,9 @@ import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
-import com.wild0408.nanxinshiguang.R
+import com.wild0408.nanxinshiguang.uishared.resources.Res
+import com.wild0408.nanxinshiguang.uishared.resources.a11y_back
+import org.jetbrains.compose.resources.stringResource
 
 /**
  * 统一二级页脚手架（严格遵循《NexioUI 开发指南与踩坑规范》第四章）：
@@ -152,7 +153,7 @@ fun DocumentPageScaffold(
                                             onClick = onBack,
                                             backdrop = liquidGlassBackdrop,
                                             icon = NexioIcons.ChevronBackward,
-                                            contentDescription = stringResource(R.string.a11y_back),
+                                            contentDescription = stringResource(Res.string.a11y_back),
                                             performHapticFeedback = false,
                                             iconSize = 25.dp,
                                             iconOffset = DpOffset(x = (-2).dp, y = 0.dp),

@@ -608,9 +608,11 @@ class ArchitectureBoundaryTest {
             "import javax.",
             "import kotlin.jvm.",
             "import androidx.compose.material3.",
+            "import com.wild0408.nanxinshiguang.R",
+        )
+        val forbiddenExactImports = setOf(
             "import com.haooz.nexioui.switch.Switch",
             "import com.haooz.nexioui.switchpreference.SwitchPreference",
-            "import com.wild0408.nanxinshiguang.R",
         )
         val forbiddenPatterns = listOf(
             "LocalContext" to Regex("""\bLocalContext\b"""),
@@ -638,7 +640,7 @@ class ArchitectureBoundaryTest {
                 val trimmed = line.trim()
                 val lineNo = index + 1
                 if (
-                    forbiddenPrefixes.any { trimmed.startsWith(it) } &&
+                    (forbiddenPrefixes.any { trimmed.startsWith(it) } || trimmed in forbiddenExactImports) &&
                     trimmed != "import kotlin.jvm.JvmInline"
                 ) {
                     hits += "L$lineNo: $trimmed"

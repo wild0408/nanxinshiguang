@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.unit.Dp
 
 /**
  * 跨平台位图解码（替代 UI 层分散的 `android.graphics.BitmapFactory` + `asImageBitmap()`）。
@@ -58,6 +59,7 @@ val LocalPlatformUiHost = staticCompositionLocalOf<PlatformUiHost> { NoOpPlatfor
 data class PlatformWindowMetrics(
     val widthDp: Int,
     val heightDp: Int,
+    val isInMultiWindowMode: Boolean = false,
 ) {
     val isExpanded: Boolean get() = widthDp >= 840
     val isMedium: Boolean get() = widthDp in 600 until 840
@@ -66,3 +68,7 @@ data class PlatformWindowMetrics(
 
 @Composable
 expect fun rememberPlatformWindowMetrics(): PlatformWindowMetrics
+
+/** 统一的顶部系统栏避让高度（Android 取 statusBars ∪ captionBar，桌面/iOS 取 safeDrawing 或 0.dp）。 */
+@Composable
+expect fun rememberPlatformTopSystemBarInset(): Dp

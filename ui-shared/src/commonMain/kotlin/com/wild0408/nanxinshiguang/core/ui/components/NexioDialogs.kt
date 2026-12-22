@@ -13,7 +13,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.button.Button
@@ -21,7 +20,10 @@ import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
-import com.wild0408.nanxinshiguang.R
+import com.wild0408.nanxinshiguang.uishared.resources.Res
+import com.wild0408.nanxinshiguang.uishared.resources.action_cancel
+import com.wild0408.nanxinshiguang.uishared.resources.action_confirm
+import org.jetbrains.compose.resources.stringResource
 
 /**
  * 标准 NexioUI 填充文字按钮（包装官方 `com.haooz.nexioui.button.Button`）。
@@ -57,8 +59,8 @@ fun NexioConfirmDialog(
     show: Boolean,
     title: String,
     summary: String? = null,
-    confirmText: String = stringResource(R.string.action_confirm),
-    cancelText: String = stringResource(R.string.action_cancel),
+    confirmText: String = stringResource(Res.string.action_confirm),
+    cancelText: String = stringResource(Res.string.action_cancel),
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -99,8 +101,8 @@ fun NexioInputDialog(
     title: String,
     initialValue: String = "",
     label: String = "",
-    confirmText: String = stringResource(R.string.action_confirm),
-    cancelText: String = stringResource(R.string.action_cancel),
+    confirmText: String = stringResource(Res.string.action_confirm),
+    cancelText: String = stringResource(Res.string.action_cancel),
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {

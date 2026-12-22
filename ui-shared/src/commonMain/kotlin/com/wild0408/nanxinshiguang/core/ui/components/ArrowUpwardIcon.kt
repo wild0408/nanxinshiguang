@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
  * 这里按 24x24 视窗自绘描边箭头，线宽 2f 与官方图标一致；
  * 颜色用黑色占位，实际渲染由 `IconButton` 按主题 tint 覆盖。
  */
-internal val ArrowUpwardIcon: ImageVector by lazy {
+val ArrowUpwardIcon: ImageVector by lazy {
     ImageVector.Builder(
         name = "ArrowUpward",
         defaultWidth = 24.dp,
