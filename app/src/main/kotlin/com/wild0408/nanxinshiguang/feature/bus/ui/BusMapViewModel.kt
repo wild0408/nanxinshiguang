@@ -24,15 +24,6 @@ import java.util.concurrent.atomic.AtomicInteger
 /** 轮询间隔：车辆位置刷新频率与校园平台页面一致。 */
 private const val BUS_POLL_INTERVAL_MILLIS = 5_000L
 
-@Immutable
-data class BusMapUiState(
-    val snapshot: BusSnapshot? = null,
-    val loading: Boolean = true,
-    val error: String? = null,
-) {
-    val lastUpdatedMillis: Long? get() = snapshot?.fetchedAtMillis
-}
-
 @KoinViewModel
 class BusMapViewModel(
     private val repository: BusRepository,

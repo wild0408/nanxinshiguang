@@ -1,6 +1,7 @@
 package com.wild0408.nanxinshiguang.desktop
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,6 +20,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
@@ -29,22 +31,55 @@ import com.haooz.nexioui.material.NexioMaterialLevel
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.wild0408.nanxinshiguang.core.common.AppLog
+import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
 import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
 import com.wild0408.nanxinshiguang.core.ui.components.NexioConfirmDialog
-import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedControl
-import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedOption
 import com.wild0408.nanxinshiguang.core.ui.components.NexioSwitch
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
+import com.wild0408.nanxinshiguang.core.ui.platform.decodeImageBitmap
 import com.wild0408.nanxinshiguang.core.ui.theme.NanxinBaseTheme
+import com.wild0408.nanxinshiguang.feature.bus.data.createBusRepository
+import com.wild0408.nanxinshiguang.feature.bus.ui.BusMapContent
+import com.wild0408.nanxinshiguang.feature.bus.ui.BusMapUiState
+import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapClient
+import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapProjection
+import com.wild0408.nanxinshiguang.feature.campusmap.data.TileCoord
+import com.wild0408.nanxinshiguang.feature.classroom.data.CampusBuilding
+import com.wild0408.nanxinshiguang.feature.classroom.data.ClassroomOccupancy
+import com.wild0408.nanxinshiguang.feature.classroom.ui.FreeClassroomContent
+import com.wild0408.nanxinshiguang.feature.classroom.ui.FreeClassroomUiState
+import com.wild0408.nanxinshiguang.feature.electricity.data.ElectricityLocation
+import com.wild0408.nanxinshiguang.feature.electricity.ui.ElectricityCenterContent
+import com.wild0408.nanxinshiguang.feature.electricity.ui.ElectricityUiState
+import com.wild0408.nanxinshiguang.feature.exam.data.ExamRecord
+import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleSnapshot
+import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleState
+import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleStatus
+import com.wild0408.nanxinshiguang.feature.exam.ui.ExamScheduleContent
 import com.wild0408.nanxinshiguang.feature.express.data.ExpressSmsParser
+import com.wild0408.nanxinshiguang.feature.library.data.LibraryBookSummary
+import com.wild0408.nanxinshiguang.feature.library.ui.LibraryContent
+import com.wild0408.nanxinshiguang.feature.library.ui.LibraryUiState
 import com.wild0408.nanxinshiguang.feature.servicehub.data.CampusWeatherSnapshot
 import com.wild0408.nanxinshiguang.feature.servicehub.data.createCampusWeatherApi
 import com.wild0408.nanxinshiguang.uishared.resources.Res
 import com.wild0408.nanxinshiguang.uishared.resources.app_name
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
+import java.util.concurrent.ConcurrentHashMap
+
+private enum class DesktopRoute(val label: String) {
+    HOME("总览"),
+    BUS("校园公交(实时)"),
+    EXAM("考试安排"),
+    CLASSROOM("空教室"),
+    LIBRARY("图书馆"),
+    ELECTRICITY("寝室电费"),
+}
 
 fun main() = application {
     AppLog.install(debugEnabled = true) { level, tag, message, throwable ->
@@ -53,9 +88,7 @@ fun main() = application {
     }
 
     var toastBanner by remember { mutableStateOf<String?>(null) }
-    val desktopHost = remember {
-        DesktopPlatformUiHost(onToast = { toastBanner = it })
-    }
+    val desktopHost = remember { DesktopPlatformUiHost(onToast = { toastBanner = it }) }
     LaunchedEffect(desktopHost) {
         ToastManager.install { toastBanner = it }
     }
@@ -63,35 +96,47 @@ fun main() = application {
     Window(
         onCloseRequest = ::exitApplication,
         title = "南信拾光 · Compose Multiplatform 桌面验收台",
-        state = rememberWindowState(width = 430.dp, height = 840.dp),
+        state = rememberWindowState(width = 440.dp, height = 860.dp),
     ) {
         var darkTheme by remember { mutableStateOf(false) }
+        var route by remember { mutableStateOf(DesktopRoute.HOME) }
+
         CompositionLocalProvider(LocalPlatformUiHost provides desktopHost) {
             NanxinBaseTheme(
                 darkTheme = darkTheme,
                 materialLevel = NexioMaterialLevel.Soft,
             ) {
-                DesktopPreviewContent(
-                    darkTheme = darkTheme,
-                    onToggleDark = { darkTheme = it },
-                    toastBanner = toastBanner,
-                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    when (route) {
+                        DesktopRoute.HOME -> DesktopHomeHub(
+                            darkTheme = darkTheme,
+                            onToggleDark = { darkTheme = it },
+                            toastBanner = toastBanner,
+                            onNavigate = { route = it },
+                        )
+                        DesktopRoute.BUS -> DesktopLiveBusMap(onBack = { route = DesktopRoute.HOME })
+                        DesktopRoute.EXAM -> DesktopExamDemo(onBack = { route = DesktopRoute.HOME })
+                        DesktopRoute.CLASSROOM -> DesktopClassroomDemo(onBack = { route = DesktopRoute.HOME })
+                        DesktopRoute.LIBRARY -> DesktopLibraryDemo(onBack = { route = DesktopRoute.HOME })
+                        DesktopRoute.ELECTRICITY -> DesktopElectricityDemo(onBack = { route = DesktopRoute.HOME })
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun DesktopPreviewContent(
+private fun DesktopHomeHub(
     darkTheme: Boolean,
     onToggleDark: (Boolean) -> Unit,
     toastBanner: String?,
+    onNavigate: (DesktopRoute) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val weatherApi = remember { createCampusWeatherApi() }
     var weather by remember { mutableStateOf<CampusWeatherSnapshot?>(null) }
     var weatherStatus by remember { mutableStateOf("点击拉取南信大实时天气（:shared Ktor CIO）") }
-    var selectedTab by remember { mutableIntStateOf(0) }
     var showConfirm by remember { mutableStateOf(false) }
 
     val sampleParcel = remember {
@@ -102,7 +147,7 @@ private fun DesktopPreviewContent(
 
     DocumentPageScaffold(
         title = stringResource(Res.string.app_name),
-        onBack = { ToastManager.show("桌面预览宿主已就绪") },
+        onBack = { ToastManager.show("当前已在桌面验收首页") },
     ) { paddingValues, scrollBehavior, _ ->
         LazyColumn(
             modifier = Modifier
@@ -120,34 +165,40 @@ private fun DesktopPreviewContent(
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         NexioText(
-                            text = ":ui-shared + :shared 跨平台验收",
-                            style = NexioTheme.textStyles.title3,
+                            text = "Phase 3A 跨平台页面直达（:ui-shared）",
+                            style = NexioTheme.textStyles.headline1,
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            NexioText(text = "深色模式（NexioTheme）")
-                            NexioSwitch(checked = darkTheme, onCheckedChange = onToggleDark)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            NexioTextButton(
+                                text = "实时公交 2.5D",
+                                primary = true,
+                                onClick = { onNavigate(DesktopRoute.BUS) },
+                                modifier = Modifier.weight(1f),
+                            )
+                            NexioTextButton(
+                                text = "寝室电费",
+                                onClick = { onNavigate(DesktopRoute.ELECTRICITY) },
+                                modifier = Modifier.weight(1f),
+                            )
                         }
-                        NexioSegmentedControl(
-                            options = listOf(
-                                NexioSegmentedOption("总览"),
-                                NexioSegmentedOption("快递解析"),
-                                NexioSegmentedOption("实时天气"),
-                            ),
-                            selectedIndex = selectedTab,
-                            onSelect = { selectedTab = it },
-                        )
-                        toastBanner?.let { msg ->
-                            NexioText(
-                                text = "Toast：$msg",
-                                style = NexioTheme.textStyles.footnote1,
-                                color = NexioTheme.colorScheme.primary,
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            NexioTextButton(
+                                text = "考试安排",
+                                onClick = { onNavigate(DesktopRoute.EXAM) },
+                                modifier = Modifier.weight(1f),
+                            )
+                            NexioTextButton(
+                                text = "空教室",
+                                onClick = { onNavigate(DesktopRoute.CLASSROOM) },
+                                modifier = Modifier.weight(1f),
+                            )
+                            NexioTextButton(
+                                text = "图书馆",
+                                onClick = { onNavigate(DesktopRoute.LIBRARY) },
+                                modifier = Modifier.weight(1f),
                             )
                         }
                     }
@@ -158,19 +209,28 @@ private fun DesktopPreviewContent(
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            NexioText(text = "深色模式（NexioTheme）")
+                            NexioSwitch(checked = darkTheme, onCheckedChange = onToggleDark)
+                        }
+                        toastBanner?.let { msg ->
+                            NexioText(
+                                text = "Toast：$msg",
+                                style = NexioTheme.textStyles.footnote1,
+                                color = NexioTheme.colorScheme.primary,
+                            )
+                        }
                         NexioText(
-                            text = "共享快递解析（:shared ExpressSmsParser）",
-                            style = NexioTheme.textStyles.headline1,
-                        )
-                        NexioText(
-                            text = if (sampleParcel != null) {
-                                "${sampleParcel.carrier} · ${sampleParcel.station} · 取件码 ${sampleParcel.pickupCode}"
-                            } else {
-                                "未匹配"
-                            },
-                            style = NexioTheme.textStyles.body2,
+                            text = sampleParcel?.let {
+                                "快递解析：${it.carrier} · ${it.station} · ${it.pickupCode}"
+                            } ?: "未匹配",
+                            style = NexioTheme.textStyles.footnote1,
                         )
                     }
                 }
@@ -221,5 +281,209 @@ private fun DesktopPreviewContent(
         summary = "该弹窗、按钮与三语文案均来自 :ui-shared，可在 Android / 桌面 / iOS / 鸿蒙共用。",
         onConfirm = { ToastManager.show("确认成功") },
         onDismiss = { showConfirm = false },
+    )
+}
+
+@Composable
+private fun DesktopLiveBusMap(onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val busRepo = remember { createBusRepository() }
+    val mapClient = remember { CampusMapClient() }
+    val tileCache = remember { ConcurrentHashMap<String, ImageBitmap>() }
+    val missingTiles = remember { ConcurrentHashMap.newKeySet<String>() }
+    var tileRevision by remember { mutableIntStateOf(0) }
+    var mapState by remember { mutableStateOf(BusMapUiState(loading = true)) }
+
+    fun requestTiles(coords: List<TileCoord>) {
+        coords.forEach { coord ->
+            val key = coord.cacheKey
+            if (tileCache.containsKey(key) || key in missingTiles) return@forEach
+            scope.launch {
+                val bytes = runCatching { mapClient.fetchTileBytes(coord) }.getOrNull()
+                if (bytes == null) {
+                    missingTiles.add(key)
+                } else {
+                    decodeImageBitmap(bytes)?.let { img ->
+                        tileCache[key] = img
+                        tileRevision++
+                    }
+                }
+            }
+        }
+    }
+
+    suspend fun refreshBus() {
+        mapState = mapState.copy(loading = true)
+        runCatching { busRepo.fetchSnapshot() }
+            .onSuccess { snap -> mapState = BusMapUiState(snapshot = snap, loading = false) }
+            .onFailure { err -> mapState = mapState.copy(loading = false, error = err.message ?: "刷新失败") }
+    }
+
+    LaunchedEffect(Unit) {
+        val overview = buildList {
+            for (tx in 2..9) for (ty in 7..11) add(TileCoord(CampusMapProjection.MIN_ZOOM, tx, ty))
+        }
+        requestTiles(overview)
+        while (isActive) {
+            refreshBus()
+            delay(5_000L)
+        }
+    }
+
+    BusMapContent(
+        mapState = mapState,
+        tileRevision = tileRevision,
+        peekTileImage = { coord -> tileCache[coord.cacheKey] },
+        onRequestTiles = ::requestTiles,
+        onRefresh = { scope.launch { refreshBus() } },
+        onBack = onBack,
+    )
+}
+
+@Composable
+private fun DesktopExamDemo(onBack: () -> Unit) {
+    val state = remember {
+        ExamScheduleState(
+            snapshot = ExamScheduleSnapshot(
+                semesterName = "2026-2027 第一学期",
+                exams = listOf(
+                    ExamRecord("1", "MATH101", "高等数学（上）", "2027-01-08", "09:00", "11:00", "明德楼 N201", "座位号 18"),
+                    ExamRecord("2", "CS204", "数据结构与算法", "2027-01-11", "14:00", "16:00", "学科1号楼 S305", "闭卷"),
+                ),
+            ),
+            status = ExamScheduleStatus.Success,
+        )
+    }
+    ExamScheduleContent(
+        state = state,
+        onRefresh = { ToastManager.show("桌面演示数据已刷新") },
+        onOpenPortalAccount = { ToastManager.show("需在移动端或完成统一认证后同步") },
+        onBack = onBack,
+    )
+}
+
+@Composable
+private fun DesktopClassroomDemo(onBack: () -> Unit) {
+    val buildings = remember {
+        listOf(CampusBuilding("MD", "明德楼"), CampusBuilding("WD", "文德楼"), CampusBuilding("SX", "尚贤楼"))
+    }
+    var uiState by remember {
+        mutableStateOf(
+            FreeClassroomUiState(
+                buildings = buildings,
+                selectedBuilding = buildings.first(),
+                classrooms = listOf(
+                    ClassroomOccupancy(name = "明德N101", floor = 1, seats = 120, roomType = "多媒体", occupiedPeriods = setOf(3, 4, 7, 8)),
+                    ClassroomOccupancy(name = "明德N204", floor = 2, seats = 80, roomType = "普通教室", occupiedPeriods = setOf(1, 2, 5, 6)),
+                    ClassroomOccupancy(name = "明德S302", floor = 3, seats = 60, roomType = "智慧教室", occupiedPeriods = emptySet()),
+                ),
+                week = 16,
+            ),
+        )
+    }
+    FreeClassroomContent(
+        state = uiState,
+        onSelectDate = { uiState = uiState.copy(date = it) },
+        onSelectBuilding = { uiState = uiState.copy(selectedBuilding = it) },
+        onTogglePeriodGroup = { idx ->
+            val next = if (idx in uiState.selectedPeriodGroupIndices) {
+                uiState.selectedPeriodGroupIndices - idx
+            } else {
+                uiState.selectedPeriodGroupIndices + idx
+            }
+            uiState = uiState.copy(selectedPeriodGroupIndices = next)
+        },
+        onSelectFloor = { uiState = uiState.copy(selectedFloor = it) },
+        onRefresh = { ToastManager.show("空教室预览已刷新") },
+        onOpenPortalAccount = {},
+        onBack = onBack,
+    )
+}
+
+@Composable
+private fun DesktopLibraryDemo(onBack: () -> Unit) {
+    var uiState by remember {
+        mutableStateOf(
+            LibraryUiState(
+                query = "Kotlin",
+                hasSearched = true,
+                searchTotal = 2,
+                searchResults = listOf(
+                    LibraryBookSummary(
+                        bibId = "b1",
+                        title = "Kotlin 实战（第 2 版）",
+                        author = "Dmitry Jemerov",
+                        publisher = "人民邮电出版社",
+                        pubYear = "2024",
+                        callNumber = "TP312.8/K87",
+                        totalCopies = 4,
+                        availableCopies = 2,
+                    ),
+                    LibraryBookSummary(
+                        bibId = "b2",
+                        title = "现代操作系统",
+                        author = "Andrew S. Tanenbaum",
+                        publisher = "机械工业出版社",
+                        pubYear = "2023",
+                        callNumber = "TP316/T16",
+                        totalCopies = 6,
+                        availableCopies = 3,
+                    ),
+                ),
+            ),
+        )
+    }
+    LibraryContent(
+        uiState = uiState,
+        isTunnelConnecting = false,
+        onSelectTab = { uiState = uiState.copy(activeTab = it) },
+        onUpdateQuery = { uiState = uiState.copy(query = it) },
+        onSelectField = { uiState = uiState.copy(field = it) },
+        onSubmitSearch = { ToastManager.show("搜索：${uiState.query}") },
+        onLoadMoreSearch = {},
+        onRefreshLoans = {},
+        onLoadMoreLoans = {},
+        onOpenBookDetail = { _, title -> ToastManager.show("预览详情：$title") },
+        onDismissBookDetail = { uiState = uiState.copy(detailSheet = null) },
+        onOpenPortalBind = {},
+        onBack = onBack,
+    )
+}
+
+@Composable
+private fun DesktopElectricityDemo(onBack: () -> Unit) {
+    val now = remember { currentTimeMillis() }
+    val dayMs = 24L * 3600_000L
+    val state = remember {
+        ElectricityUiState(
+            isInitializing = false,
+            isConfigured = true,
+            isLoggedIn = true,
+            selectedCampus = ElectricityLocation("校本部", "1"),
+            selectedBuilding = ElectricityLocation("沁园 12 栋", "12"),
+            selectedRoom = ElectricityLocation("408 室", "408"),
+            balance = 42.65,
+            lastUpdated = now,
+            history = listOf(
+                now - 6 * dayMs to 68.4,
+                now - 5 * dayMs to 63.1,
+                now - 4 * dayMs to 58.6,
+                now - 3 * dayMs to 54.0,
+                now - 2 * dayMs to 49.8,
+                now - 1 * dayMs to 45.9,
+                now to 42.65,
+            ),
+        )
+    }
+    ElectricityCenterContent(
+        state = state,
+        onBack = onBack,
+        onEditConfiguration = { ToastManager.show("编辑宿舍配置") },
+        onRefresh = { ToastManager.show("电费预览已刷新") },
+        onLoginAndLoadCampuses = {},
+        onSelectCampus = {},
+        onSelectBuilding = {},
+        onSelectRoom = {},
+        onSaveAndQuery = {},
     )
 }

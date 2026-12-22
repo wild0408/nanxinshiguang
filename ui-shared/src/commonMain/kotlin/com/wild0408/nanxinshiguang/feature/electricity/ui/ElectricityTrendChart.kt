@@ -1,5 +1,8 @@
 package com.wild0408.nanxinshiguang.feature.electricity.ui
 
+import com.wild0408.nanxinshiguang.core.ui.utils.formatDecimal
+import com.wild0408.nanxinshiguang.core.ui.utils.formatMonthDay
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -35,7 +38,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -49,9 +52,6 @@ import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedControl
 import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedOption
 import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedStyle
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
@@ -67,7 +67,6 @@ internal fun ElectricityTrendChartCard(
     val gridColor = NexioTheme.colorScheme.outline.copy(alpha = 0.22f)
     val surfaceColor = NexioTheme.colorScheme.surfaceContainer
     val haptic = LocalHapticFeedback.current
-    val dateFmt = remember { SimpleDateFormat("MM-dd", Locale.getDefault()) }
 
     // 拖动/点按查值索引（null = 未选中，展示区间汇总）
     var scrubbedIndex by remember(selectedMode, selectedRange, balancePoints.size) {
@@ -129,7 +128,7 @@ internal fun ElectricityTrendChartCard(
                     if (isUsageMode) {
                         val pt = dailyUsagePoints[activeIdx]
                         NexioText(
-                            text = "${dateFmt.format(Date(pt.time))}  日耗电",
+                            text = "${formatMonthDay(pt.time)}  日耗电",
                             style = TextStyle(
                                 fontSize = 13.sp,
                                 fontFeatureSettings = TabularNumberFontFeature,
@@ -137,7 +136,7 @@ internal fun ElectricityTrendChartCard(
                             color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                         )
                         NexioText(
-                            text = String.format("%.2f 度（余 %.1f）", pt.usedKwh, pt.endBalance),
+                            text = "${formatDecimal(pt.usedKwh, 2)} 度（余 ${formatDecimal(pt.endBalance, 1)}）",
                             style = TextStyle(
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -148,7 +147,7 @@ internal fun ElectricityTrendChartCard(
                     } else {
                         val pt = balancePoints[activeIdx]
                         NexioText(
-                            text = dateFmt.format(Date(pt.time)) + if (pt.isRecharge) " · 含充值" else " · 剩余电量",
+                            text = formatMonthDay(pt.time) + if (pt.isRecharge) " · 含充值" else " · 剩余电量",
                             style = TextStyle(
                                 fontSize = 13.sp,
                                 fontFeatureSettings = TabularNumberFontFeature,
@@ -156,7 +155,7 @@ internal fun ElectricityTrendChartCard(
                             color = if (pt.isRecharge) StatusGreen else NexioTheme.colorScheme.onSurfaceVariantSummary,
                         )
                         NexioText(
-                            text = String.format("%.2f 度", pt.balance),
+                            text = "${formatDecimal(pt.balance, 2)} 度",
                             style = TextStyle(
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -174,9 +173,9 @@ internal fun ElectricityTrendChartCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    TrendStatTile("区间总耗", String.format("%.1f 度", totalUsed), Modifier.weight(1f))
-                    TrendStatTile("单日峰值", String.format("%.1f 度", peakUsed), Modifier.weight(1f))
-                    TrendStatTile("日均耗电", String.format("%.1f 度", avgUsed), Modifier.weight(1f))
+                    TrendStatTile("区间总耗", "${formatDecimal(totalUsed, 1)} 度", Modifier.weight(1f))
+                    TrendStatTile("单日峰值", "${formatDecimal(peakUsed, 1)} 度", Modifier.weight(1f))
+                    TrendStatTile("日均耗电", "${formatDecimal(avgUsed, 1)} 度", Modifier.weight(1f))
                 }
             } else {
                 val minVal = balancePoints.minOf { it.balance }
@@ -186,11 +185,11 @@ internal fun ElectricityTrendChartCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    TrendStatTile("区间最高", String.format("%.1f 度", maxVal), Modifier.weight(1f))
-                    TrendStatTile("区间最低", String.format("%.1f 度", minVal), Modifier.weight(1f))
+                    TrendStatTile("区间最高", "${formatDecimal(maxVal, 1)} 度", Modifier.weight(1f))
+                    TrendStatTile("区间最低", "${formatDecimal(minVal, 1)} 度", Modifier.weight(1f))
                     TrendStatTile(
                         label = "区间净变化",
-                        value = String.format("%+.1f 度", delta),
+                        value = "${formatDecimal(delta, 1, signed = true)} 度",
                         modifier = Modifier.weight(1f),
                         valueColor = if (delta > 0.05) StatusGreen else NexioTheme.colorScheme.onSurface,
                     )
@@ -219,7 +218,7 @@ internal fun ElectricityTrendChartCard(
                     horizontalAlignment = Alignment.End,
                 ) {
                     NexioText(
-                        text = String.format("%.0f", yMax),
+                        text = formatDecimal(yMax, 0),
                         style = TextStyle(
                             fontSize = 10.sp,
                             fontFeatureSettings = TabularNumberFontFeature,
@@ -227,7 +226,7 @@ internal fun ElectricityTrendChartCard(
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.75f),
                     )
                     NexioText(
-                        text = String.format("%.0f", (yMax + yMin) / 2.0),
+                        text = formatDecimal((yMax + yMin) / 2.0, 0),
                         style = TextStyle(
                             fontSize = 10.sp,
                             fontFeatureSettings = TabularNumberFontFeature,
@@ -235,7 +234,7 @@ internal fun ElectricityTrendChartCard(
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.75f),
                     )
                     NexioText(
-                        text = String.format("%.0f", yMin),
+                        text = formatDecimal(yMin, 0),
                         style = TextStyle(
                             fontSize = 10.sp,
                             fontFeatureSettings = TabularNumberFontFeature,
@@ -410,7 +409,7 @@ internal fun ElectricityTrendChartCard(
             ) {
                 if (xTimes.isNotEmpty()) {
                     NexioText(
-                        text = dateFmt.format(Date(xTimes.first())),
+                        text = formatMonthDay(xTimes.first()),
                         style = NexioTheme.textStyles.footnote1.copy(
                             fontFeatureSettings = TabularNumberFontFeature,
                         ),
@@ -418,7 +417,7 @@ internal fun ElectricityTrendChartCard(
                     )
                     if (xTimes.size >= 3) {
                         NexioText(
-                            text = dateFmt.format(Date(xTimes[xTimes.size / 2])),
+                            text = formatMonthDay(xTimes[xTimes.size / 2]),
                             style = NexioTheme.textStyles.footnote1.copy(
                                 fontFeatureSettings = TabularNumberFontFeature,
                             ),
@@ -427,7 +426,7 @@ internal fun ElectricityTrendChartCard(
                     }
                     if (xTimes.size > 1) {
                         NexioText(
-                            text = dateFmt.format(Date(xTimes.last())),
+                            text = formatMonthDay(xTimes.last()),
                             style = NexioTheme.textStyles.footnote1.copy(
                                 fontFeatureSettings = TabularNumberFontFeature,
                             ),

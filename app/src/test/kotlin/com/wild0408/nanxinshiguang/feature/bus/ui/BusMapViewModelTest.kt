@@ -113,13 +113,13 @@ class BusMapViewModelTest {
             val afterSuccess = viewModel.uiState.value
             assertFalse(afterSuccess.loading)
             assertNull(afterSuccess.error)
-            assertNotNull(afterSuccess.snapshot)
+            val successSnapshot = assertNotNull(afterSuccess.snapshot)
             assertNotNull(afterSuccess.lastUpdatedMillis)
-            assertEquals(2, afterSuccess.snapshot.vehicles.size)
-            assertEquals("NXD5", afterSuccess.snapshot.vehicles[0].id)
-            assertTrue(afterSuccess.snapshot.vehicles[0].online)
-            assertEquals("NXD6", afterSuccess.snapshot.vehicles[1].id)
-            assertFalse(afterSuccess.snapshot.vehicles[1].online)
+            assertEquals(2, successSnapshot.vehicles.size)
+            assertEquals("NXD5", successSnapshot.vehicles[0].id)
+            assertTrue(successSnapshot.vehicles[0].online)
+            assertEquals("NXD6", successSnapshot.vehicles[1].id)
+            assertFalse(successSnapshot.vehicles[1].online)
 
             // 2. 接口返回错误时保留上一次快照并记录错误信息
             shouldFailStatus = true
@@ -135,8 +135,8 @@ class BusMapViewModelTest {
             val afterRecovery = viewModel.uiState.value
             assertFalse(afterRecovery.loading)
             assertNull(afterRecovery.error)
-            assertNotNull(afterRecovery.snapshot)
-            assertEquals(2, afterRecovery.snapshot.vehicles.size)
+            val recoverySnapshot = assertNotNull(afterRecovery.snapshot)
+            assertEquals(2, recoverySnapshot.vehicles.size)
         } finally {
             client.close()
         }

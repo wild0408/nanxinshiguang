@@ -1,16 +1,18 @@
 package com.wild0408.nanxinshiguang.feature.electricity.ui
 
-import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
-import com.wild0408.nanxinshiguang.R
+import com.wild0408.nanxinshiguang.uishared.resources.Res
+import com.wild0408.nanxinshiguang.uishared.resources.electricity_trend_range_days30
+import com.wild0408.nanxinshiguang.uishared.resources.electricity_trend_range_days7
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
+import org.jetbrains.compose.resources.StringResource
 import kotlin.time.Instant
 
-enum class ElectricityTrendRange(@StringRes val labelRes: Int) {
-    DAYS_7(R.string.electricity_trend_range_days7),
-    DAYS_30(R.string.electricity_trend_range_days30),
+enum class ElectricityTrendRange(val labelRes: StringResource) {
+    DAYS_7(Res.string.electricity_trend_range_days7),
+    DAYS_30(Res.string.electricity_trend_range_days30),
 }
 
 enum class ElectricityChartMode(val label: String) {

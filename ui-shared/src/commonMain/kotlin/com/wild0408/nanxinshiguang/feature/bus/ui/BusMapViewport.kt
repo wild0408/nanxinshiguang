@@ -1,7 +1,12 @@
 package com.wild0408.nanxinshiguang.feature.bus.ui
 
-import android.graphics.Bitmap
-import android.util.LruCache
+import com.wild0408.nanxinshiguang.uishared.resources.Res
+import org.jetbrains.compose.resources.stringResource
+import com.wild0408.nanxinshiguang.uishared.resources.bus_map_title
+import org.jetbrains.compose.resources.painterResource
+import com.wild0408.nanxinshiguang.uishared.resources.bus_station
+import com.wild0408.nanxinshiguang.uishared.resources.bus_vehicle
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -37,15 +42,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -54,14 +56,12 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.theme.NexioTheme
-import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.feature.bus.data.BusVehicle
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapPoint
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapProjection
 import com.wild0408.nanxinshiguang.feature.campusmap.data.TileCoord
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
-import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -238,35 +238,38 @@ fun BusMapViewport(
     palette: BusMapPalette,
     labelTextStyle: TextStyle,
     tileRevision: Int,
-    peekTileBitmap: (TileCoord) -> Bitmap?,
+    peekTileImage: (TileCoord) -> ImageBitmap?,
     onRequestTiles: (List<TileCoord>) -> Unit,
     onVehicleClick: (BusVehicle) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val isDark = NexioTheme.isDark
-    val stationPainter = painterResource(R.drawable.bus_station)
-    val vehiclePainter = painterResource(R.drawable.bus_vehicle)
-    val mapDescription = stringResource(R.string.bus_map_title)
+    val stationPainter = painterResource(Res.drawable.bus_station)
+    val vehiclePainter = painterResource(Res.drawable.bus_vehicle)
+    val mapDescription = stringResource(Res.string.bus_map_title)
 
-    val overviewImageCache = remember { ConcurrentHashMap<String, ImageBitmap>() }
-    val detailImageCache = remember { object : LruCache<String, ImageBitmap>(180) {} }
+    val overviewImageCache = remember { mutableMapOf<String, ImageBitmap>() }
+    val detailImageCache = remember { LinkedHashMap<String, ImageBitmap>(180) }
     val latestOnRequestTiles by rememberUpdatedState(onRequestTiles)
 
     fun peekImage(coord: TileCoord): ImageBitmap? {
         val key = coord.cacheKey
-        val cached = if (coord.z == CampusMapProjection.MIN_ZOOM) {
-            overviewImageCache[key]
-        } else {
-            detailImageCache.get(key)
-        }
-        if (cached != null) return cached
-        val bmp = peekTileBitmap(coord) ?: return null
-        val image = bmp.asImageBitmap()
         if (coord.z == CampusMapProjection.MIN_ZOOM) {
+            overviewImageCache[key]?.let { return it }
+            val image = peekTileImage(coord) ?: return null
             overviewImageCache[key] = image
-        } else {
-            detailImageCache.put(key, image)
+            return image
         }
+        detailImageCache.remove(key)?.let { existing ->
+            detailImageCache[key] = existing
+            return existing
+        }
+        val image = peekTileImage(coord) ?: return null
+        if (detailImageCache.size >= 180) {
+            val eldest = detailImageCache.keys.firstOrNull()
+            if (eldest != null) detailImageCache.remove(eldest)
+        }
+        detailImageCache[key] = image
         return image
     }
 
@@ -522,5 +525,5 @@ fun formatBusNumber(value: Double): String =
 /** 车辆数据时间格式化为 HH:mm:ss。 */
 fun formatBusTime(millis: Long): String {
     val time = Instant.fromEpochMilliseconds(millis).toLocalDateTime(TimeZone.currentSystemDefault())
-    return "%02d:%02d:%02d".format(time.hour, time.minute, time.second)
+    return "${time.hour.toString().padStart(2, '0')}:${time.minute.toString().padStart(2, '0')}:${time.second.toString().padStart(2, '0')}"
 }
