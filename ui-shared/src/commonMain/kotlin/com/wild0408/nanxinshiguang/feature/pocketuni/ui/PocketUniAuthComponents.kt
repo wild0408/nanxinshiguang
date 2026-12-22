@@ -1,6 +1,5 @@
 package com.wild0408.nanxinshiguang.feature.pocketuni.ui
 
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -29,7 +28,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -44,16 +42,17 @@ import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overscroll.overScrollVertical
-import com.wild0408.nanxinshiguang.core.ui.components.NexioSwitch
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
+import com.wild0408.nanxinshiguang.core.ui.components.NexioPasswordTextField
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSwitch
+import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
+import com.wild0408.nanxinshiguang.core.ui.platform.decodeImageBitmap
 import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniAuthState
 import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniConstants
 import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniUserProfile
-import com.wild0408.nanxinshiguang.core.ui.components.NexioPasswordTextField
-import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 
 @Composable
 internal fun PocketUniLoginContent(
@@ -61,7 +60,7 @@ internal fun PocketUniLoginContent(
     invalidHint: String?,
     paddingValues: PaddingValues,
     scrollBehavior: SharedScrollBehavior,
-    viewModel: PocketUniViewModel,
+    actions: PocketUniActions,
 ) {
     val primary = NexioTheme.colorScheme.primary
     Column(
@@ -79,7 +78,6 @@ internal fun PocketUniLoginContent(
             ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // 顶部说明卡片
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier
@@ -126,13 +124,12 @@ internal fun PocketUniLoginContent(
             }
         }
 
-        // 登录方式切换（账号密码 / PU App 扫码）
         if (uiState.smsChallenge == null) {
             PocketUniSegmentedCardSwitcher(
                 items = PocketUniLoginMode.entries,
                 selected = uiState.loginMode,
                 labelOf = { it.label },
-                onSelect = viewModel::selectLoginMode,
+                onSelect = actions.onSelectLoginMode,
             )
         }
 
@@ -164,7 +161,7 @@ internal fun PocketUniLoginContent(
                         ) {
                             TextField(
                                 value = uiState.smsCodeInput,
-                                onValueChange = viewModel::updateSmsCode,
+                                onValueChange = actions.onUpdateSmsCode,
                                 label = "短信验证码",
                                 useLabelAsPlaceholder = true,
                                 singleLine = true,
@@ -177,7 +174,7 @@ internal fun PocketUniLoginContent(
                                     uiState.smsCooldownSec > 0 -> "${uiState.smsCooldownSec}s"
                                     else -> "重新发送"
                                 },
-                                onClick = viewModel::sendSmsVerificationCode,
+                                onClick = actions.onSendSmsCode,
                                 enabled = !uiState.smsSending && uiState.smsCooldownSec == 0,
                                 primary = false,
                             )
@@ -191,14 +188,14 @@ internal fun PocketUniLoginContent(
                         }
                         NexioTextButton(
                             text = if (uiState.loginLoading) "验证中…" else "验证并登录",
-                            onClick = viewModel::submitSmsVerification,
+                            onClick = actions.onSubmitSmsVerification,
                             enabled = !uiState.loginLoading && uiState.smsCodeInput.isNotBlank(),
                             primary = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         NexioTextButton(
                             text = "返回账号密码登录",
-                            onClick = viewModel::cancelSmsChallenge,
+                            onClick = actions.onCancelSmsChallenge,
                             enabled = !uiState.loginLoading,
                             primary = false,
                             modifier = Modifier.fillMaxWidth(),
@@ -217,7 +214,7 @@ internal fun PocketUniLoginContent(
                     ) {
                         TextField(
                             value = uiState.usernameInput,
-                            onValueChange = viewModel::updateUsername,
+                            onValueChange = actions.onUpdateUsername,
                             label = "PU 账号（学号）",
                             useLabelAsPlaceholder = true,
                             singleLine = true,
@@ -226,7 +223,7 @@ internal fun PocketUniLoginContent(
                         )
                         NexioPasswordTextField(
                             value = uiState.passwordInput,
-                            onValueChange = viewModel::updatePassword,
+                            onValueChange = actions.onUpdatePassword,
                             label = "PU 密码",
                             enabled = !uiState.loginLoading,
                             modifier = Modifier.fillMaxWidth(),
@@ -250,7 +247,7 @@ internal fun PocketUniLoginContent(
                             }
                             NexioSwitch(
                                 checked = uiState.rememberPassword,
-                                onCheckedChange = viewModel::updateRememberPassword,
+                                onCheckedChange = actions.onUpdateRememberPassword,
                                 enabled = !uiState.loginLoading,
                             )
                         }
@@ -263,7 +260,7 @@ internal fun PocketUniLoginContent(
                         }
                         NexioTextButton(
                             text = if (uiState.loginLoading) "登录中…" else "登录 PU 第二课堂",
-                            onClick = viewModel::submitPasswordLogin,
+                            onClick = actions.onSubmitPasswordLogin,
                             enabled = !uiState.loginLoading &&
                                 uiState.usernameInput.isNotBlank() &&
                                 uiState.passwordInput.isNotBlank(),
@@ -276,9 +273,7 @@ internal fun PocketUniLoginContent(
 
             else -> {
                 val qrBitmap = remember(uiState.qrImageBytes) {
-                    uiState.qrImageBytes?.let { bytes ->
-                        runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull()
-                    }
+                    uiState.qrImageBytes?.let(::decodeImageBitmap)
                 }
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(
@@ -293,7 +288,7 @@ internal fun PocketUniLoginContent(
                                 .size(204.dp)
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(Color.White)
-                                .clickable { viewModel.startQrLogin() }
+                                .clickable { actions.onStartQrLogin() }
                                 .padding(10.dp),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -337,7 +332,7 @@ internal fun PocketUniLoginContent(
                         )
                         NexioTextButton(
                             text = "刷新二维码",
-                            onClick = viewModel::startQrLogin,
+                            onClick = actions.onStartQrLogin,
                             enabled = !uiState.qrLoading,
                             primary = false,
                         )

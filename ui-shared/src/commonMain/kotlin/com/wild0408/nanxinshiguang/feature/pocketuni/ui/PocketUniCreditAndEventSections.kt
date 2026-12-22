@@ -27,14 +27,14 @@ import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
+import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniActivityItem
 import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniCreditActivityRecord
 import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniCreditApplyRecord
 import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniCreditCategory
 import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniCreditSummary
 import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniUserProfile
-import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
-import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 
 @Composable
 internal fun PocketUniCreditHeroCard(
@@ -113,7 +113,6 @@ internal fun PocketUniCreditHeroCard(
                 )
             }
 
-            // 三项核心学分指标
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),

@@ -40,7 +40,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haooz.nexioui.blurbottomsheet.BlurBottomSheet
 import com.haooz.nexioui.blurbottomsheet.LocalBlurBottomSheetContentExpanded
 import com.haooz.nexioui.blurbottomsheet.LocalSheetContentBackdrop
@@ -53,22 +52,21 @@ import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
+import com.wild0408.nanxinshiguang.core.ui.components.AnimatedCheckmarkBadge
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
-import com.wild0408.nanxinshiguang.feature.portal.ui.AnimatedCheckmarkBadge
 import kotlinx.coroutines.delay
 
 @Composable
 internal fun PocketUniActivityDetailSheet(
-    viewModel: PocketUniViewModel,
+    sheetState: PocketUniDetailSheetState?,
+    actions: PocketUniActions,
     onDismiss: () -> Unit,
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val outerSheet = uiState.detailSheet
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     BlurBottomSheet(
-        show = outerSheet != null,
+        show = sheetState != null,
         title = "活动详情",
         dimBackground = true,
         onDismissRequest = onDismiss,
@@ -88,8 +86,7 @@ internal fun PocketUniActivityDetailSheet(
             }
         },
     ) {
-        val innerUiState by viewModel.uiState.collectAsStateWithLifecycle()
-        val sheet = innerUiState.detailSheet ?: return@BlurBottomSheet
+        val sheet = sheetState ?: return@BlurBottomSheet
         var confirmDirectCancel by remember(sheet.activityId) { mutableStateOf(false) }
         var showCancelReasonInput by remember(sheet.activityId) { mutableStateOf(false) }
         var cancelReason by remember(sheet.activityId) { mutableStateOf("") }
@@ -148,7 +145,7 @@ internal fun PocketUniActivityDetailSheet(
                                     )
                                     NexioTextButton(
                                         text = "重新加载",
-                                        onClick = { viewModel.openActivityDetail(sheet.activityId, sheet.fallbackTitle) },
+                                        onClick = { actions.onOpenActivityDetail(sheet.activityId, sheet.fallbackTitle) },
                                         primary = false,
                                     )
                                 }
@@ -206,7 +203,6 @@ internal fun PocketUniActivityDetailSheet(
                                         }
                                     }
 
-                                    // 报名与签到计数
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -283,12 +279,11 @@ internal fun PocketUniActivityDetailSheet(
                                 )
                             }
 
-                            // 报名 / 取消报名操作区
                             when {
                                 detail.canJoin -> {
                                     NexioTextButton(
                                         text = if (sheet.actionLoading) "正在报名…" else detail.buttonName.ifBlank { "立即报名" },
-                                        onClick = viewModel::joinCurrentActivity,
+                                        onClick = actions.onJoinCurrentActivity,
                                         enabled = !sheet.actionLoading,
                                         primary = true,
                                         modifier = Modifier.fillMaxWidth(),
@@ -330,7 +325,7 @@ internal fun PocketUniActivityDetailSheet(
                                                         text = if (sheet.actionLoading) "提交中…" else "确认取消",
                                                         onClick = {
                                                             confirmDirectCancel = false
-                                                            viewModel.cancelDirectCurrentActivity()
+                                                            actions.onCancelDirectCurrentActivity()
                                                         },
                                                         enabled = !sheet.actionLoading,
                                                         primary = true,
@@ -382,7 +377,7 @@ internal fun PocketUniActivityDetailSheet(
                                                     )
                                                     NexioTextButton(
                                                         text = if (sheet.actionLoading) "提交中…" else "提交申请",
-                                                        onClick = { viewModel.cancelApplyCurrentActivity(cancelReason) },
+                                                        onClick = { actions.onCancelApplyCurrentActivity(cancelReason) },
                                                         enabled = !sheet.actionLoading && cancelReason.isNotBlank(),
                                                         primary = true,
                                                         modifier = Modifier.weight(1f),
