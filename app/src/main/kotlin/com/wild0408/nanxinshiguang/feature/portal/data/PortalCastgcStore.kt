@@ -1,15 +1,14 @@
 package com.wild0408.nanxinshiguang.feature.portal.data
 
-import android.content.Context
 import com.wild0408.nanxinshiguang.core.common.AppLog
 import com.wild0408.nanxinshiguang.core.storage.CryptoResult
 import com.wild0408.nanxinshiguang.core.storage.JsonFileStore
 import com.wild0408.nanxinshiguang.core.storage.SecureCrypto
-import java.io.File
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import okio.Path
 
 private const val CASTGC_STORE_TAG = "PortalCastgcStore"
 private const val CASTGC_FILE_NAME = "portal_castgc.json"
@@ -32,15 +31,15 @@ private data class EncryptedCastgcEnvelope(
  * 加密持久化 CAS `CASTGC` 与频控冷却时间戳，支持冷启动复用登录态并避免频繁触发 CAS 限流。
  */
 internal class PortalCastgcStore internal constructor(
-    fileProvider: () -> File,
+    storePath: Path,
     private val encrypt: (String) -> CryptoResult?,
     private val decrypt: (String, String) -> String?,
 ) {
     constructor(
-        context: Context,
+        filesDir: Path,
         secureCrypto: SecureCrypto,
     ) : this(
-        fileProvider = { File(context.filesDir, CASTGC_FILE_NAME) },
+        storePath = filesDir / CASTGC_FILE_NAME,
         encrypt = { plain -> secureCrypto.encrypt(plain) },
         decrypt = { cipher, iv -> secureCrypto.decrypt(cipher, iv) },
     )
@@ -50,8 +49,8 @@ internal class PortalCastgcStore internal constructor(
         encodeDefaults = true
     }
 
-    private val store = JsonFileStore.create<EncryptedCastgcEnvelope>(
-        fileProvider = fileProvider,
+    private val store = JsonFileStore.createForPath<EncryptedCastgcEnvelope>(
+        path = storePath,
         json = json,
         logTag = CASTGC_STORE_TAG,
     )

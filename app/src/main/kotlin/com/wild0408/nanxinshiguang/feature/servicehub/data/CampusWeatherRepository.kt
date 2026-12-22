@@ -13,7 +13,6 @@ import kotlinx.coroutines.sync.withLock
 import okio.Path
 import org.koin.core.annotation.Named
 import org.koin.core.annotation.Single
-import java.io.File
 
 private const val WEATHER_TAG = "CampusWeatherRepository"
 private const val WEATHER_CACHE_FILE = "campus_weather_v1.json"
@@ -27,8 +26,8 @@ class CampusWeatherRepository(
     @Named("FilesDir") filesDir: Path,
     dispatchers: AppDispatchers,
 ) {
-    private val store = JsonFileStore(
-        fileProvider = { File(filesDir.toFile(), WEATHER_CACHE_FILE) },
+    private val store = JsonFileStore.fromPath(
+        path = filesDir / WEATHER_CACHE_FILE,
         serializer = CampusWeatherSnapshot.serializer(),
         dispatchers = dispatchers,
         logTag = WEATHER_TAG,

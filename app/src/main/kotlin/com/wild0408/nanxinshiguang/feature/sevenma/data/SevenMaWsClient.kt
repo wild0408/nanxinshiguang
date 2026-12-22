@@ -1,7 +1,7 @@
 package com.wild0408.nanxinshiguang.feature.sevenma.data
 
-import android.os.Build
 import com.wild0408.nanxinshiguang.core.common.AppLog
+import com.wild0408.nanxinshiguang.core.platform.DeviceProfileProvider
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaResponseParser.intOrNull
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaResponseParser.str
 import io.ktor.client.HttpClient
@@ -582,9 +582,10 @@ class SevenMaWsClient() {
         dataMap: Map<String, Any?>,
         traceId: String,
     ): ByteArray {
-        val model = deviceId.ifBlank { Build.MODEL.orEmpty().ifBlank { "Android" } }
-        val brand = Build.BRAND.orEmpty().ifBlank { "Android" }
-        val osVersion = Build.VERSION.RELEASE.orEmpty().ifBlank { "14" }
+        val device = DeviceProfileProvider.current()
+        val model = deviceId.ifBlank { device.model.ifBlank { "Android" } }
+        val brand = device.brand.ifBlank { "Android" }
+        val osVersion = device.osVersion.ifBlank { "14" }
 
         return SevenMaMsgPack.encode(
             mapOf(

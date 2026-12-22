@@ -1,7 +1,6 @@
 package com.wild0408.nanxinshiguang.feature.portal.data
 
-import android.os.Build
-import android.util.Base64
+import com.wild0408.nanxinshiguang.core.platform.DeviceProfileProvider
 import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
 import java.security.KeyPairGenerator
@@ -12,6 +11,8 @@ import java.security.spec.ECGenParameterSpec
 import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
 /**
  * 门户多因素设备指纹工具（对齐官方 `common-header.js` 32 位大写 MD5 规则）。
@@ -22,15 +23,16 @@ internal object PortalDeviceFingerprint {
     const val BFP_INFO_URL = IDS_BFP_INFO_URL
 
     private val cached: String by lazy {
+        val device = DeviceProfileProvider.current()
         val seed = listOf(
             "shiguang-nuist-bfp",
-            Build.MANUFACTURER,
-            Build.BRAND,
-            Build.MODEL,
-            Build.DEVICE,
-            Build.BOARD,
-            Build.HARDWARE,
-            Build.FINGERPRINT,
+            device.manufacturer,
+            device.brand,
+            device.model,
+            device.device,
+            device.board,
+            device.hardware,
+            device.fingerprint,
         ).joinToString("|")
         val digest = MessageDigest.getInstance("MD5").digest(seed.toByteArray(StandardCharsets.UTF_8))
         digest.joinToString("") { "%02X".format(it) }
@@ -53,6 +55,7 @@ internal object IdsPasswordEncryptor {
         }
     }
 
+    @OptIn(ExperimentalEncodingApi::class)
     fun encrypt(password: String, salt: String): String {
         val cleanSalt = salt.trim()
         if (cleanSalt.isEmpty()) return password
@@ -64,7 +67,7 @@ internal object IdsPasswordEncryptor {
             SecretKeySpec(cleanSalt.toByteArray(StandardCharsets.UTF_8), "AES"),
             IvParameterSpec(ivStr.toByteArray(StandardCharsets.UTF_8)),
         )
-        return Base64.encodeToString(cipher.doFinal(plain), Base64.NO_WRAP)
+        return Base64.Default.encode(cipher.doFinal(plain))
     }
 }
 
@@ -175,14 +178,17 @@ internal object PortalWebAuthnCrypto {
         else -> ByteArray(32 - raw.size) + raw
     }
 
+    @OptIn(ExperimentalEncodingApi::class)
     fun base64UrlEncode(bytes: ByteArray): String =
-        Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+        Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT).encode(bytes)
 
+    @OptIn(ExperimentalEncodingApi::class)
     fun base64UrlDecode(str: String): ByteArray =
-        Base64.decode(str, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+        Base64.UrlSafe.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL).decode(str.trim())
 
+    @OptIn(ExperimentalEncodingApi::class)
     fun buildPem(label: String, der: ByteArray): String {
-        val b64 = Base64.encodeToString(der, Base64.NO_WRAP)
+        val b64 = Base64.Default.encode(der)
         val lines = b64.chunked(64).joinToString("\n")
         return "-----BEGIN $label-----\n$lines\n-----END $label-----"
     }

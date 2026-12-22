@@ -1,8 +1,8 @@
 package com.wild0408.nanxinshiguang.feature.sevenma.data
 
-import android.os.Build
 import com.wild0408.nanxinshiguang.core.common.AppLog
 import com.wild0408.nanxinshiguang.core.network.HttpClientFactory
+import com.wild0408.nanxinshiguang.core.platform.DeviceProfileProvider
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaResponseParser.intOrNull
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaResponseParser.str
 import io.ktor.client.HttpClient
@@ -61,7 +61,10 @@ class SevenMaApiClient() {
             put(
                 "client_info",
                 buildJsonObject {
-                    put("user_agent", "WeChat/MiniProgram (android; Android ${Build.VERSION.RELEASE ?: "14"})")
+                    put(
+                        "user_agent",
+                        "WeChat/MiniProgram (android; Android ${DeviceProfileProvider.current().osVersion.ifBlank { "14" }})",
+                    )
                     put("screen", "1080x2400")
                     put("language", "zh_CN")
                 },
@@ -625,9 +628,10 @@ class SevenMaApiClient() {
         token: String,
         userId: Long,
     ) {
-        val model = deviceId.ifBlank { Build.MODEL.orEmpty().ifBlank { "Android" } }
-        val brand = Build.BRAND.orEmpty().ifBlank { "Android" }
-        val osVersion = Build.VERSION.RELEASE.orEmpty().ifBlank { "14" }
+        val device = DeviceProfileProvider.current()
+        val model = deviceId.ifBlank { device.model.ifBlank { "Android" } }
+        val brand = device.brand.ifBlank { "Android" }
+        val osVersion = device.osVersion.ifBlank { "14" }
 
         header("Accept", ACCEPT_HEADER)
         header("Client", clientType)

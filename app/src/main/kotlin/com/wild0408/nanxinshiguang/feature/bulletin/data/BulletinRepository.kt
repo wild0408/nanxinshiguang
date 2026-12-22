@@ -1,6 +1,5 @@
 package com.wild0408.nanxinshiguang.feature.bulletin.data
 
-import android.content.Context
 import com.wild0408.nanxinshiguang.core.common.AppCoroutineScope
 import com.wild0408.nanxinshiguang.core.common.AppDispatchers
 import com.wild0408.nanxinshiguang.core.common.WidgetRefreshTrigger
@@ -18,6 +17,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import okio.Path
+import org.koin.core.annotation.Named
 import org.koin.core.annotation.Single
 import java.io.File
 
@@ -45,7 +46,8 @@ data class SubscribedFeedFetchResult(
  */
 @Single
 class BulletinRepository(
-    private val context: Context,
+    @Named("FilesDir") private val filesDir: Path,
+    @Named("CacheDir") private val cacheDir: Path,
     private val client: BulletinClient,
     private val widgetRefreshTrigger: WidgetRefreshTrigger,
     private val dispatchers: AppDispatchers,
@@ -55,17 +57,17 @@ class BulletinRepository(
         ignoreUnknownKeys = true
         encodeDefaults = true
     }
-    private val stateStore = JsonFileStore(
-        fileProvider = { File(context.filesDir, "bulletin_state_v1.json") },
+    private val stateStore = JsonFileStore.fromPath(
+        path = filesDir / "bulletin_state_v1.json",
         serializer = BulletinPersistedState.serializer(),
         dispatchers = dispatchers,
         json = json,
         logTag = TAG,
     )
     private val attachmentDir: File
-        get() = File(context.cacheDir, "bulletin_attachments")
+        get() = (cacheDir / "bulletin_attachments").toFile()
     private val imageCacheDir: File
-        get() = File(context.cacheDir, "bulletin_images")
+        get() = (cacheDir / "bulletin_images").toFile()
 
     private val loadLock = Mutex()
     private val lock = Mutex()

@@ -61,13 +61,13 @@ class SharedModule {
         repository: PortalCredentialRepository,
         campusNetworkDetector: CampusNetworkDetector,
         vpnRuntimeBridge: CampusVpnRuntimeBridge,
-        context: Context,
+        @Named("FilesDir") filesDir: Path,
         secureCrypto: SecureCrypto,
     ): PortalSession = createPortalSession(
         repository = repository,
         campusVpnGatewayProvider = { vpnRuntimeBridge.gateway },
         campusNetworkDetectorProvider = { campusNetworkDetector },
-        context = context,
+        filesDir = filesDir,
         secureCrypto = secureCrypto,
     )
 

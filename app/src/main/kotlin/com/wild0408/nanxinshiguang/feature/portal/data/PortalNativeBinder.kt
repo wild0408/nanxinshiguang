@@ -1,7 +1,7 @@
 package com.wild0408.nanxinshiguang.feature.portal.data
 
-import android.os.Build
 import com.wild0408.nanxinshiguang.core.common.AppLog
+import com.wild0408.nanxinshiguang.core.platform.DeviceProfileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -324,7 +324,7 @@ class PortalNativeBinder {
             put("sessionToken", null as String?)
         }.toString()
 
-        val deviceName = "${Build.MODEL.ifBlank { "Android" }} (南信拾光)"
+        val deviceName = "${DeviceProfileProvider.current().model.ifBlank { "Android" }} (南信拾光)"
         val finishBody = buildJsonObject {
             put("deviceName", deviceName)
             put("anonbiometricsd", null as String?)

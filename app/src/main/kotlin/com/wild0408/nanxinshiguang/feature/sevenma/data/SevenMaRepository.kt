@@ -1,8 +1,7 @@
 package com.wild0408.nanxinshiguang.feature.sevenma.data
 
-import android.content.Context
-import android.os.Build
 import com.wild0408.nanxinshiguang.core.common.AppLog
+import com.wild0408.nanxinshiguang.core.platform.DeviceProfileProvider
 import com.wild0408.nanxinshiguang.core.storage.JsonFileStore
 import com.wild0408.nanxinshiguang.core.storage.SecureCrypto
 import kotlinx.coroutines.CoroutineScope
@@ -20,8 +19,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import okio.Path
+import org.koin.core.annotation.Named
 import org.koin.core.annotation.Single
-import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 
 private const val TAG = "SevenMaRepository"
@@ -56,7 +56,7 @@ internal fun <T> mergeAuthorityRefresh(
  */
 @Single
 class SevenMaRepository(
-    private val context: Context,
+    @Named("FilesDir") filesDir: Path,
     private val secureCrypto: SecureCrypto,
     private val apiClient: SevenMaApiClient,
     private val wsClient: SevenMaWsClient,
@@ -82,8 +82,8 @@ class SevenMaRepository(
         encodeDefaults = true
     }
 
-    private val sessionStore = JsonFileStore.create<EncryptedSessionEnvelope>(
-        fileProvider = { File(context.filesDir, SESSION_FILE_NAME) },
+    private val sessionStore = JsonFileStore.createForPath<EncryptedSessionEnvelope>(
+        path = filesDir / SESSION_FILE_NAME,
         json = json,
         logTag = TAG,
     )
@@ -186,7 +186,7 @@ class SevenMaRepository(
 
     private fun currentDeviceId(): String =
         cachedSession?.deviceId?.takeIf { it.isNotBlank() }
-            ?: Build.MODEL.orEmpty().ifBlank { "Android" }
+            ?: DeviceProfileProvider.current().model.ifBlank { "Android" }
 
     // ───────────────────────────── Auth ─────────────────────────────
 

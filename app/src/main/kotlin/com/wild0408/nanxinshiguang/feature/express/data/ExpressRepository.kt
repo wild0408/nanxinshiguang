@@ -11,7 +11,6 @@ import kotlinx.serialization.Serializable
 import okio.Path
 import org.koin.core.annotation.Named
 import org.koin.core.annotation.Single
-import java.io.File
 import java.util.UUID
 import kotlin.math.abs
 
@@ -48,8 +47,8 @@ class ExpressRepository(
     @Named("FilesDir") filesDir: Path,
     dispatchers: AppDispatchers,
 ) {
-    private val store = JsonFileStore(
-        fileProvider = { File(filesDir.toFile(), EXPRESS_STORE_FILE) },
+    private val store = JsonFileStore.fromPath(
+        path = filesDir / EXPRESS_STORE_FILE,
         serializer = ExpressPersistedState.serializer(),
         dispatchers = dispatchers,
         logTag = EXPRESS_TAG,

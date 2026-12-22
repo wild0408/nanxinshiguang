@@ -1,9 +1,9 @@
 package com.wild0408.nanxinshiguang.feature.portal.data
 
-import android.content.Context
 import com.wild0408.nanxinshiguang.core.network.CampusNetworkDetector
 import com.wild0408.nanxinshiguang.core.network.CampusVpnGateway
 import com.wild0408.nanxinshiguang.core.storage.SecureCrypto
+import okio.Path
 import com.wild0408.nanxinshiguang.feature.classroom.data.CampusBuilding
 import com.wild0408.nanxinshiguang.feature.classroom.data.FreeClassroomDayData
 import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleSnapshot
@@ -229,11 +229,11 @@ fun createPortalSession(
     repository: PortalCredentialRepository,
     campusVpnGatewayProvider: (() -> CampusVpnGateway?)? = null,
     campusNetworkDetectorProvider: (() -> CampusNetworkDetector?)? = null,
-    context: Context? = null,
+    filesDir: Path? = null,
     secureCrypto: SecureCrypto? = null,
 ): PortalSession {
-    val castgcStore = if (context != null && secureCrypto != null) {
-        PortalCastgcStore(context = context, secureCrypto = secureCrypto)
+    val castgcStore = if (filesDir != null && secureCrypto != null) {
+        PortalCastgcStore(filesDir = filesDir, secureCrypto = secureCrypto)
     } else {
         null
     }

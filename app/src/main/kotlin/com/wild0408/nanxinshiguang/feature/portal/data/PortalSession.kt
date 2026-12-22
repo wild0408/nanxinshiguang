@@ -1,7 +1,8 @@
 package com.wild0408.nanxinshiguang.feature.portal.data
 
-import android.util.Base64
 import com.wild0408.nanxinshiguang.core.common.AppLog
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 import com.wild0408.nanxinshiguang.core.network.CampusNetworkDetector
 import com.wild0408.nanxinshiguang.core.network.CampusVpnGateway
 import com.wild0408.nanxinshiguang.feature.classroom.data.CampusBuilding
@@ -673,9 +674,11 @@ internal class AndroidPortalSession(
         }
     }
 
+    @OptIn(ExperimentalEncodingApi::class)
     private fun sign(pem: String, data: ByteArray): ByteArray {
         val encoded = pem.replace(Regex("-----BEGIN [^-]+-----|-----END [^-]+-----|\\s"), "")
-        val key = KeyFactory.getInstance("EC").generatePrivate(PKCS8EncodedKeySpec(Base64.decode(encoded, Base64.DEFAULT)))
+        val decoded = Base64.Default.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL).decode(encoded)
+        val key = KeyFactory.getInstance("EC").generatePrivate(PKCS8EncodedKeySpec(decoded))
         return Signature.getInstance("SHA256withECDSA").apply {
             initSign(key)
             update(data)
@@ -740,7 +743,9 @@ internal class AndroidPortalSession(
     private class CasRateLimitException(message: String) : IOException(message)
 
     private fun sha256(value: ByteArray) = MessageDigest.getInstance("SHA-256").digest(value)
-    private fun base64Url(value: ByteArray) = Base64.encodeToString(value, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+    @OptIn(ExperimentalEncodingApi::class)
+    private fun base64Url(value: ByteArray) =
+        Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT).encode(value)
     private fun encodeService(value: String) = URLEncoder.encode(value, StandardCharsets.UTF_8.name()).replace("%3A", ":").replace("%2F", "/")
     private fun unescapeHtml(value: String) = value.replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'").replace("&#x2F;", "/")
 }

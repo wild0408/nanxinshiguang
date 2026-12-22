@@ -398,23 +398,14 @@ class ArchitectureBoundaryTest {
     @Test
     fun featureDataLayerMustNotAddAndroidImports() {
         val baselineAllowlist = setOf(
-            "feature/bulletin/data/BulletinRepository.kt",
             "feature/campusmap/data/CampusMapRepository.kt",
             "feature/express/data/ExpressOemSmsGuide.kt",
             "feature/express/data/ExpressSmsReader.kt",
-            "feature/portal/data/PortalCastgcStore.kt",
             "feature/portal/data/PortalHttpTransport.kt",
-            "feature/portal/data/PortalNativeBinder.kt",
-            "feature/portal/data/PortalNativeBinderCrypto.kt",
             "feature/portal/data/PortalNativeBinderHttp.kt",
-            "feature/portal/data/PortalSession.kt",
-            "feature/portal/data/PortalSessionModels.kt",
             "feature/settings/data/UpdateApkInstaller.kt",
             "feature/settings/data/UpdateDownloader.kt",
             "feature/settings/data/UpdateTool.kt",
-            "feature/sevenma/data/SevenMaApiClient.kt",
-            "feature/sevenma/data/SevenMaRepository.kt",
-            "feature/sevenma/data/SevenMaWsClient.kt",
         )
 
         val violations = linkedMapOf<String, List<String>>()
@@ -486,13 +477,8 @@ class ArchitectureBoundaryTest {
             "feature/bulletin/data/BulletinClient.kt",
             "feature/bulletin/data/BulletinRepository.kt",
             "feature/campusmap/data/CampusMapRepository.kt",
-            "feature/express/data/ExpressRepository.kt",
-            "feature/portal/data/PortalCastgcStore.kt",
-            "feature/servicehub/data/CampusWeatherRepository.kt",
-            "feature/servicehub/data/ServiceLayoutRepository.kt",
             "feature/settings/data/UpdateApkInstaller.kt",
             "feature/settings/data/UpdateDownloader.kt",
-            "feature/sevenma/data/SevenMaRepository.kt",
         )
 
         val violations = linkedMapOf<String, List<String>>()

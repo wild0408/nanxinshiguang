@@ -10,6 +10,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.serializer
+import okio.Path
 import java.io.File
 
 /**
@@ -142,6 +143,36 @@ class JsonFileStore<T>(
             logTag: String = DEFAULT_TAG,
         ): JsonFileStore<T> = JsonFileStore(
             file = file,
+            serializer = serializer<T>(),
+            json = json,
+            ioDispatcher = ioDispatcher,
+            logTag = logTag,
+        )
+
+        /**
+         * 基于跨平台 `okio.Path` 构造 [JsonFileStore]，避免 `feature/<name>/data/` 直接依赖 `java.io.File`。
+         */
+        fun <T> fromPath(
+            path: Path,
+            serializer: KSerializer<T>,
+            dispatchers: AppDispatchers,
+            json: Json = DefaultJson,
+            logTag: String = DEFAULT_TAG,
+        ): JsonFileStore<T> = JsonFileStore(
+            fileProvider = { path.toFile() },
+            serializer = serializer,
+            dispatchers = dispatchers,
+            json = json,
+            logTag = logTag,
+        )
+
+        inline fun <reified T> createForPath(
+            path: Path,
+            json: Json = DefaultJson,
+            ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+            logTag: String = DEFAULT_TAG,
+        ): JsonFileStore<T> = JsonFileStore(
+            fileProvider = { path.toFile() },
             serializer = serializer<T>(),
             json = json,
             ioDispatcher = ioDispatcher,

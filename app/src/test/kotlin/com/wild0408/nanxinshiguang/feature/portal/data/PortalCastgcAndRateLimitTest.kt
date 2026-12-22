@@ -138,7 +138,7 @@ class PortalCastgcAndRateLimitTest {
 
     private fun createTestCastgcStore(file: File): PortalCastgcStore =
         PortalCastgcStore(
-            fileProvider = { file },
+            storePath = okio.Path.Companion.run { file.toOkioPath() },
             encrypt = { plain ->
                 CryptoResult(
                     encryptedData = Base64.getEncoder().encodeToString(plain.toByteArray(Charsets.UTF_8)),

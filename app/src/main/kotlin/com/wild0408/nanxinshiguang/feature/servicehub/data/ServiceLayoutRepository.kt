@@ -10,7 +10,6 @@ import kotlinx.coroutines.sync.withLock
 import okio.Path
 import org.koin.core.annotation.Named
 import org.koin.core.annotation.Single
-import java.io.File
 import java.util.UUID
 
 private const val LAYOUT_TAG = "ServiceLayoutRepository"
@@ -21,8 +20,8 @@ class ServiceLayoutRepository(
     @Named("FilesDir") filesDir: Path,
     dispatchers: AppDispatchers,
 ) {
-    private val store = JsonFileStore(
-        fileProvider = { File(filesDir.toFile(), LAYOUT_STORE_FILE) },
+    private val store = JsonFileStore.fromPath(
+        path = filesDir / LAYOUT_STORE_FILE,
         serializer = ServiceLayoutConfig.serializer(),
         dispatchers = dispatchers,
         logTag = LAYOUT_TAG,
