@@ -503,9 +503,10 @@ private fun TwoByTwoRichCard(
                 ServiceCardType.CAMPUS_CARD -> {
                     val active = if (data.portalState is PortalBindingState.Bound) data.cardSummary else null
                     val isLost = active?.isLost == true
+                    val maskedBankAcc = active?.maskedBankAcc
                     val footerText = when {
                         isLost -> stringResource(R.string.service_card_lost_subtitle)
-                        active?.maskedBankAcc != null -> stringResource(R.string.service_card_bank_subtitle, active.maskedBankAcc)
+                        maskedBankAcc != null -> stringResource(R.string.service_card_bank_subtitle, maskedBankAcc)
                         else -> stringResource(R.string.service_card_default_subtitle)
                     }
 

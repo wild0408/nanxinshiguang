@@ -106,9 +106,10 @@ internal fun resolveServiceCardMeta(
         val accent = if (isLost) BentoAlertRed else BentoBoundGreen
         val value = active?.let { "¥${String.format(Locale.US, "%.2f", it.elecBalanceYuan)}" }
             ?: stringResource(R.string.service_card_view_balance)
+        val maskedBankAcc = active?.maskedBankAcc
         val sub = when {
             isLost -> stringResource(R.string.service_card_lost_subtitle)
-            active?.maskedBankAcc != null -> stringResource(R.string.service_card_bank_subtitle, active.maskedBankAcc)
+            maskedBankAcc != null -> stringResource(R.string.service_card_bank_subtitle, maskedBankAcc)
             else -> stringResource(R.string.service_card_default_subtitle)
         }
         ServiceCardMeta(

@@ -382,8 +382,9 @@ internal class PortalBindController(
                 nativeStatus = null
                 nativeError = outcome.message
                 captcha = ""
-                if (outcome.captchaImageBytes != null && outcome.captchaImageBytes.isNotEmpty()) {
-                    captchaBytes = outcome.captchaImageBytes
+                val retryCaptcha = outcome.captchaImageBytes
+                if (retryCaptcha != null && retryCaptcha.isNotEmpty()) {
+                    captchaBytes = retryCaptcha
                     needCaptcha = true
                 }
             }

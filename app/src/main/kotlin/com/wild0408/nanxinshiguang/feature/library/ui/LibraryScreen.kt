@@ -732,7 +732,7 @@ private fun LibraryDetailBottomSheet(
                                     if (detail.publisher.isNotBlank()) DetailMetaRow(stringResource(R.string.library_meta_publisher), detail.publisher)
                                     if (detail.isbns.isNotEmpty()) DetailMetaRow(stringResource(R.string.library_meta_isbn), detail.isbns.joinToString(" / "))
                                     if (detail.price.isNotBlank()) DetailMetaRow(stringResource(R.string.library_meta_price), detail.price)
-                                    if (!detail.pageCount.isNullOrBlank()) DetailMetaRow(stringResource(R.string.library_meta_pages), detail.pageCount)
+                                    detail.pageCount?.takeIf { it.isNotBlank() }?.let { DetailMetaRow(stringResource(R.string.library_meta_pages), it) }
                                 }
                             }
                             if (detail.summary.isNotBlank()) {

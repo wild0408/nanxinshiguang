@@ -79,8 +79,16 @@ private fun gradeSemesterSortKey(semester: String): String =
 private fun String.toGradeNumber(): Double? =
     replace("分", "").trim().toDoubleOrNull()
 
-private fun Double?.formatGradeNumber(): String =
-    this?.let { if (it % 1.0 == 0.0) it.toInt().toString() else "%.2f".format(it) } ?: "--"
+private fun Double?.formatGradeNumber(): String {
+    val value = this ?: return "--"
+    if (value % 1.0 == 0.0) return value.toInt().toString()
+    val hundredths = kotlin.math.round(value * 100.0).toLong()
+    val sign = if (hundredths < 0L) "-" else ""
+    val absHundredths = if (hundredths < 0L) -hundredths else hundredths
+    val intPart = absHundredths / 100L
+    val fracPart = (absHundredths % 100L).toString().padStart(2, '0')
+    return "$sign$intPart.$fracPart"
+}
 
 fun GradeRecord.isPassed(): Boolean {
     val statusText = status.orEmpty()

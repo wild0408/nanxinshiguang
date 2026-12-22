@@ -240,15 +240,17 @@ internal class CampusCardRechargeDelegate(
             state.update { it.copy(rechargeSheet = it.rechargeSheet.copy(error = "当前仅支持整数金额充值")) }
             return
         }
-        if (cfg?.minAmount != null && amount < cfg.minAmount) {
+        val minAmount = cfg?.minAmount
+        if (minAmount != null && amount < minAmount) {
             state.update {
-                it.copy(rechargeSheet = it.rechargeSheet.copy(error = "单次充值不能低于 ${cfg.minAmount} 元"))
+                it.copy(rechargeSheet = it.rechargeSheet.copy(error = "单次充值不能低于 $minAmount 元"))
             }
             return
         }
-        if (cfg?.maxAmount != null && amount > cfg.maxAmount) {
+        val maxAmount = cfg?.maxAmount
+        if (maxAmount != null && amount > maxAmount) {
             state.update {
-                it.copy(rechargeSheet = it.rechargeSheet.copy(error = "单次充值不能超过 ${cfg.maxAmount} 元"))
+                it.copy(rechargeSheet = it.rechargeSheet.copy(error = "单次充值不能超过 $maxAmount 元"))
             }
             return
         }

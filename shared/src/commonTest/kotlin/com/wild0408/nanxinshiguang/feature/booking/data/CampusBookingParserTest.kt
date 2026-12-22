@@ -1,11 +1,11 @@
 package com.wild0408.nanxinshiguang.feature.booking.data
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class CampusBookingParserTest {
 
@@ -34,11 +34,11 @@ class CampusBookingParserTest {
 
         val env = CampusBookingParser.parseEnvelope(raw)
         assertNotNull(env)
-        assertTrue(env!!.isSuccess)
+        assertTrue(env.isSuccess)
 
         val detail = CampusBookingParser.parseEventDetail(env)
         assertNotNull(detail)
-        assertEquals("体育馆二楼羽毛球", detail!!.name)
+        assertEquals("体育馆二楼羽毛球", detail.name)
         assertEquals(2, detail.bookWay)
         assertTrue(detail.hasPermission)
         assertTrue(detail.canDirectBook)

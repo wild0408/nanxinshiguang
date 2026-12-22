@@ -91,9 +91,10 @@ internal fun CampusAssetsRow(
         activeCardSummary != null -> "¥${String.format(Locale.US, "%.2f", activeCardSummary.elecBalanceYuan)}"
         else -> stringResource(R.string.service_card_view_balance)
     }
+    val maskedBankAcc = activeCardSummary?.maskedBankAcc
     val cardSub = when {
         cardIsLost -> stringResource(R.string.service_card_lost_subtitle)
-        activeCardSummary?.maskedBankAcc != null -> stringResource(R.string.service_card_bank_subtitle, activeCardSummary.maskedBankAcc)
+        maskedBankAcc != null -> stringResource(R.string.service_card_bank_subtitle, maskedBankAcc)
         else -> stringResource(R.string.service_card_default_subtitle)
     }
     val cardAccent = if (cardIsLost) HubAlertRed else HubBoundGreen

@@ -54,9 +54,10 @@ internal fun AssetFourByTwoCard(
     val detailSub = when (item.type) {
         ServiceCardType.CAMPUS_CARD -> {
             val active = if (data.portalState is PortalBindingState.Bound) data.cardSummary else null
+            val maskedBankAcc = active?.maskedBankAcc
             when {
                 active?.isLost == true -> stringResource(R.string.service_card_lost_subtitle)
-                active?.maskedBankAcc != null -> stringResource(R.string.service_card_bank_subtitle, active.maskedBankAcc)
+                maskedBankAcc != null -> stringResource(R.string.service_card_bank_subtitle, maskedBankAcc)
                 else -> stringResource(R.string.service_card_default_subtitle)
             }
         }
