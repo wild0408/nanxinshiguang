@@ -250,7 +250,7 @@ fun MoreOptionsScreen(
     val windowMetrics = rememberAdaptiveWindowMetrics()
     val scrollBehavior = rememberSharedScrollBehavior()
     LaunchedEffect(scrollBehavior) {
-        scrollBehavior.collapseImmediately()
+        scrollBehavior.state.heightOffset = scrollBehavior.state.heightOffsetLimit
     }
 
     val listState = rememberLazyListState()
@@ -278,12 +278,7 @@ fun MoreOptionsScreen(
         topBar = {},
     ) { scaffoldPadding ->
         CompositionLocalProvider(LocalOverScrollState provides pageOverScroll) {
-            val material = rememberTopBarMaterialState(
-                contentOffsetProvider = {
-                    minOf(scrollBehavior.state.contentOffset, scrollBehavior.state.heightOffset)
-                },
-                overScrollState = pageOverScroll,
-            )
+            val material = rememberTopBarMaterialState(scrollBehavior)
             CompositionLocalProvider(
                 LocalTopBarMaterial provides material,
                 LocalOverlayDialogBackdrop provides if (NexioMaterial.isNone()) null else liquidGlassBackdrop,

@@ -34,4 +34,5 @@ dependencyResolutionManagement {
 rootProject.name = "nanxinshiguang"
 
 include(":shared")
+include(":ui-shared")
 include(":app")

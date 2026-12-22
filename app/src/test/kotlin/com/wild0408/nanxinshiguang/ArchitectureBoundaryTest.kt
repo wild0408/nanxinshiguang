@@ -590,6 +590,77 @@ class ArchitectureBoundaryTest {
         )
     }
 
+    /**
+     * KMP 三端纯 Compose 边界守卫 #5：`:ui-shared` 模块的 `commonMain` 必须 100% 跨平台，
+     * 严禁 `android.*`、`java.*`、`javax.*`、`LocalContext`、Android `R.` 资源、Material3 与上游 `NexioUI Switch`。
+     */
+    @Test
+    fun uiSharedCommonMainMustStayPureMultiplatformCompose() {
+        val uiSharedRoot = listOf(
+            File("../ui-shared/src/commonMain/kotlin"),
+            File("ui-shared/src/commonMain/kotlin"),
+        ).firstOrNull { it.isDirectory }
+            ?: fail("Could not locate :ui-shared commonMain Kotlin source root.")
+
+        val forbiddenPrefixes = listOf(
+            "import android.",
+            "import java.",
+            "import javax.",
+            "import kotlin.jvm.",
+            "import androidx.compose.material3.",
+            "import com.haooz.nexioui.switch.Switch",
+            "import com.haooz.nexioui.switchpreference.SwitchPreference",
+            "import com.wild0408.nanxinshiguang.R",
+        )
+        val forbiddenPatterns = listOf(
+            "LocalContext" to Regex("""\bLocalContext\b"""),
+            "Dispatchers.IO" to Regex("""Dispatchers\s*\.\s*IO\b"""),
+            "System.currentTimeMillis" to Regex("""\bSystem\s*\.\s*(currentTimeMillis|nanoTime)\b"""),
+            "String.format" to Regex("""\bString\s*\.\s*format\s*\("""),
+            "::class.java" to Regex("""::\s*class\s*\.\s*java\b"""),
+        )
+
+        val files = uiSharedRoot.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .sortedBy { it.invariantSeparatorsPath }
+            .toList()
+        assertTrue(
+            files.isNotEmpty(),
+            "Expected multiplatform Compose sources under ${uiSharedRoot.absolutePath}, found none.",
+        )
+
+        val violations = linkedMapOf<String, List<String>>()
+        for (file in files) {
+            val rel = file.relativeTo(uiSharedRoot).invariantSeparatorsPath.removePrefix(ROOT_PACKAGE_PREFIX)
+            val cleaned = stripKotlinComments(file.readText())
+            val hits = mutableListOf<String>()
+            cleaned.lines().forEachIndexed { index, line ->
+                val trimmed = line.trim()
+                val lineNo = index + 1
+                if (
+                    forbiddenPrefixes.any { trimmed.startsWith(it) } &&
+                    trimmed != "import kotlin.jvm.JvmInline"
+                ) {
+                    hits += "L$lineNo: $trimmed"
+                }
+                for ((label, regex) in forbiddenPatterns) {
+                    if (regex.containsMatchIn(line)) {
+                        hits += "L$lineNo: [$label] $trimmed"
+                    }
+                }
+            }
+            if (hits.isNotEmpty()) {
+                violations[rel] = hits
+            }
+        }
+
+        assertMatchesBaseline(
+            ruleName = "uiSharedCommonMainMustStayPureMultiplatformCompose",
+            actualViolations = violations,
+            baselineAllowlist = emptySet(),
+        )
+    }
+
     private data class SourceFile(
         val relativePath: String,
         val file: File,

@@ -4,14 +4,16 @@ agp = "9.3.1"
 android-compileSdk = "37"
 android-minSdk = "26"
 android-targetSdk = "37"
-kotlin = "2.4.0"
+kotlin = "2.4.10"
+composeMultiplatform = "1.12.2"
 ksp = "2.3.10"
 
 # Jetpack Compose & NexioUI / SoftGlass
 composeBom = "2026.05.01"
-nexioui = "3fa6c2fb7e"
-softglass = "0.1.4"
+nexioui = "0.1.10"
+softglass = "0.1.8"
 navigationevent = "1.1.2"
+jetbrainsLifecycle = "2.11.0"
 
 # AndroidX 基础库
 coreKtx = "1.19.0"
@@ -55,10 +57,20 @@ androidx-compose-animation = { group = "androidx.compose.animation", name = "ani
 androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
 androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
 
-# NexioUI & SoftGlass（Apache-2.0，JitPack）
-nexioui = { module = "com.github.HaoZai000.NexioUI:nexioui-android", version.ref = "nexioui" }
-softglass = { module = "com.github.HaoZai000.SoftGlass:softglass-android", version.ref = "softglass" }
+# NexioUI & SoftGlass（Apache-2.0，JitPack，KMP 多平台制品）
+nexioui = { module = "com.github.HaoZai000.NexioUI:nexioui", version.ref = "nexioui" }
+softglass = { module = "com.github.HaoZai000.SoftGlass:softglass", version.ref = "softglass" }
 androidx-navigationevent-compose = { group = "androidx.navigationevent", name = "navigationevent-compose", version.ref = "navigationevent" }
+
+# Compose Multiplatform（供 :ui-shared 与 :desktopApp 共用）
+compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "composeMultiplatform" }
+compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "composeMultiplatform" }
+compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "composeMultiplatform" }
+compose-animation = { module = "org.jetbrains.compose.animation:animation", version.ref = "composeMultiplatform" }
+compose-components-resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "composeMultiplatform" }
+jetbrains-lifecycle-runtime-compose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose", version.ref = "jetbrainsLifecycle" }
+jetbrains-lifecycle-viewmodel = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel", version.ref = "jetbrainsLifecycle" }
+jetbrains-lifecycle-viewmodel-compose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "jetbrainsLifecycle" }
 
 # AndroidX 基础库
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -117,7 +129,9 @@ androidx-test-runner = { module = "androidx.test:runner", version.ref = "android
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
+android-kmp-library = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
 kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
+compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "composeMultiplatform" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }

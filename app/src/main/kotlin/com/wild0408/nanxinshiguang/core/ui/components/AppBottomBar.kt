@@ -72,7 +72,6 @@ fun AppBottomBar(
             backdrop = liquidGlassBackdrop,
             modifier = Modifier.fillMaxWidth(),
             height = BOTTOM_BAR_HEIGHT,
-            action = null,
             tabWidthFraction = effectiveFraction,
         )
 

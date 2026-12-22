@@ -463,7 +463,6 @@ private fun SevenMaDashboardContent(
             withFrameNanos { }
             listState.scrollToItem(0)
             scrollBehavior.state.heightOffset = 0f
-            scrollBehavior.state.contentOffset = 0f
         }
     }
 
@@ -476,7 +475,6 @@ private fun SevenMaDashboardContent(
             prevOrderTabKey = currentKey
             if (!listState.canScrollBackward) {
                 scrollBehavior.state.heightOffset = 0f
-                scrollBehavior.state.contentOffset = 0f
             }
         }
     }

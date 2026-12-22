@@ -235,12 +235,7 @@ fun WeeklyScheduleScreen(
     }
 
     CompositionLocalProvider(LocalOverScrollState provides pageOverScroll) {
-        val material = rememberTopBarMaterialState(
-            contentOffsetProvider = {
-                minOf(scrollBehavior.state.contentOffset, scrollBehavior.state.heightOffset)
-            },
-            overScrollState = pageOverScroll,
-        )
+        val material = rememberTopBarMaterialState(scrollBehavior)
         CompositionLocalProvider(LocalTopBarMaterial provides material) {
             Box(
                 modifier = Modifier.fillMaxSize(),

@@ -123,7 +123,7 @@ fun NexioSwitch(
             // 按下态轻量叠层
             if (pressAmount > 0.001f) {
                 drawRoundRect(
-                    color = colors.pressOverlay.copy(alpha = colors.pressOverlay.alpha * pressAmount),
+                    color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.08f * pressAmount),
                     topLeft = Offset.Zero,
                     size = size,
                     cornerRadius = CornerRadius(trackRadius, trackRadius),

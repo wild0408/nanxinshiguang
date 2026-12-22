@@ -78,7 +78,7 @@ fun DocumentPageScaffold(
     val scrollBehavior = rememberSharedScrollBehavior()
     LaunchedEffect(scrollBehavior, effectiveCollapsedOnly) {
         if (effectiveCollapsedOnly) {
-            scrollBehavior.collapseImmediately()
+            scrollBehavior.state.heightOffset = scrollBehavior.state.heightOffsetLimit
         } else {
             scrollBehavior.state.heightOffset = 0f
         }
@@ -98,12 +98,7 @@ fun DocumentPageScaffold(
         topBar = {},
     ) { paddingValues ->
         CompositionLocalProvider(LocalOverScrollState provides pageOverScroll) {
-            val material = rememberTopBarMaterialState(
-                contentOffsetProvider = {
-                    minOf(scrollBehavior.state.contentOffset, scrollBehavior.state.heightOffset)
-                },
-                overScrollState = pageOverScroll,
-            )
+            val material = rememberTopBarMaterialState(scrollBehavior)
             CompositionLocalProvider(
                 LocalTopBarMaterial provides material,
                 LocalOverlayDialogBackdrop provides if (NexioMaterial.isNone()) null else liquidGlassBackdrop,
@@ -200,19 +195,15 @@ fun rememberScrollRecordPredicate(
     overScrollState: OverScrollState,
 ): () -> Boolean {
     val currentHeightOffset = rememberUpdatedState(scrollBehavior.state.heightOffset)
-    val currentContentOffset = rememberUpdatedState(scrollBehavior.state.contentOffset)
     val currentOverScroll = rememberUpdatedState(overScrollState.offset)
     return remember(scrollBehavior, overScrollState) {
         var lastHeight = Float.NaN
-        var lastContent = Float.NaN
         var lastOverScroll = Float.NaN
         {
             val h = currentHeightOffset.value
-            val c = currentContentOffset.value
             val o = currentOverScroll.value
-            (h != lastHeight || c != lastContent || o != lastOverScroll).also {
+            (h != lastHeight || o != lastOverScroll).also {
                 lastHeight = h
-                lastContent = c
                 lastOverScroll = o
             }
         }

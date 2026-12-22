@@ -64,7 +64,7 @@ fun MainTabScaffold(
     val scrollBehavior = rememberSharedScrollBehavior()
     LaunchedEffect(scrollBehavior, effectiveCollapsedOnly) {
         if (effectiveCollapsedOnly) {
-            scrollBehavior.collapseImmediately()
+            scrollBehavior.state.heightOffset = scrollBehavior.state.heightOffsetLimit
         } else {
             scrollBehavior.state.heightOffset = 0f
         }
@@ -80,12 +80,7 @@ fun MainTabScaffold(
     val totalTopInset = statusBarTop + measuredBarHeight
 
     CompositionLocalProvider(LocalOverScrollState provides pageOverScroll) {
-        val material = rememberTopBarMaterialState(
-            contentOffsetProvider = {
-                minOf(scrollBehavior.state.contentOffset, scrollBehavior.state.heightOffset)
-            },
-            overScrollState = pageOverScroll,
-        )
+        val material = rememberTopBarMaterialState(scrollBehavior)
         CompositionLocalProvider(LocalTopBarMaterial provides material) {
             Box(
                 modifier = modifier.fillMaxSize(),
