@@ -37,7 +37,7 @@ jobs:
 
       - name: 检出完整历史与标签
         if: steps.check_token.outputs.enabled == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
@@ -98,6 +98,7 @@ jobs:
           import os
           import subprocess
           import sys
+          import time
           import urllib.error
           import urllib.parse
           import urllib.request
@@ -162,36 +163,68 @@ jobs:
           else:
               raise RuntimeError(f"查询失败 HTTP {status}: {existing}")
 
-          a_status, existing_files = api_request("GET", f"/releases/{rel_id}/attach_files")
-          existing_names = {
-              item["name"] for item in (existing_files or [])
-              if isinstance(item, dict) and item.get("name")
-          } if a_status == 200 else set()
+          def fetch_existing_names(release_id: int) -> set:
+              a_status, existing_files = api_request("GET", f"/releases/{release_id}/attach_files")
+              if a_status != 200 or not isinstance(existing_files, list):
+                  return set()
+              return {
+                  item["name"] for item in existing_files
+                  if isinstance(item, dict) and item.get("name")
+              }
+
+          existing_names = fetch_existing_names(rel_id)
 
           for asset in sorted(Path("release_assets").iterdir()):
               if not asset.is_file():
                   continue
               upload_name = asset.name.replace("-x86_64-release.apk", "-x86_64.apk")
               if upload_name in existing_names or asset.name in existing_names:
-                  print(f"[{TAG}] 附件已存在，跳过: {upload_name}")
+                  print(f"[{TAG}] 附件已存在，跳过: {upload_name}", flush=True)
                   continue
-              print(f"[{TAG}] 上传附件: {upload_name} ({asset.stat().st_size / 1048576:.1f} MB)")
-              res = subprocess.run(
-                  [
-                      "curl", "-sS", "--http1.1", "--retry", "2", "--retry-delay", "5", "--retry-all-errors", "--connect-timeout", "15", "--max-time", "300", "-w", "\n%{http_code}",
-                      "-X", "POST", f"{API_BASE}/releases/{rel_id}/attach_files?access_token={urllib.parse.quote(TOKEN)}",
-                      "-F", f"file=@{asset};filename={upload_name}",
-                  ],
-                  capture_output=True, text=True,
-              )
-              if res.returncode != 0:
-                  raise RuntimeError(f"curl 上传失败: {res.stderr}")
-              lines = res.stdout.strip().splitlines()
-              code = int(lines[-1]) if lines else 0
-              if not (200 <= code < 300):
-                  raise RuntimeError(f"上传失败 HTTP {code}: {' '.join(lines[:-1])}")
-              existing_names.add(upload_name)
-              print(f"[{TAG}] 上传成功: {upload_name}")
+              uploaded = False
+              last_err = ""
+              for attempt in range(1, 5):
+                  print(
+                      f"[{TAG}] 上传附件 ({attempt}/4): {upload_name} ({asset.stat().st_size / 1048576:.1f} MB)",
+                      flush=True,
+                  )
+                  res = subprocess.run(
+                      [
+                          "curl", "-sS", "--http1.1",
+                          "-H", "Expect:",
+                          "--connect-timeout", "20",
+                          "--speed-limit", "1024",
+                          "--speed-time", "60",
+                          "--max-time", "240",
+                          "-w", "\n%{http_code}",
+                          "-X", "POST",
+                          f"{API_BASE}/releases/{rel_id}/attach_files?access_token={urllib.parse.quote(TOKEN)}",
+                          "-F", f"file=@{asset};filename={upload_name}",
+                      ],
+                      capture_output=True, text=True,
+                  )
+                  lines = res.stdout.strip().splitlines()
+                  code = int(lines[-1]) if lines and lines[-1].isdigit() else 0
+                  if res.returncode == 0 and 200 <= code < 300:
+                      existing_names.add(upload_name)
+                      print(f"[{TAG}] 上传成功: {upload_name}", flush=True)
+                      uploaded = True
+                      break
+                  last_err = (
+                      f"curl rc={res.returncode} stderr={res.stderr.strip()}"
+                      if res.returncode != 0
+                      else f"HTTP {code}: {' '.join(lines[:-1])}"
+                  )
+                  print(f"[{TAG}] 第 {attempt} 次上传异常 ({last_err})，复核远端附件列表...", flush=True)
+                  existing_names = fetch_existing_names(rel_id)
+                  if upload_name in existing_names or asset.name in existing_names:
+                      print(f"[{TAG}] 远端已存在该附件，视为上传成功: {upload_name}", flush=True)
+                      uploaded = True
+                      break
+                  if attempt < 4:
+                      time.sleep(5 * attempt)
+              if not uploaded:
+                  raise RuntimeError(f"上传附件失败 ({upload_name}): {last_err}")
 
-          print(f"[{TAG}] Gitee 同步完成 (release_id={rel_id})")
+          print(f"[{TAG}] Gitee 同步完成 (release_id={rel_id})", flush=True)
           PY
