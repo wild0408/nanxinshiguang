@@ -448,12 +448,9 @@ class ArchitectureBoundaryTest {
     fun featureDataLayerMustNotAddHttpUrlConnection() {
         val baselineAllowlist = setOf(
             "feature/bulletin/data/BulletinClient.kt",
-            "feature/campusmap/data/CampusMapClient.kt",
             "feature/library/data/LibraryPublicClient.kt",
-            "feature/pocketuni/data/PocketUniClient.kt",
             "feature/portal/data/PortalHttpTransport.kt",
             "feature/portal/data/PortalNativeBinderHttp.kt",
-            "feature/portal/data/PortalQrHelper.kt",
         )
 
         val violations = linkedMapOf<String, List<String>>()
@@ -488,7 +485,6 @@ class ArchitectureBoundaryTest {
         val baselineAllowlist = setOf(
             "feature/bulletin/data/BulletinClient.kt",
             "feature/bulletin/data/BulletinRepository.kt",
-            "feature/campusmap/data/CampusMapClient.kt",
             "feature/campusmap/data/CampusMapRepository.kt",
             "feature/express/data/ExpressRepository.kt",
             "feature/portal/data/PortalCastgcStore.kt",

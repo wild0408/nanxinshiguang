@@ -1,5 +1,17 @@
 package com.wild0408.nanxinshiguang.feature.pocketuni.data
 
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.cio.CIO
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.request.header
+import io.ktor.client.request.parameter
+import io.ktor.client.request.request
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.contentType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -17,11 +29,8 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import okio.IOException
 import org.koin.core.annotation.Single
-import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLEncoder
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
@@ -33,10 +42,21 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 class PocketUniClient {
 
     companion object {
-        private const val CONNECT_TIMEOUT_MS = 12_000
-        private const val READ_TIMEOUT_MS = 18_000
+        private const val CONNECT_TIMEOUT_MS = 12_000L
+        private const val READ_TIMEOUT_MS = 18_000L
         private const val USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+    }
+
+    private val httpClient: HttpClient by lazy {
+        HttpClient(CIO) {
+            expectSuccess = false
+            install(HttpTimeout) {
+                connectTimeoutMillis = CONNECT_TIMEOUT_MS
+                socketTimeoutMillis = READ_TIMEOUT_MS
+                requestTimeoutMillis = CONNECT_TIMEOUT_MS + READ_TIMEOUT_MS
+            }
+        }
     }
 
     private val json = Json {
@@ -402,7 +422,7 @@ class PocketUniClient {
         }
     }
 
-    private fun requestJson(
+    private suspend fun requestJson(
         method: String,
         path: String,
         query: Map<String, String> = emptyMap(),
@@ -411,60 +431,42 @@ class PocketUniClient {
         sid: Long? = null,
         needXSign: Boolean = false,
     ): JsonObject {
-        val querySuffix = if (query.isEmpty()) {
-            ""
-        } else {
-            query.entries.joinToString("&", prefix = "?") { (k, v) ->
-                "${URLEncoder.encode(k, "UTF-8")}=${URLEncoder.encode(v, "UTF-8")}"
-            }
-        }
-        val url = URL("${PocketUniConstants.BASE_URL}$path$querySuffix")
-        val conn = (url.openConnection() as HttpURLConnection).apply {
-            requestMethod = method
-            connectTimeout = CONNECT_TIMEOUT_MS
-            readTimeout = READ_TIMEOUT_MS
-            setRequestProperty("User-Agent", USER_AGENT)
-            setRequestProperty("Origin", PocketUniConstants.ORIGIN)
-            setRequestProperty("Referer", PocketUniConstants.REFERER)
-            setRequestProperty("Accept", "application/json, text/plain, */*")
+        val response = httpClient.request("${PocketUniConstants.BASE_URL}$path") {
+            this.method = HttpMethod.parse(method)
+            query.forEach { (k, v) -> parameter(k, v) }
+            header(HttpHeaders.UserAgent, USER_AGENT)
+            header(HttpHeaders.Origin, PocketUniConstants.ORIGIN)
+            header(HttpHeaders.Referrer, PocketUniConstants.REFERER)
+            header(HttpHeaders.Accept, "application/json, text/plain, */*")
             if (!token.isNullOrBlank() && sid != null) {
-                setRequestProperty("Authorization", "Bearer $token:$sid")
+                header(HttpHeaders.Authorization, "Bearer $token:$sid")
             }
             if (needXSign) {
-                setRequestProperty("X-Sign", PocketUniSigner.generateXSign())
+                header("X-Sign", PocketUniSigner.generateXSign())
             }
             if (method == "POST") {
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                contentType(ContentType.Application.Json)
+                setBody((body ?: buildJsonObject {}).toString())
             }
         }
-        try {
-            if (method == "POST") {
-                val payload = (body ?: buildJsonObject {}).toString().toByteArray(Charsets.UTF_8)
-                conn.outputStream.use { it.write(payload) }
-            }
-            val httpCode = conn.responseCode
-            val stream = if (httpCode in 200..399) conn.inputStream else conn.errorStream
-            val rawText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-            if (httpCode == 401) {
-                throw PocketUniUnauthorizedException()
-            }
-            if (rawText.isBlank()) {
-                throw IOException("PU 服务无响应（HTTP $httpCode）")
-            }
-            val parsed = runCatching { json.parseToJsonElement(rawText).jsonObject }
-                .getOrElse {
-                    throw IOException("PU 服务响应格式异常（HTTP $httpCode）")
-                }
-            if (parsed.int("code") == 401) {
-                throw PocketUniUnauthorizedException(
-                    parsed.str("message").ifBlank { "PU 登录状态已过期，请重新登录" },
-                )
-            }
-            return parsed
-        } finally {
-            conn.disconnect()
+        val httpCode = response.status.value
+        val rawText = response.bodyAsText()
+        if (httpCode == 401) {
+            throw PocketUniUnauthorizedException()
         }
+        if (rawText.isBlank()) {
+            throw IOException("PU 服务无响应（HTTP $httpCode）")
+        }
+        val parsed = runCatching { json.parseToJsonElement(rawText).jsonObject }
+            .getOrElse {
+                throw IOException("PU 服务响应格式异常（HTTP $httpCode）")
+            }
+        if (parsed.int("code") == 401) {
+            throw PocketUniUnauthorizedException(
+                parsed.str("message").ifBlank { "PU 登录状态已过期，请重新登录" },
+            )
+        }
+        return parsed
     }
 
     private fun ensureOk(root: JsonObject) {

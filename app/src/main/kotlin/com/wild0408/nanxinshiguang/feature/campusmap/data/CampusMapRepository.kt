@@ -12,6 +12,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import okio.Path.Companion.toOkioPath
 import org.koin.core.annotation.Single
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -81,7 +82,7 @@ class CampusMapRepository(
         client.convertGpsToPixel(lng, lat)
 
     suspend fun downloadPhoto(photoUrl: String): File =
-        client.downloadPhoto(photoUrl, photoCacheDir)
+        client.downloadPhoto(photoUrl, photoCacheDir.toOkioPath()).toFile()
 
     /**
      * 非阻塞读取内存 Bitmap 缓存。

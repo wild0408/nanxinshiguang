@@ -44,19 +44,6 @@ object PortalQrHelper {
     fun buildQrLoginServiceUrl(uuid: String): String =
         "https://$ALLOWED_HOST/authserver/qrCode/qrCodeLogin.do?uuid=$uuid"
 
-    fun fetchQrStatusSync(uuid: String): String? = runCatching {
-        val url = "https://$ALLOWED_HOST/authserver/qrCode/getStatus.htl?ts=${System.currentTimeMillis()}&uuid=$uuid"
-        val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
-        try {
-            conn.connectTimeout = 5_000
-            conn.readTimeout = 5_000
-            conn.requestMethod = "GET"
-            conn.inputStream.bufferedReader().use { it.readText().trim() }
-        } finally {
-            conn.disconnect()
-        }
-    }.getOrNull()
-
     fun buildQrConfirmSpec(): PortalQrConfirmSpec = PortalQrConfirmSpec(
         actionUrl = "https://$ALLOWED_HOST$QR_CONFIRM_PATH",
         method = "GET",
