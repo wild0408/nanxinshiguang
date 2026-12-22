@@ -1,7 +1,6 @@
 package com.wild0408.nanxinshiguang.feature.sevenma.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -31,10 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,7 +41,6 @@ import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
-import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
 import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedControl
 import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedOption
@@ -57,10 +51,39 @@ import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaOrderRecord
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaOverviewState
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaRidingCard
 import com.wild0408.nanxinshiguang.feature.sevenma.data.shouldShowOrdersPlaceholder
+import com.wild0408.nanxinshiguang.uishared.resources.Res
+import com.wild0408.nanxinshiguang.uishared.resources.credit_card_24px
+import com.wild0408.nanxinshiguang.uishared.resources.list_alt_24px
+import com.wild0408.nanxinshiguang.uishared.resources.pedal_bike_24px
+import com.wild0408.nanxinshiguang.uishared.resources.service_action_retry
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_car_number_prefix
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_card_default_title
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_card_expire_format
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_card_status_active
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_card_status_expired
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_cards_expired_hide
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_cards_expired_toggle
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_order_card_title
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_order_default_title
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_order_recharge_title
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_order_status_completed
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_order_status_unpaid
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_order_tab_card
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_order_tab_recharge
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_order_tab_riding
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_orders_empty
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_orders_empty_subtitle
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_orders_load_more
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_section_my_cards
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_section_orders
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_status_riding
+import com.wild0408.nanxinshiguang.uishared.resources.status_loading
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.vectorResource
 
 private val ZeroRemainingCardRegex = Regex("""\b0\b|剩余\s*0\s*[次天]""")
 
-internal fun isSevenMaCardExpired(card: SevenMaRidingCard): Boolean {
+fun isSevenMaCardExpired(card: SevenMaRidingCard): Boolean {
     val status = card.statusText.trim()
     if (status.contains("过期") ||
         status.contains("過期") ||
@@ -86,7 +109,7 @@ internal fun SevenMaRidingPassesSection(cards: List<SevenMaRidingCard>) {
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        SmallTitle(text = stringResource(R.string.sevenma_section_my_cards))
+        SmallTitle(text = stringResource(Res.string.sevenma_section_my_cards))
 
         activeCards.forEach { card ->
             SevenMaActivePassCard(card = card)
@@ -110,9 +133,9 @@ internal fun SevenMaRidingPassesSection(cards: List<SevenMaRidingCard>) {
                         NexioText(
                             text = stringResource(
                                 if (showExpired) {
-                                    R.string.sevenma_cards_expired_hide
+                                    Res.string.sevenma_cards_expired_hide
                                 } else {
-                                    R.string.sevenma_cards_expired_toggle
+                                    Res.string.sevenma_cards_expired_toggle
                                 },
                                 expiredCards.size,
                             ),
@@ -151,7 +174,7 @@ internal fun SevenMaRidingPassesSection(cards: List<SevenMaRidingCard>) {
 private fun SevenMaActivePassCard(card: SevenMaRidingCard) {
     val cardShape = remember { ContinuousRoundedRectangle(16.dp) }
     val activeStatus = card.statusText.ifBlank {
-        stringResource(R.string.sevenma_card_status_active)
+        stringResource(Res.string.sevenma_card_status_active)
     }
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -169,7 +192,7 @@ private fun SevenMaActivePassCard(card: SevenMaRidingCard) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 NexioText(
-                    text = card.title.ifBlank { stringResource(R.string.sevenma_card_default_title) },
+                    text = card.title.ifBlank { stringResource(Res.string.sevenma_card_default_title) },
                     modifier = Modifier.weight(1f),
                     style = NexioTheme.textStyles.body1,
                     fontWeight = FontWeight.SemiBold,
@@ -193,7 +216,7 @@ private fun SevenMaActivePassCard(card: SevenMaRidingCard) {
                 ) {
                     NexioText(
                         text = if (card.expireTime.isNotBlank()) {
-                            stringResource(R.string.sevenma_card_expire_format, card.expireTime)
+                            stringResource(Res.string.sevenma_card_expire_format, card.expireTime)
                         } else {
                             ""
                         },
@@ -233,7 +256,7 @@ private fun SevenMaExpiredPassRow(card: SevenMaRidingCard) {
             it.contains("用完") ||
             it.contains("失效") ||
             it.contains("Expired", ignoreCase = true)
-    } ?: stringResource(R.string.sevenma_card_status_expired)
+    } ?: stringResource(Res.string.sevenma_card_status_expired)
 
     Row(
         modifier = Modifier
@@ -247,7 +270,7 @@ private fun SevenMaExpiredPassRow(card: SevenMaRidingCard) {
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             NexioText(
-                text = card.title.ifBlank { stringResource(R.string.sevenma_card_default_title) },
+                text = card.title.ifBlank { stringResource(Res.string.sevenma_card_default_title) },
                 style = NexioTheme.textStyles.body2,
                 fontWeight = FontWeight.Medium,
                 color = NexioTheme.colorScheme.onSurfaceVariantSummary,
@@ -257,7 +280,7 @@ private fun SevenMaExpiredPassRow(card: SevenMaRidingCard) {
             )
             if (card.expireTime.isNotBlank()) {
                 NexioText(
-                    text = stringResource(R.string.sevenma_card_expire_format, card.expireTime),
+                    text = stringResource(Res.string.sevenma_card_expire_format, card.expireTime),
                     style = NexioTheme.textStyles.footnote2.copy(
                         fontFeatureSettings = TabularNumberFontFeature,
                     ),
@@ -285,7 +308,7 @@ internal fun LazyListScope.sevenMaOrderHistorySection(
     val activeType = overviewState.selectedOrderType
     item(key = "sevenma_order_history") {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SmallTitle(text = stringResource(R.string.sevenma_section_orders))
+            SmallTitle(text = stringResource(Res.string.sevenma_section_orders))
             SevenMaOrderTypeFilterRow(selectedType = activeType, onSelect = onSelectOrderType)
         }
     }
@@ -313,11 +336,13 @@ internal fun LazyListScope.sevenMaOrderHistorySection(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (error != null) NexioText(text = error)
                 NexioTextButton(
-                    text = stringResource(when {
-                        overviewState.isLoadingOrders -> R.string.status_loading
-                        error != null -> R.string.service_action_retry
-                        else -> R.string.sevenma_orders_load_more
-                    }),
+                    text = stringResource(
+                        when {
+                            overviewState.isLoadingOrders -> Res.string.status_loading
+                            error != null -> Res.string.service_action_retry
+                            else -> Res.string.sevenma_orders_load_more
+                        },
+                    ),
                     onClick = if (overviewState.ordersHasMore) onLoadMoreOrders else {
                         { onSelectOrderType(activeType) }
                     },
@@ -335,9 +360,9 @@ private fun SevenMaOrderTypeFilterRow(
     onSelect: (Int) -> Unit,
 ) {
     val options = listOf(
-        1 to stringResource(R.string.sevenma_order_tab_riding),
-        2 to stringResource(R.string.sevenma_order_tab_card),
-        3 to stringResource(R.string.sevenma_order_tab_recharge),
+        1 to stringResource(Res.string.sevenma_order_tab_riding),
+        2 to stringResource(Res.string.sevenma_order_tab_card),
+        3 to stringResource(Res.string.sevenma_order_tab_recharge),
     )
     NexioSegmentedControl(
         options = options.map { (_, label) -> NexioSegmentedOption(label = label) },
@@ -365,21 +390,21 @@ private fun SevenMaOrdersEmptyCard() {
                 contentAlignment = Alignment.Center,
             ) {
                 NexioIcon(
-                    imageVector = ImageVector.vectorResource(R.drawable.list_alt_24px),
+                    imageVector = vectorResource(Res.drawable.list_alt_24px),
                     contentDescription = null,
                     tint = NexioTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.size(20.dp),
                 )
             }
             NexioText(
-                text = stringResource(R.string.sevenma_orders_empty),
+                text = stringResource(Res.string.sevenma_orders_empty),
                 style = NexioTheme.textStyles.body2,
                 fontWeight = FontWeight.Medium,
                 color = NexioTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
             )
             NexioText(
-                text = stringResource(R.string.sevenma_orders_empty_subtitle),
+                text = stringResource(Res.string.sevenma_orders_empty_subtitle),
                 style = NexioTheme.textStyles.footnote2,
                 color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                 textAlign = TextAlign.Center,
@@ -388,7 +413,7 @@ private fun SevenMaOrdersEmptyCard() {
     }
 }
 
-internal fun isSevenMaOrderUnpaid(record: SevenMaOrderRecord, activeOrderType: Int): Boolean {
+fun isSevenMaOrderUnpaid(record: SevenMaOrderRecord, activeOrderType: Int): Boolean {
     val effectiveType = record.orderType.takeIf { it in 1..3 } ?: activeOrderType
     return when (effectiveType) {
         1 -> record.orderState == 30 && record.paymentName.isBlank()
@@ -398,7 +423,7 @@ internal fun isSevenMaOrderUnpaid(record: SevenMaOrderRecord, activeOrderType: I
     }
 }
 
-internal fun isSevenMaOrderRiding(record: SevenMaOrderRecord, activeOrderType: Int): Boolean {
+fun isSevenMaOrderRiding(record: SevenMaOrderRecord, activeOrderType: Int): Boolean {
     val effectiveType = record.orderType.takeIf { it in 1..3 } ?: activeOrderType
     return effectiveType == 1 && record.orderState == 10
 }
@@ -412,9 +437,9 @@ private fun SevenMaOrderHistoryRow(
     val isUnpaid = isSevenMaOrderUnpaid(record, selectedTab)
     val isRiding = isSevenMaOrderRiding(record, selectedTab)
     val statusText = when {
-        isUnpaid -> stringResource(R.string.sevenma_order_status_unpaid)
-        isRiding -> stringResource(R.string.sevenma_status_riding)
-        else -> stringResource(R.string.sevenma_order_status_completed)
+        isUnpaid -> stringResource(Res.string.sevenma_order_status_unpaid)
+        isRiding -> stringResource(Res.string.sevenma_status_riding)
+        else -> stringResource(Res.string.sevenma_order_status_completed)
     }
     val statusColor = when {
         isUnpaid -> SevenMaRed
@@ -423,18 +448,18 @@ private fun SevenMaOrderHistoryRow(
     }
 
     val (iconRes, iconTint) = when (selectedTab) {
-        2 -> R.drawable.credit_card_24px to SevenMaGreen
-        3 -> R.drawable.list_alt_24px to SevenMaAmber
-        else -> R.drawable.pedal_bike_24px to SevenMaBlue
+        2 -> Res.drawable.credit_card_24px to SevenMaGreen
+        3 -> Res.drawable.list_alt_24px to SevenMaAmber
+        else -> Res.drawable.pedal_bike_24px to SevenMaBlue
     }
 
     val title = when {
         record.carNumber.isNotBlank() ->
-            stringResource(R.string.sevenma_car_number_prefix, record.carNumber)
-        selectedTab == 2 -> stringResource(R.string.sevenma_order_card_title)
-        selectedTab == 3 -> stringResource(R.string.sevenma_order_recharge_title)
+            stringResource(Res.string.sevenma_car_number_prefix, record.carNumber)
+        selectedTab == 2 -> stringResource(Res.string.sevenma_order_card_title)
+        selectedTab == 3 -> stringResource(Res.string.sevenma_order_recharge_title)
         record.orderSn.isNotBlank() -> record.orderSn
-        else -> stringResource(R.string.sevenma_order_default_title)
+        else -> stringResource(Res.string.sevenma_order_default_title)
     }
 
     val timestamp = record.createdAt.ifBlank { record.carStartTime }
@@ -465,7 +490,7 @@ private fun SevenMaOrderHistoryRow(
             contentAlignment = Alignment.Center,
         ) {
             NexioIcon(
-                imageVector = ImageVector.vectorResource(iconRes),
+                imageVector = vectorResource(iconRes),
                 contentDescription = null,
                 tint = iconTint,
                 modifier = Modifier.size(18.dp),

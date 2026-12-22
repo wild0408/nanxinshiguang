@@ -1,20 +1,5 @@
 package com.wild0408.nanxinshiguang.feature.sevenma.ui
 
-import android.Manifest
-import android.annotation.SuppressLint
-import android.app.Activity
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.ContextWrapper
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.graphics.Bitmap
-import android.location.Location
-import android.location.LocationListener
-import android.location.LocationManager
-import android.net.Uri
-import android.os.Looper
-import com.alipay.sdk.app.PayTask
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -35,7 +20,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -51,13 +35,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import com.haooz.nexioui.blurbottomsheet.BlurBottomSheet
 import com.haooz.nexioui.blurbottomsheet.LocalBlurBottomSheetContentExpanded
 import com.haooz.nexioui.blurbottomsheet.LocalSheetContentBackdrop
@@ -73,8 +54,6 @@ import com.haooz.nexioui.progressindicator.ProgressIndicatorDefaults
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
-import com.wild0408.nanxinshiguang.R
-import com.wild0408.nanxinshiguang.core.common.AppLog
 import com.wild0408.nanxinshiguang.core.ui.components.NexioConfirmDialog
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
 import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedControl
@@ -82,20 +61,54 @@ import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedOption
 import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedStyle
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
-import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
+import com.wild0408.nanxinshiguang.core.ui.platform.rememberPlatformTopSystemBarInset
+import com.wild0408.nanxinshiguang.core.ui.utils.formatDecimal
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapProjection
 import com.wild0408.nanxinshiguang.feature.campusmap.data.TileCoord
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaCarDetail
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaMapProjection
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaSigner
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaSurroundingCar
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.coroutineScope
+import com.wild0408.nanxinshiguang.uishared.resources.Res
+import com.wild0408.nanxinshiguang.uishared.resources.action_close
+import com.wild0408.nanxinshiguang.uishared.resources.location_on_24px
+import com.wild0408.nanxinshiguang.uishared.resources.pedal_bike_24px
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_action_confirm_unlock
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_action_low_power_blocked
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_action_order_and_unlock
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_action_processing
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_action_refresh
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_car_battery_label
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_car_detail_title
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_car_helmet_label
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_car_helmet_supported
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_car_lock_open_warning
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_car_low_power_blocked
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_car_low_power_warning
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_car_mileage_label
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_car_pricing_format
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_car_pricing_label
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_car_return_mode_label
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_car_return_mode_manual
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_car_return_mode_network
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_nearby_count_hint
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_nearby_distance_format
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_nearby_empty
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_nearby_filter_all
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_nearby_locate_on_map_a11y
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_nearby_title
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_nearby_view_detail
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_riding_battery_compact
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_riding_mileage_compact
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_unlock_confirm_manual_lock_warning
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_unlock_confirm_summary
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_unlock_confirm_title
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_vehicle_bicycle
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_vehicle_ebike
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
-import java.util.Locale
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.vectorResource
+import kotlin.math.PI
 import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.pow
@@ -107,237 +120,6 @@ internal val SevenMaGreen = Color(0xFF2E9E5B)
 internal val SevenMaAmber = Color(0xFFD9822B)
 internal val SevenMaRed = Color(0xFFD93F3C)
 internal val SevenMaBlue = Color(0xFF2B8AE2)
-
-private const val ALIPAY_LOG_TAG = "SevenMaAlipay"
-
-sealed interface SevenMaAlipayOutcome {
-    val shouldRefreshOverview: Boolean
-
-    data object Success : SevenMaAlipayOutcome {
-        override val shouldRefreshOverview: Boolean = true
-    }
-
-    data object PendingConfirmation : SevenMaAlipayOutcome {
-        override val shouldRefreshOverview: Boolean = true
-    }
-
-    data object Cancelled : SevenMaAlipayOutcome {
-        override val shouldRefreshOverview: Boolean = false
-    }
-
-    data object ExternalLaunched : SevenMaAlipayOutcome {
-        override val shouldRefreshOverview: Boolean = false
-    }
-
-    data class Failed(
-        val resultStatus: String = "",
-        val memo: String = "",
-    ) : SevenMaAlipayOutcome {
-        override val shouldRefreshOverview: Boolean = false
-    }
-}
-
-internal fun classifyAlipayPayV2Result(resultStatus: String?, memo: String?): SevenMaAlipayOutcome {
-    val code = resultStatus.orEmpty().trim()
-    val cleanMemo = memo.orEmpty().trim()
-    return when (code) {
-        "9000" -> SevenMaAlipayOutcome.Success
-        "8000", "6004" -> SevenMaAlipayOutcome.PendingConfirmation
-        "6001" -> SevenMaAlipayOutcome.Cancelled
-        else -> SevenMaAlipayOutcome.Failed(resultStatus = code, memo = cleanMemo)
-    }
-}
-
-internal fun isDirectAlipayRedirectUri(orderInfo: String): Boolean {
-    val trimmed = orderInfo.trim()
-    return trimmed.startsWith("http://", ignoreCase = true) ||
-        trimmed.startsWith("https://", ignoreCase = true) ||
-        trimmed.startsWith("alipays://", ignoreCase = true)
-}
-
-private tailrec fun Context.findHostActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findHostActivity()
-    else -> null
-}
-
-/**
- * 使用支付宝官方 Android SDK（[PayTask.payV2]）发起 7MA App 支付；
- * 若服务端下发的是直跳 URL（`https://` / `alipays://`），则直接通过系统 Intent 打开。
- */
-suspend fun launchAlipayOrder(context: Context, orderInfo: String): SevenMaAlipayOutcome {
-    val trimmed = orderInfo.trim()
-    if (trimmed.isEmpty()) {
-        ToastManager.show(context.getString(R.string.sevenma_alipay_launch_failed))
-        return SevenMaAlipayOutcome.Failed()
-    }
-
-    if (isDirectAlipayRedirectUri(trimmed)) {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(trimmed)).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        return try {
-            context.startActivity(intent)
-            SevenMaAlipayOutcome.ExternalLaunched
-        } catch (_: ActivityNotFoundException) {
-            ToastManager.show(context.getString(R.string.sevenma_alipay_not_installed))
-            SevenMaAlipayOutcome.Failed(resultStatus = "NOT_INSTALLED")
-        } catch (_: Exception) {
-            ToastManager.show(context.getString(R.string.sevenma_alipay_launch_failed))
-            SevenMaAlipayOutcome.Failed()
-        }
-    }
-
-    val activity = context.findHostActivity()
-    if (activity == null || activity.isFinishing || activity.isDestroyed) {
-        AppLog.w(ALIPAY_LOG_TAG, "Host Activity unavailable for PayTask")
-        ToastManager.show(context.getString(R.string.sevenma_alipay_launch_failed))
-        return SevenMaAlipayOutcome.Failed(resultStatus = "NO_ACTIVITY")
-    }
-
-    val payResult = runCatching {
-        withContext(Dispatchers.IO) {
-            PayTask(activity).payV2(trimmed, true)
-        }
-    }.getOrElse { err ->
-        AppLog.w(ALIPAY_LOG_TAG, "PayTask.payV2 threw: ${err.javaClass.simpleName}", err)
-        ToastManager.show(context.getString(R.string.sevenma_alipay_launch_failed))
-        return SevenMaAlipayOutcome.Failed(memo = err.message.orEmpty())
-    }
-
-    val resultStatus = payResult["resultStatus"].orEmpty().trim()
-    val memo = payResult["memo"].orEmpty().trim()
-    AppLog.d(ALIPAY_LOG_TAG, "PayTask resultStatus=$resultStatus memo=$memo")
-
-    return when (val outcome = classifyAlipayPayV2Result(resultStatus, memo)) {
-        SevenMaAlipayOutcome.Success -> {
-            ToastManager.show(context.getString(R.string.sevenma_alipay_success))
-            outcome
-        }
-        SevenMaAlipayOutcome.PendingConfirmation -> {
-            ToastManager.show(context.getString(R.string.sevenma_alipay_pending))
-            outcome
-        }
-        SevenMaAlipayOutcome.Cancelled -> {
-            ToastManager.show(context.getString(R.string.sevenma_alipay_cancelled))
-            outcome
-        }
-        SevenMaAlipayOutcome.ExternalLaunched -> outcome
-        is SevenMaAlipayOutcome.Failed -> {
-            val message = when {
-                outcome.memo.isNotBlank() -> outcome.memo
-                outcome.resultStatus.isNotBlank() -> context.getString(
-                    R.string.sevenma_alipay_failed_with_code,
-                    outcome.resultStatus,
-                )
-                else -> context.getString(R.string.sevenma_alipay_launch_failed)
-            }
-            ToastManager.show(message)
-            outcome
-        }
-    }
-}
-
-fun hasLocationPermission(context: Context): Boolean {
-    val fineGranted = ContextCompat.checkSelfPermission(
-        context,
-        Manifest.permission.ACCESS_FINE_LOCATION,
-    ) == PackageManager.PERMISSION_GRANTED
-    val coarseGranted = ContextCompat.checkSelfPermission(
-        context,
-        Manifest.permission.ACCESS_COARSE_LOCATION,
-    ) == PackageManager.PERMISSION_GRANTED
-    return fineGranted || coarseGranted
-}
-
-/**
- * 主动请求一次实时定位并转换为 GCJ-02（并发监听 GPS + 网络定位取最快有效点，与校园高清地图保持一致）；
- * 超时或不可用时回退到 [resolveGcj02Location]。
- */
-@SuppressLint("MissingPermission")
-suspend fun resolveFreshGcj02Location(context: Context): Pair<Double, Double> {
-    if (!hasLocationPermission(context)) {
-        return NUIST_CENTER_GCJ_LNG to NUIST_CENTER_GCJ_LAT
-    }
-    val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
-    if (lm != null) {
-        val providers = buildList {
-            if (runCatching { lm.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false)) {
-                add(LocationManager.GPS_PROVIDER)
-            }
-            if (runCatching { lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) }.getOrDefault(false)) {
-                add(LocationManager.NETWORK_PROVIDER)
-            }
-        }
-        if (providers.isNotEmpty()) {
-            val fresh = withTimeoutOrNull(2_500L) {
-                coroutineScope {
-                    val winner = CompletableDeferred<Location?>()
-                    val listener = object : LocationListener {
-                        override fun onLocationChanged(location: Location) {
-                            if ((location.latitude != 0.0 || location.longitude != 0.0) && !winner.isCompleted) {
-                                winner.complete(location)
-                            }
-                        }
-                    }
-                    try {
-                        providers.forEach { provider ->
-                            runCatching {
-                                lm.requestLocationUpdates(
-                                    provider,
-                                    0L,
-                                    0f,
-                                    listener,
-                                    Looper.getMainLooper(),
-                                )
-                            }
-                        }
-                        winner.await()
-                    } finally {
-                        runCatching { lm.removeUpdates(listener) }
-                    }
-                }
-            }
-            if (fresh != null) {
-                return locationToGcj02(fresh)
-            }
-        }
-    }
-    return resolveGcj02Location(context)
-}
-
-/**
- * 获取当前设备缓存坐标并转换为 GCJ-02；若无定位权限或无缓存定位，则回退到南信大校园中心点。
- *
- * 注意：Android 系统 [LocationManager] 契约统一返回 WGS-84（含小米 `amap=1` 网络定位，
- * 系统已反算回 WGS-84，与校园高清地图 `langlat2xy` 一致），因此此处统一执行 WGS-84 -> GCJ-02。
- */
-@SuppressLint("MissingPermission")
-fun resolveGcj02Location(context: Context): Pair<Double, Double> {
-    if (!hasLocationPermission(context)) {
-        return NUIST_CENTER_GCJ_LNG to NUIST_CENTER_GCJ_LAT
-    }
-    val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
-        ?: return NUIST_CENTER_GCJ_LNG to NUIST_CENTER_GCJ_LAT
-    val providers = listOf(
-        LocationManager.GPS_PROVIDER,
-        LocationManager.NETWORK_PROVIDER,
-        LocationManager.PASSIVE_PROVIDER,
-    )
-    var best: Location? = null
-    for (provider in providers) {
-        val loc = runCatching { lm.getLastKnownLocation(provider) }.getOrNull() ?: continue
-        if (loc.latitude == 0.0 && loc.longitude == 0.0) continue
-        if (best == null || loc.elapsedRealtimeNanos > best.elapsedRealtimeNanos) {
-            best = loc
-        }
-    }
-    val target = best ?: return NUIST_CENTER_GCJ_LNG to NUIST_CENTER_GCJ_LAT
-    return locationToGcj02(target)
-}
-
-internal fun locationToGcj02(location: Location): Pair<Double, Double> =
-    SevenMaSigner.wgs84ToGcj02(location.longitude, location.latitude)
 
 @Composable
 fun SevenMaCarDetailSheet(
@@ -352,12 +134,12 @@ fun SevenMaCarDetailSheet(
     }
 
     var showUnlockConfirm by remember(car?.number) { mutableStateOf(false) }
-    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val statusBarTop = rememberPlatformTopSystemBarInset()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     BlurBottomSheet(
         show = car != null,
-        title = stringResource(R.string.sevenma_car_detail_title),
+        title = stringResource(Res.string.sevenma_car_detail_title),
         dimBackground = true,
         onDismissRequest = onDismiss,
         startAction = {
@@ -368,7 +150,7 @@ fun SevenMaCarDetailSheet(
                     onClick = onDismiss,
                     backdrop = backdrop,
                     icon = NexioIcons.Close,
-                    contentDescription = stringResource(R.string.action_close),
+                    contentDescription = stringResource(Res.string.action_close),
                     backdropAlpha = material.backdropAlpha,
                     shadowAlpha = material.shadowAlpha,
                     modifier = Modifier.padding(start = 16.dp),
@@ -437,9 +219,9 @@ fun SevenMaCarDetailSheet(
                         }
                         SevenMaBadgePill(
                             text = if (isEbike) {
-                                currentCar.carmodelName.ifBlank { stringResource(R.string.sevenma_vehicle_ebike) }
+                                currentCar.carmodelName.ifBlank { stringResource(Res.string.sevenma_vehicle_ebike) }
                             } else {
-                                currentCar.carmodelName.ifBlank { stringResource(R.string.sevenma_vehicle_bicycle) }
+                                currentCar.carmodelName.ifBlank { stringResource(Res.string.sevenma_vehicle_bicycle) }
                             },
                             color = if (isEbike) SevenMaBlue else SevenMaGreen,
                         )
@@ -451,7 +233,7 @@ fun SevenMaCarDetailSheet(
                     ) {
                         if (currentCar.electricity.isNotBlank()) {
                             SevenMaMetricChip(
-                                label = stringResource(R.string.sevenma_car_battery_label),
+                                label = stringResource(Res.string.sevenma_car_battery_label),
                                 value = batteryDisplay,
                                 accent = if (isLowPower || isLowPowerBlocked) SevenMaRed else SevenMaGreen,
                                 modifier = Modifier.weight(1f),
@@ -459,7 +241,7 @@ fun SevenMaCarDetailSheet(
                         }
                         if (isEbike && currentCar.mileage.isNotBlank()) {
                             SevenMaMetricChip(
-                                label = stringResource(R.string.sevenma_car_mileage_label),
+                                label = stringResource(Res.string.sevenma_car_mileage_label),
                                 value = currentCar.mileage,
                                 accent = SevenMaBlue,
                                 modifier = Modifier.weight(1f),
@@ -476,7 +258,7 @@ fun SevenMaCarDetailSheet(
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                         ) {
                             NexioText(
-                                text = stringResource(R.string.sevenma_car_lock_open_warning),
+                                text = stringResource(Res.string.sevenma_car_lock_open_warning),
                                 style = NexioTheme.textStyles.footnote1,
                                 fontWeight = FontWeight.Medium,
                                 color = SevenMaAmber,
@@ -494,7 +276,7 @@ fun SevenMaCarDetailSheet(
                         ) {
                             NexioText(
                                 text = stringResource(
-                                    R.string.sevenma_car_low_power_blocked,
+                                    Res.string.sevenma_car_low_power_blocked,
                                     batteryDisplay,
                                     currentCar.lowPowerThreshold,
                                 ),
@@ -512,7 +294,7 @@ fun SevenMaCarDetailSheet(
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                         ) {
                             NexioText(
-                                text = stringResource(R.string.sevenma_car_low_power_warning, currentCar.lowPowerThreshold),
+                                text = stringResource(Res.string.sevenma_car_low_power_warning, currentCar.lowPowerThreshold),
                                 style = NexioTheme.textStyles.footnote1,
                                 color = SevenMaRed,
                             )
@@ -529,27 +311,27 @@ fun SevenMaCarDetailSheet(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     SevenMaKeyValueRow(
-                        label = stringResource(R.string.sevenma_car_pricing_label),
+                        label = stringResource(Res.string.sevenma_car_pricing_label),
                         value = stringResource(
-                            R.string.sevenma_car_pricing_format,
+                            Res.string.sevenma_car_pricing_format,
                             currentCar.firstTime,
-                            String.format(Locale.US, "%.1f", currentCar.firstPrice),
+                            formatDecimal(currentCar.firstPrice, 1),
                             currentCar.continuedTime,
-                            String.format(Locale.US, "%.1f", currentCar.continuedPrice),
+                            formatDecimal(currentCar.continuedPrice, 1),
                         ),
                     )
                     SevenMaKeyValueRow(
-                        label = stringResource(R.string.sevenma_car_return_mode_label),
+                        label = stringResource(Res.string.sevenma_car_return_mode_label),
                         value = if (currentCar.backCarMode == 2) {
-                            stringResource(R.string.sevenma_car_return_mode_manual)
+                            stringResource(Res.string.sevenma_car_return_mode_manual)
                         } else {
-                            stringResource(R.string.sevenma_car_return_mode_network)
+                            stringResource(Res.string.sevenma_car_return_mode_network)
                         },
                     )
                     if (currentCar.showOpenCloseHelmetBtn) {
                         SevenMaKeyValueRow(
-                            label = stringResource(R.string.sevenma_car_helmet_label),
-                            value = stringResource(R.string.sevenma_car_helmet_supported),
+                            label = stringResource(Res.string.sevenma_car_helmet_label),
+                            value = stringResource(Res.string.sevenma_car_helmet_supported),
                         )
                     }
                     if (currentCar.remark.isNotBlank()) {
@@ -566,9 +348,9 @@ fun SevenMaCarDetailSheet(
 
             NexioTextButton(
                 text = when {
-                    isLowPowerBlocked -> stringResource(R.string.sevenma_action_low_power_blocked)
-                    isActionLoading -> stringResource(R.string.sevenma_action_processing)
-                    else -> stringResource(R.string.sevenma_action_order_and_unlock)
+                    isLowPowerBlocked -> stringResource(Res.string.sevenma_action_low_power_blocked)
+                    isActionLoading -> stringResource(Res.string.sevenma_action_processing)
+                    else -> stringResource(Res.string.sevenma_action_order_and_unlock)
                 },
                 onClick = { showUnlockConfirm = true },
                 enabled = !isActionLoading && !isLowPowerBlocked,
@@ -580,15 +362,15 @@ fun SevenMaCarDetailSheet(
 
     if (car != null && !car.isLowPowerBlocked) {
         val confirmSummary = if (car.backCarMode == 2) {
-            stringResource(R.string.sevenma_unlock_confirm_manual_lock_warning, car.number)
+            stringResource(Res.string.sevenma_unlock_confirm_manual_lock_warning, car.number)
         } else {
-            stringResource(R.string.sevenma_unlock_confirm_summary, car.number)
+            stringResource(Res.string.sevenma_unlock_confirm_summary, car.number)
         }
         NexioConfirmDialog(
             show = showUnlockConfirm,
-            title = stringResource(R.string.sevenma_unlock_confirm_title),
+            title = stringResource(Res.string.sevenma_unlock_confirm_title),
             summary = confirmSummary,
-            confirmText = stringResource(R.string.sevenma_action_confirm_unlock),
+            confirmText = stringResource(Res.string.sevenma_action_confirm_unlock),
             onConfirm = { onConfirmUnlock(car) },
             onDismiss = { showUnlockConfirm = false },
         )
@@ -605,14 +387,14 @@ fun SevenMaSurroundingCarsSheet(
     userLng: Double,
     userLat: Double,
     tileRevision: Int,
-    peekTileBitmap: (TileCoord) -> Bitmap?,
+    peekTileImage: (TileCoord) -> ImageBitmap?,
     onRequestTiles: (List<TileCoord>) -> Unit,
     onDismiss: () -> Unit,
     onRefresh: () -> Unit,
     onSearchArea: (Double, Double) -> Unit,
     onSelectCar: (String) -> Unit,
 ) {
-    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val statusBarTop = rememberPlatformTopSystemBarInset()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
@@ -625,10 +407,9 @@ fun SevenMaSurroundingCarsSheet(
         )
     }
     var selectedCarId by remember(show) { mutableStateOf<Long?>(null) }
-    var filterIndex by remember(show) { mutableIntStateOf(0) } // 0=全部, 1=助力车, 2=单车
+    var filterIndex by remember(show) { mutableIntStateOf(0) }
     var hideLowBattery by remember(show) { mutableStateOf(false) }
 
-    // 每次打开或搜索中心变更时平滑对准搜索中心
     LaunchedEffect(show, originLng, originLat) {
         if (show) {
             camera.moveToGcj02(originLng, originLat)
@@ -638,7 +419,7 @@ fun SevenMaSurroundingCarsSheet(
 
     BlurBottomSheet(
         show = show,
-        title = stringResource(R.string.sevenma_nearby_title),
+        title = stringResource(Res.string.sevenma_nearby_title),
         dimBackground = true,
         onDismissRequest = onDismiss,
         startAction = {
@@ -649,7 +430,7 @@ fun SevenMaSurroundingCarsSheet(
                     onClick = onDismiss,
                     backdrop = backdrop,
                     icon = NexioIcons.Close,
-                    contentDescription = stringResource(R.string.action_close),
+                    contentDescription = stringResource(Res.string.action_close),
                     backdropAlpha = material.backdropAlpha,
                     shadowAlpha = material.shadowAlpha,
                     modifier = Modifier.padding(start = 16.dp),
@@ -702,7 +483,6 @@ fun SevenMaSurroundingCarsSheet(
         ) {
             Spacer(modifier = Modifier.height(68.dp))
 
-            // 1. 复用南信大官方 2.5D 高清校园地图（z=1..5 瓦片 + 用户蓝点 + 车辆坐标标记）
             SevenMaNearbyMapSection(
                 cars = mapCars,
                 selectedCarId = selectedCarId,
@@ -713,7 +493,7 @@ fun SevenMaSurroundingCarsSheet(
                 isLoading = isLoading,
                 tileRevision = tileRevision,
                 camera = camera,
-                peekTileBitmap = peekTileBitmap,
+                peekTileImage = peekTileImage,
                 onRequestTiles = onRequestTiles,
                 onSelectCarPin = { tapped ->
                     selectedCarId = tapped?.id
@@ -728,7 +508,6 @@ fun SevenMaSurroundingCarsSheet(
                 },
             )
 
-            // 2. 点击地图车辆标点后浮现的选中车辆快捷卡片
             AnimatedVisibility(
                 visible = selectedPair != null,
                 enter = fadeIn() + expandVertically(),
@@ -743,21 +522,20 @@ fun SevenMaSurroundingCarsSheet(
                 }
             }
 
-            // 3. 车型分段滑块筛选 + 低电量过滤开关（联动地图标点与下方列表）
             if (sortedAll.isNotEmpty()) {
                 NexioSegmentedControl(
                     options = listOf(
                         NexioSegmentedOption(
-                            label = stringResource(R.string.sevenma_nearby_filter_all),
+                            label = stringResource(Res.string.sevenma_nearby_filter_all),
                             badge = batteryFilteredAll.size.toString(),
                         ),
                         NexioSegmentedOption(
-                            label = stringResource(R.string.sevenma_vehicle_ebike),
+                            label = stringResource(Res.string.sevenma_vehicle_ebike),
                             badge = ebikeAllCount.toString(),
                             badgeAccent = if (ebikeAllCount > 0) SevenMaBlue else null,
                         ),
                         NexioSegmentedOption(
-                            label = stringResource(R.string.sevenma_vehicle_bicycle),
+                            label = stringResource(Res.string.sevenma_vehicle_bicycle),
                             badge = bikeAllCount.toString(),
                             badgeAccent = if (bikeAllCount > 0) SevenMaGreen else null,
                         ),
@@ -779,7 +557,6 @@ fun SevenMaSurroundingCarsSheet(
                 )
             }
 
-            // 4. 附近车辆列表 / 空状态
             if (isLoading && sortedAll.isEmpty()) {
                 Box(
                     modifier = Modifier
@@ -805,19 +582,19 @@ fun SevenMaSurroundingCarsSheet(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     NexioText(
-                        text = stringResource(R.string.sevenma_nearby_empty),
+                        text = stringResource(Res.string.sevenma_nearby_empty),
                         style = NexioTheme.textStyles.body2,
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                     )
                     NexioTextButton(
-                        text = stringResource(R.string.sevenma_action_refresh),
+                        text = stringResource(Res.string.sevenma_action_refresh),
                         onClick = onRefresh,
                         primary = false,
                     )
                 }
             } else {
                 NexioText(
-                    text = stringResource(R.string.sevenma_nearby_count_hint, filteredPairs.size),
+                    text = stringResource(Res.string.sevenma_nearby_count_hint, filteredPairs.size),
                     style = NexioTheme.textStyles.footnote1,
                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                 )
@@ -866,7 +643,7 @@ fun SevenMaSurroundingCarsSheet(
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         NexioIcon(
-                                            imageVector = ImageVector.vectorResource(R.drawable.pedal_bike_24px),
+                                            imageVector = vectorResource(Res.drawable.pedal_bike_24px),
                                             contentDescription = null,
                                             tint = if (isEbike) SevenMaBlue else SevenMaGreen,
                                             modifier = Modifier.size(20.dp),
@@ -908,8 +685,8 @@ fun SevenMaSurroundingCarsSheet(
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             NexioIcon(
-                                                imageVector = ImageVector.vectorResource(R.drawable.location_on_24px),
-                                                contentDescription = stringResource(R.string.sevenma_nearby_locate_on_map_a11y),
+                                                imageVector = vectorResource(Res.drawable.location_on_24px),
+                                                contentDescription = stringResource(Res.string.sevenma_nearby_locate_on_map_a11y),
                                                 tint = if (isEbike) SevenMaBlue else SevenMaGreen,
                                                 modifier = Modifier.size(16.dp),
                                             )
@@ -972,8 +749,8 @@ private fun SelectedMapCarPreviewCard(
                     )
                     SevenMaBadgePill(
                         text = stringResource(
-                            if (isEbike) R.string.sevenma_vehicle_ebike
-                            else R.string.sevenma_vehicle_bicycle,
+                            if (isEbike) Res.string.sevenma_vehicle_ebike
+                            else Res.string.sevenma_vehicle_bicycle,
                         ),
                         color = accent,
                     )
@@ -994,7 +771,7 @@ private fun SelectedMapCarPreviewCard(
                         .padding(horizontal = 13.dp, vertical = 7.dp),
                 ) {
                     NexioText(
-                        text = stringResource(R.string.sevenma_nearby_view_detail),
+                        text = stringResource(Res.string.sevenma_nearby_view_detail),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color.White,
@@ -1012,10 +789,10 @@ private fun buildNearbyCarSubtitle(
     meters: Int?,
 ): String {
     val vehicleLabel = stringResource(
-        if (isEbike) R.string.sevenma_vehicle_ebike else R.string.sevenma_vehicle_bicycle,
+        if (isEbike) Res.string.sevenma_vehicle_ebike else Res.string.sevenma_vehicle_bicycle,
     )
     val base = if (meters != null) {
-        stringResource(R.string.sevenma_nearby_distance_format, vehicleLabel, meters)
+        stringResource(Res.string.sevenma_nearby_distance_format, vehicleLabel, meters)
     } else {
         vehicleLabel
     }
@@ -1027,8 +804,8 @@ private fun buildNearbyCarSubtitle(
     }
     return buildList {
         add(base)
-        batteryText?.let { add(stringResource(R.string.sevenma_riding_battery_compact, it)) }
-        mileageText?.let { add(stringResource(R.string.sevenma_riding_mileage_compact, it)) }
+        batteryText?.let { add(stringResource(Res.string.sevenma_riding_battery_compact, it)) }
+        mileageText?.let { add(stringResource(Res.string.sevenma_riding_mileage_compact, it)) }
     }.joinToString(" · ")
 }
 
@@ -1109,13 +886,13 @@ internal fun SevenMaKeyValueRow(
     }
 }
 
-internal fun isSevenMaEbike(carmodelId: Int, carmodelName: String): Boolean {
+fun isSevenMaEbike(carmodelId: Int, carmodelName: String): Boolean {
     if (carmodelName.contains("助力") || carmodelName.contains("电")) return true
     if (carmodelName.contains("单车") || carmodelName.contains("自行")) return false
     return carmodelId >= 2
 }
 
-internal fun haversineMetersOrNull(
+fun haversineMetersOrNull(
     lat1: Double,
     lng1: Double,
     lat2: Double,
@@ -1127,9 +904,10 @@ internal fun haversineMetersOrNull(
         return null
     }
     val r = 6_371_000.0
-    val dLat = Math.toRadians(lat2 - lat1)
-    val dLng = Math.toRadians(lng2 - lng1)
+    val degToRad = PI / 180.0
+    val dLat = (lat2 - lat1) * degToRad
+    val dLng = (lng2 - lng1) * degToRad
     val a = sin(dLat / 2).pow(2) +
-        cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) * sin(dLng / 2).pow(2)
+        cos(lat1 * degToRad) * cos(lat2 * degToRad) * sin(dLng / 2).pow(2)
     return (2 * r * asin(sqrt(a.coerceIn(0.0, 1.0)))).roundToInt()
 }

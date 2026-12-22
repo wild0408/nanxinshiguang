@@ -37,9 +37,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,7 +46,7 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
-import com.wild0408.nanxinshiguang.R
+import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
@@ -57,9 +54,55 @@ import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaAuthState
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaCyclingOrder
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaOverviewState
+import com.wild0408.nanxinshiguang.uishared.resources.Res
+import com.wild0408.nanxinshiguang.uishared.resources.check_circle_24px
+import com.wild0408.nanxinshiguang.uishared.resources.ic_notification
+import com.wild0408.nanxinshiguang.uishared.resources.location_on_24px
+import com.wild0408.nanxinshiguang.uishared.resources.pedal_bike_24px
+import com.wild0408.nanxinshiguang.uishared.resources.qr_code_scanner_24px
+import com.wild0408.nanxinshiguang.uishared.resources.schedule_24px
+import com.wild0408.nanxinshiguang.uishared.resources.search_24px
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_account_default_name
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_action_helmet
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_action_input_number
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_action_nearby_bikes
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_action_processing
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_action_refresh_status
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_action_return_lock
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_action_ring
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_action_scan_bike
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_action_temp_lock
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_action_unlock
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_car_number_prefix
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_feature_balance_and_alipay
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_feature_cards_and_orders
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_feature_scan_and_control
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_hero_subtitle
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_hero_title
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_pay_alipay
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_pay_balance
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_riding_battery_compact
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_riding_force_finish_hint
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_riding_manual_return_banner
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_riding_mileage_compact
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_session_kicked_title
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_sms_login_cta
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_stat_active_cards
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_stat_active_cards_format
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_stat_balance
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_stat_credit
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_stat_credit_format
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_stat_points
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_status_riding
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_status_temp_locked
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_unpaid_title
 import kotlinx.coroutines.delay
-import java.text.SimpleDateFormat
-import java.util.Locale
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.vectorResource
 
 @Composable
 internal fun SevenMaSessionKickedBanner(kickedMessage: String) {
@@ -74,7 +117,7 @@ internal fun SevenMaSessionKickedBanner(kickedMessage: String) {
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         NexioText(
-            text = stringResource(R.string.sevenma_session_kicked_title),
+            text = stringResource(Res.string.sevenma_session_kicked_title),
             style = NexioTheme.textStyles.body2,
             fontWeight = FontWeight.SemiBold,
             color = SevenMaAmber,
@@ -87,10 +130,6 @@ internal fun SevenMaSessionKickedBanner(kickedMessage: String) {
     }
 }
 
-/**
- * State D: Logged-out / session-kicked hero stage with ambient radial halo,
- * centered 76dp squircle bike emblem, capability card, and primary SMS login CTA.
- */
 @Composable
 internal fun SevenMaLoggedOutHeroStage(
     kickedMessage: String?,
@@ -139,7 +178,7 @@ internal fun SevenMaLoggedOutHeroStage(
                     contentAlignment = Alignment.Center,
                 ) {
                     NexioIcon(
-                        imageVector = ImageVector.vectorResource(R.drawable.pedal_bike_24px),
+                        imageVector = vectorResource(Res.drawable.pedal_bike_24px),
                         contentDescription = null,
                         tint = SevenMaBlue,
                         modifier = Modifier.size(36.dp),
@@ -147,14 +186,14 @@ internal fun SevenMaLoggedOutHeroStage(
                 }
                 Spacer(modifier = Modifier.height(2.dp))
                 NexioText(
-                    text = stringResource(R.string.sevenma_hero_title),
+                    text = stringResource(Res.string.sevenma_hero_title),
                     style = NexioTheme.textStyles.title3,
                     fontWeight = FontWeight.Bold,
                     color = NexioTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
                 )
                 NexioText(
-                    text = stringResource(R.string.sevenma_hero_subtitle),
+                    text = stringResource(Res.string.sevenma_hero_subtitle),
                     style = NexioTheme.textStyles.footnote1,
                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                     textAlign = TextAlign.Center,
@@ -165,14 +204,14 @@ internal fun SevenMaLoggedOutHeroStage(
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 listOf(
-                    R.string.sevenma_feature_scan_and_control,
-                    R.string.sevenma_feature_cards_and_orders,
-                    R.string.sevenma_feature_balance_and_alipay,
-                ).forEach { resId ->
+                    Res.string.sevenma_feature_scan_and_control,
+                    Res.string.sevenma_feature_cards_and_orders,
+                    Res.string.sevenma_feature_balance_and_alipay,
+                ).forEach { res ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(SevenMaBlue))
                         NexioText(
-                            text = stringResource(resId),
+                            text = stringResource(res),
                             style = NexioTheme.textStyles.body2,
                             color = NexioTheme.colorScheme.onSurface,
                         )
@@ -180,7 +219,7 @@ internal fun SevenMaLoggedOutHeroStage(
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 NexioTextButton(
-                    text = stringResource(R.string.sevenma_sms_login_cta),
+                    text = stringResource(Res.string.sevenma_sms_login_cta),
                     onClick = onOpenLogin,
                     primary = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -190,10 +229,6 @@ internal fun SevenMaLoggedOutHeroStage(
     }
 }
 
-/**
- * State A: Top-priority unpaid trip hero card with warm-red soft tint,
- * tabular amount display, and balance / direct Alipay actions.
- */
 @Composable
 internal fun SevenMaUnpaidOrderHeroCard(
     order: SevenMaCyclingOrder,
@@ -217,7 +252,7 @@ internal fun SevenMaUnpaidOrderHeroCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                SevenMaBadgePill(text = stringResource(R.string.sevenma_unpaid_title), color = SevenMaRed)
+                SevenMaBadgePill(text = stringResource(Res.string.sevenma_unpaid_title), color = SevenMaRed)
                 NexioText(
                     text = "¥${order.orderAmount}",
                     style = NexioTheme.textStyles.title2.copy(fontSize = 28.sp, fontFeatureSettings = TabularNumberFontFeature),
@@ -226,7 +261,7 @@ internal fun SevenMaUnpaidOrderHeroCard(
                 )
             }
             val tripInfo = listOfNotNull(
-                order.carNumber.takeIf { it.isNotBlank() }?.let { stringResource(R.string.sevenma_car_number_prefix, it) },
+                order.carNumber.takeIf { it.isNotBlank() }?.let { stringResource(Res.string.sevenma_car_number_prefix, it) },
                 order.createdAt.ifBlank { order.carStartTime }.takeIf { it.isNotBlank() },
             ).joinToString(" · ")
             if (tripInfo.isNotBlank()) {
@@ -238,14 +273,14 @@ internal fun SevenMaUnpaidOrderHeroCard(
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 NexioTextButton(
-                    text = stringResource(R.string.sevenma_pay_balance),
+                    text = stringResource(Res.string.sevenma_pay_balance),
                     onClick = onPayBalance,
                     enabled = !isPaying,
                     primary = false,
                     modifier = Modifier.weight(1f),
                 )
                 NexioTextButton(
-                    text = stringResource(if (isPaying) R.string.sevenma_action_processing else R.string.sevenma_pay_alipay),
+                    text = stringResource(if (isPaying) Res.string.sevenma_action_processing else Res.string.sevenma_pay_alipay),
                     onClick = onPayAlipay,
                     enabled = !isPaying,
                     primary = true,
@@ -256,10 +291,6 @@ internal fun SevenMaUnpaidOrderHeroCard(
     }
 }
 
-/**
- * State B: Live active riding cockpit with ticking MM:SS elapsed timer,
- * battery bar, primary lock/return CTA, 3-tile auxiliary controls, and subtle force-finish link.
- */
 @Composable
 internal fun SevenMaActiveRidingHeroCard(
     order: SevenMaCyclingOrder,
@@ -294,7 +325,7 @@ internal fun SevenMaActiveRidingHeroCard(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SevenMaLiveStatusPill(
-                        text = stringResource(if (isTempLocked) R.string.sevenma_status_temp_locked else R.string.sevenma_status_riding),
+                        text = stringResource(if (isTempLocked) Res.string.sevenma_status_temp_locked else Res.string.sevenma_status_riding),
                         color = if (isTempLocked) SevenMaAmber else SevenMaGreen,
                     )
                     NexioText(
@@ -327,9 +358,9 @@ internal fun SevenMaActiveRidingHeroCard(
             val metaParts = buildList {
                 if (batteryPercent == null && order.electricity.isNotBlank()) {
                     val elec = if (order.electricity.endsWith("%")) order.electricity else "${order.electricity}%"
-                    add(stringResource(R.string.sevenma_riding_battery_compact, elec))
+                    add(stringResource(Res.string.sevenma_riding_battery_compact, elec))
                 }
-                if (order.mileage.isNotBlank()) add(stringResource(R.string.sevenma_riding_mileage_compact, order.mileage))
+                if (order.mileage.isNotBlank()) add(stringResource(Res.string.sevenma_riding_mileage_compact, order.mileage))
                 if (order.carStartTime.isNotBlank()) add(order.carStartTime)
             }
             if (metaParts.isNotEmpty()) {
@@ -349,7 +380,7 @@ internal fun SevenMaActiveRidingHeroCard(
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                 ) {
                     NexioText(
-                        text = stringResource(R.string.sevenma_riding_manual_return_banner),
+                        text = stringResource(Res.string.sevenma_riding_manual_return_banner),
                         style = NexioTheme.textStyles.footnote1,
                         color = SevenMaAmber,
                     )
@@ -358,7 +389,7 @@ internal fun SevenMaActiveRidingHeroCard(
 
             NexioTextButton(
                 text = stringResource(
-                    if (order.backCarMode == 2) R.string.sevenma_action_refresh_status else R.string.sevenma_action_return_lock,
+                    if (order.backCarMode == 2) Res.string.sevenma_action_refresh_status else Res.string.sevenma_action_return_lock,
                 ),
                 onClick = if (order.backCarMode == 2) onRefreshStatus else onRequestReturn,
                 enabled = !isActionLoading,
@@ -373,8 +404,8 @@ internal fun SevenMaActiveRidingHeroCard(
                 ) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SevenMaAuxControlTile(
-                            label = stringResource(R.string.sevenma_action_temp_lock),
-                            iconRes = R.drawable.schedule_24px,
+                            label = stringResource(Res.string.sevenma_action_temp_lock),
+                            icon = Res.drawable.schedule_24px,
                             tint = if (isTempLocked) SevenMaAmber else NexioTheme.colorScheme.onSurface,
                             containerColor = if (isTempLocked) SevenMaAmber.copy(alpha = 0.14f) else NexioTheme.colorScheme.onSurface.copy(alpha = 0.05f),
                             enabled = !isActionLoading,
@@ -382,8 +413,8 @@ internal fun SevenMaActiveRidingHeroCard(
                             modifier = Modifier.weight(1f),
                         )
                         SevenMaAuxControlTile(
-                            label = stringResource(R.string.sevenma_action_unlock),
-                            iconRes = R.drawable.pedal_bike_24px,
+                            label = stringResource(Res.string.sevenma_action_unlock),
+                            icon = Res.drawable.pedal_bike_24px,
                             tint = SevenMaGreen,
                             containerColor = SevenMaGreen.copy(alpha = 0.12f),
                             enabled = !isActionLoading,
@@ -393,8 +424,8 @@ internal fun SevenMaActiveRidingHeroCard(
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SevenMaAuxControlTile(
-                            label = stringResource(R.string.sevenma_action_helmet),
-                            iconRes = R.drawable.check_circle_24px,
+                            label = stringResource(Res.string.sevenma_action_helmet),
+                            icon = Res.drawable.check_circle_24px,
                             tint = NexioTheme.colorScheme.onSurface,
                             containerColor = NexioTheme.colorScheme.onSurface.copy(alpha = 0.05f),
                             enabled = !isActionLoading,
@@ -402,8 +433,8 @@ internal fun SevenMaActiveRidingHeroCard(
                             modifier = Modifier.weight(1f),
                         )
                         SevenMaAuxControlTile(
-                            label = stringResource(R.string.sevenma_action_ring),
-                            iconRes = R.drawable.ic_notification,
+                            label = stringResource(Res.string.sevenma_action_ring),
+                            icon = Res.drawable.ic_notification,
                             tint = NexioTheme.colorScheme.onSurface,
                             containerColor = NexioTheme.colorScheme.onSurface.copy(alpha = 0.05f),
                             enabled = !isActionLoading,
@@ -415,8 +446,8 @@ internal fun SevenMaActiveRidingHeroCard(
             } else {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SevenMaAuxControlTile(
-                        label = stringResource(R.string.sevenma_action_temp_lock),
-                        iconRes = R.drawable.schedule_24px,
+                        label = stringResource(Res.string.sevenma_action_temp_lock),
+                        icon = Res.drawable.schedule_24px,
                         tint = if (isTempLocked) SevenMaAmber else NexioTheme.colorScheme.onSurface,
                         containerColor = if (isTempLocked) SevenMaAmber.copy(alpha = 0.14f) else NexioTheme.colorScheme.onSurface.copy(alpha = 0.05f),
                         enabled = !isActionLoading,
@@ -424,8 +455,8 @@ internal fun SevenMaActiveRidingHeroCard(
                         modifier = Modifier.weight(1f),
                     )
                     SevenMaAuxControlTile(
-                        label = stringResource(R.string.sevenma_action_unlock),
-                        iconRes = R.drawable.pedal_bike_24px,
+                        label = stringResource(Res.string.sevenma_action_unlock),
+                        icon = Res.drawable.pedal_bike_24px,
                         tint = SevenMaGreen,
                         containerColor = SevenMaGreen.copy(alpha = 0.12f),
                         enabled = !isActionLoading,
@@ -433,8 +464,8 @@ internal fun SevenMaActiveRidingHeroCard(
                         modifier = Modifier.weight(1f),
                     )
                     SevenMaAuxControlTile(
-                        label = stringResource(R.string.sevenma_action_ring),
-                        iconRes = R.drawable.ic_notification,
+                        label = stringResource(Res.string.sevenma_action_ring),
+                        icon = Res.drawable.ic_notification,
                         tint = NexioTheme.colorScheme.onSurface,
                         containerColor = NexioTheme.colorScheme.onSurface.copy(alpha = 0.05f),
                         enabled = !isActionLoading,
@@ -453,7 +484,7 @@ internal fun SevenMaActiveRidingHeroCard(
                 contentAlignment = Alignment.Center,
             ) {
                 NexioText(
-                    text = stringResource(R.string.sevenma_riding_force_finish_hint),
+                    text = stringResource(Res.string.sevenma_riding_force_finish_hint),
                     style = NexioTheme.textStyles.footnote2,
                     color = NexioTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.78f),
                     textAlign = TextAlign.Center,
@@ -463,10 +494,6 @@ internal fun SevenMaActiveRidingHeroCard(
     }
 }
 
-/**
- * State C: Default logged-in flagship cockpit combining wallet balance, account pill,
- * 3-metric strip (credit / points / active passes), and primary scan + lookup + nearby bar.
- */
 @Composable
 internal fun SevenMaIdleMobilityHeroCard(
     auth: SevenMaAuthState.LoggedIn,
@@ -477,7 +504,7 @@ internal fun SevenMaIdleMobilityHeroCard(
 ) {
     val profile = overviewState.profile
     val schoolLabel = profile?.schoolName?.ifBlank { auth.schoolName } ?: auth.schoolName
-    val phoneLabel = auth.phoneMasked.ifBlank { stringResource(R.string.sevenma_account_default_name) }
+    val phoneLabel = auth.phoneMasked.ifBlank { stringResource(Res.string.sevenma_account_default_name) }
     val balanceText = profile?.balance?.ifBlank { "0.00" } ?: "0.00"
     val creditScore = profile?.creditScore ?: 0
     val points = profile?.points ?: 0
@@ -494,7 +521,7 @@ internal fun SevenMaIdleMobilityHeroCard(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     NexioText(
-                        text = stringResource(R.string.sevenma_stat_balance),
+                        text = stringResource(Res.string.sevenma_stat_balance),
                         style = NexioTheme.textStyles.footnote1,
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                     )
@@ -535,20 +562,20 @@ internal fun SevenMaIdleMobilityHeroCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 SevenMaStripMetric(
-                    label = stringResource(R.string.sevenma_stat_credit),
-                    value = stringResource(R.string.sevenma_stat_credit_format, creditScore),
+                    label = stringResource(Res.string.sevenma_stat_credit),
+                    value = stringResource(Res.string.sevenma_stat_credit_format, creditScore),
                     modifier = Modifier.weight(1f),
                 )
                 Box(modifier = Modifier.width(0.5.dp).height(24.dp).background(NexioTheme.colorScheme.outline.copy(alpha = 0.16f)))
                 SevenMaStripMetric(
-                    label = stringResource(R.string.sevenma_stat_points),
+                    label = stringResource(Res.string.sevenma_stat_points),
                     value = points.toString(),
                     modifier = Modifier.weight(1f),
                 )
                 Box(modifier = Modifier.width(0.5.dp).height(24.dp).background(NexioTheme.colorScheme.outline.copy(alpha = 0.16f)))
                 SevenMaStripMetric(
-                    label = stringResource(R.string.sevenma_stat_active_cards),
-                    value = stringResource(R.string.sevenma_stat_active_cards_format, activeCardCount),
+                    label = stringResource(Res.string.sevenma_stat_active_cards),
+                    value = stringResource(Res.string.sevenma_stat_active_cards_format, activeCardCount),
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -566,14 +593,14 @@ internal fun SevenMaIdleMobilityHeroCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     NexioIcon(
-                        imageVector = ImageVector.vectorResource(R.drawable.qr_code_scanner_24px),
+                        imageVector = vectorResource(Res.drawable.qr_code_scanner_24px),
                         contentDescription = null,
                         tint = NexioTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(19.dp),
                     )
                     Spacer(modifier = Modifier.width(7.dp))
                     NexioText(
-                        text = stringResource(R.string.sevenma_action_scan_bike),
+                        text = stringResource(Res.string.sevenma_action_scan_bike),
                         style = NexioTheme.textStyles.body2,
                         fontWeight = FontWeight.Bold,
                         color = NexioTheme.colorScheme.onPrimary,
@@ -581,14 +608,14 @@ internal fun SevenMaIdleMobilityHeroCard(
                     )
                 }
                 SevenMaCompactActionTile(
-                    label = stringResource(R.string.sevenma_action_input_number),
-                    iconRes = R.drawable.search_24px,
+                    label = stringResource(Res.string.sevenma_action_input_number),
+                    icon = Res.drawable.search_24px,
                     onClick = onOpenCarInput,
                     modifier = Modifier.weight(0.78f),
                 )
                 SevenMaCompactActionTile(
-                    label = stringResource(R.string.sevenma_action_nearby_bikes),
-                    iconRes = R.drawable.location_on_24px,
+                    label = stringResource(Res.string.sevenma_action_nearby_bikes),
+                    icon = Res.drawable.location_on_24px,
                     onClick = onOpenNearby,
                     modifier = Modifier.weight(0.78f),
                 )
@@ -626,7 +653,7 @@ private fun SevenMaBatteryProgressRow(percent: Int) {
     }
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         NexioText(
-            text = stringResource(R.string.sevenma_riding_battery_compact, "$clamped%"),
+            text = stringResource(Res.string.sevenma_riding_battery_compact, "$clamped%"),
             style = NexioTheme.textStyles.footnote1.copy(fontFeatureSettings = TabularNumberFontFeature),
             fontWeight = FontWeight.Medium,
             color = barColor,
@@ -640,7 +667,7 @@ private fun SevenMaBatteryProgressRow(percent: Int) {
 @Composable
 private fun SevenMaAuxControlTile(
     label: String,
-    iconRes: Int,
+    icon: DrawableResource,
     tint: Color,
     containerColor: Color,
     enabled: Boolean,
@@ -658,7 +685,7 @@ private fun SevenMaAuxControlTile(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        NexioIcon(imageVector = ImageVector.vectorResource(iconRes), contentDescription = null, tint = effectiveTint, modifier = Modifier.size(18.dp))
+        NexioIcon(imageVector = vectorResource(icon), contentDescription = null, tint = effectiveTint, modifier = Modifier.size(18.dp))
         NexioText(
             text = label,
             style = NexioTheme.textStyles.footnote2,
@@ -685,7 +712,12 @@ private fun SevenMaStripMetric(label: String, value: String, modifier: Modifier 
 }
 
 @Composable
-private fun SevenMaCompactActionTile(label: String, iconRes: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun SevenMaCompactActionTile(
+    label: String,
+    icon: DrawableResource,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val tileShape = remember { ContinuousRoundedRectangle(14.dp) }
     Column(
         modifier = modifier
@@ -698,7 +730,7 @@ private fun SevenMaCompactActionTile(label: String, iconRes: Int, onClick: () ->
         verticalArrangement = Arrangement.Center,
     ) {
         NexioIcon(
-            imageVector = ImageVector.vectorResource(iconRes),
+            imageVector = vectorResource(icon),
             contentDescription = null,
             tint = NexioTheme.colorScheme.onSurface,
             modifier = Modifier.size(17.dp),
@@ -718,7 +750,7 @@ private fun SevenMaCompactActionTile(label: String, iconRes: Int, onClick: () ->
 private fun rememberElapsedRideTimer(carStartTime: String): String {
     val startMs = remember(carStartTime) { parseRideStartTimeMs(carStartTime) }
     var elapsedSeconds by remember(startMs) {
-        mutableLongStateOf(if (startMs != null) ((System.currentTimeMillis() - startMs) / 1000L).coerceAtLeast(0L) else -1L)
+        mutableLongStateOf(if (startMs != null) ((currentTimeMillis() - startMs) / 1000L).coerceAtLeast(0L) else -1L)
     }
     LaunchedEffect(startMs) {
         if (startMs == null) {
@@ -726,7 +758,7 @@ private fun rememberElapsedRideTimer(carStartTime: String): String {
             return@LaunchedEffect
         }
         while (true) {
-            elapsedSeconds = ((System.currentTimeMillis() - startMs) / 1000L).coerceAtLeast(0L)
+            elapsedSeconds = ((currentTimeMillis() - startMs) / 1000L).coerceAtLeast(0L)
             delay(1000L)
         }
     }
@@ -734,17 +766,23 @@ private fun rememberElapsedRideTimer(carStartTime: String): String {
     val hours = elapsedSeconds / 3600L
     val minutes = (elapsedSeconds % 3600L) / 60L
     val seconds = elapsedSeconds % 60L
+    val mm = minutes.toString().padStart(2, '0')
+    val ss = seconds.toString().padStart(2, '0')
     return if (hours > 0L) {
-        String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
+        "${hours.toString().padStart(2, '0')}:$mm:$ss"
     } else {
-        String.format(Locale.US, "%02d:%02d", minutes, seconds)
+        "$mm:$ss"
     }
 }
 
-private fun parseRideStartTimeMs(raw: String): Long? =
-    raw.trim().takeIf { it.isNotEmpty() }?.let {
-        runCatching { SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).parse(it)?.time }.getOrNull()
-    }
+private fun parseRideStartTimeMs(raw: String): Long? {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return null
+    val iso = trimmed.replace(' ', 'T')
+    return runCatching {
+        LocalDateTime.parse(iso).toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds()
+    }.getOrNull()
+}
 
 private fun parseBatteryPercent(raw: String): Int? =
     raw.replace("%", "").trim().toDoubleOrNull()?.toInt()?.coerceIn(0, 100)

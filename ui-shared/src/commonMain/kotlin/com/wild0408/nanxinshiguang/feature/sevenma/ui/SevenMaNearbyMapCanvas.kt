@@ -1,7 +1,5 @@
 package com.wild0408.nanxinshiguang.feature.sevenma.ui
 
-import android.graphics.Bitmap
-import android.util.LruCache
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -41,17 +39,13 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -62,14 +56,24 @@ import com.haooz.nexioui.progressindicator.ProgressIndicatorDefaults
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
-import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapPoint
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapProjection
 import com.wild0408.nanxinshiguang.feature.campusmap.data.TileCoord
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaMapProjection
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaSurroundingCar
-import java.util.concurrent.ConcurrentHashMap
+import com.wild0408.nanxinshiguang.uishared.resources.Res
+import com.wild0408.nanxinshiguang.uishared.resources.ic_refresh
+import com.wild0408.nanxinshiguang.uishared.resources.location_on_24px
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_nearby_filter_low_battery
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_nearby_low_battery_found_hint
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_nearby_low_battery_hidden_hint
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_nearby_map_legend_bike
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_nearby_map_legend_ebike
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_nearby_recenter_a11y
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_nearby_search_area
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.vectorResource
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.hypot
@@ -204,7 +208,7 @@ internal fun SevenMaNearbyMapSection(
     isLoading: Boolean,
     tileRevision: Int,
     camera: SevenMaNearbyMapCamera,
-    peekTileBitmap: (TileCoord) -> Bitmap?,
+    peekTileImage: (TileCoord) -> ImageBitmap?,
     onRequestTiles: (List<TileCoord>) -> Unit,
     onSelectCarPin: (SevenMaSurroundingCar?) -> Unit,
     onSearchArea: (Double, Double) -> Unit,
@@ -215,8 +219,6 @@ internal fun SevenMaNearbyMapSection(
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val tapHitRadiusPx = with(density) { 24.dp.toPx() }
-    val overviewImageCache = remember { ConcurrentHashMap<String, ImageBitmap>() }
-    val detailImageCache = remember { object : LruCache<String, ImageBitmap>(160) {} }
 
     val projectedCars = remember(cars) {
         cars.mapNotNull { car ->
@@ -232,25 +234,6 @@ internal fun SevenMaNearbyMapSection(
     val latestOnSelectCarPin by rememberUpdatedState(onSelectCarPin)
     val latestOnRequestTiles by rememberUpdatedState(onRequestTiles)
 
-    fun peekImage(coord: TileCoord): ImageBitmap? {
-        val key = coord.cacheKey
-        val cached = if (coord.z == CampusMapProjection.MIN_ZOOM) {
-            overviewImageCache[key]
-        } else {
-            detailImageCache.get(key)
-        }
-        if (cached != null) return cached
-        val bmp = peekTileBitmap(coord) ?: return null
-        val image = bmp.asImageBitmap()
-        if (coord.z == CampusMapProjection.MIN_ZOOM) {
-            overviewImageCache[key] = image
-        } else {
-            detailImageCache.put(key, image)
-        }
-        return image
-    }
-
-    // 仅当可见瓦片索引集合真正变化时才提交加载，与校园高清地图一致
     LaunchedEffect(camera) {
         var lastKey: NearbyTileViewportKey? = null
         snapshotFlow {
@@ -361,12 +344,11 @@ internal fun SevenMaNearbyMapSection(
             val targetZ = camera.targetZoom()
             val tiles = camera.computeVisibleTiles(targetZ)
 
-            // 1. 复用南信大官方 z=1..5 高清 2.5D 校园底图（含多级父瓦片无缝兜底）
             tiles.forEach { coord ->
                 drawCampusTileWithParentFallback(
                     coord = coord,
                     camera = camera,
-                    peekImage = ::peekImage,
+                    peekImage = peekTileImage,
                 )
             }
 
@@ -374,7 +356,6 @@ internal fun SevenMaNearbyMapSection(
                 drawRect(color = Color.Black.copy(alpha = 0.14f))
             }
 
-            // 2. 用户当前位置蓝点（与校园地图 WGS-84 -> 像素完全对齐）
             if (userMapPoint != null) {
                 val uPos = camera.mapToScreen(userMapPoint.x, userMapPoint.y)
                 drawCircle(
@@ -394,7 +375,6 @@ internal fun SevenMaNearbyMapSection(
                 )
             }
 
-            // 3. 附近 7MA 车辆标记（先画未选中，再画选中置顶高亮）
             var selectedPinToDraw: ProjectedCarPin? = null
             for (pin in projectedCars) {
                 if (pin.car.id == selectedCarId) {
@@ -421,7 +401,6 @@ internal fun SevenMaNearbyMapSection(
             }
         }
 
-        // 左上角图例与车辆计数胶囊
         Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
@@ -443,11 +422,10 @@ internal fun SevenMaNearbyMapSection(
                     ),
                 )
             }
-            MapLegendDot(color = SevenMaBlue, text = stringResource(R.string.sevenma_nearby_map_legend_ebike, ebikeCount))
-            MapLegendDot(color = SevenMaGreen, text = stringResource(R.string.sevenma_nearby_map_legend_bike, bikeCount))
+            MapLegendDot(color = SevenMaBlue, text = stringResource(Res.string.sevenma_nearby_map_legend_ebike, ebikeCount))
+            MapLegendDot(color = SevenMaGreen, text = stringResource(Res.string.sevenma_nearby_map_legend_bike, bikeCount))
         }
 
-        // 右上角缩放与定位按钮组
         Column(
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -487,15 +465,14 @@ internal fun SevenMaNearbyMapSection(
                 },
             ) {
                 NexioIcon(
-                    imageVector = ImageVector.vectorResource(R.drawable.location_on_24px),
-                    contentDescription = stringResource(R.string.sevenma_nearby_recenter_a11y),
+                    imageVector = vectorResource(Res.drawable.location_on_24px),
+                    contentDescription = stringResource(Res.string.sevenma_nearby_recenter_a11y),
                     tint = NearbyUserBlue,
                     modifier = Modifier.size(16.dp),
                 )
             }
         }
 
-        // 拖动地图偏离原搜索中心超过 120 米后浮现「搜索此区域车辆」按钮
         AnimatedVisibility(
             visible = showSearchThisArea,
             enter = fadeIn() + slideInVertically { it / 2 },
@@ -522,13 +499,13 @@ internal fun SevenMaNearbyMapSection(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 NexioIcon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_refresh),
+                    imageVector = vectorResource(Res.drawable.ic_refresh),
                     contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(14.dp),
                 )
                 NexioText(
-                    text = stringResource(R.string.sevenma_nearby_search_area),
+                    text = stringResource(Res.string.sevenma_nearby_search_area),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Color.White,
@@ -735,7 +712,7 @@ internal fun SevenMaLowBatteryFilterRow(
                     .background(if (enabled) SevenMaAmber else NexioTheme.colorScheme.outline.copy(alpha = 0.45f)),
             )
             NexioText(
-                text = stringResource(R.string.sevenma_nearby_filter_low_battery),
+                text = stringResource(Res.string.sevenma_nearby_filter_low_battery),
                 fontSize = 12.sp,
                 fontWeight = if (enabled) FontWeight.SemiBold else FontWeight.Medium,
                 color = accent,
@@ -744,8 +721,8 @@ internal fun SevenMaLowBatteryFilterRow(
         if (lowBatteryCount > 0) {
             NexioText(
                 text = stringResource(
-                    if (enabled) R.string.sevenma_nearby_low_battery_hidden_hint
-                    else R.string.sevenma_nearby_low_battery_found_hint,
+                    if (enabled) Res.string.sevenma_nearby_low_battery_hidden_hint
+                    else Res.string.sevenma_nearby_low_battery_found_hint,
                     lowBatteryCount,
                 ),
                 style = NexioTheme.textStyles.footnote2,

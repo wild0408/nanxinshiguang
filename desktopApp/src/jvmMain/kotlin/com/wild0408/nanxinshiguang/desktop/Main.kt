@@ -44,6 +44,12 @@ import com.wild0408.nanxinshiguang.feature.booking.data.BookingVenueAvailability
 import com.wild0408.nanxinshiguang.feature.booking.ui.CampusBookingActions
 import com.wild0408.nanxinshiguang.feature.booking.ui.CampusBookingContent
 import com.wild0408.nanxinshiguang.feature.booking.ui.CampusBookingUiState
+import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinCategory
+import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinItem
+import com.wild0408.nanxinshiguang.feature.bulletin.ui.BULLETIN_TAB_SUBSCRIBED
+import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinActions
+import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinContent
+import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinListUiState
 import com.wild0408.nanxinshiguang.feature.bus.data.createBusRepository
 import com.wild0408.nanxinshiguang.feature.bus.ui.BusMapContent
 import com.wild0408.nanxinshiguang.feature.bus.ui.BusMapUiState
@@ -58,6 +64,9 @@ import com.wild0408.nanxinshiguang.feature.campuscard.ui.CampusCardUiState
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapClient
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapProjection
 import com.wild0408.nanxinshiguang.feature.campusmap.data.TileCoord
+import com.wild0408.nanxinshiguang.feature.campusmap.ui.CampusMapActions
+import com.wild0408.nanxinshiguang.feature.campusmap.ui.CampusMapContent
+import com.wild0408.nanxinshiguang.feature.campusmap.ui.CampusMapUiState
 import com.wild0408.nanxinshiguang.feature.classroom.data.CampusBuilding
 import com.wild0408.nanxinshiguang.feature.classroom.data.ClassroomOccupancy
 import com.wild0408.nanxinshiguang.feature.classroom.ui.FreeClassroomContent
@@ -70,7 +79,13 @@ import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleSnapshot
 import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleState
 import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleStatus
 import com.wild0408.nanxinshiguang.feature.exam.ui.ExamScheduleContent
+import com.wild0408.nanxinshiguang.feature.express.data.ExpressParcel
+import com.wild0408.nanxinshiguang.feature.express.data.ExpressParcelSource
 import com.wild0408.nanxinshiguang.feature.express.data.ExpressSmsParser
+import com.wild0408.nanxinshiguang.feature.express.data.ExpressState
+import com.wild0408.nanxinshiguang.feature.express.ui.ExpressActions
+import com.wild0408.nanxinshiguang.feature.express.ui.ExpressContent
+import com.wild0408.nanxinshiguang.feature.express.ui.ExpressContentUiState
 import com.wild0408.nanxinshiguang.feature.grade.data.AcademicSummary
 import com.wild0408.nanxinshiguang.feature.grade.data.GradeRecord
 import com.wild0408.nanxinshiguang.feature.grade.data.InnovationCreditItem
@@ -99,6 +114,17 @@ import com.wild0408.nanxinshiguang.feature.pocketuni.ui.PocketUniContent
 import com.wild0408.nanxinshiguang.feature.pocketuni.ui.PocketUniUiState
 import com.wild0408.nanxinshiguang.feature.servicehub.data.CampusWeatherSnapshot
 import com.wild0408.nanxinshiguang.feature.servicehub.data.createCampusWeatherApi
+import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaAuthState
+import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaOrderRecord
+import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaOverviewState
+import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaRidingCard
+import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaSurroundingCar
+import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaUserProfile
+import com.wild0408.nanxinshiguang.feature.sevenma.ui.NUIST_CENTER_GCJ_LAT
+import com.wild0408.nanxinshiguang.feature.sevenma.ui.NUIST_CENTER_GCJ_LNG
+import com.wild0408.nanxinshiguang.feature.sevenma.ui.SevenMaActions
+import com.wild0408.nanxinshiguang.feature.sevenma.ui.SevenMaContent
+import com.wild0408.nanxinshiguang.feature.sevenma.ui.SevenMaUiState
 import com.wild0408.nanxinshiguang.uishared.resources.Res
 import com.wild0408.nanxinshiguang.uishared.resources.app_name
 import kotlinx.coroutines.delay
@@ -109,6 +135,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 private enum class DesktopRoute(val label: String) {
     HOME("总览"),
+    CAMPUSMAP("校园地图 2.5D"),
     BUS("校园公交(实时)"),
     EXAM("考试安排"),
     CLASSROOM("空教室"),
@@ -118,6 +145,9 @@ private enum class DesktopRoute(val label: String) {
     POCKETUNI("第二课堂"),
     BOOKING("场馆预约"),
     CAMPUSCARD("校园一卡通"),
+    EXPRESS("快递取件中心"),
+    BULLETIN("校园公告"),
+    SEVENMA("7MA 共享单车"),
 }
 
 fun main() = application {
@@ -153,6 +183,12 @@ fun main() = application {
                             toastBanner = toastBanner,
                             onNavigate = { route = it },
                         )
+                        DesktopRoute.CAMPUSMAP -> DesktopLiveCampusMap(
+                            onOpenBus = { route = DesktopRoute.BUS },
+                            onOpenClassroom = { route = DesktopRoute.CLASSROOM },
+                            onOpenSevenMa = { route = DesktopRoute.SEVENMA },
+                            onBack = { route = DesktopRoute.HOME },
+                        )
                         DesktopRoute.BUS -> DesktopLiveBusMap(onBack = { route = DesktopRoute.HOME })
                         DesktopRoute.EXAM -> DesktopExamDemo(onBack = { route = DesktopRoute.HOME })
                         DesktopRoute.CLASSROOM -> DesktopClassroomDemo(onBack = { route = DesktopRoute.HOME })
@@ -162,6 +198,12 @@ fun main() = application {
                         DesktopRoute.POCKETUNI -> DesktopPocketUniDemo(onBack = { route = DesktopRoute.HOME })
                         DesktopRoute.BOOKING -> DesktopBookingDemo(onBack = { route = DesktopRoute.HOME })
                         DesktopRoute.CAMPUSCARD -> DesktopCampusCardDemo(onBack = { route = DesktopRoute.HOME })
+                        DesktopRoute.EXPRESS -> DesktopExpressDemo(
+                            onOpenMap = { route = DesktopRoute.CAMPUSMAP },
+                            onBack = { route = DesktopRoute.HOME },
+                        )
+                        DesktopRoute.BULLETIN -> DesktopBulletinDemo(onBack = { route = DesktopRoute.HOME })
+                        DesktopRoute.SEVENMA -> DesktopSevenMaDemo(onBack = { route = DesktopRoute.HOME })
                     }
                 }
             }
@@ -211,19 +253,37 @@ private fun DesktopHomeHub(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         NexioText(
-                            text = "Phase 3A + 3B 跨平台页面直达（:ui-shared · 9 大功能）",
+                            text = "Phase 3A + 3B + 3C 跨平台页面直达（:ui-shared · 13 大功能）",
                             style = NexioTheme.textStyles.headline1,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            NexioTextButton(
+                                text = "2.5D 校园地图",
+                                primary = true,
+                                onClick = { onNavigate(DesktopRoute.CAMPUSMAP) },
+                                modifier = Modifier.weight(1f),
+                            )
                             NexioTextButton(
                                 text = "实时公交 2.5D",
                                 primary = true,
                                 onClick = { onNavigate(DesktopRoute.BUS) },
                                 modifier = Modifier.weight(1f),
                             )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             NexioTextButton(
-                                text = "寝室电费",
-                                onClick = { onNavigate(DesktopRoute.ELECTRICITY) },
+                                text = "快递取件",
+                                onClick = { onNavigate(DesktopRoute.EXPRESS) },
+                                modifier = Modifier.weight(1f),
+                            )
+                            NexioTextButton(
+                                text = "校园公告",
+                                onClick = { onNavigate(DesktopRoute.BULLETIN) },
+                                modifier = Modifier.weight(1f),
+                            )
+                            NexioTextButton(
+                                text = "7MA 骑行",
+                                onClick = { onNavigate(DesktopRoute.SEVENMA) },
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -245,6 +305,11 @@ private fun DesktopHomeHub(
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            NexioTextButton(
+                                text = "寝室电费",
+                                onClick = { onNavigate(DesktopRoute.ELECTRICITY) },
+                                modifier = Modifier.weight(1f),
+                            )
                             NexioTextButton(
                                 text = "成绩中心",
                                 onClick = { onNavigate(DesktopRoute.GRADE) },
@@ -764,5 +829,404 @@ private fun DesktopCampusCardDemo(onBack: () -> Unit) {
         ),
         onOpenPortalBind = {},
         onBack = onBack,
+    )
+}
+
+@Composable
+private fun DesktopLiveCampusMap(
+    onOpenBus: () -> Unit,
+    onOpenClassroom: () -> Unit,
+    onOpenSevenMa: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val mapClient = remember { CampusMapClient() }
+    val tileCache = remember { ConcurrentHashMap<String, ImageBitmap>() }
+    val missingTiles = remember { ConcurrentHashMap.newKeySet<String>() }
+    var tileRevision by remember { mutableIntStateOf(0) }
+    var uiState by remember { mutableStateOf(CampusMapUiState(isLoadingPois = true)) }
+
+    fun requestTiles(coords: List<TileCoord>) {
+        coords.forEach { coord ->
+            val key = coord.cacheKey
+            if (tileCache.containsKey(key) || key in missingTiles) return@forEach
+            scope.launch {
+                val bytes = runCatching { mapClient.fetchTileBytes(coord) }.getOrNull()
+                if (bytes == null) {
+                    missingTiles.add(key)
+                } else {
+                    decodeImageBitmap(bytes)?.let { img ->
+                        tileCache[key] = img
+                        tileRevision++
+                    }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val overview = buildList {
+            for (tx in 2..9) for (ty in 7..11) add(TileCoord(CampusMapProjection.MIN_ZOOM, tx, ty))
+        }
+        requestTiles(overview)
+        val pois = runCatching { mapClient.fetchMainCampusPois() }.getOrDefault(emptyList())
+        uiState = uiState.copy(allPois = pois, isLoadingPois = false)
+    }
+
+    CampusMapContent(
+        uiState = uiState,
+        tileRevision = tileRevision,
+        peekTileImage = { coord -> tileCache[coord.cacheKey] },
+        actions = CampusMapActions(
+            onRequestTiles = ::requestTiles,
+            onSelectPoi = { poi -> uiState = uiState.copy(selectedPoi = poi, selectedPoiPhotoBytes = null) },
+            onUpdateSearchQuery = { q -> uiState = uiState.copy(searchQuery = q) },
+            onClearSearch = { uiState = uiState.copy(searchQuery = "") },
+            onSelectGroup = { g -> uiState = uiState.copy(selectedGroup = g) },
+            onSetFollowingLocation = { f -> uiState = uiState.copy(isFollowingLocation = f) },
+            onSetShowPoiMarkers = { s -> uiState = uiState.copy(showPoiMarkers = s) },
+            onToggleBusLayer = { uiState = uiState.copy(showBusLayer = !uiState.showBusLayer) },
+            onToggleSevenMaLayer = { uiState = uiState.copy(showSevenMaLayer = !uiState.showSevenMaLayer) },
+            onToggleExpressLayer = { uiState = uiState.copy(showExpressLayer = !uiState.showExpressLayer) },
+            onLocateMe = { ToastManager.show("桌面端暂不支持 GPS 硬件定位") },
+            onConsumeToast = { uiState = uiState.copy(toastMessage = null) },
+            onOpenBusMap = onOpenBus,
+            onOpenFreeClassroom = onOpenClassroom,
+            onOpenSevenMa = onOpenSevenMa,
+            onOpenExternalNav = { poi -> ToastManager.show("外部导航：${poi.title}") },
+        ),
+        onBack = onBack,
+    )
+}
+
+@Composable
+private fun DesktopExpressDemo(
+    onOpenMap: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val now = remember { currentTimeMillis() }
+    var parcels by remember {
+        mutableStateOf(
+            listOf(
+                ExpressParcel(
+                    id = "p1",
+                    pickupCode = "213-1-7599",
+                    station = "南信大气象谷驿站",
+                    carrier = "圆通快递",
+                    trackingTail = "3861",
+                    rawSms = "【圆通快递】尾号3861包裹已到南信大气象谷驿站，凭213-1-7599取件",
+                    receivedAtMillis = now - 25 * 60_000L,
+                    source = ExpressParcelSource.CLIPBOARD_PASTE,
+                ),
+                ExpressParcel(
+                    id = "p2",
+                    pickupCode = "626377",
+                    station = "南信大气象谷驿站",
+                    carrier = "韵达快递",
+                    platform = "妈妈驿站",
+                    rawSms = "【妈妈驿站】凭取件码626377至南信大气象谷驿站4号柜取件",
+                    receivedAtMillis = now - 90 * 60_000L,
+                    source = ExpressParcelSource.CLIPBOARD_PASTE,
+                ),
+                ExpressParcel(
+                    id = "p3",
+                    pickupCode = "53-5-8238",
+                    station = "南信大东苑文德楼驿站",
+                    carrier = "中通快递",
+                    platform = "驿小哥",
+                    trackingTail = "3120",
+                    receivedAtMillis = now - 3 * 3600_000L,
+                    source = ExpressParcelSource.MANUAL,
+                ),
+            ),
+        )
+    }
+    var uiState by remember { mutableStateOf(ExpressContentUiState()) }
+
+    ExpressContent(
+        expressState = ExpressState(parcels = parcels, lastSyncMillis = now, isLoaded = true),
+        uiState = uiState,
+        actions = ExpressActions(
+            onBack = onBack,
+            onSelectTab = { tab -> uiState = uiState.copy(selectedTab = tab, selectedStation = null) },
+            onSelectStation = { st -> uiState = uiState.copy(selectedStation = st) },
+            onImportSmsText = { raw, onDone ->
+                val parsed = ExpressSmsParser.parseBatch(raw)
+                if (parsed.isEmpty()) {
+                    ToastManager.show("未识别到取件码")
+                    onDone(false)
+                } else {
+                    val t = currentTimeMillis()
+                    val added = parsed.mapIndexed { idx, item ->
+                        ExpressParcel(
+                            id = "desk_${t}_$idx",
+                            pickupCode = item.pickupCode,
+                            station = item.station,
+                            carrier = item.carrier,
+                            platform = item.platform,
+                            trackingTail = item.trackingTail,
+                            rawSms = item.rawSms,
+                            receivedAtMillis = t,
+                            source = ExpressParcelSource.CLIPBOARD_PASTE,
+                        )
+                    }
+                    parcels = added + parcels
+                    ToastManager.show("已解析导入 ${added.size} 件快递")
+                    onDone(true)
+                }
+            },
+            onAddManualParcel = { code, station, carrier, onDone ->
+                val t = currentTimeMillis()
+                parcels = listOf(
+                    ExpressParcel(
+                        id = "manual_$t",
+                        pickupCode = code.trim(),
+                        station = station.trim(),
+                        carrier = carrier.trim().ifBlank { "快递包裹" },
+                        receivedAtMillis = t,
+                        source = ExpressParcelSource.MANUAL,
+                    ),
+                ) + parcels
+                ToastManager.show("已添加取件码 $code")
+                onDone(true)
+            },
+            onUpdateParcel = { id, code, station, carrier ->
+                parcels = parcels.map {
+                    if (it.id == id) it.copy(pickupCode = code, station = station, carrier = carrier.ifBlank { it.carrier })
+                    else it
+                }
+            },
+            onTogglePickedUp = { target ->
+                parcels = parcels.map {
+                    if (it.id == target.id) it.copy(isPickedUp = !it.isPickedUp) else it
+                }
+            },
+            onMarkStationPickedUp = { station ->
+                parcels = parcels.map {
+                    if (!it.isPickedUp && it.station == station) it.copy(isPickedUp = true) else it
+                }
+                ToastManager.show("已核销「$station」全部包裹")
+            },
+            onDeleteParcel = { id -> parcels = parcels.filterNot { it.id == id } },
+            onClearPickedUp = { parcels = parcels.filterNot { it.isPickedUp } },
+            onOpenCampusMap = { onOpenMap() },
+        ),
+    )
+}
+
+@Composable
+private fun DesktopBulletinDemo(onBack: () -> Unit) {
+    val allItems = remember {
+        listOf(
+            BulletinItem("b1", "关于开展 2026-2027 学年第一学期期末考试安排与考风考纪教育工作的通知", "https://bulletin.nuist.edu.cn/1", "教务处", "2026-12-22", BulletinCategory.TEACHING_EXAM.label),
+            BulletinItem("b2", "2027 年寒假放假及学生离校安全温馨提示", "https://bulletin.nuist.edu.cn/2", "党委校长办公室", "2026-12-20", BulletinCategory.OFFICIAL_DOCUMENT.label),
+            BulletinItem("b3", "关于 2026 年秋季学期本科生奖学金评审结果公示", "https://bulletin.nuist.edu.cn/3", "学生工作处", "2026-12-18", BulletinCategory.CAMPUS_ACTIVITY.label),
+            BulletinItem("b4", "图书馆期末复习周延长开放时间及自习座位预约说明", "https://bulletin.nuist.edu.cn/4", "图书馆", "2026-12-16", BulletinCategory.ACADEMIC_REPORT.label),
+        )
+    }
+    var uiState by remember {
+        mutableStateOf(
+            BulletinListUiState(
+                items = allItems,
+                totalCount = allItems.size,
+            ),
+        )
+    }
+    BulletinContent(
+        uiState = uiState,
+        isVpnConnecting = false,
+        supportsBackgroundNotify = false,
+        actions = BulletinActions(
+            onBack = onBack,
+            onRefreshCurrentTab = { ToastManager.show("公告演示列表已刷新") },
+            onUpdateSearchQuery = { q -> uiState = uiState.copy(searchQuery = q) },
+            onSetSearchScope = { s -> uiState = uiState.copy(searchScope = s) },
+            onSubmitSearch = {
+                val q = uiState.searchQuery.trim()
+                val filtered = if (q.isEmpty()) allItems else allItems.filter {
+                    it.title.contains(q, ignoreCase = true) || it.publisher.contains(q, ignoreCase = true)
+                }
+                uiState = uiState.copy(activeSearchQuery = q, items = filtered, totalCount = filtered.size)
+            },
+            onClearSearch = {
+                uiState = uiState.copy(searchQuery = "", activeSearchQuery = "", items = allItems, totalCount = allItems.size)
+            },
+            onSelectTab = { tab ->
+                val filtered = when (tab) {
+                    BulletinCategory.ALL.id -> allItems
+                    BULLETIN_TAB_SUBSCRIBED -> allItems.filter { item ->
+                        uiState.subscription.keywords.any { kw -> item.title.contains(kw, true) }
+                    }
+                    else -> {
+                        val cat = BulletinCategory.fromId(tab)
+                        allItems.filter { it.categoryLabel == cat.label }
+                    }
+                }
+                uiState = uiState.copy(selectedTabId = tab, items = filtered, totalCount = filtered.size)
+            },
+            onOpenArticle = { item ->
+                uiState = uiState.copy(readIds = uiState.readIds + item.id)
+                ToastManager.show("已读：${item.title}")
+            },
+            onSetSubscriptionSheetVisible = { v -> uiState = uiState.copy(subscriptionSheetVisible = v) },
+            onToggleCategory = { catId ->
+                val sub = uiState.subscription
+                val next = if (catId in sub.categoryIds) sub.categoryIds - catId else sub.categoryIds + catId
+                uiState = uiState.copy(subscription = sub.copy(categoryIds = next))
+            },
+            onAddKeyword = { kw ->
+                val clean = kw.trim()
+                if (clean.isNotEmpty()) {
+                    val sub = uiState.subscription
+                    uiState = uiState.copy(subscription = sub.copy(keywords = (sub.keywords + clean).distinct()))
+                }
+            },
+            onRemoveKeyword = { kw ->
+                val sub = uiState.subscription
+                uiState = uiState.copy(subscription = sub.copy(keywords = sub.keywords - kw))
+            },
+        ),
+    )
+}
+
+@Composable
+private fun DesktopSevenMaDemo(onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val mapClient = remember { CampusMapClient() }
+    val tileCache = remember { ConcurrentHashMap<String, ImageBitmap>() }
+    val missingTiles = remember { ConcurrentHashMap.newKeySet<String>() }
+    var tileRevision by remember { mutableIntStateOf(0) }
+
+    fun requestTiles(coords: List<TileCoord>) {
+        coords.forEach { coord ->
+            val key = coord.cacheKey
+            if (tileCache.containsKey(key) || key in missingTiles) return@forEach
+            scope.launch {
+                val bytes = runCatching { mapClient.fetchTileBytes(coord) }.getOrNull()
+                if (bytes == null) {
+                    missingTiles.add(key)
+                } else {
+                    decodeImageBitmap(bytes)?.let { img ->
+                        tileCache[key] = img
+                        tileRevision++
+                    }
+                }
+            }
+        }
+    }
+
+    var overview by remember {
+        mutableStateOf(
+            SevenMaOverviewState(
+                profile = SevenMaUserProfile(
+                    userId = 1001L,
+                    nickname = "林拾光",
+                    phone = "138****0408",
+                    schoolName = "南京信息工程大学",
+                    balance = "28.50",
+                    creditScore = 100,
+                    points = 420,
+                ),
+                cards = listOf(
+                    SevenMaRidingCard(
+                        id = 1L,
+                        title = "南信大校园助力车月卡（30次）",
+                        carmodelId = 2,
+                        remainTimes = "剩余 18 次",
+                        expireTime = "2027-01-15",
+                        statusText = "有效",
+                    ),
+                    SevenMaRidingCard(
+                        id = 2L,
+                        title = "11月校园骑行次卡",
+                        carmodelId = 2,
+                        remainTimes = "剩余 0 次",
+                        expireTime = "2026-11-30",
+                        statusText = "已过期",
+                    ),
+                ),
+                orders = listOf(
+                    SevenMaOrderRecord(
+                        orderId = 1L,
+                        orderSn = "7M2026122201",
+                        orderType = 1,
+                        carNumber = "882104",
+                        orderAmount = "1.50",
+                        orderState = 20,
+                        paymentName = "次卡抵扣",
+                        createdAt = "2026-12-22 08:12",
+                        carStartTime = "2026-12-22 08:05",
+                    ),
+                    SevenMaOrderRecord(
+                        orderId = 2L,
+                        orderSn = "7M2026122109",
+                        orderType = 1,
+                        carNumber = "883422",
+                        orderAmount = "2.00",
+                        orderState = 20,
+                        paymentName = "余额支付",
+                        createdAt = "2026-12-21 17:45",
+                        carStartTime = "2026-12-21 17:36",
+                    ),
+                ),
+            ),
+        )
+    }
+    val sampleCars = remember {
+        listOf(
+            SevenMaSurroundingCar(
+                id = 1L,
+                number = "882104",
+                longitude = NUIST_CENTER_GCJ_LNG + 0.0006,
+                latitude = NUIST_CENTER_GCJ_LAT + 0.0004,
+                carmodelId = 2,
+                electricity = "86%",
+                mileage = "28km",
+            ),
+            SevenMaSurroundingCar(
+                id = 2L,
+                number = "883422",
+                longitude = NUIST_CENTER_GCJ_LNG - 0.0009,
+                latitude = NUIST_CENTER_GCJ_LAT + 0.0003,
+                carmodelId = 2,
+                electricity = "18%",
+                mileage = "5km",
+            ),
+            SevenMaSurroundingCar(
+                id = 3L,
+                number = "661098",
+                longitude = NUIST_CENTER_GCJ_LNG + 0.0002,
+                latitude = NUIST_CENTER_GCJ_LAT - 0.0007,
+                carmodelId = 1,
+            ),
+        )
+    }
+    var uiState by remember {
+        mutableStateOf(
+            SevenMaUiState(surroundingCars = sampleCars),
+        )
+    }
+
+    SevenMaContent(
+        authState = SevenMaAuthState.LoggedIn(
+            userId = 1001L,
+            phoneMasked = "138****0408",
+            nickname = "林拾光",
+            schoolName = "南京信息工程大学",
+        ),
+        overviewState = overview,
+        uiState = uiState,
+        mapTileRevision = tileRevision,
+        peekTileImage = { coord -> tileCache[coord.cacheKey] },
+        actions = SevenMaActions(
+            onBack = onBack,
+            onRefreshOverview = { ToastManager.show("7MA 演示数据已刷新") },
+            onScanQr = { ToastManager.show("桌面端无摄像头，可使用「输车号」或「附近车辆」") },
+            onOpenNearby = { uiState = uiState.copy(showSurroundingSheet = true) },
+            onDismissSurroundingCars = { uiState = uiState.copy(showSurroundingSheet = false) },
+            onRequestMapTiles = ::requestTiles,
+            onSelectOrderType = { type -> overview = overview.copy(selectedOrderType = type) },
+            onLookupCar = { num, _ -> ToastManager.show("查询车辆：$num") },
+        ),
     )
 }

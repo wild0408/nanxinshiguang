@@ -1,14 +1,12 @@
 package com.wild0408.nanxinshiguang.feature.sevenma.ui
 
 import android.graphics.Bitmap
-import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapProjection
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapRepository
 import com.wild0408.nanxinshiguang.feature.campusmap.data.TileCoord
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaAuthState
-import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaCaptchaChallenge
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaCaptchaPoint
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaCarDetail
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaCyclingOrder
@@ -16,7 +14,6 @@ import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaOverviewState
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaRepository
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaResult
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaSigner
-import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaSurroundingCar
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,35 +24,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.koin.core.annotation.KoinViewModel
 import java.util.concurrent.atomic.AtomicInteger
-
-const val NUIST_CENTER_GCJ_LNG = 118.713566
-const val NUIST_CENTER_GCJ_LAT = 32.204628
-
-@Immutable
-data class SevenMaUiState(
-    val phoneInput: String = "",
-    val smsCodeInput: String = "",
-    val captchaChallenge: SevenMaCaptchaChallenge? = null,
-    val smsCaptchaKey: String = "",
-    val smsCountdownSec: Int = 0,
-    val isSendingSms: Boolean = false,
-    val isLoggingIn: Boolean = false,
-    val loginError: String? = null,
-    val lookedUpCar: SevenMaCarDetail? = null,
-    val lookedUpCarIsScan: Boolean = true,
-    val isLookingUpCar: Boolean = false,
-    val isActionLoading: Boolean = false,
-    val actionFeedbackMessage: String? = null,
-    val surroundingCars: List<SevenMaSurroundingCar> = emptyList(),
-    val surroundingOriginLng: Double = NUIST_CENTER_GCJ_LNG,
-    val surroundingOriginLat: Double = NUIST_CENTER_GCJ_LAT,
-    val userLocationLng: Double = NUIST_CENTER_GCJ_LNG,
-    val userLocationLat: Double = NUIST_CENTER_GCJ_LAT,
-    val showSurroundingSheet: Boolean = false,
-    val isLoadingSurrounding: Boolean = false,
-    val isPaying: Boolean = false,
-    val pendingAlipayOrderInfo: String? = null,
-)
 
 @KoinViewModel
 class SevenMaViewModel(

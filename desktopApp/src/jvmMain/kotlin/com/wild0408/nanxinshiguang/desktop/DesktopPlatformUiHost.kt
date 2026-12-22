@@ -5,6 +5,7 @@ import com.wild0408.nanxinshiguang.core.ui.platform.PlatformHaptic
 import com.wild0408.nanxinshiguang.core.ui.platform.PlatformUiHost
 import java.awt.Desktop
 import java.awt.Toolkit
+import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
 import java.net.URI
 
@@ -40,6 +41,15 @@ class DesktopPlatformUiHost(
             onToast("已复制：$label")
         }
     }
+
+    override fun readClipboardText(): String? = runCatching {
+        val clipboard = Toolkit.getDefaultToolkit().systemClipboard
+        if (clipboard.isDataFlavorAvailable(DataFlavor.stringFlavor)) {
+            clipboard.getData(DataFlavor.stringFlavor) as? String
+        } else {
+            null
+        }
+    }.getOrNull()
 
     override fun showToast(message: String) {
         onToast(message)

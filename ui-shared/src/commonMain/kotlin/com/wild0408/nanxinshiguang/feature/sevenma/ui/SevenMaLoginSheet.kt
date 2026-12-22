@@ -1,7 +1,5 @@
 package com.wild0408.nanxinshiguang.feature.sevenma.ui
 
-import android.graphics.BitmapFactory
-import android.util.Base64
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -25,7 +23,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,13 +45,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
@@ -75,11 +70,36 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
-import com.wild0408.nanxinshiguang.R
+import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
+import com.wild0408.nanxinshiguang.core.ui.platform.decodeImageBitmap
+import com.wild0408.nanxinshiguang.core.ui.platform.rememberPlatformTopSystemBarInset
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaCaptchaChallenge
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaCaptchaPoint
+import com.wild0408.nanxinshiguang.uishared.resources.Res
+import com.wild0408.nanxinshiguang.uishared.resources.action_close
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_captcha_decode_failed
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_captcha_default_tips
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_captcha_image_a11y
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_captcha_refresh
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_captcha_reset
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_captcha_selected_count
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_captcha_slider_hint
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_captcha_slider_title
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_captcha_submit
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_logging_in
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_login_button
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_login_sheet_hint
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_login_sheet_title
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_phone_label
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_send_sms
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_sending_sms
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_sms_code_label
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_sms_countdown
+import org.jetbrains.compose.resources.stringResource
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.math.roundToInt
 
 private data class CaptchaTapMarker(
@@ -92,15 +112,19 @@ fun SevenMaLoginSheet(
     show: Boolean,
     uiState: SevenMaUiState,
     onDismiss: () -> Unit,
-    viewModel: SevenMaViewModel,
+    onUpdatePhoneInput: (String) -> Unit,
+    onUpdateSmsCodeInput: (String) -> Unit,
+    onRequestCaptchaAndSendSms: (String) -> Unit,
+    onSubmitCaptchaPoints: (phone: String, points: List<SevenMaCaptchaPoint>, durationMs: Long) -> Unit,
+    onLoginWithSms: (phone: String, code: String, onSuccess: () -> Unit) -> Unit,
 ) {
-    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val statusBarTop = rememberPlatformTopSystemBarInset()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
 
     BlurBottomSheet(
         show = show,
-        title = stringResource(R.string.sevenma_login_sheet_title),
+        title = stringResource(Res.string.sevenma_login_sheet_title),
         dimBackground = true,
         onDismissRequest = onDismiss,
         startAction = {
@@ -111,7 +135,7 @@ fun SevenMaLoginSheet(
                     onClick = onDismiss,
                     backdrop = backdrop,
                     icon = NexioIcons.Close,
-                    contentDescription = stringResource(R.string.action_close),
+                    contentDescription = stringResource(Res.string.action_close),
                     backdropAlpha = material.backdropAlpha,
                     shadowAlpha = material.shadowAlpha,
                     modifier = Modifier.padding(start = 16.dp),
@@ -137,15 +161,15 @@ fun SevenMaLoginSheet(
         ) {
             Spacer(modifier = Modifier.height(68.dp))
             NexioText(
-                text = stringResource(R.string.sevenma_login_sheet_hint),
+                text = stringResource(Res.string.sevenma_login_sheet_hint),
                 style = NexioTheme.textStyles.footnote1,
                 color = NexioTheme.colorScheme.onSurfaceVariantSummary,
             )
 
             TextField(
                 value = uiState.phoneInput,
-                onValueChange = viewModel::updatePhoneInput,
-                label = stringResource(R.string.sevenma_phone_label),
+                onValueChange = onUpdatePhoneInput,
+                label = stringResource(Res.string.sevenma_phone_label),
                 useLabelAsPlaceholder = true,
                 singleLine = true,
                 maxLength = 11,
@@ -159,24 +183,24 @@ fun SevenMaLoginSheet(
             ) {
                 TextField(
                     value = uiState.smsCodeInput,
-                    onValueChange = viewModel::updateSmsCodeInput,
-                    label = stringResource(R.string.sevenma_sms_code_label),
+                    onValueChange = onUpdateSmsCodeInput,
+                    label = stringResource(Res.string.sevenma_sms_code_label),
                     useLabelAsPlaceholder = true,
                     singleLine = true,
                     maxLength = 8,
                     modifier = Modifier.weight(1f),
                 )
                 val smsBtnText = when {
-                    uiState.isSendingSms -> stringResource(R.string.sevenma_sending_sms)
+                    uiState.isSendingSms -> stringResource(Res.string.sevenma_sending_sms)
                     uiState.smsCountdownSec > 0 -> stringResource(
-                        R.string.sevenma_sms_countdown,
+                        Res.string.sevenma_sms_countdown,
                         uiState.smsCountdownSec,
                     )
-                    else -> stringResource(R.string.sevenma_send_sms)
+                    else -> stringResource(Res.string.sevenma_send_sms)
                 }
                 NexioTextButton(
                     text = smsBtnText,
-                    onClick = { viewModel.requestCaptchaAndSendSms(uiState.phoneInput) },
+                    onClick = { onRequestCaptchaAndSendSms(uiState.phoneInput) },
                     enabled = !uiState.isSendingSms && uiState.smsCountdownSec == 0,
                     primary = false,
                 )
@@ -188,13 +212,9 @@ fun SevenMaLoginSheet(
                     challenge = challenge,
                     submitting = uiState.isSendingSms,
                     loginError = uiState.loginError,
-                    onRefresh = { viewModel.requestCaptchaAndSendSms(uiState.phoneInput) },
+                    onRefresh = { onRequestCaptchaAndSendSms(uiState.phoneInput) },
                     onSubmit = { points, durationMs ->
-                        viewModel.submitCaptchaPoints(
-                            phone = uiState.phoneInput,
-                            points = points,
-                            durationMs = durationMs,
-                        )
+                        onSubmitCaptchaPoints(uiState.phoneInput, points, durationMs)
                     },
                 )
             }
@@ -219,16 +239,12 @@ fun SevenMaLoginSheet(
 
             NexioTextButton(
                 text = if (uiState.isLoggingIn) {
-                    stringResource(R.string.sevenma_logging_in)
+                    stringResource(Res.string.sevenma_logging_in)
                 } else {
-                    stringResource(R.string.sevenma_login_button)
+                    stringResource(Res.string.sevenma_login_button)
                 },
                 onClick = {
-                    viewModel.loginWithSms(
-                        phone = uiState.phoneInput,
-                        code = uiState.smsCodeInput,
-                        onSuccess = onDismiss,
-                    )
+                    onLoginWithSms(uiState.phoneInput, uiState.smsCodeInput, onDismiss)
                 },
                 enabled = !uiState.isLoggingIn,
                 primary = true,
@@ -285,12 +301,12 @@ private fun SevenMaCaptchaPanel(
                 )
             } else {
                 NexioText(
-                    text = stringResource(R.string.sevenma_captcha_decode_failed),
+                    text = stringResource(Res.string.sevenma_captcha_decode_failed),
                     style = NexioTheme.textStyles.footnote1,
                     color = NexioTheme.colorScheme.error,
                 )
                 NexioTextButton(
-                    text = stringResource(R.string.sevenma_captcha_refresh),
+                    text = stringResource(Res.string.sevenma_captcha_refresh),
                     onClick = onRefresh,
                     enabled = !submitting,
                     primary = true,
@@ -345,14 +361,14 @@ private fun SevenMaSliderCaptchaContent(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         NexioText(
-            text = challenge.tips.ifBlank { stringResource(R.string.sevenma_captcha_slider_title) },
+            text = challenge.tips.ifBlank { stringResource(Res.string.sevenma_captcha_slider_title) },
             style = NexioTheme.textStyles.body2,
             fontWeight = FontWeight.SemiBold,
             color = NexioTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
         NexioText(
-            text = stringResource(R.string.sevenma_captcha_refresh),
+            text = stringResource(Res.string.sevenma_captcha_refresh),
             style = NexioTheme.textStyles.footnote1,
             fontWeight = FontWeight.Medium,
             color = if (submitting) NexioTheme.colorScheme.onSurfaceVariantSummary else primaryColor,
@@ -377,7 +393,7 @@ private fun SevenMaSliderCaptchaContent(
     ) {
         Image(
             bitmap = bgBitmap,
-            contentDescription = stringResource(R.string.sevenma_captcha_image_a11y),
+            contentDescription = stringResource(Res.string.sevenma_captcha_image_a11y),
             contentScale = ContentScale.FillBounds,
             modifier = Modifier.fillMaxSize(),
         )
@@ -422,7 +438,7 @@ private fun SevenMaSliderCaptchaContent(
         }
 
         NexioText(
-            text = stringResource(R.string.sevenma_captcha_slider_hint),
+            text = stringResource(Res.string.sevenma_captcha_slider_hint),
             style = NexioTheme.textStyles.footnote1,
             color = NexioTheme.colorScheme.onSurfaceVariantSummary,
             textAlign = TextAlign.Center,
@@ -443,7 +459,7 @@ private fun SevenMaSliderCaptchaContent(
                     detectHorizontalDragGestures(
                         onDragStart = {
                             if (currentSubmitting || containerWidthPx <= 0) return@detectHorizontalDragGestures
-                            startTimeMs = System.currentTimeMillis()
+                            startTimeMs = currentTimeMillis()
                             sliderOffsetPx = 0f
                             track.clear()
                             track.add(SevenMaCaptchaPoint(x = 0, y = 0, t = 0L))
@@ -455,7 +471,7 @@ private fun SevenMaSliderCaptchaContent(
                             val currentMaxMove = (containerWidthPx - sliderBitmap.width * currentScale)
                                 .coerceAtLeast(1f)
                             sliderOffsetPx = (sliderOffsetPx + dragAmount).coerceIn(0f, currentMaxMove)
-                            val elapsed = (System.currentTimeMillis() - startTimeMs).coerceAtLeast(1L)
+                            val elapsed = (currentTimeMillis() - startTimeMs).coerceAtLeast(1L)
                             track.add(
                                 SevenMaCaptchaPoint(
                                     x = (sliderOffsetPx / currentScale).roundToInt(),
@@ -467,7 +483,7 @@ private fun SevenMaSliderCaptchaContent(
                         onDragEnd = {
                             if (currentSubmitting || containerWidthPx <= 0) return@detectHorizontalDragGestures
                             val currentScale = containerWidthPx / bgBitmap.width.toFloat().coerceAtLeast(1f)
-                            val durationMs = (System.currentTimeMillis() - startTimeMs).coerceAtLeast(100L)
+                            val durationMs = (currentTimeMillis() - startTimeMs).coerceAtLeast(100L)
                             val finalX = (sliderOffsetPx / currentScale).roundToInt()
                             val last = track.lastOrNull()
                             if (last == null || last.x != finalX || last.t != durationMs) {
@@ -503,7 +519,7 @@ private fun SevenMaClickCaptchaContent(
     onSubmit: (List<SevenMaCaptchaPoint>, Long) -> Unit,
 ) {
     val markers = remember(challenge.token) { mutableStateListOf<CaptchaTapMarker>() }
-    var startTimeMs by remember(challenge.token) { mutableLongStateOf(System.currentTimeMillis()) }
+    var startTimeMs by remember(challenge.token) { mutableLongStateOf(currentTimeMillis()) }
     var renderedSize by remember(challenge.token) { mutableStateOf(IntSize.Zero) }
 
     Row(
@@ -512,14 +528,14 @@ private fun SevenMaClickCaptchaContent(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         NexioText(
-            text = challenge.tips.ifBlank { stringResource(R.string.sevenma_captcha_default_tips) },
+            text = challenge.tips.ifBlank { stringResource(Res.string.sevenma_captcha_default_tips) },
             style = NexioTheme.textStyles.body2,
             fontWeight = FontWeight.SemiBold,
             color = NexioTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
         NexioText(
-            text = stringResource(R.string.sevenma_captcha_selected_count, markers.size),
+            text = stringResource(Res.string.sevenma_captcha_selected_count, markers.size),
             style = NexioTheme.textStyles.footnote1,
             color = primaryColor,
         )
@@ -538,9 +554,9 @@ private fun SevenMaClickCaptchaContent(
                 detectTapGestures { offset ->
                     if (renderedSize.width <= 0 || renderedSize.height <= 0) return@detectTapGestures
                     if (markers.isEmpty()) {
-                        startTimeMs = System.currentTimeMillis()
+                        startTimeMs = currentTimeMillis()
                     }
-                    val elapsed = (System.currentTimeMillis() - startTimeMs).coerceAtLeast(1L)
+                    val elapsed = (currentTimeMillis() - startTimeMs).coerceAtLeast(1L)
                     val mappedX = (offset.x / renderedSize.width * decodedBitmap.width)
                         .roundToInt()
                         .coerceIn(0, decodedBitmap.width)
@@ -562,7 +578,7 @@ private fun SevenMaClickCaptchaContent(
     ) {
         Image(
             bitmap = decodedBitmap,
-            contentDescription = stringResource(R.string.sevenma_captcha_image_a11y),
+            contentDescription = stringResource(Res.string.sevenma_captcha_image_a11y),
             contentScale = ContentScale.FillBounds,
             modifier = Modifier.fillMaxSize(),
         )
@@ -610,16 +626,16 @@ private fun SevenMaClickCaptchaContent(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         NexioTextButton(
-            text = stringResource(R.string.sevenma_captcha_reset),
+            text = stringResource(Res.string.sevenma_captcha_reset),
             onClick = {
                 markers.clear()
-                startTimeMs = System.currentTimeMillis()
+                startTimeMs = currentTimeMillis()
             },
             enabled = !submitting,
             modifier = Modifier.weight(1f),
         )
         NexioTextButton(
-            text = stringResource(R.string.sevenma_captcha_refresh),
+            text = stringResource(Res.string.sevenma_captcha_refresh),
             onClick = {
                 markers.clear()
                 onRefresh()
@@ -628,9 +644,9 @@ private fun SevenMaClickCaptchaContent(
             modifier = Modifier.weight(1f),
         )
         NexioTextButton(
-            text = stringResource(R.string.sevenma_captcha_submit),
+            text = stringResource(Res.string.sevenma_captcha_submit),
             onClick = {
-                val totalDuration = (System.currentTimeMillis() - startTimeMs).coerceAtLeast(300L)
+                val totalDuration = (currentTimeMillis() - startTimeMs).coerceAtLeast(300L)
                 onSubmit(markers.map { it.point }, totalDuration)
             },
             enabled = !submitting && markers.isNotEmpty(),
@@ -640,11 +656,16 @@ private fun SevenMaClickCaptchaContent(
     }
 }
 
+@OptIn(ExperimentalEncodingApi::class)
 private fun decodeBase64ImageBitmap(rawBase64: String): ImageBitmap? {
-    val cleaned = rawBase64.trim().substringAfter("base64,", rawBase64.trim())
+    val cleaned = rawBase64.trim()
+        .substringAfter("base64,", rawBase64.trim())
+        .replace("\r", "")
+        .replace("\n", "")
+        .trim()
     if (cleaned.isBlank()) return null
     return runCatching {
-        val bytes = Base64.decode(cleaned, Base64.DEFAULT)
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+        val bytes = Base64.decode(cleaned)
+        decodeImageBitmap(bytes)
     }.getOrNull()
 }
