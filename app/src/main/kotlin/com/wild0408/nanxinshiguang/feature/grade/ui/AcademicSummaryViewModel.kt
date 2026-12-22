@@ -17,14 +17,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import org.koin.core.annotation.KoinViewModel
 
-@Immutable
-data class AcademicSummaryUiState(
-    val summary: AcademicSummary? = null,
-    val loading: Boolean = true,
-    val errorMessage: String? = null,
-    val portalBound: Boolean = false,
-)
-
 @KoinViewModel
 class AcademicSummaryViewModel(
     private val repository: AcademicSummaryRepository,

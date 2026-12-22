@@ -25,15 +25,6 @@ import com.wild0408.nanxinshiguang.feature.portal.data.PortalCredentialRepositor
 private const val TAG = "InnovationCreditRepo"
 private const val CACHE_FILE = "innovation_credit_cache.enc.json"
 
-enum class InnovationCreditStatus { Idle, Loading, Success, Empty, NotLoggedIn, Error }
-
-data class InnovationCreditState(
-    val snapshot: InnovationCreditSnapshot? = null,
-    val loading: Boolean = false,
-    val error: String? = null,
-    val status: InnovationCreditStatus = InnovationCreditStatus.Idle,
-)
-
 @Serializable
 private data class EncryptedInnovationEnvelope(val iv: String, val data: String)
 

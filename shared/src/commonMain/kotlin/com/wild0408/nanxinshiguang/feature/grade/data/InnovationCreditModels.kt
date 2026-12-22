@@ -42,3 +42,12 @@ data class InnovationCreditSnapshot(
             else -> null
         }
 }
+
+enum class InnovationCreditStatus { Idle, Loading, Success, Empty, NotLoggedIn, Error }
+
+data class InnovationCreditState(
+    val snapshot: InnovationCreditSnapshot? = null,
+    val loading: Boolean = false,
+    val error: String? = null,
+    val status: InnovationCreditStatus = InnovationCreditStatus.Idle,
+)

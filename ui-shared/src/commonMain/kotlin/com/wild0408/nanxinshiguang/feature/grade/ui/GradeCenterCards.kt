@@ -16,7 +16,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -28,7 +27,6 @@ import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
-import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
@@ -39,6 +37,18 @@ import com.wild0408.nanxinshiguang.feature.grade.data.LaborScoreState
 import com.wild0408.nanxinshiguang.feature.grade.data.LaborScoreStatus
 import com.wild0408.nanxinshiguang.feature.grade.data.isPassed
 import com.wild0408.nanxinshiguang.feature.grade.data.updatedAtText
+import com.wild0408.nanxinshiguang.uishared.resources.Res
+import com.wild0408.nanxinshiguang.uishared.resources.label_credits
+import com.wild0408.nanxinshiguang.uishared.resources.label_grade_point
+import com.wild0408.nanxinshiguang.uishared.resources.label_score_composition
+import com.wild0408.nanxinshiguang.uishared.resources.label_teacher
+import com.wild0408.nanxinshiguang.uishared.resources.labor_score_bind
+import com.wild0408.nanxinshiguang.uishared.resources.labor_score_pending
+import com.wild0408.nanxinshiguang.uishared.resources.labor_score_retry
+import com.wild0408.nanxinshiguang.uishared.resources.labor_score_total
+import com.wild0408.nanxinshiguang.uishared.resources.labor_score_updated_format
+import com.wild0408.nanxinshiguang.uishared.resources.title_labor_score
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun LaborDashboardCard(
@@ -66,7 +76,7 @@ internal fun LaborDashboardCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     NexioText(
-                        text = stringResource(R.string.title_labor_score),
+                        text = stringResource(Res.string.title_labor_score),
                         style = NexioTheme.textStyles.title3,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -94,7 +104,7 @@ internal fun LaborDashboardCard(
                 ) {
                     Column {
                         NexioText(
-                            text = stringResource(R.string.labor_score_total),
+                            text = stringResource(Res.string.labor_score_total),
                             fontSize = 11.sp,
                             color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                         )
@@ -110,8 +120,8 @@ internal fun LaborDashboardCard(
                         )
                     }
                     NexioText(
-                        text = if (!score.hasOfficialData) stringResource(R.string.labor_score_pending)
-                        else stringResource(R.string.labor_score_updated_format, score.updatedAtText()),
+                        text = if (!score.hasOfficialData) stringResource(Res.string.labor_score_pending)
+                        else stringResource(Res.string.labor_score_updated_format, score.updatedAtText()),
                         style = TextStyle(
                             fontSize = 11.sp,
                             fontFeatureSettings = TabularNumberFontFeature,
@@ -143,7 +153,7 @@ internal fun LaborDashboardCard(
                 when (state.status) {
                     LaborScoreStatus.NotLoggedIn -> {
                         NexioTextButton(
-                            text = stringResource(R.string.labor_score_bind),
+                            text = stringResource(Res.string.labor_score_bind),
                             onClick = onBind,
                             primary = true,
                             modifier = Modifier.fillMaxWidth(),
@@ -151,7 +161,7 @@ internal fun LaborDashboardCard(
                     }
                     LaborScoreStatus.Empty, LaborScoreStatus.Error -> {
                         NexioTextButton(
-                            text = stringResource(R.string.labor_score_retry),
+                            text = stringResource(Res.string.labor_score_retry),
                             onClick = onRefresh,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -162,7 +172,7 @@ internal fun LaborDashboardCard(
 
             if (state.error != null && score != null) {
                 NexioText(
-                    text = state.error,
+                    text = state.error.orEmpty(),
                     style = NexioTheme.textStyles.footnote1,
                     color = NexioTheme.colorScheme.error,
                 )
@@ -201,7 +211,7 @@ internal fun GradeDetailRecordCard(record: GradeRecord) {
                     )
                     val meta = buildList {
                         add(record.semester)
-                        if (record.credits.isNotBlank()) add("${stringResource(R.string.label_credits)} ${record.credits}")
+                        if (record.credits.isNotBlank()) add("${stringResource(Res.string.label_credits)} ${record.credits}")
                         record.examType?.takeIf { it.isNotBlank() }?.let { add(it) }
                     }.joinToString(" · ")
                     NexioText(
@@ -232,7 +242,7 @@ internal fun GradeDetailRecordCard(record: GradeRecord) {
                     }
                     if (record.gradePoint.isNotBlank()) {
                         NexioText(
-                            text = "${stringResource(R.string.label_grade_point)} ${record.gradePoint}",
+                            text = "${stringResource(Res.string.label_grade_point)} ${record.gradePoint}",
                             style = TextStyle(
                                 fontSize = 11.sp,
                                 fontFeatureSettings = TabularNumberFontFeature,
@@ -244,8 +254,8 @@ internal fun GradeDetailRecordCard(record: GradeRecord) {
                 }
             }
             val extra = buildList {
-                record.teacher?.takeIf { it.isNotBlank() }?.let { add("${stringResource(R.string.label_teacher)}：$it") }
-                record.scoreComposition?.takeIf { it.isNotBlank() }?.let { add("${stringResource(R.string.label_score_composition)}：$it") }
+                record.teacher?.takeIf { it.isNotBlank() }?.let { add("${stringResource(Res.string.label_teacher)}：$it") }
+                record.scoreComposition?.takeIf { it.isNotBlank() }?.let { add("${stringResource(Res.string.label_score_composition)}：$it") }
             }.joinToString("  ")
             if (extra.isNotBlank()) {
                 NexioText(

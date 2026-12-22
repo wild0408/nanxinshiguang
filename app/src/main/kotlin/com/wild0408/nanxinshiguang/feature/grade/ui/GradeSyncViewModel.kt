@@ -21,12 +21,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.koin.core.annotation.KoinViewModel
 
-@Immutable
-data class GradeSyncUiState(
-    val loading: Boolean = false,
-    val errorMessage: String? = null,
-)
-
 @KoinViewModel
 class GradeSyncViewModel(
     private val repository: GradeRepository,

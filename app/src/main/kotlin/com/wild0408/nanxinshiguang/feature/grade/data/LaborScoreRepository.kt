@@ -15,15 +15,6 @@ import com.wild0408.nanxinshiguang.feature.portal.data.PortalCredentialRepositor
 
 private const val TAG = "LaborScoreRepository"
 
-enum class LaborScoreStatus { Idle, Loading, Success, Empty, NotLoggedIn, Error }
-
-data class LaborScoreState(
-    val score: LaborScore? = null,
-    val loading: Boolean = false,
-    val error: String? = null,
-    val status: LaborScoreStatus = LaborScoreStatus.Idle,
-)
-
 @Single
 class LaborScoreRepository(
     private val session: PortalSession,

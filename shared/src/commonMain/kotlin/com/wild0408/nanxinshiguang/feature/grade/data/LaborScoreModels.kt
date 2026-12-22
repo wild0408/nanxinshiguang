@@ -42,3 +42,12 @@ data class LaborScore(
 fun LaborScore.updatedAtText(): String = if (fetchedAt <= 0) "--" else
     Instant.fromEpochMilliseconds(fetchedAt).toLocalDateTime(TimeZone.currentSystemDefault())
         .toString().replace('T', ' ').take(16)
+
+enum class LaborScoreStatus { Idle, Loading, Success, Empty, NotLoggedIn, Error }
+
+data class LaborScoreState(
+    val score: LaborScore? = null,
+    val loading: Boolean = false,
+    val error: String? = null,
+    val status: LaborScoreStatus = LaborScoreStatus.Idle,
+)
