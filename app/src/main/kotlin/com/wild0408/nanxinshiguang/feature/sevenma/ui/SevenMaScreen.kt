@@ -60,11 +60,13 @@ import org.koin.compose.viewmodel.koinViewModel
 @Composable
 fun SevenMaScreen(
     onBack: () -> Unit,
+    autoOpenScan: Boolean = false,
     viewModel: SevenMaViewModel = koinViewModel(),
 ) {
     val authState by viewModel.authState.collectAsStateWithLifecycle()
     val overviewState by viewModel.overviewState.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val mapTileRevision by viewModel.mapTileRevision.collectAsStateWithLifecycle()
     val verificationOpenFailed = stringResource(R.string.sevenma_verification_open_failed)
     val verificationMissingKey = stringResource(R.string.sevenma_verification_missing_key)
     val context = LocalContext.current
@@ -91,6 +93,14 @@ fun SevenMaScreen(
     }
 
     val isLoggedIn = authState is SevenMaAuthState.LoggedIn
+    var autoScanConsumed by remember(autoOpenScan) { mutableStateOf(false) }
+
+    LaunchedEffect(autoOpenScan, isLoggedIn) {
+        if (autoOpenScan && isLoggedIn && !autoScanConsumed) {
+            autoScanConsumed = true
+            showQrScanner = true
+        }
+    }
 
     // 从支付宝或后台返回时自动刷新 7MA 订单与账户状态
     LifecycleResumeEffect(isLoggedIn) {
@@ -133,8 +143,8 @@ fun SevenMaScreen(
         }
     }
 
-    // 状态需要同步时在后台静默刷新，不弹出顶部提示条打断页面布局
-    LaunchedEffect(isLoggedIn, overviewState.authorityStale, overviewState.verificationRequired, screenResumed) {
+    // 状态需要同步时在后台静默刷新，加入短防抖避免与恢复页的 refreshOverview 并发重复触发
+    LaunchedEffect(isLoggedIn, overviewState.authorityStale, overviewState.verificationRequired, overviewState.isLoading, screenResumed) {
         if (
             isLoggedIn &&
             overviewState.authorityStale &&
@@ -143,7 +153,15 @@ fun SevenMaScreen(
             !uiState.isActionLoading &&
             screenResumed
         ) {
-            viewModel.refreshCyclingOrder()
+            delay(350L)
+            if (
+                overviewState.authorityStale &&
+                !overviewState.verificationRequired &&
+                !overviewState.isLoading &&
+                !uiState.isActionLoading
+            ) {
+                viewModel.refreshCyclingOrder()
+            }
         }
     }
 
@@ -290,12 +308,20 @@ fun SevenMaScreen(
             isLoading = uiState.isLoadingSurrounding,
             originLng = uiState.surroundingOriginLng,
             originLat = uiState.surroundingOriginLat,
+            userLng = uiState.userLocationLng,
+            userLat = uiState.userLocationLat,
+            tileRevision = mapTileRevision,
+            peekTileBitmap = viewModel::peekMapTile,
+            onRequestTiles = viewModel::requestMapTiles,
             onDismiss = viewModel::dismissSurroundingCars,
             onRefresh = {
                 scope.launch {
                     val (lng, lat) = resolveFreshGcj02Location(context)
-                    viewModel.loadSurroundingCars(lng, lat)
+                    viewModel.loadSurroundingCars(lng, lat, updateUserLocation = true)
                 }
+            },
+            onSearchArea = { lng, lat ->
+                viewModel.loadSurroundingCars(lng, lat, updateUserLocation = false)
             },
             onSelectCar = { carNumber ->
                 viewModel.lookupCar(carNumber, isScan = false)

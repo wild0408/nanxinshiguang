@@ -358,6 +358,33 @@ object OemSettingsNavigator {
                 )
                 putExtra("packageName", packageName)
             },
+            Intent().apply {
+                component = ComponentName(
+                    "com.coloros.safecenter",
+                    "com.coloros.safecenter.permission.PermissionManagerActivity",
+                )
+                putExtra("packageName", packageName)
+            },
+        )
+
+        RomType.HARMONY_OS, RomType.EMUI -> listOf(
+            Intent().apply {
+                component = ComponentName(
+                    "com.huawei.systemmanager",
+                    "com.huawei.permissionmanager.ui.MainActivity",
+                )
+                putExtra("packageName", packageName)
+            },
+        )
+
+        RomType.MAGIC_OS -> listOf(
+            Intent().apply {
+                component = ComponentName(
+                    "com.hihonor.systemmanager",
+                    "com.hihonor.permissionmanager.ui.MainActivity",
+                )
+                putExtra("packageName", packageName)
+            },
         )
 
         else -> emptyList()

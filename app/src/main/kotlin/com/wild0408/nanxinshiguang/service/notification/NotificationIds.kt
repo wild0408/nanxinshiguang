@@ -12,6 +12,9 @@ object NotificationIds {
     /** 校园公告订阅通知 ID（单条或 Inbox 汇总） */
     const val BULLETIN_SUMMARY = 61024
 
+    /** 7MA 骑行中实时常驻通知 ID */
+    const val SEVENMA_RIDING_ACTIVE = 62050
+
     // --- AlarmManager 闹钟槽位 ---
     /** 上课自动静音/勿扰：开启闹钟 */
     const val ALARM_DND_START = 50001
@@ -42,4 +45,9 @@ object NotificationIds {
 
     /** 公告通知点击打开详情/列表 */
     const val PI_BULLETIN_CONTENT = 61024
+
+    /** 7MA 骑行通知点击打开控车页 / 快捷控车按钮 */
+    const val PI_SEVENMA_CONTENT = 62051
+    const val PI_SEVENMA_TEMP_LOCK = 62052
+    const val PI_SEVENMA_RING = 62053
 }

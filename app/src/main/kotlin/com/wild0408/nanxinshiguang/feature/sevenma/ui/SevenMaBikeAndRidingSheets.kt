@@ -8,12 +8,18 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.location.Location
+import android.location.LocationListener
 import android.location.LocationManager
 import android.net.Uri
-import android.os.Build
-import android.os.CancellationSignal
+import android.os.Looper
 import com.alipay.sdk.app.PayTask
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,9 +40,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,18 +77,25 @@ import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.core.common.AppLog
 import com.wild0408.nanxinshiguang.core.ui.components.NexioConfirmDialog
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedControl
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedOption
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedStyle
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
+import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapProjection
+import com.wild0408.nanxinshiguang.feature.campusmap.data.TileCoord
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaCarDetail
+import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaMapProjection
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaSigner
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaSurroundingCar
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
-import kotlin.coroutines.resume
 import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.pow
@@ -235,50 +251,55 @@ fun hasLocationPermission(context: Context): Boolean {
 }
 
 /**
- * 主动请求一次实时定位并转换为 GCJ-02；超时、不可用或低版本时回退到 [resolveGcj02Location]。
+ * 主动请求一次实时定位并转换为 GCJ-02（并发监听 GPS + 网络定位取最快有效点，与校园高清地图保持一致）；
+ * 超时或不可用时回退到 [resolveGcj02Location]。
  */
 @SuppressLint("MissingPermission")
 suspend fun resolveFreshGcj02Location(context: Context): Pair<Double, Double> {
     if (!hasLocationPermission(context)) {
         return NUIST_CENTER_GCJ_LNG to NUIST_CENTER_GCJ_LAT
     }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
-        if (lm != null) {
-            val provider = when {
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                    runCatching { lm.hasProvider(LocationManager.FUSED_PROVIDER) }.getOrDefault(false) -> {
-                    LocationManager.FUSED_PROVIDER
-                }
-                runCatching { lm.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false) -> {
-                    LocationManager.GPS_PROVIDER
-                }
-                runCatching { lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) }.getOrDefault(false) -> {
-                    LocationManager.NETWORK_PROVIDER
-                }
-                else -> null
+    val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+    if (lm != null) {
+        val providers = buildList {
+            if (runCatching { lm.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false)) {
+                add(LocationManager.GPS_PROVIDER)
             }
-            if (provider != null) {
-                val fresh = withTimeoutOrNull(2500L) {
-                    suspendCancellableCoroutine<Location?> { cont ->
-                        val signal = CancellationSignal()
-                        cont.invokeOnCancellation { signal.cancel() }
-                        try {
-                            lm.getCurrentLocation(provider, signal, context.mainExecutor) { location ->
-                                if (cont.isActive) {
-                                    cont.resume(location)
-                                }
-                            }
-                        } catch (_: Exception) {
-                            if (cont.isActive) {
-                                cont.resume(null)
+            if (runCatching { lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) }.getOrDefault(false)) {
+                add(LocationManager.NETWORK_PROVIDER)
+            }
+        }
+        if (providers.isNotEmpty()) {
+            val fresh = withTimeoutOrNull(2_500L) {
+                coroutineScope {
+                    val winner = CompletableDeferred<Location?>()
+                    val listener = object : LocationListener {
+                        override fun onLocationChanged(location: Location) {
+                            if ((location.latitude != 0.0 || location.longitude != 0.0) && !winner.isCompleted) {
+                                winner.complete(location)
                             }
                         }
                     }
+                    try {
+                        providers.forEach { provider ->
+                            runCatching {
+                                lm.requestLocationUpdates(
+                                    provider,
+                                    0L,
+                                    0f,
+                                    listener,
+                                    Looper.getMainLooper(),
+                                )
+                            }
+                        }
+                        winner.await()
+                    } finally {
+                        runCatching { lm.removeUpdates(listener) }
+                    }
                 }
-                if (fresh != null && (fresh.latitude != 0.0 || fresh.longitude != 0.0)) {
-                    return SevenMaSigner.wgs84ToGcj02(fresh.longitude, fresh.latitude)
-                }
+            }
+            if (fresh != null) {
+                return locationToGcj02(fresh)
             }
         }
     }
@@ -286,7 +307,10 @@ suspend fun resolveFreshGcj02Location(context: Context): Pair<Double, Double> {
 }
 
 /**
- * 获取当前设备坐标并转换为 GCJ-02；若无定位权限或无缓存定位，则回退到南信大校园中心点。
+ * 获取当前设备缓存坐标并转换为 GCJ-02；若无定位权限或无缓存定位，则回退到南信大校园中心点。
+ *
+ * 注意：Android 系统 [LocationManager] 契约统一返回 WGS-84（含小米 `amap=1` 网络定位，
+ * 系统已反算回 WGS-84，与校园高清地图 `langlat2xy` 一致），因此此处统一执行 WGS-84 -> GCJ-02。
  */
 @SuppressLint("MissingPermission")
 fun resolveGcj02Location(context: Context): Pair<Double, Double> {
@@ -303,13 +327,17 @@ fun resolveGcj02Location(context: Context): Pair<Double, Double> {
     var best: Location? = null
     for (provider in providers) {
         val loc = runCatching { lm.getLastKnownLocation(provider) }.getOrNull() ?: continue
-        if (best == null || loc.time > best.time) {
+        if (loc.latitude == 0.0 && loc.longitude == 0.0) continue
+        if (best == null || loc.elapsedRealtimeNanos > best.elapsedRealtimeNanos) {
             best = loc
         }
     }
     val target = best ?: return NUIST_CENTER_GCJ_LNG to NUIST_CENTER_GCJ_LAT
-    return SevenMaSigner.wgs84ToGcj02(target.longitude, target.latitude)
+    return locationToGcj02(target)
 }
+
+internal fun locationToGcj02(location: Location): Pair<Double, Double> =
+    SevenMaSigner.wgs84ToGcj02(location.longitude, location.latitude)
 
 @Composable
 fun SevenMaCarDetailSheet(
@@ -574,12 +602,39 @@ fun SevenMaSurroundingCarsSheet(
     isLoading: Boolean,
     originLng: Double,
     originLat: Double,
+    userLng: Double,
+    userLat: Double,
+    tileRevision: Int,
+    peekTileBitmap: (TileCoord) -> Bitmap?,
+    onRequestTiles: (List<TileCoord>) -> Unit,
     onDismiss: () -> Unit,
     onRefresh: () -> Unit,
+    onSearchArea: (Double, Double) -> Unit,
     onSelectCar: (String) -> Unit,
 ) {
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val scrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
+
+    val camera = remember {
+        val initialPt = SevenMaMapProjection.gcj02ToCampusMap(originLng, originLat)
+        SevenMaNearbyMapCamera(
+            initialX = initialPt?.x ?: CampusMapProjection.DEFAULT_CENTER_X,
+            initialY = initialPt?.y ?: CampusMapProjection.DEFAULT_CENTER_Y,
+        )
+    }
+    var selectedCarId by remember(show) { mutableStateOf<Long?>(null) }
+    var filterIndex by remember(show) { mutableIntStateOf(0) } // 0=全部, 1=助力车, 2=单车
+    var hideLowBattery by remember(show) { mutableStateOf(false) }
+
+    // 每次打开或搜索中心变更时平滑对准搜索中心
+    LaunchedEffect(show, originLng, originLat) {
+        if (show) {
+            camera.moveToGcj02(originLng, originLat)
+            selectedCarId = null
+        }
+    }
 
     BlurBottomSheet(
         show = show,
@@ -602,10 +657,31 @@ fun SevenMaSurroundingCarsSheet(
             }
         },
     ) {
-        val sortedCars = remember(cars, originLng, originLat) {
+        val sortedAll = remember(cars, originLng, originLat) {
             cars.map { car ->
-                car to haversineMeters(originLat, originLng, car.latitude, car.longitude)
-            }.sortedBy { it.second }
+                car to haversineMetersOrNull(originLat, originLng, car.latitude, car.longitude)
+            }.sortedBy { it.second ?: Int.MAX_VALUE }
+        }
+        val lowBatteryHiddenCount = remember(sortedAll) {
+            sortedAll.count { it.first.isLowBatteryEbike() }
+        }
+        val batteryFilteredAll = remember(sortedAll, hideLowBattery) {
+            if (hideLowBattery) sortedAll.filterNot { it.first.isLowBatteryEbike() } else sortedAll
+        }
+        val ebikeAllCount = remember(batteryFilteredAll) {
+            batteryFilteredAll.count { isSevenMaEbike(it.first.carmodelId, "") }
+        }
+        val bikeAllCount = batteryFilteredAll.size - ebikeAllCount
+        val filteredPairs = remember(batteryFilteredAll, filterIndex) {
+            when (filterIndex) {
+                1 -> batteryFilteredAll.filter { isSevenMaEbike(it.first.carmodelId, "") }
+                2 -> batteryFilteredAll.filter { !isSevenMaEbike(it.first.carmodelId, "") }
+                else -> batteryFilteredAll
+            }
+        }
+        val mapCars = remember(filteredPairs) { filteredPairs.map { it.first } }
+        val selectedPair = remember(filteredPairs, selectedCarId) {
+            selectedCarId?.let { id -> filteredPairs.firstOrNull { it.first.id == id } }
         }
 
         Column(
@@ -616,7 +692,7 @@ fun SevenMaSurroundingCarsSheet(
                     else Modifier,
                 )
                 .overScrollVertical()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(
                     start = 16.dp,
                     end = 16.dp,
@@ -626,15 +702,93 @@ fun SevenMaSurroundingCarsSheet(
         ) {
             Spacer(modifier = Modifier.height(68.dp))
 
-            if (isLoading && sortedCars.isEmpty()) {
+            // 1. 复用南信大官方 2.5D 高清校园地图（z=1..5 瓦片 + 用户蓝点 + 车辆坐标标记）
+            SevenMaNearbyMapSection(
+                cars = mapCars,
+                selectedCarId = selectedCarId,
+                userLng = userLng,
+                userLat = userLat,
+                searchOriginLng = originLng,
+                searchOriginLat = originLat,
+                isLoading = isLoading,
+                tileRevision = tileRevision,
+                camera = camera,
+                peekTileBitmap = peekTileBitmap,
+                onRequestTiles = onRequestTiles,
+                onSelectCarPin = { tapped ->
+                    selectedCarId = tapped?.id
+                    if (tapped != null && SevenMaMapProjection.isValidCoordinate(tapped.longitude, tapped.latitude)) {
+                        camera.moveToGcj02(tapped.longitude, tapped.latitude)
+                    }
+                },
+                onSearchArea = onSearchArea,
+                onRecenterUser = {
+                    camera.resetToGcj02(userLng, userLat)
+                    onRefresh()
+                },
+            )
+
+            // 2. 点击地图车辆标点后浮现的选中车辆快捷卡片
+            AnimatedVisibility(
+                visible = selectedPair != null,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+            ) {
+                selectedPair?.let { (car, meters) ->
+                    SelectedMapCarPreviewCard(
+                        car = car,
+                        meters = meters,
+                        onOpenDetail = { onSelectCar(car.number) },
+                    )
+                }
+            }
+
+            // 3. 车型分段滑块筛选 + 低电量过滤开关（联动地图标点与下方列表）
+            if (sortedAll.isNotEmpty()) {
+                NexioSegmentedControl(
+                    options = listOf(
+                        NexioSegmentedOption(
+                            label = stringResource(R.string.sevenma_nearby_filter_all),
+                            badge = batteryFilteredAll.size.toString(),
+                        ),
+                        NexioSegmentedOption(
+                            label = stringResource(R.string.sevenma_vehicle_ebike),
+                            badge = ebikeAllCount.toString(),
+                            badgeAccent = if (ebikeAllCount > 0) SevenMaBlue else null,
+                        ),
+                        NexioSegmentedOption(
+                            label = stringResource(R.string.sevenma_vehicle_bicycle),
+                            badge = bikeAllCount.toString(),
+                            badgeAccent = if (bikeAllCount > 0) SevenMaGreen else null,
+                        ),
+                    ),
+                    selectedIndex = filterIndex,
+                    onSelect = { idx ->
+                        filterIndex = idx
+                        selectedCarId = null
+                    },
+                    style = NexioSegmentedStyle.COMPACT,
+                )
+                SevenMaLowBatteryFilterRow(
+                    enabled = hideLowBattery,
+                    lowBatteryCount = lowBatteryHiddenCount,
+                    onToggle = {
+                        hideLowBattery = !hideLowBattery
+                        selectedCarId = null
+                    },
+                )
+            }
+
+            // 4. 附近车辆列表 / 空状态
+            if (isLoading && sortedAll.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(180.dp),
+                        .height(120.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     CircularProgressIndicator(
-                        size = 32.dp,
+                        size = 28.dp,
                         strokeWidth = 3.dp,
                         colors = ProgressIndicatorDefaults.progressIndicatorColors(
                             foregroundColor = NexioTheme.colorScheme.primary,
@@ -642,13 +796,13 @@ fun SevenMaSurroundingCarsSheet(
                         ),
                     )
                 }
-            } else if (sortedCars.isEmpty()) {
+            } else if (filteredPairs.isEmpty()) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 28.dp),
+                        .padding(vertical = 20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     NexioText(
                         text = stringResource(R.string.sevenma_nearby_empty),
@@ -663,7 +817,7 @@ fun SevenMaSurroundingCarsSheet(
                 }
             } else {
                 NexioText(
-                    text = stringResource(R.string.sevenma_nearby_count_hint, sortedCars.size),
+                    text = stringResource(R.string.sevenma_nearby_count_hint, filteredPairs.size),
                     style = NexioTheme.textStyles.footnote1,
                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                 )
@@ -671,29 +825,13 @@ fun SevenMaSurroundingCarsSheet(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    sortedCars.forEach { (car, meters) ->
+                    filteredPairs.forEach { (car, meters) ->
                         val isEbike = isSevenMaEbike(car.carmodelId, "")
                         val displayNumber = car.number.ifBlank { "#${car.id}" }
                         val canLookup = SevenMaSigner.extractCarNumber(car.number) != null
-                        val batteryText = car.electricity.trim().takeIf { it.isNotBlank() }?.let {
-                            if (it.endsWith("%")) it else "$it%"
-                        }
-                        val mileageText = car.mileage.trim().takeIf { it.isNotBlank() }?.let {
-                            if (it.endsWith("km", ignoreCase = true)) it else "${it}km"
-                        }
-                        val baseSubtitle = stringResource(
-                            R.string.sevenma_nearby_distance_format,
-                            stringResource(
-                                if (isEbike) R.string.sevenma_vehicle_ebike
-                                else R.string.sevenma_vehicle_bicycle,
-                            ),
-                            meters,
-                        )
-                        val subtitleParts = buildList {
-                            add(baseSubtitle)
-                            batteryText?.let { add(stringResource(R.string.sevenma_riding_battery_compact, it)) }
-                            mileageText?.let { add(stringResource(R.string.sevenma_riding_mileage_compact, it)) }
-                        }
+                        val hasCoord = SevenMaMapProjection.isValidCoordinate(car.longitude, car.latitude)
+                        val isSelectedOnMap = selectedCarId == car.id
+                        val subtitleText = buildNearbyCarSubtitle(car = car, isEbike = isEbike, meters = meters)
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -702,6 +840,13 @@ fun SevenMaSurroundingCarsSheet(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .background(
+                                        if (isSelectedOnMap) {
+                                            (if (isEbike) SevenMaBlue else SevenMaGreen).copy(alpha = 0.08f)
+                                        } else {
+                                            Color.Transparent
+                                        },
+                                    )
                                     .padding(horizontal = 14.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -737,19 +882,47 @@ fun SevenMaSurroundingCarsSheet(
                                             color = NexioTheme.colorScheme.onSurface,
                                         )
                                         NexioText(
-                                            text = subtitleParts.joinToString(" · "),
+                                            text = subtitleText,
                                             style = NexioTheme.textStyles.footnote1,
                                             color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                                         )
                                     }
                                 }
-                                if (canLookup) {
-                                    NexioIcon(
-                                        imageVector = NexioIcons.ChevronForward,
-                                        contentDescription = null,
-                                        tint = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                                        modifier = Modifier.size(16.dp),
-                                    )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    if (hasCoord) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(30.dp)
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .background(
+                                                    (if (isEbike) SevenMaBlue else SevenMaGreen).copy(alpha = 0.12f),
+                                                )
+                                                .clickable {
+                                                    selectedCarId = car.id
+                                                    camera.focusCarGcj02(car.longitude, car.latitude)
+                                                    scope.launch { scrollState.animateScrollTo(0) }
+                                                },
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            NexioIcon(
+                                                imageVector = ImageVector.vectorResource(R.drawable.location_on_24px),
+                                                contentDescription = stringResource(R.string.sevenma_nearby_locate_on_map_a11y),
+                                                tint = if (isEbike) SevenMaBlue else SevenMaGreen,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    }
+                                    if (canLookup) {
+                                        NexioIcon(
+                                            imageVector = NexioIcons.ChevronForward,
+                                            contentDescription = null,
+                                            tint = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -758,6 +931,105 @@ fun SevenMaSurroundingCarsSheet(
             }
         }
     }
+}
+
+@Composable
+private fun SelectedMapCarPreviewCard(
+    car: SevenMaSurroundingCar,
+    meters: Int?,
+    onOpenDetail: () -> Unit,
+) {
+    val isEbike = isSevenMaEbike(car.carmodelId, "")
+    val accent = if (isEbike) SevenMaBlue else SevenMaGreen
+    val displayNumber = car.number.ifBlank { "#${car.id}" }
+    val canLookup = SevenMaSigner.extractCarNumber(car.number) != null
+    val subtitle = buildNearbyCarSubtitle(car = car, isEbike = isEbike, meters = meters)
+
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(accent.copy(alpha = 0.08f))
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    NexioText(
+                        text = displayNumber,
+                        style = NexioTheme.textStyles.title4.copy(
+                            fontFeatureSettings = TabularNumberFontFeature,
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        color = NexioTheme.colorScheme.onSurface,
+                    )
+                    SevenMaBadgePill(
+                        text = stringResource(
+                            if (isEbike) R.string.sevenma_vehicle_ebike
+                            else R.string.sevenma_vehicle_bicycle,
+                        ),
+                        color = accent,
+                    )
+                }
+                NexioText(
+                    text = subtitle,
+                    style = NexioTheme.textStyles.footnote1,
+                    color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
+            if (canLookup) {
+                Box(
+                    modifier = Modifier
+                        .padding(start = 10.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(accent)
+                        .clickable(onClick = onOpenDetail)
+                        .padding(horizontal = 13.dp, vertical = 7.dp),
+                ) {
+                    NexioText(
+                        text = stringResource(R.string.sevenma_nearby_view_detail),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun buildNearbyCarSubtitle(
+    car: SevenMaSurroundingCar,
+    isEbike: Boolean,
+    meters: Int?,
+): String {
+    val vehicleLabel = stringResource(
+        if (isEbike) R.string.sevenma_vehicle_ebike else R.string.sevenma_vehicle_bicycle,
+    )
+    val base = if (meters != null) {
+        stringResource(R.string.sevenma_nearby_distance_format, vehicleLabel, meters)
+    } else {
+        vehicleLabel
+    }
+    val batteryText = car.electricity.trim().takeIf { it.isNotBlank() }?.let {
+        if (it.endsWith("%")) it else "$it%"
+    }
+    val mileageText = car.mileage.trim().takeIf { it.isNotBlank() }?.let {
+        if (it.endsWith("km", ignoreCase = true)) it else "${it}km"
+    }
+    return buildList {
+        add(base)
+        batteryText?.let { add(stringResource(R.string.sevenma_riding_battery_compact, it)) }
+        mileageText?.let { add(stringResource(R.string.sevenma_riding_mileage_compact, it)) }
+    }.joinToString(" · ")
 }
 
 @Composable
@@ -843,13 +1115,17 @@ internal fun isSevenMaEbike(carmodelId: Int, carmodelName: String): Boolean {
     return carmodelId >= 2
 }
 
-private fun haversineMeters(
+internal fun haversineMetersOrNull(
     lat1: Double,
     lng1: Double,
     lat2: Double,
     lng2: Double,
-): Int {
-    if (lat2 == 0.0 && lng2 == 0.0) return 0
+): Int? {
+    if (!SevenMaMapProjection.isValidCoordinate(lng1, lat1) ||
+        !SevenMaMapProjection.isValidCoordinate(lng2, lat2)
+    ) {
+        return null
+    }
     val r = 6_371_000.0
     val dLat = Math.toRadians(lat2 - lat1)
     val dLng = Math.toRadians(lng2 - lng1)

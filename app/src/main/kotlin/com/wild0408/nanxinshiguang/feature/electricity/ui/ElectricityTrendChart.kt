@@ -45,6 +45,9 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedControl
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedOption
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedStyle
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -65,8 +68,6 @@ internal fun ElectricityTrendChartCard(
     val surfaceColor = NexioTheme.colorScheme.surfaceContainer
     val haptic = LocalHapticFeedback.current
     val dateFmt = remember { SimpleDateFormat("MM-dd", Locale.getDefault()) }
-    val segmentShape = remember { ContinuousRoundedRectangle(11.dp) }
-    val segmentItemShape = remember { ContinuousRoundedRectangle(8.dp) }
 
     // 拖动/点按查值索引（null = 未选中，展示区间汇总）
     var scrubbedIndex by remember(selectedMode, selectedRange, balancePoints.size) {
@@ -83,89 +84,34 @@ internal fun ElectricityTrendChartCard(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // 顶部双维度紧凑切换器：左侧 视图模式（剩余电量/每日耗电），右侧 区间（7天/30天）
+            // 顶部双维度紧凑滑块切换器：左侧 视图模式（剩余电量/每日耗电），右侧 区间（7天/30天）
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1.25f)
-                        .clip(segmentShape)
-                        .background(NexioTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f))
-                        .padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    ElectricityChartMode.entries.forEach { mode ->
-                        val selected = selectedMode == mode
-                        val segBg by animateColorAsState(
-                            targetValue = if (selected) surfaceColor else Color.Transparent,
-                            animationSpec = tween(160),
-                            label = "modeSegBg",
-                        )
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(segmentItemShape)
-                                .background(segBg)
-                                .clickable {
-                                    if (!selected) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                        onSelectMode(mode)
-                                    }
-                                }
-                                .padding(vertical = 6.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            NexioText(
-                                text = mode.label,
-                                fontSize = 12.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (selected) primary else NexioTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
-                    }
-                }
+                val modes = ElectricityChartMode.entries
+                NexioSegmentedControl(
+                    options = modes.map { NexioSegmentedOption(label = it.label) },
+                    selectedIndex = modes.indexOf(selectedMode).coerceAtLeast(0),
+                    onSelect = { idx -> modes.getOrNull(idx)?.let(onSelectMode) },
+                    style = NexioSegmentedStyle.COMPACT,
+                    selectedTextColor = primary,
+                    trackColor = NexioTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f),
+                    modifier = Modifier.weight(1.25f),
+                )
 
-                Row(
-                    modifier = Modifier
-                        .weight(0.95f)
-                        .clip(segmentShape)
-                        .background(NexioTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f))
-                        .padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    ElectricityTrendRange.entries.forEach { range ->
-                        val selected = selectedRange == range
-                        val segBg by animateColorAsState(
-                            targetValue = if (selected) surfaceColor else Color.Transparent,
-                            animationSpec = tween(160),
-                            label = "rangeSegBg",
-                        )
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(segmentItemShape)
-                                .background(segBg)
-                                .clickable {
-                                    if (!selected) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                        onSelectRange(range)
-                                    }
-                                }
-                                .padding(vertical = 6.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            NexioText(
-                                text = stringResource(range.labelRes),
-                                fontSize = 12.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (selected) primary else NexioTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
-                    }
-                }
+                val ranges = ElectricityTrendRange.entries
+                val rangeOptions = ranges.map { NexioSegmentedOption(label = stringResource(it.labelRes)) }
+                NexioSegmentedControl(
+                    options = rangeOptions,
+                    selectedIndex = ranges.indexOf(selectedRange).coerceAtLeast(0),
+                    onSelect = { idx -> ranges.getOrNull(idx)?.let(onSelectRange) },
+                    style = NexioSegmentedStyle.COMPACT,
+                    selectedTextColor = primary,
+                    trackColor = NexioTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f),
+                    modifier = Modifier.weight(0.95f),
+                )
             }
 
             // 顶部信息栏：拖动查值时实时显示选中点详情，松手显示区间三项汇总

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,7 +23,9 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -60,6 +63,109 @@ import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import java.io.File
 
 /**
+ * 校园地图顶部悬浮多图层切换胶囊（7MA 车辆 / 实时公交 / 待取快递驿站）。
+ */
+@Composable
+internal fun CampusMapLayerToggleRow(
+    showSevenMa: Boolean,
+    sevenMaCount: Int,
+    showBus: Boolean,
+    busOnlineCount: Int,
+    showExpress: Boolean,
+    expressCount: Int,
+    onToggleSevenMa: () -> Unit,
+    onToggleBus: () -> Unit,
+    onToggleExpress: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptic = LocalHapticFeedback.current
+    LazyRow(
+        modifier = modifier
+            .statusBarsPadding()
+            .padding(top = 64.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item(key = "layer_7ma") {
+            CampusMapLayerChip(
+                label = if (showSevenMa && sevenMaCount > 0) "7MA · $sevenMaCount" else "7MA 车辆",
+                accent = Color(0xFF2B8AE2),
+                selected = showSevenMa,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onToggleSevenMa()
+                },
+            )
+        }
+        item(key = "layer_bus") {
+            CampusMapLayerChip(
+                label = if (showBus && busOnlineCount > 0) "校车 · $busOnlineCount" else "校园公交",
+                accent = Color(0xFF7B5CE6),
+                selected = showBus,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onToggleBus()
+                },
+            )
+        }
+        if (expressCount > 0) {
+            item(key = "layer_express") {
+                CampusMapLayerChip(
+                    label = "待取快递 · $expressCount",
+                    accent = Color(0xFFCF7A1E),
+                    selected = showExpress,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onToggleExpress()
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CampusMapLayerChip(
+    label: String,
+    accent: Color,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val bg = if (selected) {
+        accent.copy(alpha = 0.92f)
+    } else {
+        NexioTheme.colorScheme.surfaceContainer.copy(alpha = if (NexioTheme.isDark) 0.86f else 0.92f)
+    }
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(bg)
+            .border(
+                width = 0.5.dp,
+                color = if (selected) accent else NexioTheme.colorScheme.outline.copy(alpha = 0.22f),
+                shape = RoundedCornerShape(999.dp),
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(if (selected) Color.White else accent),
+        )
+        NexioText(
+            text = label,
+            fontSize = 11.5.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) Color.White else NexioTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+/**
  * 底部步行路线 / 实时导航状态卡片（有底部面板展开时由外层自动避让隐藏）。
  */
 @Composable
@@ -68,6 +174,8 @@ internal fun CampusMapRouteStatusCard(
     isNavigating: Boolean,
     effectiveRemainingMeters: Int,
     effectiveRemainingMinutes: Int,
+    nearbySevenMaMeters: Int?,
+    onOpenSevenMa: () -> Unit,
     onToggleNavigation: () -> Unit,
     onClearRoute: () -> Unit,
     modifier: Modifier = Modifier,
@@ -120,6 +228,38 @@ internal fun CampusMapRouteStatusCard(
                         },
                         fontSize = 12.sp,
                         color = RouteGreen,
+                    )
+                }
+            }
+            if (route.distanceMeters >= 500) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF2B8AE2).copy(alpha = 0.12f))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            onOpenSevenMa()
+                        }
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    NexioText(
+                        text = if (nearbySevenMaMeters != null) {
+                            "步行较远 · 附近约 ${nearbySevenMaMeters}m 有 7MA 车辆"
+                        } else {
+                            "步行超过 500m · 顺路看看附近 7MA 车辆"
+                        },
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFF2B8AE2),
+                    )
+                    NexioText(
+                        text = "去骑车 →",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF2B8AE2),
                     )
                 }
             }

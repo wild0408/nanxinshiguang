@@ -295,20 +295,24 @@ internal object SevenMaResponseParser {
             val obj = el as? JsonObject ?: return@mapNotNull null
             val rawLng = obj.double("longitude", "lng")
             val rawLat = obj.double("latitude", "lat")
-            val (lng, lat) = if (convertWgs84ToGcj02 && (rawLng != 0.0 || rawLat != 0.0)) {
+            val hasValidCoord = rawLng in -180.0..180.0 && rawLat in -90.0..90.0 &&
+                (rawLng != 0.0 || rawLat != 0.0)
+            val (lng, lat) = if (convertWgs84ToGcj02 && hasValidCoord) {
                 SevenMaSigner.wgs84ToGcj02(rawLng, rawLat)
-            } else {
+            } else if (hasValidCoord) {
                 rawLng to rawLat
+            } else {
+                0.0 to 0.0
             }
-            val modelId = obj.int("carmodel_id", "carmodelId").takeIf { it > 0 } ?: 1
+            val modelId = obj.int("carmodel_id", "carmodelId", "car_model_id", "car_type").takeIf { it > 0 } ?: 1
             SevenMaSurroundingCar(
                 id = obj.long("id", "car_id"),
                 number = obj.str("number", "car_number", "carNumber"),
                 longitude = lng,
                 latitude = lat,
                 carmodelId = modelId,
-                electricity = obj.str("electricity", "battery"),
-                mileage = obj.str("mileage", "remain_mileage"),
+                electricity = obj.str("electricity", "battery", "electric", "soc"),
+                mileage = obj.str("mileage", "remain_mileage", "remainMileage", "range"),
             )
         }
 

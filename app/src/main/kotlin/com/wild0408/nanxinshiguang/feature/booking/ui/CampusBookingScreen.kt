@@ -51,6 +51,8 @@ import com.wild0408.nanxinshiguang.feature.booking.data.BookingVenuePreset
 import com.wild0408.nanxinshiguang.feature.booking.data.CampusBookingCatalog
 import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedControl
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedOption
 import com.wild0408.nanxinshiguang.core.ui.components.NexioPullRefreshBox
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
@@ -208,51 +210,26 @@ private fun BookingTabSwitcher(
     pendingCount: Int,
     onSelectTab: (CampusBookingTab) -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            CampusBookingTab.entries.forEach { tab ->
-                val selected = activeTab == tab
-                val bg by animateColorAsState(
-                    targetValue = if (selected) NexioTheme.colorScheme.primary else Color.Transparent,
-                    label = "bookingTabBg",
-                )
-                val fg by animateColorAsState(
-                    targetValue = if (selected) NexioTheme.colorScheme.onPrimary
-                    else NexioTheme.colorScheme.onSurfaceVariantSummary,
-                    label = "bookingTabFg",
-                )
-                val label = if (tab == CampusBookingTab.MY_BOOKINGS && pendingCount > 0) {
-                    "${tab.label} ($pendingCount)"
+    val tabs = CampusBookingTab.entries
+    NexioSegmentedControl(
+        options = tabs.map { tab ->
+            NexioSegmentedOption(
+                label = tab.label,
+                badge = if (tab == CampusBookingTab.MY_BOOKINGS && pendingCount > 0) {
+                    pendingCount.toString()
                 } else {
-                    tab.label
-                }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(bg)
-                        .clickable { onSelectTab(tab) }
-                        .padding(vertical = 10.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    NexioText(
-                        text = label,
-                        style = NexioTheme.textStyles.body2.copy(
-                            fontFeatureSettings = TabularNumberFontFeature,
-                        ),
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = fg,
-                    )
-                }
-            }
-        }
-    }
+                    null
+                },
+                badgeAccent = if (tab == CampusBookingTab.MY_BOOKINGS && pendingCount > 0) {
+                    BookingAmber
+                } else {
+                    null
+                },
+            )
+        },
+        selectedIndex = tabs.indexOf(activeTab).coerceAtLeast(0),
+        onSelect = { idx -> tabs.getOrNull(idx)?.let(onSelectTab) },
+    )
 }
 
 @Composable

@@ -16,6 +16,34 @@
     </shortcut>
 
     <shortcut
+        android:shortcutId="express_pickup"
+        android:enabled="true"
+        android:icon="@drawable/inventory_2_24px"
+        android:shortcutShortLabel="@string/shortcut_express_short"
+        android:shortcutLongLabel="@string/shortcut_express_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.wild0408.nanxinshiguang"
+            android:targetClass="com.wild0408.nanxinshiguang.MainActivity">
+            <extra android:name="extra_destination" android:value="express_delivery" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="sevenma_scan"
+        android:enabled="true"
+        android:icon="@drawable/pedal_bike_24px"
+        android:shortcutShortLabel="@string/shortcut_sevenma_scan_short"
+        android:shortcutLongLabel="@string/shortcut_sevenma_scan_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.wild0408.nanxinshiguang"
+            android:targetClass="com.wild0408.nanxinshiguang.MainActivity">
+            <extra android:name="extra_destination" android:value="sevenma_scan" />
+        </intent>
+    </shortcut>
+
+    <shortcut
         android:shortcutId="electricity_center"
         android:enabled="true"
         android:icon="@drawable/electricity_24px"
@@ -40,20 +68,6 @@
             android:targetPackage="com.wild0408.nanxinshiguang"
             android:targetClass="com.wild0408.nanxinshiguang.MainActivity">
             <extra android:name="extra_destination" android:value="campus_card" />
-        </intent>
-    </shortcut>
-
-    <shortcut
-        android:shortcutId="portal_qr_scan"
-        android:enabled="true"
-        android:icon="@drawable/qr_code_scanner_24px"
-        android:shortcutShortLabel="@string/shortcut_qr_scan_short"
-        android:shortcutLongLabel="@string/shortcut_qr_scan_long">
-        <intent
-            android:action="android.intent.action.VIEW"
-            android:targetPackage="com.wild0408.nanxinshiguang"
-            android:targetClass="com.wild0408.nanxinshiguang.MainActivity">
-            <extra android:name="extra_destination" android:value="portal_qr_scan" />
         </intent>
     </shortcut>
 

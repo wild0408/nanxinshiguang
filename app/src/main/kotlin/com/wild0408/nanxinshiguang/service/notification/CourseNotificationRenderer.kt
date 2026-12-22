@@ -8,6 +8,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.wild0408.nanxinshiguang.MainActivity
 import com.wild0408.nanxinshiguang.R
+import com.wild0408.nanxinshiguang.core.platform.oem.RomDetector
 import com.wild0408.nanxinshiguang.service.CourseAlarmReceiver
 import kotlin.math.ceil
 
@@ -54,9 +55,13 @@ object CourseNotificationRenderer {
         payload: CourseReminderPayload,
         nowMillis: Long = System.currentTimeMillis(),
         isSilentUpdate: Boolean = false,
+        isContainerEnvironment: Boolean = RomDetector.current().isContainerEnvironment,
     ): Notification {
         val timeRange = formatTimeRange(context, payload.startTime, payload.endTime)
         val phase = computePhase(nowMillis, payload.startEpochMillis, payload.endEpochMillis)
+        // 鸿蒙卓易通等安卓兼容容器会拦截 FLAG_ONGOING_EVENT / CATEGORY_STOPWATCH / 实况样式，
+        // 自动降级为标准可滑除高优先级提醒通知，确保正常弹出横幅。
+        val effectiveCompat = payload.isCompatMode || isContainerEnvironment
 
         val dismissIntent = Intent(context, CourseAlarmReceiver::class.java).apply {
             action = CourseAlarmReceiver.ACTION_DISMISS_NOTIFICATION
@@ -89,23 +94,32 @@ object CourseNotificationRenderer {
             .setTicker(payload.courseName)
             .setColor(NotificationChannels.NEXIO_PRIMARY_COLOR)
             .setColorized(false)
-            .setOngoing(!payload.isCompatMode)
-            .setAutoCancel(payload.isCompatMode)
+            .setOngoing(!effectiveCompat)
+            .setAutoCancel(effectiveCompat)
             .setOnlyAlertOnce(isSilentUpdate)
-            .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
+            .setCategory(
+                if (effectiveCompat) NotificationCompat.CATEGORY_REMINDER
+                else NotificationCompat.CATEGORY_STOPWATCH,
+            )
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setShowWhen(true)
-            .addAction(0, context.getString(R.string.action_close), dismissPi)
             .setContentIntent(contentPi)
 
+        if (!isSilentUpdate) {
+            builder.setDefaults(NotificationCompat.DEFAULT_ALL)
+        }
+        if (!effectiveCompat) {
+            builder.addAction(R.drawable.ic_notification, context.getString(R.string.action_close), dismissPi)
+        }
+
         // 兜底自动消失：即使后台刷新/取消闹钟被系统杀掉，也能在下课后自然清除
-        if (!payload.isCompatMode && payload.endEpochMillis > 0L) {
+        if (!effectiveCompat && payload.endEpochMillis > 0L) {
             val timeoutMs = computeTimeoutMillis(nowMillis, payload.endEpochMillis)
             builder.setTimeoutAfter(timeoutMs)
         }
 
-        val useLiveUpdate = Build.VERSION.SDK_INT >= 36 && !payload.isCompatMode
+        val useLiveUpdate = Build.VERSION.SDK_INT >= 36 && !effectiveCompat
         if (useLiveUpdate) {
             builder.setRequestPromotedOngoing(true)
             val chipText = buildLiveChipText(
@@ -140,7 +154,7 @@ object CourseNotificationRenderer {
                     .setBigContentTitle(payload.courseName)
                     .bigText(buildExpandedText(context, timeRange, payload.position, payload.teacher, isExam)),
             )
-            if (!payload.isCompatMode) {
+            if (!effectiveCompat) {
                 val legacyChipText = buildLiveChipText(
                     context = context,
                     startTime = payload.startTime,
@@ -165,6 +179,39 @@ object CourseNotificationRenderer {
         }
 
         return builder.build()
+    }
+
+    /**
+     * 极简标准通知兜底构建器（无 Ongoing、无动作按钮、无自定义样式），
+     * 当兼容容器对复杂样式或扩展字段抛异常时确保通知仍能发出。
+     */
+    fun buildPlainFallback(
+        context: Context,
+        payload: CourseReminderPayload,
+    ): Notification {
+        val timeRange = formatTimeRange(context, payload.startTime, payload.endTime)
+        val summaryLine = buildSummaryLine(timeRange, payload.position, payload.teacher)
+        val contentIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val contentPi = PendingIntent.getActivity(
+            context,
+            NotificationIds.PI_COURSE_CONTENT,
+            contentIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return NotificationCompat.Builder(context, NotificationChannels.COURSE_REMINDER)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(payload.courseName)
+            .setContentText(summaryLine)
+            .setAutoCancel(true)
+            .setOngoing(false)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setContentIntent(contentPi)
+            .build()
     }
 
     internal fun computePhase(

@@ -63,6 +63,7 @@ import com.wild0408.nanxinshiguang.core.platform.oem.RomDetector
 import com.wild0408.nanxinshiguang.core.platform.oem.RomType
 import com.wild0408.nanxinshiguang.core.platform.oem.SettingsLaunchTarget
 import com.wild0408.nanxinshiguang.service.CourseAlarmReceiver
+import com.wild0408.nanxinshiguang.service.notification.CourseReminderPayload
 import com.wild0408.nanxinshiguang.service.notification.NotificationChannels
 import com.wild0408.nanxinshiguang.service.notification.NotificationDeliveryGuard
 import com.wild0408.nanxinshiguang.service.notification.NotificationDeliveryStatus
@@ -125,11 +126,10 @@ fun NotificationSettingsScreen(
 
         if (granted) {
             if (enableAfter) {
-                if (!NotificationDeliveryGuard.canScheduleExactAlarms(context)) {
-                    ToastManager.show("请同时授予精确闹钟权限以准时提醒")
+                viewModel.updateReminderEnabled(true)
+                if (!romInfo.isContainerEnvironment && !NotificationDeliveryGuard.canScheduleExactAlarms(context)) {
+                    ToastManager.show("已开启提醒（建议同时授予精确闹钟权限以提高准时度）")
                     NotificationDeliveryGuard.openExactAlarmSettings(context)
-                } else {
-                    viewModel.updateReminderEnabled(true)
                 }
             }
         } else {
@@ -152,11 +152,10 @@ fun NotificationSettingsScreen(
         when (status) {
             NotificationDeliveryStatus.READY -> {
                 if (enableReminderAfterGrant) {
-                    if (!NotificationDeliveryGuard.canScheduleExactAlarms(context)) {
-                        ToastManager.show("请先授予精确闹钟权限以准时推送提醒")
+                    viewModel.updateReminderEnabled(true)
+                    if (!romInfo.isContainerEnvironment && !NotificationDeliveryGuard.canScheduleExactAlarms(context)) {
+                        ToastManager.show("已开启提醒（建议授予精确闹钟权限以防延迟）")
                         NotificationDeliveryGuard.openExactAlarmSettings(context)
-                    } else {
-                        viewModel.updateReminderEnabled(true)
                     }
                 }
             }
@@ -200,8 +199,7 @@ fun NotificationSettingsScreen(
         viewModel.updateAutoMode(true, mode)
     }
 
-    // 发送一条测试课程通知：走真实 CourseAlarmReceiver 链路，模拟“上课中（已上10分，剩35分）”
-    // 便于在 Android 16/17 真机直接验收 Live Update 胶囊 + ProgressStyle 进度条 + 分钟刷新
+    // 发送一条测试课程通知：直接同步投递（避免鸿蒙卓易通容器吞掉广播），失败时自动降级极简样式并回显真实结果
     fun sendTestNotification() {
         val status = NotificationDeliveryGuard.checkChannelDelivery(
             context,
@@ -221,20 +219,28 @@ fun NotificationSettingsScreen(
         val startStr = Instant.ofEpochMilli(startEpoch).atZone(zone).toLocalTime().format(HHMM_FORMATTER)
         val endStr = Instant.ofEpochMilli(endEpoch).atZone(zone).toLocalTime().format(HHMM_FORMATTER)
 
-        val intent = Intent(context, CourseAlarmReceiver::class.java).apply {
-            action = CourseAlarmReceiver.ACTION_COURSE_REMIND
-            putExtra(CourseAlarmReceiver.EXTRA_ALARM_SLOT_ID, NotificationIds.COURSE_ACTIVE)
-            putExtra(CourseAlarmReceiver.EXTRA_COURSE_ID, "test-course-reminder")
-            putExtra(CourseAlarmReceiver.EXTRA_COURSE_NAME, "测试课程 · 高等数学 A")
-            putExtra(CourseAlarmReceiver.EXTRA_COURSE_POSITION, "明德楼 N101")
-            putExtra(CourseAlarmReceiver.EXTRA_COURSE_TEACHER, "张老师")
-            putExtra(CourseAlarmReceiver.EXTRA_COURSE_START_TIME, startStr)
-            putExtra(CourseAlarmReceiver.EXTRA_COURSE_END_TIME, endStr)
-            putExtra(CourseAlarmReceiver.EXTRA_COURSE_START_EPOCH, startEpoch)
-            putExtra(CourseAlarmReceiver.EXTRA_COURSE_END_EPOCH, endEpoch)
+        val payload = CourseReminderPayload(
+            courseName = "测试课程 · 高等数学 A",
+            position = "明德楼 N101",
+            teacher = "张老师",
+            startTime = startStr,
+            endTime = endStr,
+            startEpochMillis = startEpoch,
+            endEpochMillis = endEpoch,
+            isCompatMode = uiState.compatWearableSync || romInfo.isContainerEnvironment,
+        )
+        val result = CourseAlarmReceiver.postTestNotificationNow(context, payload)
+        if (result.isSuccess) {
+            ToastManager.show(
+                if (romInfo.isContainerEnvironment) {
+                    "已发送兼容测试通知，若未弹窗请检查鸿蒙设置与卓易通内的双重通知开关"
+                } else {
+                    "测试课程通知已发送"
+                },
+            )
+        } else {
+            ToastManager.show("测试通知发送失败：${result.exceptionOrNull()?.message ?: "未知原因"}")
         }
-        context.sendBroadcast(intent)
-        ToastManager.show("测试课程通知已发送")
     }
 
     // 进入页面及从系统设置页返回时都刷新权限状态
@@ -556,7 +562,7 @@ fun NotificationSettingsScreen(
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                             ) {
                                 NexioText(
-                                    text = "当前运行于 HarmonyOS 兼容容器：后台闹钟与小组件可能受容器休眠限制，推荐前往「课表转换」将课表同步或导出 ICS 到鸿蒙原生系统日历。",
+                                    text = "检测到鸿蒙卓易通兼容容器（已自动切换为标准非实况通知以防拦截）。若通知仍不弹出，请同时确认：\n1. 鸿蒙「设置 → 应用和元服务 → 卓易通」开启允许通知、横幅与锁屏通知，且电池管理允许后台运行；\n2. 卓易通「我的 → 应用管理 → 南信拾光 → 通知管理」已开启，且卓易通服务工具已更新至最新；\n3. 后台准时上课提醒仍推荐前往「课表转换」导出 ICS 到鸿蒙原生系统日历。",
                                     style = NexioTheme.textStyles.footnote1,
                                     color = NexioTheme.colorScheme.onSurface,
                                 )

@@ -74,8 +74,10 @@ object BulletinNotificationRenderer {
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(NotificationChannels.NEXIO_PRIMARY_COLOR)
             .setColorized(false)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            // 使用 MESSAGE 而非 RECOMMENDATION，避免被鸿蒙卓易通等容器按营销/推荐消息拦截
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)

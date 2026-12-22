@@ -123,6 +123,47 @@ class CourseAlarmReceiver : BroadcastReceiver(), KoinComponent {
         }
 
         /**
+         * 直接同步投递一条测试课程通知（不绕经 BroadcastReceiver，避免鸿蒙卓易通等容器延迟或丢弃广播），
+         * 若复杂样式在容器内抛异常则自动降级为极简标准通知重发。
+         */
+        fun postTestNotificationNow(
+            context: Context,
+            payload: CourseReminderPayload,
+        ): Result<Unit> {
+            NotificationChannels.ensureCourseChannel(context)
+            val status = NotificationDeliveryGuard.checkChannelDelivery(
+                context,
+                NotificationChannels.COURSE_REMINDER,
+            )
+            if (status != NotificationDeliveryStatus.READY) {
+                return Result.failure(IllegalStateException("通知投递受限：$status"))
+            }
+            val nm = context.getSystemService<NotificationManager>()
+                ?: return Result.failure(IllegalStateException("无法获取系统 NotificationManager"))
+
+            val primary = runCatching {
+                val notification = CourseNotificationRenderer.build(
+                    context = context,
+                    payload = payload,
+                    nowMillis = System.currentTimeMillis(),
+                    isSilentUpdate = false,
+                )
+                nm.notify(NotificationIds.COURSE_ACTIVE, notification)
+            }
+            if (primary.isSuccess) {
+                activeCoursePayload = if (!payload.isCompatMode) payload else null
+                return Result.success(Unit)
+            }
+
+            AppLog.w(TAG, "标准测试通知投递失败，降级极简模式重发: ${primary.exceptionOrNull()?.message}")
+            return runCatching {
+                val fallback = CourseNotificationRenderer.buildPlainFallback(context, payload)
+                nm.notify(NotificationIds.COURSE_ACTIVE, fallback)
+                activeCoursePayload = null
+            }
+        }
+
+        /**
          * 取消当前活跃课程通知以及后续所有刷新/下课取消闹钟，确保关闭后不再复活。
          */
         fun cancelActiveCourseNotification(context: Context) {
@@ -250,15 +291,29 @@ class CourseAlarmReceiver : BroadcastReceiver(), KoinComponent {
             return false
         }
         val nm = context.getSystemService<NotificationManager>() ?: return false
-        val notification = CourseNotificationRenderer.build(
-            context = context,
-            payload = payload,
-            nowMillis = System.currentTimeMillis(),
-            isSilentUpdate = isSilentUpdate,
-        )
-        nm.notify(NotificationIds.COURSE_ACTIVE, notification)
-        activeCoursePayload = if (!payload.isCompatMode) payload else null
-        return true
+        val primary = runCatching {
+            val notification = CourseNotificationRenderer.build(
+                context = context,
+                payload = payload,
+                nowMillis = System.currentTimeMillis(),
+                isSilentUpdate = isSilentUpdate,
+            )
+            nm.notify(NotificationIds.COURSE_ACTIVE, notification)
+        }
+        if (primary.isSuccess) {
+            activeCoursePayload = if (!payload.isCompatMode) payload else null
+            return true
+        }
+        AppLog.w(TAG, "课程通知投递异常，自动降级为极简标准通知重发: ${primary.exceptionOrNull()?.message}")
+        return runCatching {
+            val fallback = CourseNotificationRenderer.buildPlainFallback(context, payload)
+            nm.notify(NotificationIds.COURSE_ACTIVE, fallback)
+            activeCoursePayload = null
+            true
+        }.getOrElse { err ->
+            AppLog.e(TAG, "极简兜底通知仍投递失败", err)
+            false
+        }
     }
 
     private fun extractPayload(

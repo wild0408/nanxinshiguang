@@ -52,6 +52,9 @@ import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardBillItem
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardCategoryStat
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardTrendPoint
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedControl
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedOption
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedStyle
 import com.wild0408.nanxinshiguang.core.ui.components.NexioSkeletonListCard
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
@@ -393,10 +396,16 @@ internal fun CampusCardStatsSection(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChipPill(label = "按月", selected = !state.statsYearly, onClick = { onToggleYearly(false) })
-                FilterChipPill(label = "按年", selected = state.statsYearly, onClick = { onToggleYearly(true) })
-            }
+            NexioSegmentedControl(
+                options = listOf(
+                    NexioSegmentedOption(label = "按月"),
+                    NexioSegmentedOption(label = "按年"),
+                ),
+                selectedIndex = if (state.statsYearly) 1 else 0,
+                onSelect = { idx -> onToggleYearly(idx == 1) },
+                style = NexioSegmentedStyle.COMPACT,
+                modifier = Modifier.width(108.dp),
+            )
         }
 
         // 收支概览双卡

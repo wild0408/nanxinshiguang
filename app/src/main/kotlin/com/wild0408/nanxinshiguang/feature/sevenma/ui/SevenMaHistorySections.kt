@@ -48,6 +48,8 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedControl
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedOption
 import com.wild0408.nanxinshiguang.core.ui.components.NexioSkeletonListCard
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
@@ -337,43 +339,12 @@ private fun SevenMaOrderTypeFilterRow(
         2 to stringResource(R.string.sevenma_order_tab_card),
         3 to stringResource(R.string.sevenma_order_tab_recharge),
     )
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(ContinuousRoundedRectangle(14.dp))
-            .background(NexioTheme.colorScheme.secondaryContainer)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        options.forEach { (type, label) ->
-            val selected = selectedType == type
-            val bg by animateColorAsState(
-                targetValue = if (selected) NexioTheme.colorScheme.surface else Color.Transparent,
-                label = "sevenMaOrderTabBg",
-            )
-            val textColor by animateColorAsState(
-                targetValue = if (selected) NexioTheme.colorScheme.primary
-                else NexioTheme.colorScheme.onSurfaceVariantSummary,
-                label = "sevenMaOrderTabFg",
-            )
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(ContinuousRoundedRectangle(10.dp))
-                    .background(bg)
-                    .clickable { onSelect(type) }
-                    .padding(vertical = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                NexioText(
-                    text = label,
-                    style = NexioTheme.textStyles.body2,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                    color = textColor,
-                )
-            }
-        }
-    }
+    NexioSegmentedControl(
+        options = options.map { (_, label) -> NexioSegmentedOption(label = label) },
+        selectedIndex = options.indexOfFirst { it.first == selectedType }.coerceAtLeast(0),
+        onSelect = { idx -> options.getOrNull(idx)?.first?.let(onSelect) },
+        selectedTextColor = NexioTheme.colorScheme.primary,
+    )
 }
 
 @Composable

@@ -54,6 +54,8 @@ import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardSummaryCach
 import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
 import com.wild0408.nanxinshiguang.core.ui.components.NexioConfirmDialog
 import com.wild0408.nanxinshiguang.core.ui.components.NexioPullRefreshBox
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedControl
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedOption
 import com.wild0408.nanxinshiguang.core.ui.components.NexioSkeletonListCard
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
@@ -620,51 +622,13 @@ private fun CampusCardTabSwitch(
     activeTab: CampusCardTab,
     onSelect: (CampusCardTab) -> Unit,
 ) {
-    val haptic = LocalHapticFeedback.current
     val tabs = listOf(
         CampusCardTab.BILLS to stringResource(R.string.campus_card_tab_bills),
         CampusCardTab.STATS to stringResource(R.string.campus_card_tab_stats),
     )
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            tabs.forEach { (tab, title) ->
-                val selected = tab == activeTab
-                val bg by animateColorAsState(
-                    targetValue = if (selected) NexioTheme.colorScheme.primary else Color.Transparent,
-                    label = "cardTabBg",
-                )
-                val fg by animateColorAsState(
-                    targetValue = if (selected) NexioTheme.colorScheme.onPrimary else NexioTheme.colorScheme.onSurfaceVariantSummary,
-                    label = "cardTabFg",
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(bg)
-                        .clickable {
-                            if (!selected) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            }
-                            onSelect(tab)
-                        }
-                        .padding(vertical = 10.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    NexioText(
-                        text = title,
-                        style = NexioTheme.textStyles.body2,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = fg,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
-    }
+    NexioSegmentedControl(
+        options = tabs.map { (_, title) -> NexioSegmentedOption(label = title) },
+        selectedIndex = tabs.indexOfFirst { it.first == activeTab }.coerceAtLeast(0),
+        onSelect = { idx -> tabs.getOrNull(idx)?.first?.let(onSelect) },
+    )
 }

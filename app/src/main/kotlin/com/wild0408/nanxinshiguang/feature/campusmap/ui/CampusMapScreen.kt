@@ -228,6 +228,7 @@ fun CampusMapScreen(
         onDispose {
             keyboardController?.hide()
             viewModel.clearSearch()
+            viewModel.stopBusOverlayPolling()
         }
     }
 
@@ -497,6 +498,22 @@ fun CampusMapScreen(
             },
         )
 
+        // 2.5 轻量化校园地图多图层叠加胶囊（7MA 车辆 / 实时公交 / 待取快递驿站）
+        if (!searchExpanded && activeSheetMode == MapSheetMode.NONE) {
+            CampusMapLayerToggleRow(
+                showSevenMa = uiState.showSevenMaLayer,
+                sevenMaCount = uiState.sevenMaOverlayPins.size,
+                showBus = uiState.showBusLayer,
+                busOnlineCount = uiState.busOverlayPins.count { it.online },
+                showExpress = uiState.showExpressLayer,
+                expressCount = uiState.expressOverlayPins.sumOf { it.pendingCount },
+                onToggleSevenMa = viewModel::toggleSevenMaLayer,
+                onToggleBus = viewModel::toggleBusLayer,
+                onToggleExpress = viewModel::toggleExpressLayer,
+                modifier = Modifier.align(Alignment.TopStart),
+            )
+        }
+
         // 3. 底部步行路线 / 实时导航状态卡片（有底部面板展开时自动避让隐藏）
         if (activeSheetMode == MapSheetMode.NONE) {
             uiState.activeRoute?.let { route ->
@@ -505,6 +522,8 @@ fun CampusMapScreen(
                     isNavigating = uiState.isNavigating,
                     effectiveRemainingMeters = uiState.effectiveRemainingMeters,
                     effectiveRemainingMinutes = uiState.effectiveRemainingMinutes,
+                    nearbySevenMaMeters = uiState.routeNearbySevenMaMeters,
+                    onOpenSevenMa = { onNavigate(Destination.SevenMa()) },
                     onToggleNavigation = {
                         if (uiState.isNavigating) {
                             viewModel.stopNavigation()

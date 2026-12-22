@@ -55,6 +55,8 @@ import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniMyActivityTyp
 import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniUserProfile
 import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
 import com.wild0408.nanxinshiguang.core.ui.components.NexioPullRefreshBox
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedControl
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedOption
 import com.wild0408.nanxinshiguang.core.ui.components.NexioSkeletonListCard
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
@@ -475,44 +477,11 @@ internal fun <T> PocketUniSegmentedCardSwitcher(
     labelOf: (T) -> String,
     onSelect: (T) -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            items.forEach { item ->
-                val isSelected = item == selected
-                val bg by animateColorAsState(
-                    targetValue = if (isSelected) NexioTheme.colorScheme.primary else Color.Transparent,
-                    label = "puSegBg",
-                )
-                val fg by animateColorAsState(
-                    targetValue = if (isSelected) NexioTheme.colorScheme.onPrimary else NexioTheme.colorScheme.onSurfaceVariantSummary,
-                    label = "puSegFg",
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(bg)
-                        .clickable { onSelect(item) }
-                        .padding(vertical = 10.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    NexioText(
-                        text = labelOf(item),
-                        style = NexioTheme.textStyles.body2,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = fg,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
-    }
+    NexioSegmentedControl(
+        options = items.map { NexioSegmentedOption(label = labelOf(it)) },
+        selectedIndex = items.indexOf(selected).coerceAtLeast(0),
+        onSelect = { idx -> items.getOrNull(idx)?.let(onSelect) },
+    )
 }
 
 @Composable

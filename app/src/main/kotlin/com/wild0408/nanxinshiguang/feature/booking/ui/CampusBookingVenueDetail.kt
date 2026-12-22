@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -37,6 +38,9 @@ import com.wild0408.nanxinshiguang.feature.booking.data.BookingSlotSelection
 import com.wild0408.nanxinshiguang.feature.booking.data.CampusBookingAggregator
 import com.wild0408.nanxinshiguang.feature.booking.data.VenueViewMode
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedControl
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedOption
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedStyle
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 
 // ---------------------------------------------------------------------------
@@ -469,40 +473,14 @@ private fun ViewModeToggle(
     mode: VenueViewMode,
     onSelectMode: (VenueViewMode) -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(NexioTheme.colorScheme.secondaryContainer)
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        VenueViewMode.entries.forEach { item ->
-            val selected = mode == item
-            val bg by animateColorAsState(
-                targetValue = if (selected) NexioTheme.colorScheme.surface else Color.Transparent,
-                label = "viewModeBg",
-            )
-            val fg by animateColorAsState(
-                targetValue = if (selected) NexioTheme.colorScheme.onSurface
-                else NexioTheme.colorScheme.onSurfaceVariantSummary,
-                label = "viewModeFg",
-            )
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(bg)
-                    .clickable { onSelectMode(item) }
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-            ) {
-                NexioText(
-                    text = item.label,
-                    fontSize = 12.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = fg,
-                )
-            }
-        }
-    }
+    val modes = VenueViewMode.entries
+    NexioSegmentedControl(
+        options = modes.map { NexioSegmentedOption(label = it.label) },
+        selectedIndex = modes.indexOf(mode).coerceAtLeast(0),
+        onSelect = { idx -> modes.getOrNull(idx)?.let(onSelectMode) },
+        style = NexioSegmentedStyle.COMPACT,
+        modifier = Modifier.width(124.dp),
+    )
 }
 
 @Composable

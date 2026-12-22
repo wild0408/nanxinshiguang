@@ -54,7 +54,13 @@ sealed interface Destination {
     }
     @Serializable data object CampusBooking : Destination
     @Serializable data object PocketUni : Destination
-    @Serializable data object SevenMa : Destination
+    @Serializable
+    data class SevenMa(
+        val autoOpenScan: Boolean = false,
+    ) : Destination {
+        override val routeId: String get() = "SevenMa:$autoOpenScan"
+    }
+    @Serializable data object ExpressDelivery : Destination
     @Serializable data object PortalAccount : Destination
     @Serializable data object PortalBind : Destination
     @Serializable data object PortalQrScan : Destination

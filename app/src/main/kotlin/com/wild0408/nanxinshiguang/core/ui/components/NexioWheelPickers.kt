@@ -192,30 +192,16 @@ fun NexioTimeRangePickerDialog(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // 顶部 开始 / 结束 分段切换条
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(NexioTheme.colorScheme.surfaceContainer)
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                TimeSegmentTab(
-                    label = "开始",
-                    valueText = startFormatted,
-                    selected = !editingEnd,
-                    onClick = { editingEnd = false },
-                    modifier = Modifier.weight(1f),
-                )
-                TimeSegmentTab(
-                    label = "结束",
-                    valueText = endFormatted,
-                    selected = editingEnd,
-                    onClick = { editingEnd = true },
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            // 顶部 开始 / 结束 可拖动弹簧分段滑块
+            NexioSegmentedControl(
+                options = listOf(
+                    NexioSegmentedOption(label = "开始", subtitle = startFormatted),
+                    NexioSegmentedOption(label = "结束", subtitle = endFormatted),
+                ),
+                selectedIndex = if (editingEnd) 1 else 0,
+                onSelect = { idx -> editingEnd = idx == 1 },
+                trackColor = NexioTheme.colorScheme.surfaceContainer,
+            )
 
             // 时 / 分 双列滚轮
             Box(
@@ -399,54 +385,6 @@ fun NexioNumberPickerDialog(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun TimeSegmentTab(
-    label: String,
-    valueText: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val bg by animateColorAsState(
-        targetValue = if (selected) NexioTheme.colorScheme.primary else Color.Transparent,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "timeSegBg",
-    )
-    val fg by animateColorAsState(
-        targetValue = if (selected) {
-            NexioTheme.colorScheme.onPrimary
-        } else {
-            NexioTheme.colorScheme.onSurfaceVariantSummary
-        },
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "timeSegFg",
-    )
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(bg)
-            .pressSpringClickable(
-                pressedScale = 0.96f,
-                hapticOnClick = true,
-                onClick = onClick,
-            )
-            .padding(vertical = 7.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        NexioText(
-            text = label,
-            style = NexioTheme.textStyles.footnote2,
-            color = fg.copy(alpha = if (selected) 0.85f else 0.75f),
-        )
-        NexioText(
-            text = valueText,
-            style = NexioTheme.textStyles.body1,
-            fontWeight = FontWeight.SemiBold,
-            color = fg,
-        )
     }
 }
 

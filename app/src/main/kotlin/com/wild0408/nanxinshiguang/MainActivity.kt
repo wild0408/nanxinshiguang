@@ -84,6 +84,12 @@ class MainActivity : AppCompatActivity() {
             ElectricityWidgetRenderer.DESTINATION_ELECTRICITY -> Destination.ElectricityCenter
             "campus_card" -> Destination.CampusCard
             "portal_qr_scan" -> Destination.PortalQrScan
+            com.wild0408.nanxinshiguang.widget.express.ExpressWidgetRenderer.DESTINATION_EXPRESS ->
+                Destination.ExpressDelivery
+            com.wild0408.nanxinshiguang.service.tile.SevenMaScanTileService.DESTINATION_SEVENMA ->
+                Destination.SevenMa(autoOpenScan = false)
+            com.wild0408.nanxinshiguang.service.tile.SevenMaScanTileService.DESTINATION_SEVENMA_SCAN ->
+                Destination.SevenMa(autoOpenScan = true)
             com.wild0408.nanxinshiguang.service.tile.ClassDndTileService.DESTINATION_NOTIFICATION_SETTINGS ->
                 Destination.NotificationSettings
             BulletinNotificationScheduler.DESTINATION_BULLETIN -> {

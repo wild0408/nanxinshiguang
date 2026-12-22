@@ -91,6 +91,30 @@ class RomDetectorTest {
         assertEquals(RomType.HARMONY_CONTAINER, container.type)
         assertTrue(container.isContainerEnvironment)
         assertFalse(container.supportsNativeLiveUpdate)
+
+        val zhuoyiByInstaller = RomDetector.detect(
+            SystemPropertiesSnapshot(
+                manufacturer = "HUAWEI",
+                brand = "HUAWEI",
+                model = "ALN-AL00",
+                sdkInt = 33,
+                installerPackageName = "com.zhuoyi.appstore.lite",
+            ),
+        )
+        assertEquals(RomType.HARMONY_CONTAINER, zhuoyiByInstaller.type)
+        assertTrue(zhuoyiByInstaller.isContainerEnvironment)
+
+        val ancoByHardware = RomDetector.detect(
+            SystemPropertiesSnapshot(
+                manufacturer = "HUAWEI",
+                brand = "HUAWEI",
+                model = "PURA70",
+                hardware = "anco_kirin",
+                sdkInt = 33,
+            ),
+        )
+        assertEquals(RomType.HARMONY_CONTAINER, ancoByHardware.type)
+        assertTrue(ancoByHardware.isContainerEnvironment)
     }
 
     @Test

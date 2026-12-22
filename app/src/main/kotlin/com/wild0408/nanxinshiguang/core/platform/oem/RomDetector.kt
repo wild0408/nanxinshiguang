@@ -1,6 +1,8 @@
 package com.wild0408.nanxinshiguang.core.platform.oem
 
+import android.content.Context
 import android.os.Build
+import java.io.File
 
 /**
  * 常见国产 ROM 与鸿蒙系统分类枚举。
@@ -138,6 +140,9 @@ data class SystemPropertiesSnapshot(
     val model: String = "",
     val display: String = "",
     val fingerprint: String = "",
+    val hardware: String = "",
+    val board: String = "",
+    val installerPackageName: String = "",
     val sdkInt: Int = 34,
     val hyperOsVersion: String = "",
     val miuiVersion: String = "",
@@ -162,6 +167,17 @@ object RomDetector {
     @Volatile
     private var cachedInfo: RomInfo? = null
 
+    @Volatile
+    private var appContext: Context? = null
+
+    /**
+     * 在 Application.onCreate 初始化，用于结合安装来源（如卓易通商店）等上下文更精准识别兼容容器。
+     */
+    fun init(context: Context) {
+        appContext = context.applicationContext
+        cachedInfo = null
+    }
+
     fun current(): RomInfo {
         cachedInfo?.let { return it }
         val info = detect(readRuntimeSnapshot())
@@ -173,13 +189,15 @@ object RomDetector {
         val manu = snapshot.manufacturer.trim()
         val brand = snapshot.brand.trim()
         val model = snapshot.model.trim()
-        val combined = "$manu $brand ${snapshot.display} ${snapshot.fingerprint}".lowercase()
+        val combined = "$manu $brand ${snapshot.display} ${snapshot.fingerprint} ${snapshot.hardware} ${snapshot.board} ${snapshot.installerPackageName}".lowercase()
 
-        // 1. 优先判定 HarmonyOS 5+ 兼容容器（卓易通等）
+        // 1. 优先判定 HarmonyOS 5+ 兼容容器（卓易通 / anco 等）
         if (snapshot.isHarmonyContainerSignal ||
             combined.contains("droitong") ||
             combined.contains("zhuoyitong") ||
-            combined.contains("ohos_container")
+            combined.contains("zhuoyi") ||
+            combined.contains("ohos_container") ||
+            Regex("""\banco\b|anco[_-]""").containsMatchIn(combined)
         ) {
             return RomInfo(
                 type = RomType.HARMONY_CONTAINER,
@@ -331,7 +349,13 @@ object RomDetector {
 
         val containerProp = getSystemProperty("ro.product.droitong.version").isNotBlank() ||
             getSystemProperty("ro.droitong.version").isNotBlank() ||
-            getSystemProperty("ro.ohos.container").equals("true", ignoreCase = true)
+            getSystemProperty("ro.anco.version").isNotBlank() ||
+            getSystemProperty("ro.build.anco.version").isNotBlank() ||
+            getSystemProperty("persist.sys.anco.enable").equals("true", ignoreCase = true) ||
+            getSystemProperty("ro.ohos.container").equals("true", ignoreCase = true) ||
+            hasContainerRuntimeTrace()
+
+        val installerPkg = readInstallerPackageName()
 
         return SystemPropertiesSnapshot(
             manufacturer = Build.MANUFACTURER.orEmpty(),
@@ -339,6 +363,9 @@ object RomDetector {
             model = Build.MODEL.orEmpty(),
             display = Build.DISPLAY.orEmpty(),
             fingerprint = Build.FINGERPRINT.orEmpty(),
+            hardware = Build.HARDWARE.orEmpty(),
+            board = Build.BOARD.orEmpty(),
+            installerPackageName = installerPkg,
             sdkInt = Build.VERSION.SDK_INT,
             hyperOsVersion = getSystemProperty("ro.mi.os.version.name"),
             miuiVersion = getSystemProperty("ro.miui.ui.version.name"),
@@ -352,6 +379,44 @@ object RomDetector {
             magicOsVersion = getSystemProperty("ro.build.version.magic"),
             isHarmonyContainerSignal = containerProp,
         )
+    }
+
+    private fun readInstallerPackageName(): String {
+        val ctx = appContext ?: return ""
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                ctx.packageManager.getInstallSourceInfo(ctx.packageName).installingPackageName.orEmpty()
+            } else {
+                @Suppress("DEPRECATION")
+                ctx.packageManager.getInstallerPackageName(ctx.packageName).orEmpty()
+            }
+        }.getOrDefault("")
+    }
+
+    private fun hasContainerRuntimeTrace(): Boolean {
+        val cgroupHit = runCatching {
+            val file = File("/proc/self/cgroup")
+            if (file.canRead()) {
+                val text = file.readText().lowercase()
+                text.contains("anco") || text.contains("droitong") || text.contains("isulad")
+            } else {
+                false
+            }
+        }.getOrDefault(false)
+        if (cgroupHit) return true
+
+        val ctx = appContext ?: return false
+        val containerPkgs = listOf(
+            "com.zhuoyi.appstore.lite",
+            "com.droi.adocker",
+            "com.huawei.anco",
+        )
+        return containerPkgs.any { pkg ->
+            runCatching {
+                ctx.packageManager.getPackageInfo(pkg, 0)
+                true
+            }.getOrDefault(false)
+        }
     }
 
     private fun getSystemProperty(key: String): String {

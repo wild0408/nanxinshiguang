@@ -71,6 +71,8 @@ import com.wild0408.nanxinshiguang.feature.library.data.LibrarySearchField
 import com.wild0408.nanxinshiguang.core.network.CampusVpnGateway
 import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
 import com.wild0408.nanxinshiguang.core.ui.components.NexioPullRefreshBox
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedControl
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedOption
 import com.wild0408.nanxinshiguang.core.ui.components.NexioSkeletonListCard
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
@@ -143,51 +145,21 @@ fun LibraryScreen(
             ) {
             // 顶部两栏切换：馆藏检索 / 我的借阅
             item(key = "library_tab_switcher") {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        LibraryTab.entries.forEach { tab ->
-                            val selected = uiState.activeTab == tab
-                            val bg by animateColorAsState(
-                                targetValue = if (selected) NexioTheme.colorScheme.primary else Color.Transparent,
-                                label = "libTabBg",
-                            )
-                            val fg by animateColorAsState(
-                                targetValue = if (selected) NexioTheme.colorScheme.onPrimary else NexioTheme.colorScheme.onSurfaceVariantSummary,
-                                label = "libTabFg",
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 40.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(bg)
-                                    .clickable {
-                                        if (!selected) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        }
-                                        viewModel.selectTab(tab)
-                                    }
-                                    .padding(vertical = 10.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                NexioText(
-                                    text = when (tab) {
-                                        LibraryTab.SEARCH -> stringResource(R.string.library_tab_search)
-                                        LibraryTab.LOANS -> stringResource(R.string.library_tab_loans)
-                                    },
-                                    style = NexioTheme.textStyles.body2,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = fg,
-                                )
-                            }
-                        }
-                    }
-                }
+                val tabs = LibraryTab.entries
+                val searchLabel = stringResource(R.string.library_tab_search)
+                val loansLabel = stringResource(R.string.library_tab_loans)
+                NexioSegmentedControl(
+                    options = tabs.map { tab ->
+                        NexioSegmentedOption(
+                            label = when (tab) {
+                                LibraryTab.SEARCH -> searchLabel
+                                LibraryTab.LOANS -> loansLabel
+                            },
+                        )
+                    },
+                    selectedIndex = tabs.indexOf(uiState.activeTab).coerceAtLeast(0),
+                    onSelect = { idx -> tabs.getOrNull(idx)?.let(viewModel::selectTab) },
+                )
             }
 
             if (uiState.activeTab == LibraryTab.SEARCH) {

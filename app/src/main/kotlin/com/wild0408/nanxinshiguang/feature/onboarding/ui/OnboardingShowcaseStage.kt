@@ -51,6 +51,8 @@ import com.wild0408.nanxinshiguang.feature.settings.data.StartScreen
 import com.wild0408.nanxinshiguang.feature.onboarding.data.OnboardingPreviewCourse
 import com.wild0408.nanxinshiguang.feature.onboarding.data.OnboardingSyncModule
 import com.wild0408.nanxinshiguang.feature.onboarding.data.OnboardingSyncSnapshot
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedControl
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedOption
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 import kotlin.math.absoluteValue
 
@@ -749,47 +751,10 @@ private fun <T> SegmentedPillRow(
     selected: T,
     onSelect: (T) -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(ContinuousRoundedRectangle(13.dp))
-            .background(NexioTheme.colorScheme.surfaceContainer)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        items.forEach { (value, label) ->
-            val isSelected = value == selected
-            val bg by animateColorAsState(
-                targetValue = if (isSelected) NexioTheme.colorScheme.primary else Color.Transparent,
-                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                label = "segBg",
-            )
-            val fg by animateColorAsState(
-                targetValue = if (isSelected) NexioTheme.colorScheme.onPrimary else NexioTheme.colorScheme.onSurfaceVariantSummary,
-                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                label = "segFg",
-            )
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(ContinuousRoundedRectangle(10.dp))
-                    .background(bg)
-                    .pressSpringClickable(
-                        pressedScale = 0.95f,
-                        hapticOnClick = true,
-                        onClick = { onSelect(value) },
-                    )
-                    .padding(vertical = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                NexioText(
-                    text = label,
-                    fontSize = 12.sp,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = fg,
-                    maxLines = 1,
-                )
-            }
-        }
-    }
+    NexioSegmentedControl(
+        options = items.map { (_, label) -> NexioSegmentedOption(label = label) },
+        selectedIndex = items.indexOfFirst { it.first == selected }.coerceAtLeast(0),
+        onSelect = { idx -> items.getOrNull(idx)?.first?.let(onSelect) },
+        trackColor = NexioTheme.colorScheme.surfaceContainer,
+    )
 }

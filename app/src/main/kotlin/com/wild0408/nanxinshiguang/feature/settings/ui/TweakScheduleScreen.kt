@@ -51,6 +51,8 @@ import com.wild0408.nanxinshiguang.feature.schedule.data.CourseTableRepository
 import com.wild0408.nanxinshiguang.core.common.AppStrings
 import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
 import com.wild0408.nanxinshiguang.core.ui.components.NexioDatePickerDialog
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedControl
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedOption
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.core.ui.components.OverlayDropdownMenu
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
@@ -129,56 +131,20 @@ fun TweakScheduleScreen(
                             fontWeight = FontWeight.Medium,
                             color = NexioTheme.colorScheme.onSurface,
                         )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(NexioTheme.colorScheme.surfaceContainer)
-                                .padding(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            CourseTableRepository.TweakMode.entries.forEach { mode ->
-                                val selected = uiState.tweakMode == mode
-                                val bg by animateColorAsState(
-                                    targetValue = if (selected) NexioTheme.colorScheme.primary else Color.Transparent,
-                                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                                    label = "tweakModeBg",
-                                )
-                                val fg by animateColorAsState(
-                                    targetValue = if (selected) {
-                                        NexioTheme.colorScheme.onPrimary
-                                    } else {
-                                        NexioTheme.colorScheme.onSurfaceVariantSummary
+                        val modes = CourseTableRepository.TweakMode.entries
+                        NexioSegmentedControl(
+                            options = modes.map { mode ->
+                                NexioSegmentedOption(
+                                    label = when (mode) {
+                                        CourseTableRepository.TweakMode.MERGE -> "合并"
+                                        CourseTableRepository.TweakMode.OVERWRITE -> "覆盖"
+                                        CourseTableRepository.TweakMode.EXCHANGE -> "交换"
                                     },
-                                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                                    label = "tweakModeFg",
                                 )
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(bg)
-                                        .pressSpringClickable(
-                                            pressedScale = 0.96f,
-                                            hapticOnClick = true,
-                                            onClick = { viewModel.onTweakModeChanged(mode) },
-                                        )
-                                        .padding(vertical = 8.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    NexioText(
-                                        text = when (mode) {
-                                            CourseTableRepository.TweakMode.MERGE -> "合并"
-                                            CourseTableRepository.TweakMode.OVERWRITE -> "覆盖"
-                                            CourseTableRepository.TweakMode.EXCHANGE -> "交换"
-                                        },
-                                        style = NexioTheme.textStyles.footnote1,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                        color = fg,
-                                    )
-                                }
-                            }
-                        }
+                            },
+                            selectedIndex = modes.indexOf(uiState.tweakMode).coerceAtLeast(0),
+                            onSelect = { idx -> modes.getOrNull(idx)?.let(viewModel::onTweakModeChanged) },
+                        )
                         AnimatedContent(
                             targetState = uiState.tweakMode,
                             transitionSpec = { fadeIn() togetherWith fadeOut() },

@@ -475,8 +475,14 @@ class SevenMaWsClient() {
         }
         val authPayload = SevenMaMsgPack.encode(mapOf("data" to mapOf(
             "auth_code" to calculateAuthCodeBase64(sharedKey.socketKey), "trace_id" to traceId)))
-        socket.send(Frame.Binary(true, packFrame(1, ACTION_CONNECTION, authPayload)))
-        val result = withTimeout(CONNECT_TIMEOUT_MS) { authenticated.await() }
+        val result = try {
+            socket.send(Frame.Binary(true, packFrame(1, ACTION_CONNECTION, authPayload)))
+            withTimeout(CONNECT_TIMEOUT_MS) { authenticated.await() }
+        } catch (t: Throwable) {
+            desiredSharedKey = null
+            closeActiveConnection()
+            throw t
+        }
         if (!connectionEpoch.accepts(epoch) || session !== socket || readerJob?.isActive != true) {
             socket.cancel()
             return@withLock SevenMaResult.Error("连接已失效，请刷新状态")

@@ -7,19 +7,29 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.wild0408.nanxinshiguang.feature.bus.data.BusRepository
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapGroup
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapPoint
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapProjection
+import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapQueryMatcher
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapRepository
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusPoi
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusWalkRoute
 import com.wild0408.nanxinshiguang.feature.campusmap.data.TileCoord
+import com.wild0408.nanxinshiguang.feature.express.data.ExpressRepository
+import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaAuthState
+import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaMapProjection
+import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaRepository
+import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaResult
 import com.wild0408.nanxinshiguang.widget.WidgetRepository
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.koin.core.annotation.KoinViewModel
 import java.io.File
@@ -34,6 +44,32 @@ data class NextCourseMapTarget(
     val courseName: String,
     val rawPosition: String,
     val startTime: String,
+    val matchedPoi: CampusPoi,
+)
+
+@Immutable
+data class CampusOverlayBusPin(
+    val id: String,
+    val online: Boolean,
+    val x: Float,
+    val y: Float,
+)
+
+@Immutable
+data class CampusOverlaySevenMaPin(
+    val id: Long,
+    val number: String,
+    val isEbike: Boolean,
+    val x: Float,
+    val y: Float,
+)
+
+@Immutable
+data class CampusOverlayExpressPin(
+    val station: String,
+    val pendingCount: Int,
+    val x: Float,
+    val y: Float,
     val matchedPoi: CampusPoi,
 )
 
@@ -56,6 +92,13 @@ data class CampusMapUiState(
     val myLocation: CampusMapPoint? = null,
     val isLocating: Boolean = false,
     val showPoiMarkers: Boolean = true,
+    val showBusLayer: Boolean = false,
+    val busOverlayPins: List<CampusOverlayBusPin> = emptyList(),
+    val showSevenMaLayer: Boolean = false,
+    val sevenMaOverlayPins: List<CampusOverlaySevenMaPin> = emptyList(),
+    val showExpressLayer: Boolean = true,
+    val expressOverlayPins: List<CampusOverlayExpressPin> = emptyList(),
+    val routeNearbySevenMaMeters: Int? = null,
     val nextCourseTarget: NextCourseMapTarget? = null,
     val toastMessage: String? = null,
 ) {
@@ -116,6 +159,9 @@ private fun compactQuery(raw: String): String =
 class CampusMapViewModel(
     private val repository: CampusMapRepository,
     private val widgetRepository: WidgetRepository,
+    private val busRepository: BusRepository,
+    private val sevenMaRepository: SevenMaRepository,
+    private val expressRepository: ExpressRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(CampusMapUiState())
@@ -129,9 +175,124 @@ class CampusMapViewModel(
     private val overviewImageCache = ConcurrentHashMap<String, ImageBitmap>()
     private val detailImageCache = object : LruCache<String, ImageBitmap>(220) {}
 
+    private var busOverlayJob: Job? = null
+
     init {
         loadCachedPoisThenRefresh()
         prewarmOverviewTiles()
+        observeExpressOverlay()
+    }
+
+    private fun observeExpressOverlay() {
+        viewModelScope.launch {
+            expressRepository.ensureLoaded()
+            expressRepository.state.collect { state ->
+                rebuildExpressOverlayPins(state.pendingParcels.groupBy { it.station }, _uiState.value.allPois)
+            }
+        }
+    }
+
+    private fun rebuildExpressOverlayPins(
+        grouped: Map<String, List<com.wild0408.nanxinshiguang.feature.express.data.ExpressParcel>>,
+        pois: List<CampusPoi>,
+    ) {
+        if (pois.isEmpty() || grouped.isEmpty()) {
+            _uiState.update { it.copy(expressOverlayPins = emptyList()) }
+            return
+        }
+        val pins = grouped.mapNotNull { (station, items) ->
+            val matched = CampusMapQueryMatcher.matchPoi(station, pois) ?: return@mapNotNull null
+            CampusOverlayExpressPin(
+                station = station,
+                pendingCount = items.size,
+                x = matched.x,
+                y = matched.y,
+                matchedPoi = matched,
+            )
+        }
+        _uiState.update { it.copy(expressOverlayPins = pins) }
+    }
+
+    fun toggleBusLayer() {
+        val next = !_uiState.value.showBusLayer
+        _uiState.update { it.copy(showBusLayer = next) }
+        if (next) {
+            startBusOverlayPolling()
+        } else {
+            stopBusOverlayPolling()
+            _uiState.update { it.copy(busOverlayPins = emptyList()) }
+        }
+    }
+
+    fun stopBusOverlayPolling() {
+        busOverlayJob?.cancel()
+        busOverlayJob = null
+    }
+
+    private fun startBusOverlayPolling() {
+        busOverlayJob?.cancel()
+        busOverlayJob = viewModelScope.launch {
+            while (isActive) {
+                runCatching { busRepository.fetchSnapshot() }
+                    .onSuccess { snapshot ->
+                        val pins = snapshot.vehicles.mapNotNull { v ->
+                            val (wgsLng, wgsLat) = CampusMapProjection.gcj02ToWgs84(v.longitude, v.latitude)
+                            val pt = CampusMapProjection.wgs84ToPixel(wgsLng, wgsLat) ?: return@mapNotNull null
+                            CampusOverlayBusPin(id = v.id, online = v.online, x = pt.x, y = pt.y)
+                        }
+                        _uiState.update { it.copy(busOverlayPins = pins) }
+                    }
+                delay(6_000L)
+            }
+        }
+    }
+
+    fun toggleSevenMaLayer() {
+        val next = !_uiState.value.showSevenMaLayer
+        if (!next) {
+            _uiState.update { it.copy(showSevenMaLayer = false, sevenMaOverlayPins = emptyList()) }
+            return
+        }
+        viewModelScope.launch {
+            sevenMaRepository.ensureLoaded()
+            if (sevenMaRepository.authState.value !is SevenMaAuthState.LoggedIn) {
+                _uiState.update { it.copy(toastMessage = "请先在 7MA 页面登录账号后查看校园车辆图层") }
+                return@launch
+            }
+            _uiState.update { it.copy(showSevenMaLayer = true) }
+            refreshSevenMaOverlayAt(_uiState.value.myLocation)
+        }
+    }
+
+    private fun refreshSevenMaOverlayAt(origin: CampusMapPoint?) {
+        viewModelScope.launch {
+            val anchor = origin ?: CampusMapPoint(
+                CampusMapProjection.DEFAULT_CENTER_X,
+                CampusMapProjection.DEFAULT_CENTER_Y,
+            )
+            val (gcjLng, gcjLat) = SevenMaMapProjection.campusMapToGcj02(anchor.x, anchor.y)
+            when (val res = sevenMaRepository.getSurroundingCars(gcjLng, gcjLat)) {
+                is SevenMaResult.Success -> {
+                    val pins = res.data.mapNotNull { car ->
+                        val pt = SevenMaMapProjection.gcj02ToCampusMap(car.longitude, car.latitude)
+                            ?: return@mapNotNull null
+                        CampusOverlaySevenMaPin(
+                            id = car.id,
+                            number = car.number,
+                            isEbike = car.carmodelId >= 2,
+                            x = pt.x,
+                            y = pt.y,
+                        )
+                    }
+                    _uiState.update { it.copy(sevenMaOverlayPins = pins) }
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    fun toggleExpressLayer() {
+        _uiState.update { it.copy(showExpressLayer = !it.showExpressLayer) }
     }
 
     private fun loadCachedPoisThenRefresh() {
@@ -142,6 +303,10 @@ class CampusMapViewModel(
                     if (state.allPois.isEmpty()) state.copy(allPois = cached) else state
                 }
                 refreshNextCourseTarget()
+                rebuildExpressOverlayPins(
+                    expressRepository.state.value.pendingParcels.groupBy { it.station },
+                    _uiState.value.allPois,
+                )
             }
             refreshPois()
         }
@@ -266,6 +431,10 @@ class CampusMapViewModel(
                         )
                     }
                     refreshNextCourseTarget()
+                    rebuildExpressOverlayPins(
+                        expressRepository.state.value.pendingParcels.groupBy { it.station },
+                        _uiState.value.allPois,
+                    )
                 }
                 .onFailure {
                     _uiState.update { it.copy(isLoadingPois = false) }
@@ -334,7 +503,11 @@ class CampusMapViewModel(
                                 routeProgressIndex = 0,
                                 remainingDistanceMeters = route.distanceMeters,
                                 selectedPoi = null,
+                                routeNearbySevenMaMeters = null,
                             )
+                        }
+                        if (route.distanceMeters >= 500) {
+                            probeNearbySevenMaForLongRoute(start)
                         }
                         onRouteReady(route)
                     } else {
@@ -395,8 +568,36 @@ class CampusMapViewModel(
                 remainingDistanceMeters = null,
                 routeStartPoint = null,
                 routeStartLabel = null,
+                routeNearbySevenMaMeters = null,
             )
         }
+    }
+
+    private fun probeNearbySevenMaForLongRoute(start: CampusMapPoint) {
+        viewModelScope.launch {
+            sevenMaRepository.ensureLoaded()
+            if (sevenMaRepository.authState.value !is SevenMaAuthState.LoggedIn) return@launch
+            val (gcjLng, gcjLat) = SevenMaMapProjection.campusMapToGcj02(start.x, start.y)
+            val res = sevenMaRepository.getSurroundingCars(gcjLng, gcjLat)
+            if (res is SevenMaResult.Success) {
+                val nearestMeters = res.data
+                    .filterNot { it.isLowBatteryEbike() }
+                    .mapNotNull { car ->
+                        val pt = SevenMaMapProjection.gcj02ToCampusMap(car.longitude, car.latitude)
+                            ?: return@mapNotNull null
+                        CampusMapProjection.estimateDistanceMeters(start, pt)
+                    }
+                    .minOrNull()
+                if (nearestMeters != null && nearestMeters <= 350) {
+                    _uiState.update { it.copy(routeNearbySevenMaMeters = nearestMeters) }
+                }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        stopBusOverlayPolling()
+        super.onCleared()
     }
 
     fun updateMyGpsLocation(

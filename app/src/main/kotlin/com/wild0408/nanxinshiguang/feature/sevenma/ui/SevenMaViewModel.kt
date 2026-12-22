@@ -1,8 +1,12 @@
 package com.wild0408.nanxinshiguang.feature.sevenma.ui
 
+import android.graphics.Bitmap
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapProjection
+import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapRepository
+import com.wild0408.nanxinshiguang.feature.campusmap.data.TileCoord
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaAuthState
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaCaptchaChallenge
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaCaptchaPoint
@@ -22,6 +26,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.koin.core.annotation.KoinViewModel
+import java.util.concurrent.atomic.AtomicInteger
 
 const val NUIST_CENTER_GCJ_LNG = 118.713566
 const val NUIST_CENTER_GCJ_LAT = 32.204628
@@ -44,6 +49,8 @@ data class SevenMaUiState(
     val surroundingCars: List<SevenMaSurroundingCar> = emptyList(),
     val surroundingOriginLng: Double = NUIST_CENTER_GCJ_LNG,
     val surroundingOriginLat: Double = NUIST_CENTER_GCJ_LAT,
+    val userLocationLng: Double = NUIST_CENTER_GCJ_LNG,
+    val userLocationLat: Double = NUIST_CENTER_GCJ_LAT,
     val showSurroundingSheet: Boolean = false,
     val isLoadingSurrounding: Boolean = false,
     val isPaying: Boolean = false,
@@ -53,6 +60,7 @@ data class SevenMaUiState(
 @KoinViewModel
 class SevenMaViewModel(
     private val repository: SevenMaRepository,
+    private val campusMapRepository: CampusMapRepository,
 ) : ViewModel() {
 
     val authState: StateFlow<SevenMaAuthState> = repository.authState
@@ -60,6 +68,10 @@ class SevenMaViewModel(
 
     private val _uiState = MutableStateFlow(SevenMaUiState())
     val uiState: StateFlow<SevenMaUiState> = _uiState.asStateFlow()
+
+    private val tileRevisionCounter = AtomicInteger(0)
+    private val _mapTileRevision = MutableStateFlow(0)
+    val mapTileRevision: StateFlow<Int> = _mapTileRevision.asStateFlow()
 
     private var smsTimerJob: Job? = null
 
@@ -356,10 +368,45 @@ class SevenMaViewModel(
         _uiState.update { it.copy(lookedUpCar = null) }
     }
 
+    private var overviewTilesPrewarmed = false
+
+    fun peekMapTile(coord: TileCoord): Bitmap? = campusMapRepository.peekTileBitmap(coord)
+
+    fun requestMapTiles(coords: List<TileCoord>) {
+        coords.forEach { coord ->
+            if (campusMapRepository.peekTileBitmap(coord) != null ||
+                campusMapRepository.isTileKnownMissing(coord)
+            ) {
+                return@forEach
+            }
+            viewModelScope.launch {
+                val bmp = campusMapRepository.loadTileBitmap(coord)
+                if (bmp != null) {
+                    _mapTileRevision.value = tileRevisionCounter.incrementAndGet()
+                }
+            }
+        }
+    }
+
+    private fun prewarmCampusOverviewTiles() {
+        if (overviewTilesPrewarmed) return
+        overviewTilesPrewarmed = true
+        val overviewCoords = buildList {
+            for (tx in 2..9) {
+                for (ty in 7..11) {
+                    add(TileCoord(CampusMapProjection.MIN_ZOOM, tx, ty))
+                }
+            }
+        }
+        requestMapTiles(overviewCoords)
+    }
+
     fun loadSurroundingCars(
         gcjLng: Double = NUIST_CENTER_GCJ_LNG,
         gcjLat: Double = NUIST_CENTER_GCJ_LAT,
+        updateUserLocation: Boolean = true,
     ) {
+        prewarmCampusOverviewTiles()
         if (_uiState.value.isLoadingSurrounding) return
         viewModelScope.launch {
             _uiState.update {
@@ -368,6 +415,8 @@ class SevenMaViewModel(
                     showSurroundingSheet = true,
                     surroundingOriginLng = gcjLng,
                     surroundingOriginLat = gcjLat,
+                    userLocationLng = if (updateUserLocation) gcjLng else it.userLocationLng,
+                    userLocationLat = if (updateUserLocation) gcjLat else it.userLocationLat,
                 )
             }
             when (val res = repository.getSurroundingCars(gcjLng, gcjLat)) {

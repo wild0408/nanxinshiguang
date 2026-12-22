@@ -30,6 +30,46 @@ object CampusMapProjection {
     // 校本部像素坐标到米的大致比例（用于步行距离与时间估算）
     private const val METERS_PER_PIXEL = 0.068f
 
+    // 官网 map.nuist.edu.cn/langlat2xy 的 WGS-84 <-> 49152 像素坐标精确仿射参数（全校误差 < 0.5 px）
+    private const val AFFINE_LNG0 = 118.712
+    private const val AFFINE_LAT0 = 32.205
+    private const val AFFINE_X0 = 23908.0
+    private const val AFFINE_Y0 = 12640.5
+    private const val AFFINE_AX = 691050.0
+    private const val AFFINE_BX = 833928.571429
+    private const val AFFINE_AY = -393850.0
+    private const val AFFINE_BY = 440714.285714
+    private const val AFFINE_DET = AFFINE_AX * AFFINE_BY - AFFINE_BX * AFFINE_AY
+
+    /**
+     * WGS-84 经纬度离线投影至南信大高清校园地图像素坐标（与官网 `langlat2xy` 误差 < 0.5 px）。
+     * 超出校本部底图范围 `[0, MAP_SIZE]` 时返回 null。
+     */
+    fun wgs84ToPixel(lng: Double, lat: Double): CampusMapPoint? {
+        if (lng !in -180.0..180.0 || lat !in -90.0..90.0 || (lng == 0.0 && lat == 0.0)) {
+            return null
+        }
+        val dLng = lng - AFFINE_LNG0
+        val dLat = lat - AFFINE_LAT0
+        val x = (AFFINE_X0 + AFFINE_AX * dLng + AFFINE_BX * dLat).toFloat()
+        val y = (AFFINE_Y0 + AFFINE_AY * dLng + AFFINE_BY * dLat).toFloat()
+        if (x !in 0f..MAP_SIZE || y !in 0f..MAP_SIZE) {
+            return null
+        }
+        return CampusMapPoint(x = x, y = y)
+    }
+
+    /**
+     * 南信大高清校园地图像素坐标反算为 WGS-84 经纬度。
+     */
+    fun pixelToWgs84(x: Float, y: Float): Pair<Double, Double> {
+        val dx = x.toDouble() - AFFINE_X0
+        val dy = y.toDouble() - AFFINE_Y0
+        val dLng = (AFFINE_BY * dx - AFFINE_BX * dy) / AFFINE_DET
+        val dLat = (-AFFINE_AY * dx + AFFINE_AX * dy) / AFFINE_DET
+        return (AFFINE_LNG0 + dLng) to (AFFINE_LAT0 + dLat)
+    }
+
     fun resolutionForZoom(z: Int): Float {
         val clamped = z.coerceIn(MIN_ZOOM, MAX_ZOOM)
         return 16f / (1 shl (clamped - 1))

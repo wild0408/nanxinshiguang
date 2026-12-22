@@ -315,6 +315,35 @@ internal fun CampusMapTileCanvas(
             drawCircle(pinColor, radius = innerR, center = pos)
         }
 
+        // 1c-2. 绘制多图层叠加标点（待取快递驿站 / 7MA 附近车辆 / 实时校园公交）
+        if (state.showExpressLayer && state.expressOverlayPins.isNotEmpty()) {
+            state.expressOverlayPins.forEach { pin ->
+                val pos = camera.mapToScreen(pin.x, pin.y)
+                drawCircle(Color(0xFFCF7A1E).copy(alpha = 0.22f), radius = 20f, center = pos)
+                drawCircle(Color.White, radius = 13f, center = pos)
+                drawCircle(Color(0xFFCF7A1E), radius = 9.5f, center = pos)
+            }
+        }
+        if (state.showSevenMaLayer && state.sevenMaOverlayPins.isNotEmpty()) {
+            state.sevenMaOverlayPins.forEach { car ->
+                val pos = camera.mapToScreen(car.x, car.y)
+                val carColor = if (car.isEbike) Color(0xFF2B8AE2) else Color(0xFF2E9E5B)
+                drawCircle(Color.White, radius = 9.5f, center = pos)
+                drawCircle(carColor, radius = 6.8f, center = pos)
+            }
+        }
+        if (state.showBusLayer && state.busOverlayPins.isNotEmpty()) {
+            state.busOverlayPins.forEach { bus ->
+                val pos = camera.mapToScreen(bus.x, bus.y)
+                val busColor = if (bus.online) Color(0xFF7B5CE6) else Color(0xFF94A3B8)
+                if (bus.online) {
+                    drawCircle(busColor.copy(alpha = 0.24f), radius = 22f, center = pos)
+                }
+                drawCircle(Color.White, radius = 13f, center = pos)
+                drawCircle(busColor, radius = 9.5f, center = pos)
+            }
+        }
+
         // 1d. 绘制水滴形前向箭头定位标 + 高德同款朝向光束
         state.myLocation?.let { me ->
             val pos = camera.mapToScreen(me.x, me.y)

@@ -5,18 +5,24 @@ import androidx.work.Configuration
 import androidx.work.DelegatingWorkerFactory
 import androidx.work.ExistingPeriodicWorkPolicy
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinRepository
+import com.wild0408.nanxinshiguang.feature.express.data.ExpressRepository
+import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaRepository
 import com.wild0408.nanxinshiguang.core.di.DatabaseModule
 import com.wild0408.nanxinshiguang.core.di.DataStoreModule
 import com.wild0408.nanxinshiguang.core.di.SharedModule
 import com.wild0408.nanxinshiguang.service.BulletinNotificationScheduler
+import com.wild0408.nanxinshiguang.service.ExpressNotificationListenerService
+import com.wild0408.nanxinshiguang.service.SevenMaRideNotificationHelper
 import com.wild0408.nanxinshiguang.service.notification.NotificationChannels
 import com.wild0408.nanxinshiguang.service.notification.ScheduleMaintenanceWorker
 import com.wild0408.nanxinshiguang.core.sync.AppStartupPreloader
 import com.wild0408.nanxinshiguang.core.common.AppStrings
 import com.wild0408.nanxinshiguang.feature.settings.data.UpdateApkInstaller
+import com.wild0408.nanxinshiguang.widget.express.ExpressWidgetUpdateHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.get
 import org.koin.android.ext.koin.androidContext
@@ -58,6 +64,7 @@ class MyApplication : Application(), Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
         AppStrings.init(this)
+        com.wild0408.nanxinshiguang.core.platform.oem.RomDetector.init(this)
         NotificationChannels.ensureAll(this)
 
         startKoin<ScheduleAppConfig> {
@@ -77,6 +84,27 @@ class MyApplication : Application(), Configuration.Provider {
                 config = bulletinConfig,
                 policy = ExistingPeriodicWorkPolicy.KEEP,
             )
+        }
+
+        // 快递数据变化自动刷新桌面微件（涵盖短信同步、通知栏监听、手动操作与驿站批量已取）
+        ExpressNotificationListenerService.onExpressDataChangedCallback = { ctx ->
+            appScope.launch {
+                ExpressWidgetUpdateHelper.updateWidgets(ctx)
+            }
+        }
+        appScope.launch {
+            val expressRepo = get<ExpressRepository>()
+            expressRepo.state.drop(1).collect {
+                ExpressWidgetUpdateHelper.updateWidgets(this@MyApplication)
+            }
+        }
+
+        // 7MA 骑行状态自动同步通知栏常驻实况卡片（骑行中常驻，还车后自动清除）
+        appScope.launch {
+            val sevenMaRepo = get<SevenMaRepository>()
+            sevenMaRepo.overviewState.collect { overview ->
+                SevenMaRideNotificationHelper.syncFromOverview(this@MyApplication, overview)
+            }
         }
 
         // 在首帧绘制前并发预热设置、课表、作息与壁纸，消除冷启动空白闪烁

@@ -193,7 +193,26 @@ data class SevenMaSurroundingCar(
     val carmodelId: Int = 0,
     val electricity: String = "",
     val mileage: String = "",
-)
+) {
+    /** 解析电量百分比整数（0..100），无法解析或空值时返回 null。 */
+    fun batteryPercentOrNull(): Int? {
+        val raw = electricity.trim().removeSuffix("%").trim()
+        if (raw.isEmpty()) return null
+        val parsed = raw.toDoubleOrNull() ?: return null
+        return parsed.toInt().coerceIn(0, 100)
+    }
+
+    /** 是否属于低电量助力车（已知电量且低于阈值；单车或无电量字段的车辆不误伤）。 */
+    fun isLowBatteryEbike(thresholdPercent: Int = DEFAULT_LOW_BATTERY_FILTER_PERCENT): Boolean {
+        if (carmodelId < 2) return false
+        val pct = batteryPercentOrNull() ?: return false
+        return pct < thresholdPercent
+    }
+
+    companion object {
+        const val DEFAULT_LOW_BATTERY_FILTER_PERCENT = 30
+    }
+}
 
 @Serializable
 data class SevenMaPaymentMethod(

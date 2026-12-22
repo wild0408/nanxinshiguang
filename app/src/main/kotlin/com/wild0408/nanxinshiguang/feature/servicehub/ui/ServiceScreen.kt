@@ -70,6 +70,7 @@ private val ExamViolet = Color(0xFF7B5CE6)
 private val RoomTeal = Color(0xFF0E9AA7)
 private val PocketUniRose = Color(0xFFDC547A)
 private val BusBlue = Color(0xFF2B8AE2)
+private val ExpressAmber = Color(0xFFCF7A1E)
 private val BookingOrange = Color(0xFFE07528)
 private val LibraryEmerald = Color(0xFF1F8A70)
 
@@ -97,6 +98,7 @@ fun ServiceScreen(
     val examState = overviewState.examState
     val sevenMaAuthState = overviewState.sevenMaAuthState
     val sevenMaOverviewState = overviewState.sevenMaOverviewState
+    val expressState = overviewState.expressState
     var showQrScanSheet by remember { mutableStateOf(false) }
 
     // 仅加载本地缓存，不触发额外业务网络请求
@@ -229,15 +231,34 @@ fun ServiceScreen(
         }
     }
 
+    val pendingExpress = remember(expressState.parcels) { expressState.pendingParcels }
+    val latestExpress = pendingExpress.firstOrNull()
+    val expressBadge = pendingExpress.size.takeIf { it > 0 }?.let {
+        stringResource(R.string.service_express_pending_badge, it)
+    }
+    val expressSubtitle = when {
+        latestExpress != null -> "${latestExpress.pickupCode} · ${latestExpress.station}"
+        else -> stringResource(R.string.service_express_default_subtitle)
+    }
+
     val campusLifeItems = listOf(
         CompactServiceItem(
             title = stringResource(R.string.sevenma_title),
             subtitle = sevenMaSubtitle,
             iconRes = R.drawable.pedal_bike_24px,
             accent = BusBlue,
-            destination = Destination.SevenMa,
+            destination = Destination.SevenMa(),
             badgeText = sevenMaBadge,
             badgeColor = sevenMaBadgeColor,
+        ),
+        CompactServiceItem(
+            title = stringResource(R.string.service_express_title),
+            subtitle = expressSubtitle,
+            iconRes = R.drawable.inventory_2_24px,
+            accent = ExpressAmber,
+            destination = Destination.ExpressDelivery,
+            badgeText = expressBadge,
+            badgeColor = ExpressAmber,
         ),
         CompactServiceItem(
             title = stringResource(R.string.service_campus_map_title),

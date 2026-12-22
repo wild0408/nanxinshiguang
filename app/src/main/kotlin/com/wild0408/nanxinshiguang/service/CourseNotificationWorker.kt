@@ -112,9 +112,9 @@ class CourseNotificationWorker(
         endEpochMillis: Long,
         useAlarmClock: Boolean,
     ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
-            AppLog.w(TAG, "缺少精确闹钟权限，无法设置提醒")
-            return
+        val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
+        if (!canExact) {
+            AppLog.w(TAG, "未授予精确闹钟权限（如鸿蒙卓易通容器），降级为 setAndAllowWhileIdle 调度")
         }
 
         val intent = Intent(applicationContext, CourseAlarmReceiver::class.java).apply {
@@ -137,21 +137,34 @@ class CourseNotificationWorker(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        if (useAlarmClock) {
-            val showIntent = PendingIntent.getActivity(
-                applicationContext,
-                requestCode,
-                Intent(applicationContext, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                },
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-            alarmManager.setAlarmClock(
-                AlarmManager.AlarmClockInfo(triggerTime, showIntent),
-                pendingIntent,
-            )
-        } else {
-            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent)
+        runCatching {
+            when {
+                !canExact -> {
+                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent)
+                }
+                useAlarmClock -> {
+                    val showIntent = PendingIntent.getActivity(
+                        applicationContext,
+                        requestCode,
+                        Intent(applicationContext, MainActivity::class.java).apply {
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        },
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    )
+                    alarmManager.setAlarmClock(
+                        AlarmManager.AlarmClockInfo(triggerTime, showIntent),
+                        pendingIntent,
+                    )
+                }
+                else -> {
+                    alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent)
+                }
+            }
+        }.onFailure { err ->
+            AppLog.w(TAG, "调度课程闹钟失败，尝试非精确兜底: ${err.message}")
+            runCatching {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent)
+            }
         }
     }
 
