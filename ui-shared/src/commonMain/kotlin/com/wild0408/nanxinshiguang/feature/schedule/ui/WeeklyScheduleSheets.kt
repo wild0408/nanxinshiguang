@@ -30,7 +30,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,21 +59,32 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.backdrops.LayerBackdrop
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
-import com.wild0408.nanxinshiguang.R
-import com.wild0408.nanxinshiguang.core.navigation.Destination
-import com.wild0408.nanxinshiguang.core.storage.db.main.CourseWithWeeks
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
 import com.wild0408.nanxinshiguang.core.ui.components.NexioNumberPickerDialog
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import com.wild0408.nanxinshiguang.core.ui.components.rememberDropdownMenuColors
 import com.wild0408.nanxinshiguang.feature.exam.data.ExamRecord
-import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleExamMapper
+import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleCourseItem
+import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleExamDateUtils
+import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleMergedBlock
+import com.wild0408.nanxinshiguang.uishared.resources.Res
+import com.wild0408.nanxinshiguang.uishared.resources.action_add
+import com.wild0408.nanxinshiguang.uishared.resources.action_back_to_current_week
+import com.wild0408.nanxinshiguang.uishared.resources.action_close
+import com.wild0408.nanxinshiguang.uishared.resources.action_edit
+import com.wild0408.nanxinshiguang.uishared.resources.action_more
+import com.wild0408.nanxinshiguang.uishared.resources.exam_badge_short
+import com.wild0408.nanxinshiguang.uishared.resources.exam_detail_title
+import com.wild0408.nanxinshiguang.uishared.resources.item_course_table_conversion
+import com.wild0408.nanxinshiguang.uishared.resources.item_manage_course_tables
+import com.wild0408.nanxinshiguang.uishared.resources.item_style_settings
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun WeeklyScheduleQuickMenuActions(
@@ -84,7 +94,7 @@ internal fun WeeklyScheduleQuickMenuActions(
     backdropAlpha: Float,
     shadowAlpha: Float,
     onBackToCurrentWeek: () -> Unit,
-    onNavigate: (Destination) -> Unit,
+    actions: WeeklyScheduleActions,
 ) {
     val density = LocalDensity.current
     val menuBackdrop = if (NexioMaterial.isNone()) {
@@ -106,29 +116,29 @@ internal fun WeeklyScheduleQuickMenuActions(
     }
     val quickMenuItems = listOf(
         DropdownItem(
-            text = stringResource(R.string.action_back_to_current_week),
+            text = stringResource(Res.string.action_back_to_current_week),
             onClick = onBackToCurrentWeek,
         ),
         DropdownItem(
-            text = stringResource(R.string.item_course_table_conversion),
-            onClick = { onNavigate(Destination.CourseTableConversion) },
+            text = stringResource(Res.string.item_course_table_conversion),
+            onClick = actions.onOpenConversion,
         ),
         DropdownItem(
-            text = stringResource(R.string.item_style_settings),
-            onClick = { onNavigate(Destination.StyleSettings) },
+            text = stringResource(Res.string.item_style_settings),
+            onClick = actions.onOpenStyleSettings,
         ),
         DropdownItem(
-            text = stringResource(R.string.item_manage_course_tables),
-            onClick = { onNavigate(Destination.ManageCourseTables) },
+            text = stringResource(Res.string.item_manage_course_tables),
+            onClick = actions.onOpenManageTables,
         ),
     )
 
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         IconButton(
-            onClick = { onNavigate(Destination.AddEditCourse(null)) },
+            onClick = { actions.onOpenAddCourse(null) },
             backdrop = contentBackdrop,
             icon = NexioIcons.Add,
-            contentDescription = stringResource(R.string.action_add),
+            contentDescription = stringResource(Res.string.action_add),
             backdropAlpha = backdropAlpha,
             shadowAlpha = shadowAlpha,
         )
@@ -137,15 +147,13 @@ internal fun WeeklyScheduleQuickMenuActions(
                 onClick = { onShowQuickMenuChange(true) },
                 backdrop = contentBackdrop,
                 icon = NexioIcons.More,
-                contentDescription = stringResource(R.string.action_more),
+                contentDescription = stringResource(Res.string.action_more),
                 backdropAlpha = backdropAlpha,
                 shadowAlpha = shadowAlpha,
                 modifier = Modifier.graphicsLayer {
                     alpha = if (menuFullyDismissed) 1f else 0f
                 },
             )
-            // 使用 OverlayPopup(anchorOffset = 0.dp) 使收起态圆盒严格贴合 42dp 原按钮位置，
-            // 并在 onDismissFinished 同步恢复原按钮显示，彻底消除收起过冲与空白闪烁
             OverlayPopup(
                 show = showQuickMenu,
                 alignment = PopupAlignment.End,
@@ -202,7 +210,6 @@ internal fun WeeklyScheduleWeekPickerDialog(
     onJumpToPage: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    // 点击顶栏「第 X 周」弹出的滚轮快速跳周弹窗
     NexioNumberPickerDialog(
         show = show,
         title = "跳转周次",
@@ -225,7 +232,7 @@ internal fun WeeklyScheduleWeekPickerDialog(
 
 @Composable
 internal fun WeeklyScheduleCourseDetailSheet(
-    selectedBlock: MergedCourseBlock?,
+    selectedBlock: ScheduleMergedBlock?,
     displayedWeekIndex: Int?,
     style: ScheduleGridStyleComposed,
     isDark: Boolean,
@@ -233,19 +240,18 @@ internal fun WeeklyScheduleCourseDetailSheet(
     examRecordsByCourseId: Map<String, ExamRecord>,
     onDismiss: () -> Unit,
     onSelectExam: (ExamRecord) -> Unit,
-    onNavigate: (Destination) -> Unit,
+    onOpenAddCourse: (String?) -> Unit,
 ) {
-    // 课程详情底部弹窗（官方 BlurBottomSheet，支持多课程/非本周课程逐门查看与独立编辑）
     val detailCourses = remember(selectedBlock) {
         if (selectedBlock == null) emptyList()
-        else (selectedBlock.clusterCourses.ifEmpty { selectedBlock.courses }).distinctBy { it.course.id }
+        else (selectedBlock.clusterCourses.ifEmpty { selectedBlock.courses }).distinctBy { it.id }
     }
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     BlurBottomSheet(
         show = selectedBlock != null,
         title = when {
             detailCourses.size > 1 -> "课程详情（共 ${detailCourses.size} 门）"
-            else -> detailCourses.firstOrNull()?.course?.name ?: "课程详情"
+            else -> detailCourses.firstOrNull()?.name ?: "课程详情"
         },
         dimBackground = true,
         onDismissRequest = onDismiss,
@@ -257,7 +263,7 @@ internal fun WeeklyScheduleCourseDetailSheet(
                     onClick = onDismiss,
                     backdrop = backdrop,
                     icon = NexioIcons.Close,
-                    contentDescription = stringResource(R.string.action_close),
+                    contentDescription = stringResource(Res.string.action_close),
                     backdropAlpha = material.backdropAlpha,
                     shadowAlpha = material.shadowAlpha,
                     modifier = Modifier.padding(start = 16.dp),
@@ -271,11 +277,11 @@ internal fun WeeklyScheduleCourseDetailSheet(
                 IconButton(
                     onClick = {
                         onDismiss()
-                        onNavigate(Destination.AddEditCourse(null))
+                        onOpenAddCourse(null)
                     },
                     backdrop = backdrop,
                     icon = NexioIcons.Add,
-                    contentDescription = stringResource(R.string.action_add),
+                    contentDescription = stringResource(Res.string.action_add),
                     backdropAlpha = material.backdropAlpha,
                     shadowAlpha = material.shadowAlpha,
                     modifier = Modifier.padding(end = 16.dp),
@@ -302,9 +308,8 @@ internal fun WeeklyScheduleCourseDetailSheet(
                 ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            detailCourses.forEach { item: CourseWithWeeks ->
-                val c = item.course
-                val isExamItem = ScheduleExamMapper.isExamCourseId(c.id)
+            detailCourses.forEach { c: ScheduleCourseItem ->
+                val isExamItem = ScheduleExamDateUtils.isExamCourseId(c.id)
                 val examRecord = if (isExamItem) examRecordsByCourseId[c.id] else null
                 val dual = style.courseColorMaps.getOrNull(c.colorInt)
                 val accent = when {
@@ -312,7 +317,7 @@ internal fun WeeklyScheduleCourseDetailSheet(
                     dual != null -> if (isDark) dual.darkColor else dual.lightColor
                     else -> NexioTheme.colorScheme.primary
                 }
-                val weekNums = item.weeks.map { it.weekNumber }.sorted()
+                val weekNums = c.weeks.sorted()
                 val isActiveThisWeek = isExamItem || viewingWeek == null || viewingWeek in weekNums
                 val weekSummary = when {
                     isExamItem -> ""
@@ -372,7 +377,7 @@ internal fun WeeklyScheduleCourseDetailSheet(
                                             .padding(horizontal = 6.dp, vertical = 2.dp),
                                     ) {
                                         NexioText(
-                                            text = stringResource(R.string.exam_badge_short),
+                                            text = stringResource(Res.string.exam_badge_short),
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = Color.White,
@@ -446,7 +451,7 @@ internal fun WeeklyScheduleCourseDetailSheet(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 NexioText(
-                                    text = stringResource(R.string.exam_detail_title),
+                                    text = stringResource(Res.string.exam_detail_title),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = WeeklyExamBadgeBg,
@@ -463,13 +468,13 @@ internal fun WeeklyScheduleCourseDetailSheet(
                                     )
                                     .clickable {
                                         onDismiss()
-                                        onNavigate(Destination.AddEditCourse(c.id))
+                                        onOpenAddCourse(c.id)
                                     }
                                     .padding(horizontal = 12.dp, vertical = 7.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 NexioText(
-                                    text = stringResource(R.string.action_edit),
+                                    text = stringResource(Res.string.action_edit),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = if (isActiveThisWeek) editPrimary else NexioTheme.colorScheme.onSurface,

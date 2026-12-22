@@ -21,7 +21,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -33,14 +32,17 @@ import com.haooz.nexioui.material.NexioMaterial
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
-import com.wild0408.nanxinshiguang.R
-import com.wild0408.nanxinshiguang.core.storage.db.main.TimeSlot
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 import com.wild0408.nanxinshiguang.feature.exam.data.ExamRecord
-import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleExamMapper
+import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleExamDateUtils
+import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleMergedBlock
+import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleTimeSlotModel
+import com.wild0408.nanxinshiguang.uishared.resources.Res
+import com.wild0408.nanxinshiguang.uishared.resources.exam_badge_short
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.isoDayNumber
+import org.jetbrains.compose.resources.stringResource
 
 internal val WeeklyExamAccentLight = Color(0xFFD97706)
 internal val WeeklyExamAccentDark = Color(0xFFF59E0B)
@@ -48,13 +50,13 @@ internal val WeeklyExamSurfaceLight = Color(0xFFFEEBD0)
 internal val WeeklyExamSurfaceDark = Color(0xFF5C2E14)
 internal val WeeklyExamBadgeBg = Color(0xFFE05A47)
 
-internal fun List<MergedCourseBlock>.hasActiveWeekendCourse(): Boolean =
+internal fun List<ScheduleMergedBlock>.hasActiveWeekendCourse(): Boolean =
     any { !it.isVisualDemoted && (it.day == 6 || it.day == 7) }
 
 @Composable
 internal fun WeeklySchedulePageGrid(
-    pageCourses: List<MergedCourseBlock>,
-    timeSlots: List<TimeSlot>,
+    pageCourses: List<ScheduleMergedBlock>,
+    timeSlots: List<ScheduleTimeSlotModel>,
     slotCount: Int,
     style: ScheduleGridStyleComposed,
     cardShape: ContinuousRoundedRectangle,
@@ -70,7 +72,7 @@ internal fun WeeklySchedulePageGrid(
     hasWallpaper: Boolean,
     examRecordsByCourseId: Map<String, ExamRecord>,
     onExamClick: (ExamRecord) -> Unit,
-    onBlockClick: (MergedCourseBlock) -> Unit,
+    onBlockClick: (ScheduleMergedBlock) -> Unit,
 ) {
     Row(modifier = Modifier.fillMaxSize()) {
         WeeklyTimeAxisColumn(
@@ -81,7 +83,6 @@ internal fun WeeklySchedulePageGrid(
             currentSectionIndex = currentSectionIndex,
         )
 
-        // 右侧课程网格：网格线用单次 drawBehind 绘制，0 额外 Composable 节点
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -100,21 +101,20 @@ internal fun WeeklySchedulePageGrid(
                     }
                 },
         ) {
-            // 课程块：同日同起止节次的叠加块（如考试/本周/非本周）合并为单张主卡防文字重叠，考试始终优先展示在顶层；错峰重叠按子列并排
             val renderBlocks = remember(pageCourses) {
                 pageCourses
                     .groupBy { Triple(it.day, it.startSection, it.endSection) }
                     .values
                     .map { group ->
                         val primaryBlock = group.firstOrNull { b ->
-                            b.courses.firstOrNull()?.let { ScheduleExamMapper.isExamCourseId(it.course.id) } == true
+                            b.courses.firstOrNull()?.let { ScheduleExamDateUtils.isExamCourseId(it.id) } == true
                         } ?: group.firstOrNull { !it.isVisualDemoted } ?: group.first()
                         val orderedGroup = listOf(primaryBlock) + group.filter { it !== primaryBlock }
                         val mergedCluster = (orderedGroup.flatMap { it.clusterCourses } + orderedGroup.flatMap { it.courses })
-                            .distinctBy { it.course.id }
-                            .sortedByDescending { ScheduleExamMapper.isExamCourseId(it.course.id) }
+                            .distinctBy { it.id }
+                            .sortedByDescending { ScheduleExamDateUtils.isExamCourseId(it.id) }
                         primaryBlock.copy(
-                            courses = orderedGroup.flatMap { it.courses }.distinctBy { it.course.id },
+                            courses = orderedGroup.flatMap { it.courses }.distinctBy { it.id },
                             clusterCourses = mergedCluster,
                         )
                     }
@@ -124,8 +124,8 @@ internal fun WeeklySchedulePageGrid(
                 val topOffset = style.sectionHeight * block.startSection
                 val blockHeight = (style.sectionHeight * (block.endSection - block.startSection))
                     .coerceAtLeast(24.dp)
-                val primaryCourse = block.courses.firstOrNull()?.course ?: return@forEach
-                val isExamBlock = ScheduleExamMapper.isExamCourseId(primaryCourse.id)
+                val primaryCourse = block.courses.firstOrNull() ?: return@forEach
+                val isExamBlock = ScheduleExamDateUtils.isExamCourseId(primaryCourse.id)
                 val examAccent = if (isDark) WeeklyExamAccentDark else WeeklyExamAccentLight
                 val dual = style.courseColorMaps.getOrNull(primaryCourse.colorInt)
                 val baseColor = when {
@@ -135,7 +135,6 @@ internal fun WeeklySchedulePageGrid(
                     else -> NexioTheme.colorScheme.primary
                 }
 
-                // 仅在存在错峰部分重叠（同列另有不同起止节次但时间相交的块）时才做子列分宽
                 val staggeredOverlap = renderBlocks.any { other ->
                     other !== block &&
                         other.day == block.day &&
@@ -175,9 +174,9 @@ internal fun WeeklySchedulePageGrid(
                         .padding(style.courseBlockOuterPadding),
                     onClick = {
                         val allInBlock = (block.clusterCourses.ifEmpty { block.courses })
-                            .distinctBy { it.course.id }
-                        val singleCourse = allInBlock.singleOrNull()?.course
-                        if (singleCourse != null && ScheduleExamMapper.isExamCourseId(singleCourse.id)) {
+                            .distinctBy { it.id }
+                        val singleCourse = allInBlock.singleOrNull()
+                        if (singleCourse != null && ScheduleExamDateUtils.isExamCourseId(singleCourse.id)) {
                             val examRecord = examRecordsByCourseId[singleCourse.id]
                             if (examRecord != null) {
                                 onExamClick(examRecord)
@@ -196,13 +195,12 @@ internal fun WeeklySchedulePageGrid(
 
 @Composable
 private fun WeeklyTimeAxisColumn(
-    timeSlots: List<TimeSlot>,
+    timeSlots: List<ScheduleTimeSlotModel>,
     slotCount: Int,
     style: ScheduleGridStyleComposed,
     isCurrentWeekPage: Boolean,
     currentSectionIndex: Int,
 ) {
-    // 左侧节次时间栏（随周页整体滑动）
     Column(
         modifier = Modifier
             .width(style.timeColumnWidth)
@@ -250,7 +248,7 @@ private fun WeeklyTimeAxisColumn(
 
 @Composable
 internal fun ScheduleCourseCard(
-    block: MergedCourseBlock,
+    block: ScheduleMergedBlock,
     baseColor: Color,
     alpha: Float,
     shape: ContinuousRoundedRectangle,
@@ -262,7 +260,7 @@ internal fun ScheduleCourseCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val primary = block.courses.firstOrNull()?.course ?: return
+    val primary = block.courses.firstOrNull() ?: return
     val resolvedAlpha = alpha.coerceIn(0.15f, 1f)
     val textPalette = resolveCourseCardTextPalette(
         baseColor = baseColor,
@@ -274,7 +272,6 @@ internal fun ScheduleCourseCard(
     )
     val textColor = textPalette.primaryText
 
-    // 纯净半透表面：考试块使用醒目暖色 1dp 边框；普通课程保持原有样式透明度公式
     val surfaceModifier = when {
         isExam -> Modifier
             .clip(shape)
@@ -290,7 +287,13 @@ internal fun ScheduleCourseCard(
             .background(baseColor.copy(alpha = resolvedAlpha))
             .border(
                 if (isOngoing) 2.dp else 0.5.dp,
-                if (isOngoing) Color(0xFF2F6FED) else if (textPalette.isLightSurface) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.26f),
+                if (isOngoing) {
+                    Color(0xFF2F6FED)
+                } else if (textPalette.isLightSurface) {
+                    Color.Black.copy(alpha = 0.08f)
+                } else {
+                    Color.White.copy(alpha = 0.26f)
+                },
                 shape,
             )
 
@@ -361,7 +364,11 @@ internal fun ScheduleCourseCard(
                 )
             }
             if ((isExam || !style.hideLocation) && primary.position.isNotBlank()) {
-                val loc = if (style.removeLocationAt) primary.position.removePrefix("@") else "@${primary.position.removePrefix("@")}"
+                val loc = if (style.removeLocationAt) {
+                    primary.position.removePrefix("@")
+                } else {
+                    "@${primary.position.removePrefix("@")}"
+                }
                 NexioText(
                     text = loc,
                     fontSize = (10f * style.fontScale).sp,
@@ -392,7 +399,7 @@ internal fun ScheduleCourseCard(
                     .padding(horizontal = 4.dp, vertical = 1.dp),
             ) {
                 NexioText(
-                    text = stringResource(R.string.exam_badge_short),
+                    text = stringResource(Res.string.exam_badge_short),
                     fontSize = 8.5.sp,
                     lineHeight = 10.sp,
                     fontWeight = FontWeight.Bold,
@@ -402,7 +409,6 @@ internal fun ScheduleCourseCard(
             }
         }
 
-        // 多课程重叠/非本周叠加时在右下角悬浮清晰数量角标，避免挤压课程正文
         if (totalCount > 1) {
             Box(
                 modifier = Modifier
