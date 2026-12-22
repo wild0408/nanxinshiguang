@@ -7,6 +7,9 @@ import com.wild0408.nanxinshiguang.feature.electricity.data.ElectricityApi
 import com.wild0408.nanxinshiguang.feature.electricity.data.createElectricityApi
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardApi
 import com.wild0408.nanxinshiguang.feature.campuscard.data.createCampusCardApi
+import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapClient
+import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniClient
+import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaApiClient
 import com.wild0408.nanxinshiguang.feature.schedule.data.DailyQuoteApi
 import com.wild0408.nanxinshiguang.feature.schedule.data.createDailyQuoteApi
 import com.wild0408.nanxinshiguang.feature.servicehub.data.CampusWeatherApi
@@ -55,6 +58,18 @@ class SharedModule {
     /** 南信大校园天气接口（Open-Meteo 校本部坐标，直连免密钥） */
     @Single
     fun provideCampusWeatherApi(): CampusWeatherApi = createCampusWeatherApi()
+
+    /** 7MA（七马校园出行）跨平台 HTTPS 客户端 */
+    @Single
+    fun provideSevenMaApiClient(): SevenMaApiClient = SevenMaApiClient()
+
+    /** 南信大官方 2.5D 校园地图跨平台 HTTPS 客户端 */
+    @Single
+    fun provideCampusMapClient(): CampusMapClient = CampusMapClient()
+
+    /** PocketUni（第二课堂）跨平台 HTTPS 客户端 */
+    @Single
+    fun providePocketUniClient(): PocketUniClient = PocketUniClient()
 
     @Single
     fun providePortalSession(

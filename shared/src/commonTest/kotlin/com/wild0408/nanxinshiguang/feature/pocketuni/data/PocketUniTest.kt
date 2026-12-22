@@ -2,11 +2,11 @@ package com.wild0408.nanxinshiguang.feature.pocketuni.data
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 
 class PocketUniTest {
 
@@ -17,7 +17,7 @@ class PocketUniTest {
         val sign1 = PocketUniSigner.generateXSign(timestampSeconds = 1796230000L, echo = "AbCdEf0123456789")
         val sign2 = PocketUniSigner.generateXSign(timestampSeconds = 1796230000L, echo = "AbCdEf0123456789")
 
-        assertNotEquals("随机 IV 应使每次签名输出不同", sign1, sign2)
+        assertNotEquals(sign1, sign2, "随机 IV 应使每次签名输出不同")
         val decrypted = PocketUniSigner.decryptXSign(sign1)
         assertEquals(
             """{"echo":"AbCdEf0123456789","timestamp":"1796230000","client":"web"}""",

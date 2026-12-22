@@ -1,8 +1,9 @@
 package com.wild0408.nanxinshiguang.feature.pocketuni.data
 
+import com.wild0408.nanxinshiguang.core.network.HttpClientFactory
+import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
+import com.wild0408.nanxinshiguang.core.platform.platformIoDispatcher
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.cio.CIO
-import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.request
@@ -12,7 +13,6 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.contentType
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -30,15 +30,13 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import okio.IOException
-import org.koin.core.annotation.Single
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
 /**
- * PocketUni（口袋校园 / 第二课堂）直连 HTTPS 客户端。
+ * PocketUni（口袋校园 / 第二课堂）直连 HTTPS 客户端（跨平台 KMP）。
  * 不走校园统一认证，也不依赖校园网 VPN，直连 apis.pocketuni.net。
  */
-@Single
 class PocketUniClient {
 
     companion object {
@@ -49,13 +47,12 @@ class PocketUniClient {
     }
 
     private val httpClient: HttpClient by lazy {
-        HttpClient(CIO) {
+        HttpClientFactory.createDirectClient(
+            connectTimeoutMs = CONNECT_TIMEOUT_MS,
+            requestTimeoutMs = CONNECT_TIMEOUT_MS + READ_TIMEOUT_MS,
+            socketTimeoutMs = READ_TIMEOUT_MS,
+        ) {
             expectSuccess = false
-            install(HttpTimeout) {
-                connectTimeoutMillis = CONNECT_TIMEOUT_MS
-                socketTimeoutMillis = READ_TIMEOUT_MS
-                requestTimeoutMillis = CONNECT_TIMEOUT_MS + READ_TIMEOUT_MS
-            }
         }
     }
 
@@ -68,7 +65,7 @@ class PocketUniClient {
         username: String,
         password: String,
         sid: Long = PocketUniConstants.NUIST_SID,
-    ): PocketUniLoginResult = withContext(Dispatchers.IO) {
+    ): PocketUniLoginResult = withContext(platformIoDispatcher) {
         val body = buildJsonObject {
             put("userName", username.trim())
             put("password", password)
@@ -83,7 +80,7 @@ class PocketUniClient {
         PocketUniParser.parseLoginResult(root, fallbackUsername = username.trim(), fallbackSid = sid)
     }
 
-    suspend fun sendSmsCode(phone: String): Unit = withContext(Dispatchers.IO) {
+    suspend fun sendSmsCode(phone: String): Unit = withContext(platformIoDispatcher) {
         val body = buildJsonObject {
             put("phone", phone.trim())
             put("codeType", 0)
@@ -101,7 +98,7 @@ class PocketUniClient {
         phone: String,
         code: String,
         sid: Long = PocketUniConstants.NUIST_SID,
-    ): PocketUniLoginResult = withContext(Dispatchers.IO) {
+    ): PocketUniLoginResult = withContext(platformIoDispatcher) {
         val body = buildJsonObject {
             put("device", "pc")
             put("type", 8)
@@ -121,7 +118,7 @@ class PocketUniClient {
     @OptIn(ExperimentalEncodingApi::class)
     suspend fun fetchQrCode(
         sid: Long = PocketUniConstants.NUIST_SID,
-    ): PocketUniQrCode = withContext(Dispatchers.IO) {
+    ): PocketUniQrCode = withContext(platformIoDispatcher) {
         val root = requestJson(
             method = "GET",
             path = "/uc/user/qrcode",
@@ -140,7 +137,7 @@ class PocketUniClient {
         PocketUniQrCode(qrcodeId = qrcodeId, imageBytes = imageBytes)
     }
 
-    suspend fun pollQrLogin(qrcodeId: String): PocketUniQrPollResult = withContext(Dispatchers.IO) {
+    suspend fun pollQrLogin(qrcodeId: String): PocketUniQrPollResult = withContext(platformIoDispatcher) {
         val root = requestJson(
             method = "GET",
             path = "/uc/user/qrnotify",
@@ -152,7 +149,7 @@ class PocketUniClient {
     suspend fun fetchCurrentUser(
         token: String,
         sid: Long,
-    ): PocketUniUserProfile = withContext(Dispatchers.IO) {
+    ): PocketUniUserProfile = withContext(platformIoDispatcher) {
         val root = requestJson(
             method = "GET",
             path = "/uc/user/infocurr",
@@ -166,7 +163,7 @@ class PocketUniClient {
     suspend fun fetchCreditSummary(
         token: String,
         sid: Long,
-    ): PocketUniCreditSummary = withContext(Dispatchers.IO) {
+    ): PocketUniCreditSummary = withContext(platformIoDispatcher) {
         val root = requestJson(
             method = "GET",
             path = "/apis/credit/index",
@@ -182,7 +179,7 @@ class PocketUniClient {
         sid: Long,
         year: Int = 0,
         puType: Int = 0,
-    ): List<PocketUniCreditCategory> = withContext(Dispatchers.IO) {
+    ): List<PocketUniCreditCategory> = withContext(platformIoDispatcher) {
         val root = requestJson(
             method = "GET",
             path = "/apis/credit/activity",
@@ -203,7 +200,7 @@ class PocketUniClient {
         categoryIds: List<Long> = emptyList(),
         year: Int = 0,
         puType: Int = 0,
-    ): PocketUniPageResult<PocketUniCreditActivityRecord> = withContext(Dispatchers.IO) {
+    ): PocketUniPageResult<PocketUniCreditActivityRecord> = withContext(platformIoDispatcher) {
         val body = buildJsonObject {
             put("page", page)
             put("limit", limit)
@@ -229,7 +226,7 @@ class PocketUniClient {
         sid: Long,
         year: Int = 0,
         puType: Int = 0,
-    ): List<PocketUniCreditCategory> = withContext(Dispatchers.IO) {
+    ): List<PocketUniCreditCategory> = withContext(platformIoDispatcher) {
         val root = requestJson(
             method = "GET",
             path = "/apis/credit/apply",
@@ -250,7 +247,7 @@ class PocketUniClient {
         categoryIds: List<Long> = emptyList(),
         year: Int = 0,
         puType: Int = 0,
-    ): PocketUniPageResult<PocketUniCreditApplyRecord> = withContext(Dispatchers.IO) {
+    ): PocketUniPageResult<PocketUniCreditApplyRecord> = withContext(platformIoDispatcher) {
         val body = buildJsonObject {
             put("page", page)
             put("limit", limit)
@@ -279,7 +276,7 @@ class PocketUniClient {
         sort: PocketUniActivitySort = PocketUniActivitySort.DEFAULT,
         title: String = "",
         puType: Int = 0,
-    ): PocketUniPageResult<PocketUniActivityItem> = withContext(Dispatchers.IO) {
+    ): PocketUniPageResult<PocketUniActivityItem> = withContext(platformIoDispatcher) {
         val body = buildJsonObject {
             put("page", page)
             put("limit", limit)
@@ -306,7 +303,7 @@ class PocketUniClient {
         type: PocketUniMyActivityType = PocketUniMyActivityType.APPROVED,
         page: Int = 1,
         limit: Int = 12,
-    ): PocketUniPageResult<PocketUniActivityItem> = withContext(Dispatchers.IO) {
+    ): PocketUniPageResult<PocketUniActivityItem> = withContext(platformIoDispatcher) {
         val body = buildJsonObject {
             put("page", page)
             put("limit", limit)
@@ -327,7 +324,7 @@ class PocketUniClient {
         token: String,
         sid: Long,
         activityId: Long,
-    ): PocketUniActivityDetail = withContext(Dispatchers.IO) {
+    ): PocketUniActivityDetail = withContext(platformIoDispatcher) {
         val body = buildJsonObject {
             put("id", activityId)
         }
@@ -346,7 +343,7 @@ class PocketUniClient {
         token: String,
         sid: Long,
         activityId: Long,
-    ): String = withContext(Dispatchers.IO) {
+    ): String = withContext(platformIoDispatcher) {
         val body = buildJsonObject {
             put("activityId", activityId)
         }
@@ -368,7 +365,7 @@ class PocketUniClient {
         token: String,
         sid: Long,
         activityId: Long,
-    ): String = withContext(Dispatchers.IO) {
+    ): String = withContext(platformIoDispatcher) {
         val body = buildJsonObject {
             put("activityId", activityId)
         }
@@ -390,7 +387,7 @@ class PocketUniClient {
         sid: Long,
         activityId: Long,
         reason: String,
-    ): String = withContext(Dispatchers.IO) {
+    ): String = withContext(platformIoDispatcher) {
         val body = buildJsonObject {
             put("activityId", activityId)
             put("reason", reason.trim())
@@ -411,7 +408,7 @@ class PocketUniClient {
     suspend fun logout(
         token: String,
         sid: Long,
-    ) = withContext(Dispatchers.IO) {
+    ) = withContext(platformIoDispatcher) {
         runCatching {
             requestJson(
                 method = "GET",
@@ -483,7 +480,7 @@ class PocketUniClient {
     }
 }
 
-internal object PocketUniParser {
+object PocketUniParser {
 
     fun parseLoginResult(
         root: JsonObject,
@@ -577,7 +574,7 @@ internal object PocketUniParser {
 
     fun parseCreditSummary(
         data: JsonObject?,
-        nowEpochMs: Long = System.currentTimeMillis(),
+        nowEpochMs: Long = currentTimeMillis(),
     ): PocketUniCreditSummary {
         if (data == null) return PocketUniCreditSummary(updatedAtEpochMs = nowEpochMs)
         val pai = data.obj("pai")

@@ -25,6 +25,10 @@ expect fun currentTimeMillis(): Long
 /** 跨平台 IO 协程调度器（JVM/Android 为 Dispatchers.IO，Native 为 Dispatchers.Default）。 */
 expect val platformIoDispatcher: CoroutineDispatcher
 
+/** 跨平台 AES-128-CBC + PKCS7 填充加解密（JVM/Android 走 JCA，iOS 走 CommonCrypto）。 */
+expect fun aes128CbcEncrypt(key: ByteArray, iv: ByteArray, plaintext: ByteArray): ByteArray
+expect fun aes128CbcDecrypt(key: ByteArray, iv: ByteArray, ciphertext: ByteArray): ByteArray
+
 /** 生成平台无关的 RFC 4122 UUID v4（无需 `java.util.UUID`）。 */
 fun randomUuidV4(): String {
     val bytes = Random.nextBytes(16)

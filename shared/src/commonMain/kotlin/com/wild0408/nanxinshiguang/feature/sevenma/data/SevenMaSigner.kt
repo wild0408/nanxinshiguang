@@ -1,13 +1,14 @@
 package com.wild0408.nanxinshiguang.feature.sevenma.data
 
-import java.security.MessageDigest
-import java.security.SecureRandom
-import java.util.UUID
+import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
+import com.wild0408.nanxinshiguang.core.platform.randomUuidV4
+import okio.ByteString.Companion.encodeUtf8
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.random.Random
 
 /**
  * 7MA 协议签名、车号解析与坐标系转换工具（纯 Kotlin，无 Android 依赖，便于单元测试）。
@@ -20,18 +21,16 @@ object SevenMaSigner {
 
     private const val NONCE_ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz"
     private const val NONCE_RANDOM_LENGTH = 8
-    private const val HEX_CHARS = "0123456789abcdef"
 
     private val PLAIN_CAR_NUMBER_REGEX = Regex("""^\d{6,12}$""")
     private val QR_RANDNUM_REGEX = Regex("""(?:[?&])randnum=(\d{6,12})(?:[&#]|$)""", RegexOption.IGNORE_CASE)
-    private val secureRandom = SecureRandom()
 
     /**
      * 生成短信/验证码接口使用的随机 Nonce：`sms_` + 8 位小写字母数字 + 毫秒时间戳。
      */
     fun generateSmsNonce(
         randomBytes: ByteArray = defaultRandomBytes(),
-        nowMs: Long = System.currentTimeMillis(),
+        nowMs: Long = currentTimeMillis(),
     ): String {
         val sb = StringBuilder(4 + NONCE_RANDOM_LENGTH + 16)
         sb.append("sms_")
@@ -150,25 +149,13 @@ object SevenMaSigner {
         }
     }
 
-    fun generateTraceId(): String = UUID.randomUUID().toString().replace("-", "")
+    fun generateTraceId(): String = randomUuidV4().replace("-", "")
 
-    internal fun sha256Hex(input: String): String = digestHex("SHA-256", input)
+    fun sha256Hex(input: String): String = input.encodeUtf8().sha256().hex()
 
-    internal fun md5Hex(input: String): String = digestHex("MD5", input)
+    fun md5Hex(input: String): String = input.encodeUtf8().md5().hex()
 
-    private fun digestHex(algorithm: String, input: String): String {
-        val bytes = MessageDigest.getInstance(algorithm).digest(input.toByteArray(Charsets.UTF_8))
-        val out = CharArray(bytes.size * 2)
-        for (i in bytes.indices) {
-            val v = bytes[i].toInt() and 0xFF
-            out[i * 2] = HEX_CHARS[v ushr 4]
-            out[i * 2 + 1] = HEX_CHARS[v and 0x0F]
-        }
-        return String(out)
-    }
-
-    private fun defaultRandomBytes(): ByteArray =
-        ByteArray(NONCE_RANDOM_LENGTH).also { secureRandom.nextBytes(it) }
+    private fun defaultRandomBytes(): ByteArray = Random.nextBytes(NONCE_RANDOM_LENGTH)
 
     private fun outOfChina(lng: Double, lat: Double): Boolean =
         lng < 72.004 || lng > 137.8347 || lat < 0.8293 || lat > 55.8271

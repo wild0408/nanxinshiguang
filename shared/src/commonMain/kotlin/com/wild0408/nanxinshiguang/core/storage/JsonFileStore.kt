@@ -2,66 +2,74 @@ package com.wild0408.nanxinshiguang.core.storage
 
 import com.wild0408.nanxinshiguang.core.common.AppDispatchers
 import com.wild0408.nanxinshiguang.core.common.AppLog
+import com.wild0408.nanxinshiguang.core.platform.platformIoDispatcher
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.serializer
+import okio.FileSystem
 import okio.Path
-import java.io.File
+import okio.SYSTEM
 
 /**
- * 协程安全、原子写入的 JSON 文件存储。
+ * 跨平台协程安全、原子写入的 JSON 文件存储（基于 Okio [FileSystem] + [Path]，零 `java.io.File` 依赖）。
  *
- * - 写入采用 `<file>.tmp` -> `renameTo`（失败时回退 `copyTo(overwrite = true)` + 删除临时文件）保证落盘原子性；
+ * - 写入采用 `<file>.tmp` → `atomicMove`（失败时回退覆写并清理临时文件）保证落盘原子性；
  * - 所有读写与删除均在 [ioDispatcher] 上执行，并由内部 [Mutex] 串行化防止并发覆盖或读到半截文件；
  * - 读取时若文件缺失、空白或 JSON 损坏，记录 [AppLog.w] 并安全返回 `null`，不抛出异常。
  */
 class JsonFileStore<T>(
-    private val fileProvider: () -> File,
+    private val pathProvider: () -> Path,
     private val serializer: KSerializer<T>,
     private val json: Json = DefaultJson,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val ioDispatcher: CoroutineDispatcher = platformIoDispatcher,
     private val logTag: String = DEFAULT_TAG,
+    private val fileSystem: FileSystem = FileSystem.SYSTEM,
 ) {
     constructor(
-        file: File,
+        path: Path,
         serializer: KSerializer<T>,
         json: Json = DefaultJson,
-        ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        ioDispatcher: CoroutineDispatcher = platformIoDispatcher,
         logTag: String = DEFAULT_TAG,
+        fileSystem: FileSystem = FileSystem.SYSTEM,
     ) : this(
-        fileProvider = { file },
+        pathProvider = { path },
         serializer = serializer,
         json = json,
         ioDispatcher = ioDispatcher,
         logTag = logTag,
+        fileSystem = fileSystem,
     )
 
     constructor(
-        fileProvider: () -> File,
+        pathProvider: () -> Path,
         serializer: KSerializer<T>,
         dispatchers: AppDispatchers,
         json: Json = DefaultJson,
         logTag: String = DEFAULT_TAG,
+        fileSystem: FileSystem = FileSystem.SYSTEM,
     ) : this(
-        fileProvider = fileProvider,
+        pathProvider = pathProvider,
         serializer = serializer,
         json = json,
         ioDispatcher = dispatchers.io,
         logTag = logTag,
+        fileSystem = fileSystem,
     )
 
     private val mutex = Mutex()
 
     suspend fun readOrNull(): T? = withContext(ioDispatcher) {
         mutex.withLock {
-            val target = fileProvider()
-            if (!target.exists()) return@withLock null
-            val raw = runCatching { target.readText() }.getOrElse { err ->
+            val target = pathProvider()
+            if (!fileSystem.exists(target)) return@withLock null
+            val raw = runCatching {
+                fileSystem.read(target) { readUtf8() }
+            }.getOrElse { err ->
                 AppLog.w(logTag, "Failed to read ${target.name}: ${err.message}", err)
                 return@withLock null
             }
@@ -81,20 +89,26 @@ class JsonFileStore<T>(
     suspend fun write(value: T) {
         withContext(ioDispatcher) {
             mutex.withLock {
-                val target = fileProvider()
-                target.parentFile?.let { parent ->
-                    if (!parent.exists()) parent.mkdirs()
+                val target = pathProvider()
+                target.parent?.let { parent ->
+                    if (!fileSystem.exists(parent)) {
+                        fileSystem.createDirectories(parent)
+                    }
                 }
                 val encoded = json.encodeToString(serializer, value)
-                val tmp = tempFileFor(target)
+                val tmp = tempPathFor(target)
                 try {
-                    tmp.writeText(encoded)
-                    if (!tmp.renameTo(target)) {
-                        tmp.copyTo(target, overwrite = true)
-                        tmp.delete()
+                    fileSystem.write(tmp) { writeUtf8(encoded) }
+                    val moved = runCatching {
+                        fileSystem.atomicMove(tmp, target)
+                        true
+                    }.getOrDefault(false)
+                    if (!moved) {
+                        fileSystem.write(target) { writeUtf8(encoded) }
+                        runCatching { fileSystem.delete(tmp) }
                     }
                 } catch (t: Throwable) {
-                    runCatching { if (tmp.exists()) tmp.delete() }
+                    runCatching { if (fileSystem.exists(tmp)) fileSystem.delete(tmp) }
                     throw t
                 }
             }
@@ -104,16 +118,18 @@ class JsonFileStore<T>(
     suspend fun delete() {
         withContext(ioDispatcher) {
             mutex.withLock {
-                val target = fileProvider()
-                val tmp = tempFileFor(target)
-                runCatching { if (tmp.exists()) tmp.delete() }
-                runCatching { if (target.exists()) target.delete() }
+                val target = pathProvider()
+                val tmp = tempPathFor(target)
+                runCatching { if (fileSystem.exists(tmp)) fileSystem.delete(tmp) }
+                runCatching { if (fileSystem.exists(target)) fileSystem.delete(target) }
             }
         }
     }
 
-    private fun tempFileFor(target: File): File =
-        File(target.parentFile, "${target.name}.tmp")
+    private fun tempPathFor(target: Path): Path {
+        val parent = target.parent
+        return if (parent != null) parent / "${target.name}.tmp" else target
+    }
 
     companion object {
         const val DEFAULT_TAG = "JsonFileStore"
@@ -123,60 +139,50 @@ class JsonFileStore<T>(
             encodeDefaults = true
         }
 
-        inline fun <reified T> create(
-            noinline fileProvider: () -> File,
-            json: Json = DefaultJson,
-            ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-            logTag: String = DEFAULT_TAG,
-        ): JsonFileStore<T> = JsonFileStore(
-            fileProvider = fileProvider,
-            serializer = serializer<T>(),
-            json = json,
-            ioDispatcher = ioDispatcher,
-            logTag = logTag,
-        )
-
-        inline fun <reified T> create(
-            file: File,
-            json: Json = DefaultJson,
-            ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-            logTag: String = DEFAULT_TAG,
-        ): JsonFileStore<T> = JsonFileStore(
-            file = file,
-            serializer = serializer<T>(),
-            json = json,
-            ioDispatcher = ioDispatcher,
-            logTag = logTag,
-        )
-
-        /**
-         * 基于跨平台 `okio.Path` 构造 [JsonFileStore]，避免 `feature/<name>/data/` 直接依赖 `java.io.File`。
-         */
         fun <T> fromPath(
             path: Path,
             serializer: KSerializer<T>,
             dispatchers: AppDispatchers,
             json: Json = DefaultJson,
             logTag: String = DEFAULT_TAG,
+            fileSystem: FileSystem = FileSystem.SYSTEM,
         ): JsonFileStore<T> = JsonFileStore(
-            fileProvider = { path.toFile() },
+            path = path,
             serializer = serializer,
-            dispatchers = dispatchers,
             json = json,
+            ioDispatcher = dispatchers.io,
             logTag = logTag,
+            fileSystem = fileSystem,
         )
 
         inline fun <reified T> createForPath(
             path: Path,
             json: Json = DefaultJson,
-            ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+            ioDispatcher: CoroutineDispatcher = platformIoDispatcher,
             logTag: String = DEFAULT_TAG,
+            fileSystem: FileSystem = FileSystem.SYSTEM,
         ): JsonFileStore<T> = JsonFileStore(
-            fileProvider = { path.toFile() },
+            path = path,
             serializer = serializer<T>(),
             json = json,
             ioDispatcher = ioDispatcher,
             logTag = logTag,
+            fileSystem = fileSystem,
+        )
+
+        inline fun <reified T> createForPath(
+            noinline pathProvider: () -> Path,
+            json: Json = DefaultJson,
+            ioDispatcher: CoroutineDispatcher = platformIoDispatcher,
+            logTag: String = DEFAULT_TAG,
+            fileSystem: FileSystem = FileSystem.SYSTEM,
+        ): JsonFileStore<T> = JsonFileStore(
+            pathProvider = pathProvider,
+            serializer = serializer<T>(),
+            json = json,
+            ioDispatcher = ioDispatcher,
+            logTag = logTag,
+            fileSystem = fileSystem,
         )
     }
 }

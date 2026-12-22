@@ -4,6 +4,7 @@ import android.content.Context
 import com.wild0408.nanxinshiguang.core.account.AccountSessionCoordinator
 import com.wild0408.nanxinshiguang.core.common.AppLog
 import com.wild0408.nanxinshiguang.core.storage.JsonFileStore
+import okio.Path.Companion.toOkioPath
 import com.wild0408.nanxinshiguang.feature.portal.data.GradeQueryResult
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalSession
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardRepository
@@ -56,8 +57,8 @@ open class RealtimeServiceRefreshCoordinator internal constructor(
     }
 
     private val metaStore: JsonFileStore<RealtimeRefreshMeta>? = metaFileProvider?.let { provider ->
-        JsonFileStore.create(
-            fileProvider = provider,
+        JsonFileStore.createForPath<RealtimeRefreshMeta>(
+            pathProvider = { provider().toOkioPath() },
             logTag = TAG,
         )
     }

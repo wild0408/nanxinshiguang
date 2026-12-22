@@ -14,7 +14,7 @@ import kotlinx.serialization.json.longOrNull
 /**
  * 7MA 接口 JSON 响应解析器，容忍缺省/多余字段与松散类型（字符串数字、0/1 布尔）。
  */
-internal object SevenMaResponseParser {
+object SevenMaResponseParser {
 
     fun parseBusinessError(root: JsonObject, code: Int, fallback: String): SevenMaResult.Error {
         val data = root["data"] as? JsonObject

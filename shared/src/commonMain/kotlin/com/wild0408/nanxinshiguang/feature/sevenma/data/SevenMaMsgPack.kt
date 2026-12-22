@@ -5,19 +5,20 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import java.io.ByteArrayOutputStream
-import java.util.Base64
+import okio.Buffer
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
 /**
- * 纯 Kotlin 标准 MessagePack 编解码器（零第三方依赖），
+ * 纯 Kotlin 标准 MessagePack 编解码器（基于 Okio Buffer，跨平台零 JVM 依赖），
  * 用于 7MA WebSocket `fzwss` 二进制协议的消息体序列化与反序列化。
  */
-internal object SevenMaMsgPack {
+object SevenMaMsgPack {
 
     fun encode(value: Any?): ByteArray {
-        val out = ByteArrayOutputStream(128)
+        val out = Buffer()
         writeValue(out, value)
-        return out.toByteArray()
+        return out.readByteArray()
     }
 
     fun decodeToJsonElement(bytes: ByteArray): JsonElement {
@@ -27,10 +28,10 @@ internal object SevenMaMsgPack {
 
     // ───────────────────────────── Encoder ─────────────────────────────
 
-    private fun writeValue(out: ByteArrayOutputStream, value: Any?) {
+    private fun writeValue(out: Buffer, value: Any?) {
         when (value) {
-            null -> out.write(0xC0)
-            is Boolean -> out.write(if (value) 0xC3 else 0xC2)
+            null -> out.writeByte(0xC0)
+            is Boolean -> out.writeByte(if (value) 0xC3 else 0xC2)
             is Byte -> writeLong(out, value.toLong())
             is Short -> writeLong(out, value.toLong())
             is Int -> writeLong(out, value.toLong())
@@ -46,101 +47,101 @@ internal object SevenMaMsgPack {
         }
     }
 
-    private fun writeLong(out: ByteArrayOutputStream, v: Long) {
+    private fun writeLong(out: Buffer, v: Long) {
         when {
-            v in 0L..127L -> out.write(v.toInt())
-            v in -32L..-1L -> out.write(v.toInt() and 0xFF)
+            v in 0L..127L -> out.writeByte(v.toInt())
+            v in -32L..-1L -> out.writeByte(v.toInt() and 0xFF)
             v in 128L..0xFFL -> {
-                out.write(0xCC)
-                out.write(v.toInt() and 0xFF)
+                out.writeByte(0xCC)
+                out.writeByte(v.toInt() and 0xFF)
             }
             v in 0x100L..0xFFFFL -> {
-                out.write(0xCD)
-                writeUInt16(out, v.toInt())
+                out.writeByte(0xCD)
+                out.writeShort(v.toInt())
             }
             v in 0x10000L..0xFFFFFFFFL -> {
-                out.write(0xCE)
-                writeInt32(out, v.toInt())
+                out.writeByte(0xCE)
+                out.writeInt(v.toInt())
             }
             v > 0xFFFFFFFFL -> {
-                out.write(0xCF)
-                writeInt64(out, v)
+                out.writeByte(0xCF)
+                out.writeLong(v)
             }
             v in -128L..-33L -> {
-                out.write(0xD0)
-                out.write(v.toInt() and 0xFF)
+                out.writeByte(0xD0)
+                out.writeByte(v.toInt() and 0xFF)
             }
             v in -32768L..-129L -> {
-                out.write(0xD1)
-                writeUInt16(out, v.toInt())
+                out.writeByte(0xD1)
+                out.writeShort(v.toInt())
             }
             v in Int.MIN_VALUE.toLong()..-32769L -> {
-                out.write(0xD2)
-                writeInt32(out, v.toInt())
+                out.writeByte(0xD2)
+                out.writeInt(v.toInt())
             }
             else -> {
-                out.write(0xD3)
-                writeInt64(out, v)
+                out.writeByte(0xD3)
+                out.writeLong(v)
             }
         }
     }
 
-    private fun writeDouble(out: ByteArrayOutputStream, value: Double) {
-        out.write(0xCB)
-        writeInt64(out, java.lang.Double.doubleToRawLongBits(value))
+    private fun writeDouble(out: Buffer, value: Double) {
+        out.writeByte(0xCB)
+        out.writeLong(value.toRawBits())
     }
 
-    private fun writeString(out: ByteArrayOutputStream, value: String) {
-        val bytes = value.toByteArray(Charsets.UTF_8)
+    private fun writeString(out: Buffer, value: String) {
+        val bytes = value.encodeToByteArray()
         val len = bytes.size
         when {
-            len <= 31 -> out.write(0xA0 or len)
+            len <= 31 -> out.writeByte(0xA0 or len)
             len <= 0xFF -> {
-                out.write(0xD9)
-                out.write(len)
+                out.writeByte(0xD9)
+                out.writeByte(len)
             }
             len <= 0xFFFF -> {
-                out.write(0xDA)
-                writeUInt16(out, len)
+                out.writeByte(0xDA)
+                out.writeShort(len)
             }
             else -> {
-                out.write(0xDB)
-                writeInt32(out, len)
+                out.writeByte(0xDB)
+                out.writeInt(len)
             }
         }
         out.write(bytes)
     }
 
-    private fun writeBinary(out: ByteArrayOutputStream, bytes: ByteArray) {
+    private fun writeBinary(out: Buffer, bytes: ByteArray) {
         val len = bytes.size
         when {
             len <= 0xFF -> {
-                out.write(0xC4)
-                out.write(len)
+                out.writeByte(0xC4)
+                out.writeByte(len)
             }
             len <= 0xFFFF -> {
-                out.write(0xC5)
-                writeUInt16(out, len)
+                out.writeByte(0xC5)
+                out.writeShort(len)
             }
             else -> {
-                out.write(0xC6)
-                writeInt32(out, len)
+                out.writeByte(0xC6)
+                out.writeInt(len)
             }
         }
         out.write(bytes)
     }
 
-    private fun writeArray(out: ByteArrayOutputStream, list: List<*>) {
+    private fun writeArray(out: Buffer, list: List<*>) {
         val len = list.size
         when {
-            len <= 15 -> out.write(0x90 or len)
+            len <= 15 -> out.writeByte(0x90 or len)
             len <= 0xFFFF -> {
-                out.write(0xDC)
-                writeUInt16(out, len)
+                out.writeByte(0xDC)
+                out.writeShort(len)
             }
             else -> {
-                out.write(0xDD)
-                writeInt32(out, len)
+                out.writeByte(0xDD)
+                out.writeInt(len)
             }
         }
         for (item in list) {
@@ -148,46 +149,23 @@ internal object SevenMaMsgPack {
         }
     }
 
-    private fun writeMap(out: ByteArrayOutputStream, map: Map<*, *>) {
+    private fun writeMap(out: Buffer, map: Map<*, *>) {
         val len = map.size
         when {
-            len <= 15 -> out.write(0x80 or len)
+            len <= 15 -> out.writeByte(0x80 or len)
             len <= 0xFFFF -> {
-                out.write(0xDE)
-                writeUInt16(out, len)
+                out.writeByte(0xDE)
+                out.writeShort(len)
             }
             else -> {
-                out.write(0xDF)
-                writeInt32(out, len)
+                out.writeByte(0xDF)
+                out.writeInt(len)
             }
         }
         for ((k, v) in map) {
             writeValue(out, k)
             writeValue(out, v)
         }
-    }
-
-    private fun writeUInt16(out: ByteArrayOutputStream, value: Int) {
-        out.write((value ushr 8) and 0xFF)
-        out.write(value and 0xFF)
-    }
-
-    private fun writeInt32(out: ByteArrayOutputStream, value: Int) {
-        out.write((value ushr 24) and 0xFF)
-        out.write((value ushr 16) and 0xFF)
-        out.write((value ushr 8) and 0xFF)
-        out.write(value and 0xFF)
-    }
-
-    private fun writeInt64(out: ByteArrayOutputStream, value: Long) {
-        out.write(((value ushr 56) and 0xFFL).toInt())
-        out.write(((value ushr 48) and 0xFFL).toInt())
-        out.write(((value ushr 40) and 0xFFL).toInt())
-        out.write(((value ushr 32) and 0xFFL).toInt())
-        out.write(((value ushr 24) and 0xFFL).toInt())
-        out.write(((value ushr 16) and 0xFFL).toInt())
-        out.write(((value ushr 8) and 0xFFL).toInt())
-        out.write((value and 0xFFL).toInt())
     }
 
     // ───────────────────────────── Decoder ─────────────────────────────
@@ -263,16 +241,17 @@ internal object SevenMaMsgPack {
 
         private fun readString(length: Int): JsonPrimitive {
             ensureAvailable(length)
-            val str = String(data, pos, length, Charsets.UTF_8)
+            val str = data.decodeToString(pos, pos + length)
             pos += length
             return JsonPrimitive(str)
         }
 
+        @OptIn(ExperimentalEncodingApi::class)
         private fun readBin(length: Int): JsonPrimitive {
             ensureAvailable(length)
             val slice = data.copyOfRange(pos, pos + length)
             pos += length
-            return JsonPrimitive(Base64.getEncoder().encodeToString(slice))
+            return JsonPrimitive(Base64.Default.encode(slice))
         }
 
         private fun skipExt(length: Int): JsonNull {

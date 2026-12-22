@@ -1,8 +1,8 @@
 package com.wild0408.nanxinshiguang.feature.campusmap.data
 
+import com.wild0408.nanxinshiguang.core.network.HttpClientFactory
+import com.wild0408.nanxinshiguang.core.platform.platformIoDispatcher
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.cio.CIO
-import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsBytes
@@ -11,19 +11,16 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.Url
 import io.ktor.http.isSuccess
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okio.FileSystem
 import okio.IOException
 import okio.Path
 import okio.SYSTEM
-import org.koin.core.annotation.Single
 import kotlin.math.roundToInt
 
 /**
- * 南信大官方校园地图（https://map.nuist.edu.cn/）公开 HTTPS 客户端（基于 Ktor + Okio，KMP 友好）。
+ * 南信大官方校园地图（https://map.nuist.edu.cn/）公开 HTTPS 客户端（基于跨平台 Ktor + Okio）。
  */
-@Single
 class CampusMapClient {
 
     companion object {
@@ -35,18 +32,17 @@ class CampusMapClient {
     }
 
     private val httpClient: HttpClient by lazy {
-        HttpClient(CIO) {
-            followRedirects = true
+        HttpClientFactory.createDirectClient(
+            connectTimeoutMs = CONNECT_TIMEOUT_MS,
+            requestTimeoutMs = READ_TIMEOUT_MS + CONNECT_TIMEOUT_MS,
+            socketTimeoutMs = READ_TIMEOUT_MS,
+            followRedirects = true,
+        ) {
             expectSuccess = false
-            install(HttpTimeout) {
-                connectTimeoutMillis = CONNECT_TIMEOUT_MS
-                socketTimeoutMillis = READ_TIMEOUT_MS
-                requestTimeoutMillis = READ_TIMEOUT_MS + CONNECT_TIMEOUT_MS
-            }
         }
     }
 
-    suspend fun fetchMainCampusPois(): List<CampusPoi> = withContext(Dispatchers.IO) {
+    suspend fun fetchMainCampusPois(): List<CampusPoi> = withContext(platformIoDispatcher) {
         val text = getText("${CampusMapProjection.BASE_URL}apis/gis_poi_list")
         CampusMapParser.parseMainCampusPois(text)
     }
@@ -55,7 +51,7 @@ class CampusMapClient {
         from: CampusMapPoint,
         fromLabel: String,
         toPoi: CampusPoi,
-    ): CampusWalkRoute? = withContext(Dispatchers.IO) {
+    ): CampusWalkRoute? = withContext(platformIoDispatcher) {
         val url = "${CampusMapProjection.BASE_URL}GetRoute?type=walk" +
             "&x1=${from.x.roundToInt()}&y1=${from.y.roundToInt()}" +
             "&x2=${toPoi.x.roundToInt()}&y2=${toPoi.y.roundToInt()}&source=mobile"
@@ -63,7 +59,7 @@ class CampusMapClient {
         CampusMapParser.parseWalkRoute(text, fromLabel, toPoi)
     }
 
-    suspend fun convertGpsToPixel(lng: Double, lat: Double): CampusMapPoint? = withContext(Dispatchers.IO) {
+    suspend fun convertGpsToPixel(lng: Double, lat: Double): CampusMapPoint? = withContext(platformIoDispatcher) {
         val url = "${CampusMapProjection.BASE_URL}langlat2xy?lng=$lng&lat=$lat"
         val text = getText(url)
         CampusMapParser.parseLngLatToPixel(text)
@@ -73,7 +69,7 @@ class CampusMapClient {
      * 拉取单张瓦片字节；校园边界外的空白区域官网返回 404，直接返回 null 供缓存层标记。
      * Ktor CIO 引擎自动复用底层长连接池，避免每张 256×256 瓦片重复 TLS 握手。
      */
-    suspend fun fetchTileBytes(coord: TileCoord): ByteArray? = withContext(Dispatchers.IO) {
+    suspend fun fetchTileBytes(coord: TileCoord): ByteArray? = withContext(platformIoDispatcher) {
         val url = CampusMapProjection.tileUrl(coord)
         validateAllowedHost(url)
         val response = httpClient.get(url) {
@@ -89,7 +85,7 @@ class CampusMapClient {
         response.bodyAsBytes().takeIf { it.isNotEmpty() }
     }
 
-    suspend fun downloadPhoto(photoUrl: String, cacheDir: Path): Path = withContext(Dispatchers.IO) {
+    suspend fun downloadPhoto(photoUrl: String, cacheDir: Path): Path = withContext(platformIoDispatcher) {
         validateAllowedHost(photoUrl)
         val fs = FileSystem.SYSTEM
         if (!fs.exists(cacheDir)) fs.createDirectories(cacheDir)

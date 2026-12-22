@@ -3,6 +3,8 @@ package com.wild0408.nanxinshiguang.feature.sevenma.data
 import com.wild0408.nanxinshiguang.core.common.AppLog
 import com.wild0408.nanxinshiguang.core.network.HttpClientFactory
 import com.wild0408.nanxinshiguang.core.platform.DeviceProfileProvider
+import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
+import com.wild0408.nanxinshiguang.core.platform.platformIoDispatcher
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaResponseParser.intOrNull
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaResponseParser.str
 import io.ktor.client.HttpClient
@@ -17,7 +19,6 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -26,17 +27,15 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import org.koin.core.annotation.Single
 
 private const val TAG = "SevenMaApiClient"
 
 /**
- * 7MA（七马校园出行）直连 HTTPS 客户端（基于 Ktor CIO）。
+ * 7MA（七马校园出行）直连 HTTPS 客户端（基于跨平台 Ktor HttpClientFactory）。
  *
  * - `/auth/` 与 `/api/v1/` 默认使用 `Client: Wechat_MiniAPP`（已与 `App-Version: 1.3.253` 实测对齐）；
  * - `getPayments` 与 `payOrder` 显式使用 `Client: Android_APP`，以支持支付宝 App 支付（`payment_id = 3`）。
  */
-@Single
 class SevenMaApiClient() {
 
     private val httpClient: HttpClient = HttpClientFactory.createDirectClient(
@@ -113,7 +112,7 @@ class SevenMaApiClient() {
             put("duration", durationMs)
         }
         val bodyStr = json.encodeToString(JsonObject.serializer(), bodyObj)
-        val ts = System.currentTimeMillis() / 1000L
+        val ts = currentTimeMillis() / 1000L
         val nonce = SevenMaSigner.generateSmsNonce()
         val sign = SevenMaSigner.signAuthRequest(
             path = "/sms/captcha/verify",
@@ -151,7 +150,7 @@ class SevenMaApiClient() {
             }
         }
         val bodyStr = json.encodeToString(JsonObject.serializer(), bodyObj)
-        val ts = System.currentTimeMillis() / 1000L
+        val ts = currentTimeMillis() / 1000L
         val nonce = SevenMaSigner.generateSmsNonce()
         val sign = SevenMaSigner.signAuthRequest(
             path = "/sms/send",
@@ -581,7 +580,7 @@ class SevenMaApiClient() {
         token: String = "",
         userId: Long = 0L,
         deviceId: String = "",
-    ): SevenMaResult<ParsedEnvelope> = withContext(Dispatchers.IO) {
+    ): SevenMaResult<ParsedEnvelope> = withContext(platformIoDispatcher) {
         try {
             val response = httpClient.get("${SevenMaSigner.BASE_URL}$prefix$path") {
                 applyCommonHeaders(clientType, deviceId, token, userId)
@@ -605,7 +604,7 @@ class SevenMaApiClient() {
         token: String = "",
         userId: Long = 0L,
         extraHeaders: Map<String, String> = emptyMap(),
-    ): SevenMaResult<JsonElement> = withContext(Dispatchers.IO) {
+    ): SevenMaResult<JsonElement> = withContext(platformIoDispatcher) {
         try {
             val response = httpClient.post("${SevenMaSigner.BASE_URL}$prefix$path") {
                 applyCommonHeaders(clientType, deviceId, token, userId)

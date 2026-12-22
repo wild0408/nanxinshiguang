@@ -31,7 +31,7 @@ class CampusMapRepository(
 ) {
     private val json = Json { ignoreUnknownKeys = true }
     private val poiStore = JsonFileStore(
-        fileProvider = { File(context.filesDir, "campus_map_pois_v1.json") },
+        pathProvider = { context.filesDir.toOkioPath() / "campus_map_pois_v1.json" },
         serializer = ListSerializer(CampusPoi.serializer()),
         dispatchers = dispatchers,
         json = json,

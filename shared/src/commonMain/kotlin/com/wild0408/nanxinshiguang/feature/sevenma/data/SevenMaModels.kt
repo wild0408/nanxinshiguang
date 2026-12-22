@@ -274,13 +274,13 @@ data class SevenMaOverviewState(
     val ordersPage: Int = 0,
     val ordersHasMore: Boolean = false,
     val ordersErrorMessage: String? = null,
-    internal val ordersRequestId: Long = 0,
+    val ordersRequestId: Long = 0,
 ) {
     val canControlRide: Boolean
         get() = !authorityStale && !verificationRequired && authority?.isRiding == true
 }
 
-internal fun SevenMaOverviewState.beginOrderTypeLoad(orderType: Int): SevenMaOverviewState = copy(
+fun SevenMaOverviewState.beginOrderTypeLoad(orderType: Int): SevenMaOverviewState = copy(
     selectedOrderType = orderType,
     orders = emptyList(),
     ordersPage = 0,
@@ -289,7 +289,7 @@ internal fun SevenMaOverviewState.beginOrderTypeLoad(orderType: Int): SevenMaOve
     ordersErrorMessage = null,
 )
 
-internal fun SevenMaOverviewState.applyOrderPage(
+fun SevenMaOverviewState.applyOrderPage(
     orderType: Int,
     page: SevenMaOrderPage,
     append: Boolean = false,
@@ -313,9 +313,9 @@ internal fun SevenMaOverviewState.applyOrderPage(
     )
 }
 
-internal fun SevenMaOverviewState.failOrderPage(orderType: Int, message: String): SevenMaOverviewState =
+fun SevenMaOverviewState.failOrderPage(orderType: Int, message: String): SevenMaOverviewState =
     if (selectedOrderType != orderType) this
     else copy(isLoadingOrders = false, ordersErrorMessage = message)
 
-internal fun SevenMaOverviewState.shouldShowOrdersPlaceholder(): Boolean =
+fun SevenMaOverviewState.shouldShowOrdersPlaceholder(): Boolean =
     isLoadingOrders && orders.isEmpty()

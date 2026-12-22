@@ -2,12 +2,12 @@ package com.wild0408.nanxinshiguang.feature.sevenma.data
 
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapProjection
 import kotlinx.serialization.json.Json
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.math.abs
 
 class SevenMaMapProjectionTest {
@@ -29,9 +29,9 @@ class SevenMaMapProjectionTest {
         )
         for ((lng, lat, expected) in samples) {
             val pt = CampusMapProjection.wgs84ToPixel(lng, lat)
-            assertNotNull("Expected point inside campus for ($lng, $lat)", pt)
-            assertEquals("x mismatch for ($lng, $lat)", expected.first, pt!!.x, 1.0f)
-            assertEquals("y mismatch for ($lng, $lat)", expected.second, pt.y, 1.0f)
+            assertNotNull(pt, "Expected point inside campus for ($lng, $lat)")
+            assertEquals(expected.first, pt.x, 1.0f, "x mismatch for ($lng, $lat)")
+            assertEquals(expected.second, pt.y, 1.0f, "y mismatch for ($lng, $lat)")
 
             val (roundLng, roundLat) = CampusMapProjection.pixelToWgs84(pt.x, pt.y)
             assertEquals(lng, roundLng, 1e-6)
