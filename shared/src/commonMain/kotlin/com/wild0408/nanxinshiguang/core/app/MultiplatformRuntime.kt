@@ -8,6 +8,7 @@ import com.wild0408.nanxinshiguang.core.storage.defaultPlatformCacheDir
 import com.wild0408.nanxinshiguang.core.storage.defaultPlatformDataDir
 import com.wild0408.nanxinshiguang.feature.bus.data.BusRepository
 import com.wild0408.nanxinshiguang.feature.bus.data.createBusRepository
+import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinPublicClient
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapClient
 import com.wild0408.nanxinshiguang.feature.express.data.ExpressRepository
 import com.wild0408.nanxinshiguang.feature.express.data.ExpressSmsReader
@@ -89,6 +90,9 @@ class MultiplatformRuntime(
     val busRepository: BusRepository by lazy { createBusRepository() }
 
     val campusMapClient: CampusMapClient by lazy { CampusMapClient() }
+
+    /** 公开校园公告客户端，桌面端和其他 KMP 宿主共用。 */
+    val bulletinClient: BulletinPublicClient by lazy { BulletinPublicClient() }
 
     /** 创建单次统一门户原生登录绑定会话（使用完毕后由调用方 `close()` 释放）。 */
     fun createPortalNativeBinder(): KtorPortalNativeBinder =

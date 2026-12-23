@@ -271,6 +271,15 @@ fun NanxinMultiplatformRoot(
             ),
         )
     }
+    // 公开公告站不依赖门户绑定，启动时尝试替换演示数据，失败时保留离线兜底。
+    LaunchedEffect(resolvedRuntime) {
+        runCatching { resolvedRuntime.bulletinClient.fetch(BulletinCategory.ALL) }
+            .onSuccess { page ->
+                if (page.items.isNotEmpty()) {
+                    bulletinState = bulletinState.copy(items = page.items, totalCount = page.totalCount ?: page.items.size)
+                }
+            }
+    }
 
     CompositionLocalProvider(LocalPlatformUiHost provides platformHost) {
         NanxinBaseTheme(
@@ -470,12 +479,22 @@ fun NanxinMultiplatformRoot(
                         supportsBackgroundNotify = false,
                         actions = BulletinActions(
                             onBack = { route = SharedHostRoute.SHELL },
-                            onRefreshCurrentTab = { ToastManager.show("已刷新校园公告") },
+                            onRefreshCurrentTab = {
+                                scope.launch {
+                                    runCatching { resolvedRuntime.bulletinClient.fetch(BulletinCategory.ALL) }
+                                        .onSuccess { page ->
+                                            bulletinState = bulletinState.copy(items = page.items, totalCount = page.totalCount ?: page.items.size)
+                                            ToastManager.show("已刷新校园公告")
+                                        }
+                                        .onFailure { ToastManager.show("公告刷新失败，请检查网络") }
+                                }
+                            },
                             onUpdateSearchQuery = { q -> bulletinState = bulletinState.copy(searchQuery = q) },
                             onSetSearchScope = { s -> bulletinState = bulletinState.copy(searchScope = s) },
                             onSubmitSearch = {
                                 val q = bulletinState.searchQuery.trim()
-                                val filtered = if (q.isEmpty()) bulletinSeed else bulletinSeed.filter {
+                                val source = bulletinState.items
+                                val filtered = if (q.isEmpty()) source else source.filter {
                                     it.title.contains(q, ignoreCase = true) || it.publisher.contains(q, ignoreCase = true)
                                 }
                                 bulletinState = bulletinState.copy(
@@ -488,8 +507,8 @@ fun NanxinMultiplatformRoot(
                                 bulletinState = bulletinState.copy(
                                     searchQuery = "",
                                     activeSearchQuery = "",
-                                    items = bulletinSeed,
-                                    totalCount = bulletinSeed.size,
+                                    items = bulletinState.items,
+                                    totalCount = bulletinState.items.size,
                                 )
                             },
                             onOpenArticle = { item -> platformHost.openUrl(item.url) },
