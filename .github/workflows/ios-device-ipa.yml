@@ -82,6 +82,7 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c "Print :CFBundlePackageType" "$APP_DIR/Info.plist")" = "APPL"
           test "$(/usr/libexec/PlistBuddy -c "Print :UILaunchStoryboardName" "$APP_DIR/Info.plist")" = "LaunchScreen"
           test -d "$APP_DIR/LaunchScreen.storyboardc"
+          test -f "$APP_DIR/compose-resources/composeResources/com.wild0408.nanxinshiguang.uishared.resources/drawable/app_icon.png"
           lipo -info "$APP_DIR/iosApp"
 
       - name: 打包未签名 IPA

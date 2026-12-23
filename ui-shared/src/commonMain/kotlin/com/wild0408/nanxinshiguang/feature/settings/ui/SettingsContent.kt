@@ -316,27 +316,29 @@ fun SettingsContent(
                 }
 
                 // 提醒、小组件与数据
-                item(key = "reminders_and_data_group") {
-                    SmallTitle(text = stringResource(Res.string.title_reminders_widgets_data))
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        if (uiState.showReminderEntry) {
-                            ArrowPreference(
-                                title = stringResource(Res.string.item_course_reminder),
-                                onClick = actions.onOpenNotificationSettings,
-                            )
-                        }
-                        if (uiState.showWidgetEntry) {
-                            ArrowPreference(
-                                title = stringResource(Res.string.item_add_widget),
-                                summary = stringResource(Res.string.item_add_widget_summary),
-                                onClick = actions.onOpenWidgetGallery,
-                            )
-                        }
-                        if (uiState.showBackupEntry) {
-                            ArrowPreference(
-                                title = stringResource(Res.string.item_backup_and_restore),
-                                onClick = actions.onOpenBackupAndRestore,
-                            )
+                if (uiState.showReminderEntry || uiState.showWidgetEntry || uiState.showBackupEntry) {
+                    item(key = "reminders_and_data_group") {
+                        SmallTitle(text = stringResource(Res.string.title_reminders_widgets_data))
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            if (uiState.showReminderEntry) {
+                                ArrowPreference(
+                                    title = stringResource(Res.string.item_course_reminder),
+                                    onClick = actions.onOpenNotificationSettings,
+                                )
+                            }
+                            if (uiState.showWidgetEntry) {
+                                ArrowPreference(
+                                    title = stringResource(Res.string.item_add_widget),
+                                    summary = stringResource(Res.string.item_add_widget_summary),
+                                    onClick = actions.onOpenWidgetGallery,
+                                )
+                            }
+                            if (uiState.showBackupEntry) {
+                                ArrowPreference(
+                                    title = stringResource(Res.string.item_backup_and_restore),
+                                    onClick = actions.onOpenBackupAndRestore,
+                                )
+                            }
                         }
                     }
                 }
