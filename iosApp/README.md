@@ -6,7 +6,7 @@
 
 - `project.yml`：XcodeGen 工程声明（含 `embedAndSignAppleFrameworkForXcode` 预构建脚本；`iosApp` 目录下新增 Swift 文件会被自动纳入 Sources）
 - `Configuration/Config.xcconfig`：Bundle ID、版本号与 iOS 16.0 最低系统版本配置
-- `iosApp/iOSApp.swift`：SwiftUI `@main` 应用入口，启动时先注册 CryptoKit 安全桥接，再调用 `MainViewControllerKt.initIosPlatform`
+- `iosApp/iOSApp.swift`：SwiftUI `@main` 应用入口，启动时先注册 CryptoKit 安全桥接，再调用 `MainViewControllerKt.initializeIosPlatform`
 - `iosApp/IosSecurityBridgeRegistration.swift`：iOS 宿主安全桥接（CryptoKit + Security），实现 AES-GCM、P-256 密钥生成与 ECDSA 签名并注入 KMP 层
 - `iosApp/ContentView.swift`：`UIViewControllerRepresentable` 全屏沉浸式挂载 `MainViewControllerKt.MainViewController()`
 - `iosApp/Info.plist`：已开启 `CADisableMinimumFrameDurationOnPhone`（120Hz ProMotion 高刷渲染）与中繁英三语声明
@@ -15,8 +15,8 @@
 
 - **共享根入口挂载**：`ui-shared/src/iosMain/.../MainViewController.kt` 已通过 `ComposeUIViewController` 挂载 `NanxinMultiplatformRoot`，并注入 `IosPlatformUiHost`。
 - **安全桥接注入**：
-  - Kotlin 入口 `MainViewControllerKt.installIosSecurityHostBridge(...)` 安装 `IosSecurityBridge` 的四个 delegate；该入口位于 `MainViewController.kt`，因此 Swift 导出类名与既有 `initIosPlatform` 一样稳定为 `MainViewControllerKt`。
-  - Swift 侧 `IosSecurityBridgeRegistration.register()` 在 `iOSApp.init()` 中、`initIosPlatform(...)` 之前调用，保证应用启动即完成注入。
+- Kotlin 入口 `MainViewControllerKt.installIosSecurityHostBridge(...)` 安装 `IosSecurityBridge` 的四个 delegate；该入口位于 `MainViewController.kt`，因此 Swift 导出类名与既有 `initializeIosPlatform` 一样稳定为 `MainViewControllerKt`。
+- Swift 侧 `IosSecurityBridgeRegistration.register()` 在 `iOSApp.init()` 中、`initializeIosPlatform(...)` 之前调用，保证应用启动即完成注入。
   - `PlatformCrypto.ios.kt` 中 SHA-256 / MD5 / PBKDF2 / 安全随机数仍走 CommonCrypto / Security；AES-GCM、P-256 密钥生成与 ECDSA 签名走 Swift CryptoKit 实现。
 - **平台 UI Host 修复**：`IosPlatformUiHost.shareText` 为 iPad 的 `UIActivityViewController` 设置 `popoverPresentationController.sourceView/sourceRect`，避免 popover 缺少锚点导致 UIKit 抛异常崩溃。
 - **统一门户密钥文件导入导出（iOS）**：

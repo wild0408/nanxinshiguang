@@ -761,10 +761,10 @@ class ArchitectureBoundaryTest {
 
         val iosEntry = stripKotlinComments(File(repoRoot, "iosApp/iosApp/iOSApp.swift").readText())
         val registerIndex = iosEntry.indexOf("IosSecurityBridgeRegistration.register()")
-        val initIndex = iosEntry.indexOf("MainViewControllerKt.initIosPlatform")
+        val initIndex = iosEntry.indexOf("MainViewControllerKt.initializeIosPlatform")
         assertTrue(
             registerIndex >= 0 && initIndex >= 0 && registerIndex < initIndex,
-            "iOS host must register the CryptoKit security bridge before initIosPlatform(...).",
+            "iOS host must register the CryptoKit security bridge before initializeIosPlatform(...).",
         )
 
         val strayVscodeDir = File(repoRoot, "app/src/main/kotlin/com/wild0408/nanxinshiguang/.vscode")

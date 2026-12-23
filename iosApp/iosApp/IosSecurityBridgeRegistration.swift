@@ -19,7 +19,7 @@ import NanxinUiShared
 /// 需在 macOS 上通过 `./gradlew :shared:linkDebugFrameworkIosSimulatorArm64 -Pnanxin.ios=true`
 /// 以及后续解锁 `:ui-shared` 后的 Xcode 构建验证 Swift 导入符号与桥接行为。
 enum IosSecurityBridgeRegistration {
-    /// 在 `iOSApp.init()` 中、`MainViewControllerKt.initIosPlatform(...)` 之前调用一次。
+/// 在 `iOSApp.init()` 中、`MainViewControllerKt.initializeIosPlatform(...)` 之前调用一次。
     static func register() {
         MainViewControllerKt.installIosSecurityHostBridge(
             aesGcmEncrypt: { key, iv, plaintext in
@@ -256,7 +256,7 @@ private enum IosSecurityBridgeCrypto {
         guard let outer = outerReader.readTLV(), outer.tag == 0x30, outerReader.isAtEnd else {
             throw IosSecurityBridgeError.invalidPkcs8("invalid outer SEQUENCE or trailing bytes")
         }
-        var infoReader = DerReader(outer.content)
+        var infoReader = DerReader(Data(outer.content))
         guard let version = infoReader.readTLV(), version.tag == 0x02 else {
             throw IosSecurityBridgeError.invalidPkcs8("missing version INTEGER")
         }
@@ -316,7 +316,7 @@ private enum IosSecurityBridgeCrypto {
         guard let sequence = outerReader.readTLV(), sequence.tag == 0x30 else {
             return nil
         }
-        var reader = DerReader(sequence.content)
+        var reader = DerReader(Data(sequence.content))
         guard let version = reader.readTLV(), version.tag == 0x02, version.content == [0x01] else {
             return nil
         }
