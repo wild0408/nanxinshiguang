@@ -22,6 +22,8 @@ import com.haooz.nexioui.text.NexioText
 import com.wild0408.nanxinshiguang.app.MultiplatformHostInfo
 import com.wild0408.nanxinshiguang.app.NanxinMultiplatformRoot
 import com.wild0408.nanxinshiguang.core.common.AppLog
+import com.wild0408.nanxinshiguang.core.security.EcP256KeyPair
+import com.wild0408.nanxinshiguang.core.security.IosSecurityBridge
 import com.wild0408.nanxinshiguang.core.ui.platform.IosPlatformUiHost
 import kotlinx.coroutines.delay
 import platform.UIKit.UIViewController
@@ -34,6 +36,31 @@ fun initIosPlatform(debugEnabled: Boolean = false) {
         println("[$level][$tag] $message")
         throwable?.printStackTrace()
     }
+}
+
+/**
+ * 由 iOS Swift 宿主（CryptoKit + Security）在 `iOSApp.init()` 中调用一次，安装 [IosSecurityBridge]
+ * 的四个密码学 delegate（AES-GCM 加解密、P-256 密钥生成、SHA256withECDSA 签名）。
+ *
+ * 设计说明：
+ * - 入口刻意放在 `MainViewController.kt` 中，使 Kotlin/Native 导出的 Swift 入口类名稳定为
+ *   `MainViewControllerKt`（与既有 `initIosPlatform` 一致），避免猜测新增文件名对应的导出类名；
+ * - Swift 闭包入参与返回值均为 `KotlinByteArray`（对应 Kotlin `ByteArray`）；失败时 Swift 返回空数组，
+ *   由 `PlatformCrypto.ios.kt` 校验并抛出可捕获异常，避免 Swift 层未捕获错误导致 App 崩溃；
+ * - 必须在 [initIosPlatform] 之前调用，确保共享 Compose 页面启动后即可使用安全能力。
+ * - 注意：当前仓库在 Windows 环境开发，Kotlin/Native iOS 目标未在本地编译验证，
+ *   需在 macOS 或 `.github/workflows/ios-shared-check.yml` 中验证。
+ */
+fun installIosSecurityHostBridge(
+    aesGcmEncrypt: (key: ByteArray, iv: ByteArray, plaintext: ByteArray) -> ByteArray,
+    aesGcmDecrypt: (key: ByteArray, iv: ByteArray, ciphertextWithTag: ByteArray) -> ByteArray,
+    generateEcP256: () -> EcP256KeyPair,
+    ecdsaSign: (privateKeyPkcs8Der: ByteArray, data: ByteArray) -> ByteArray,
+) {
+    IosSecurityBridge.aesGcmEncryptDelegate = aesGcmEncrypt
+    IosSecurityBridge.aesGcmDecryptDelegate = aesGcmDecrypt
+    IosSecurityBridge.generateEcP256Delegate = generateEcP256
+    IosSecurityBridge.ecdsaSignDelegate = ecdsaSign
 }
 
 /**

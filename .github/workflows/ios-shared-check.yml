@@ -1,0 +1,71 @@
+name: iOS Shared Framework Check
+
+# 手动触发（也可在相关路径 push 时按需触发；不参与 PR 门禁）。
+# 仅验证不依赖 NexioUI / SoftGlass 的 :shared iOS 共享层可编译链接；
+# :ui-shared 因上游无 iOS 变体暂无法链接，详见 iosApp/README.md。
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - dev
+    paths:
+      - 'shared/**'
+      - 'ui-shared/src/iosMain/**'
+      - 'iosApp/**'
+      - 'gradle/libs.versions.toml'
+      - 'gradle.properties'
+      - 'settings.gradle.kts'
+      - 'build.gradle.kts'
+      - '.github/workflows/ios-shared-check.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-shared-check-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  link-shared-ios:
+    runs-on: macos-latest
+
+    steps:
+      - name: 检出代码 (Checkout)
+        uses: actions/checkout@v4
+
+      - name: 设置 JDK 21 (Setup JDK)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: 设置 Gradle 缓存 (Cache Gradle Dependencies)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.konan
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: 编译并链接 :shared iOS 模拟器框架
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :shared:linkDebugFrameworkIosSimulatorArm64 -Pnanxin.ios=true --stacktrace
+
+      - name: 校验产物存在 (Verify framework artifact)
+        run: |
+          ls -la shared/build/bin/iosSimulatorArm64/debugFramework/
+
+      - name: 可选：校验 XcodeGen project.yml 可生成工程
+        # 不作为红门禁：即使失败也仅提示宿主工程声明需在 macOS 本地复核。
+        continue-on-error: true
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          cd iosApp
+          xcodegen generate

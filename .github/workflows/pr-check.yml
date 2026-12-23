@@ -40,4 +40,5 @@ jobs:
       - name: Run Debug Unit Tests, Lint, and Build Verification
         run: |
           chmod +x ./gradlew
-          ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:compileDebugAndroidTestKotlin --stacktrace
+          ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:compileDebugAndroidTestKotlin \
+            :shared:jvmTest :ui-shared:jvmTest :desktopApp:compileKotlinJvm --stacktrace

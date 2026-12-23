@@ -10,13 +10,20 @@ const LOG_TAG = 'NanxinEntryAbility';
  * 南信拾光 HarmonyOS NEXT Stage 模型唯一入口 Ability：
  * - 开启全屏沉浸式布局并向 AppStorage 同步状态栏/底部导航条避让区高度；
  * - 注册深浅色配置变更监听；
- * - 绑定 ArkTS 侧平台桥接 [OhosPlatformBridge] 供 Kotlin/Native Compose 共享层调用。
+ * - 绑定 ArkTS 侧平台桥接 [OhosPlatformBridge] 供 Kotlin/Native Compose 共享层调用；
+ * - 加密/安全桥接 [OhosCryptoBridge] 为纯静态同步 API，按需由 N-API 调用，无需额外初始化。
  */
 export default class EntryAbility extends UIAbility {
   onCreate(_want: Want, _launchParam: AbilityConstant.LaunchParam): void {
     OhosPlatformBridge.attachContext(this.context);
     AppStorage.setOrCreate('ohosColorMode', this.context.config.colorMode ?? ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT);
-    hilog.info(LOG_DOMAIN, LOG_TAG, 'EntryAbility onCreate');
+    hilog.info(
+      LOG_DOMAIN,
+      LOG_TAG,
+      'EntryAbility onCreate filesDir=%{public}s cacheDir=%{public}s',
+      OhosPlatformBridge.filesDir(),
+      OhosPlatformBridge.cacheDir(),
+    );
   }
 
   onWindowStageCreate(windowStage: window.WindowStage): void {

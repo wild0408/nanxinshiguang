@@ -26,7 +26,9 @@ class OhosPlatformUiHost(
         supportsCameraQrScanner = false, // 后续通过 Scan Kit 接入
         supportsAlipayAppPay = false,
         supportsInAppApkUpdate = false,
-        supportsSystemShare = true,
+        // ArkTS `OhosPlatformBridge.ets` 目前仅实现了 openUrl/copy/readClipboard/showToast/haptic，
+        // 尚未接入系统分享（Share Kit / systemShare），先保持 false 让共享层自动隐藏分享入口。
+        supportsSystemShare = false,
     )
 
     override fun openUrl(url: String) {

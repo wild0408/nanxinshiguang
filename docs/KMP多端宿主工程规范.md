@@ -12,7 +12,7 @@ nanxinshiguang/
 │   └── src/
 │       ├── commonMain/
 │       ├── jvmMain/      # Android 与 Desktop 共用（CIO 引擎 + JCA AES）
-│       └── iosMain/      # Apple 平台（Darwin 引擎 + CommonCrypto AES）
+│       └── iosMain/      # Apple 平台（Darwin 引擎 + CommonCrypto/CryptoKit 桥接）
 │
 ├── ui-shared/       # Compose Multiplatform 共享 UI 层（NexioUI + SoftGlass + composeResources）
 │   └── src/
@@ -41,6 +41,7 @@ nanxinshiguang/
 │   ├── Configuration/Config.xcconfig
 │   └── iosApp/
 │       ├── iOSApp.swift
+│       ├── IosSecurityBridgeRegistration.swift
 │       ├── ContentView.swift
 │       └── Info.plist
 │
@@ -50,6 +51,7 @@ nanxinshiguang/
 │   └── entry/src/main/ets/
 │       ├── entryability/EntryAbility.ets
 │       ├── platform/OhosPlatformBridge.ets
+│       ├── platform/OhosCryptoBridge.ets
 │       └── pages/Index.ets
 │
 └── ohos/            # 独立 ohosArm64 Kotlin/Native 桥接工程（直接挂载 ../shared 与 ../ui-shared 源码）
@@ -57,8 +59,12 @@ nanxinshiguang/
     ├── build.gradle.kts
     └── src/ohosArm64Main/kotlin/.../
         ├── OhosMain.kt
+        ├── core/network/HttpClientFactory.ohos.kt
+        ├── core/ui/components/DesktopScrollBounce.ohos.kt
         ├── core/platform/Platform.ohos.kt
-        └── core/ui/platform/OhosPlatformUiHost.kt
+        ├── core/security/PlatformCrypto.ohos.kt
+        ├── core/storage/PlatformStorage.ohos.kt
+        └── core/ui/platform/OhosPlatformUiHost.kt / PlatformUiHost.ohos.kt
 ```
 
 ---
@@ -71,8 +77,9 @@ nanxinshiguang/
 | --- | --- | --- | --- | --- |
 | 根入口 | `MainActivity` → `NanxinApp` | `MainKt` → `DesktopMainTabShell` | `iOSApp.swift` → `MainViewController()` | `EntryAbility.ets` → `Index.ets` (`XComponent`) → `NanxinOhosRoot()` |
 | `PlatformUiHost` | `AndroidPlatformUiHost` | `DesktopPlatformUiHost` | `IosPlatformUiHost` (UIKit) | `OhosPlatformUiHost` → `OhosPlatformBridge.ets` |
-| HTTP 引擎 | Ktor CIO | Ktor CIO | Ktor Darwin | OHOS Native / Ktor-OHOS |
-| AES-128-CBC | `javax.crypto` (`jvmMain`) | `javax.crypto` (`jvmMain`) | `CommonCrypto` (`iosMain`) | `OhosCryptoBridge` (HUKS / OpenSSL) |
+| HTTP 引擎 | Ktor CIO | Ktor CIO | Ktor Darwin | `HttpClientFactory.ohos.kt`（CIO 模板，待 Ktor-OHOS 移植制品） |
+| AES-GCM / 口令加密 | `javax.crypto` (`jvmMain`) | `javax.crypto` (`jvmMain`) | Swift CryptoKit 桥接（`IosSecurityBridgeRegistration.swift`） | `OhosSecurityBridge`（`OhosCryptoBridge.ets`） |
+| AES-128-CBC | `javax.crypto` (`jvmMain`) | `javax.crypto` (`jvmMain`) | `CommonCrypto` (`iosMain`) | `OhosCryptoBridge`（`OhosCryptoBridge.ets`） |
 | 系统专属扩展 | 微件 / 磁贴 / 短信 / 通知监听 / CameraX / 支付宝 | 滚轮弹性回弹 / 窗口自适应 | 预留 WidgetKit / AVFoundation | 预留 FormExtensionAbility / Scan Kit |
 
 ---
@@ -93,3 +100,16 @@ nanxinshiguang/
 ./gradlew :ui-shared:linkDebugFrameworkIosSimulatorArm64 -Pnanxin.ios=true
 cd iosApp && xcodegen generate
 ```
+
+## 4. iOS / HarmonyOS 适配现状与外部阻塞
+
+### iOS
+
+- **源码就绪（尚未在 macOS 实编验证）**：`ComposeUIViewController` 宿主入口、UIKit 平台能力桥接（链接 / 剪贴板 / 分享 / Toast / 触觉）、`Application Support` 存储目录、Ktor Darwin 引擎、CommonCrypto 摘要与口令派生、CryptoKit 安全桥接（AES-GCM / P-256 PKCS#8 / ECDSA DER 签名，启动时由 `iOSApp.init()` 注册）。
+- **已接入手动校验**：`.github/workflows/ios-shared-check.yml` 在 `macos-latest` 上编译链接 `:shared:linkDebugFrameworkIosSimulatorArm64 -Pnanxin.ios=true`。
+- **待解锁**：上游 `NexioUI 0.1.10` / `SoftGlass 0.1.8` 仅发布 android/jvm 变体，缺少 `iosArm64` / `iosSimulatorArm64` 制品，因此 `:ui-shared` iOS 框架与完整 Xcode 构建仍需等待上游制品或替换依赖；解锁后需在 macOS 实际运行 `:ui-shared:linkDebugFrameworkIosSimulatorArm64` 与 `xcodebuild` 验证。
+
+### HarmonyOS
+
+- **源码就绪（尚未在 OHOS 工具链实编验证）**：ArkTS Stage 宿主骨架（沉浸式全屏 / 避让区同步 / 深浅色监听）、`OhosPlatformBridge.ets`（打开链接 / 剪贴板 / Toast / 触觉 / 沙箱目录读取）、`OhosCryptoBridge.ets`（随机数 / 摘要 / AES-GCM / PBKDF2 / P-256 / ECDSA / AES-128-CBC）、`ohos/` Kotlin/Native 侧全部 21 个 expect actual（网络、存储、安全、平台 UI、窗口尺寸、顶部安全区、滚动透传）与桥接注册入口。
+- **待解锁**：需接入 `kotlin-ohos` / Compose-OHOS（如 ovCompose）工具链并替换 `ohos/build.gradle.kts` 占位版本；官方 Ktor 与 JitPack 上的 NexioUI / SoftGlass 暂无 `ohosArm64` 制品；Kotlin/Native `@CName` C 导出层、N-API C++ 胶水层与 `libnanxin_ohos.so` 尚未生成，`ohosApp` 仍保持 `nativeComposeReady = false` 占位页。完整说明见 `ohos/README.md` 与 `ohosApp/README.md`。

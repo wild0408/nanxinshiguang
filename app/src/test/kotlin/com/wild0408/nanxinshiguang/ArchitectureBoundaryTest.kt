@@ -727,27 +727,41 @@ class ArchitectureBoundaryTest {
             // iOS 宿主 + Kotlin/Native iosMain
             "ui-shared/src/iosMain/kotlin/com/wild0408/nanxinshiguang/MainViewController.kt",
             "ui-shared/src/iosMain/kotlin/com/wild0408/nanxinshiguang/core/ui/platform/IosPlatformUiHost.kt",
+            "shared/src/iosMain/kotlin/com/wild0408/nanxinshiguang/core/security/PlatformCrypto.ios.kt",
             "iosApp/project.yml",
             "iosApp/iosApp/iOSApp.swift",
             "iosApp/iosApp/ContentView.swift",
             "iosApp/iosApp/Info.plist",
+            "iosApp/iosApp/IosSecurityBridgeRegistration.swift",
             // HarmonyOS NEXT 宿主 + ohos Kotlin/Native 桥接
             "ohosApp/build-profile.json5",
             "ohosApp/AppScope/app.json5",
             "ohosApp/entry/src/main/module.json5",
             "ohosApp/entry/src/main/ets/entryability/EntryAbility.ets",
             "ohosApp/entry/src/main/ets/platform/OhosPlatformBridge.ets",
+            "ohosApp/entry/src/main/ets/platform/OhosCryptoBridge.ets",
             "ohosApp/entry/src/main/ets/pages/Index.ets",
             "ohos/settings.gradle.kts",
             "ohos/build.gradle.kts",
             "ohos/src/ohosArm64Main/kotlin/com/wild0408/nanxinshiguang/OhosMain.kt",
             "ohos/src/ohosArm64Main/kotlin/com/wild0408/nanxinshiguang/core/platform/Platform.ohos.kt",
+            "ohos/src/ohosArm64Main/kotlin/com/wild0408/nanxinshiguang/core/network/HttpClientFactory.ohos.kt",
+            "ohos/src/ohosArm64Main/kotlin/com/wild0408/nanxinshiguang/core/ui/components/DesktopScrollBounce.ohos.kt",
             "ohos/src/ohosArm64Main/kotlin/com/wild0408/nanxinshiguang/core/ui/platform/OhosPlatformUiHost.kt",
+            "ohos/src/ohosArm64Main/kotlin/com/wild0408/nanxinshiguang/core/ui/platform/PlatformUiHost.ohos.kt",
         )
         val missing = requiredPaths.filterNot { File(repoRoot, it).isFile }
         assertTrue(
             missing.isEmpty(),
             "Missing required KMP multi-host skeleton files:\n${missing.joinToString("\n")}",
+        )
+
+        val iosEntry = stripKotlinComments(File(repoRoot, "iosApp/iosApp/iOSApp.swift").readText())
+        val registerIndex = iosEntry.indexOf("IosSecurityBridgeRegistration.register()")
+        val initIndex = iosEntry.indexOf("MainViewControllerKt.initIosPlatform")
+        assertTrue(
+            registerIndex >= 0 && initIndex >= 0 && registerIndex < initIndex,
+            "iOS host must register the CryptoKit security bridge before initIosPlatform(...).",
         )
 
         val strayVscodeDir = File(repoRoot, "app/src/main/kotlin/com/wild0408/nanxinshiguang/.vscode")

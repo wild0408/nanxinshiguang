@@ -1,5 +1,6 @@
 package com.wild0408.nanxinshiguang.core.ui.platform
 
+import kotlinx.cinterop.ExperimentalForeignApi
 import platform.Foundation.NSURL
 import platform.UIKit.UIActivityViewController
 import platform.UIKit.UIApplication
@@ -46,12 +47,22 @@ class IosPlatformUiHost(
 
     override fun readClipboardText(): String? = UIPasteboard.generalPasteboard.string
 
+    @OptIn(ExperimentalForeignApi::class)
     override fun shareText(text: String, title: String?) {
         val vc = rootViewControllerProvider() ?: return
         val activityController = UIActivityViewController(
             activityItems = listOf(text),
             applicationActivities = null,
         )
+        // iPad 上 UIActivityViewController 默认以 popover 形式展示；若未提供 sourceView/sourceRect
+        // （或 barButtonItem），UIKit 会抛出 NSGenericException 导致崩溃（iPhone 上该控制器为 nil，可安全忽略）。
+        // 注：当前在 Windows 环境开发，该 UIKit 调用未在本地实际编译/真机验证，需在 macOS/Xcode 复核。
+        activityController.popoverPresentationController?.let { popover ->
+            vc.view?.let { sourceView ->
+                popover.sourceView = sourceView
+                popover.sourceRect = sourceView.bounds
+            }
+        }
         vc.presentViewController(activityController, animated = true, completion = null)
     }
 

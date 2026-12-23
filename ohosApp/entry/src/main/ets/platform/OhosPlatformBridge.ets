@@ -12,6 +12,13 @@ export type OhosHapticKind = 'LIGHT_TAP' | 'CONFIRM' | 'LONG_PRESS' | 'WARNING';
 /**
  * ArkTS 侧系统能力实现，与 `:ui-shared` 的 `PlatformUiHost` 接口 1:1 对应。
  * 接入 Kotlin/Native N-API（libnanxin_ohos.so）后，可直接将以下静态方法注册为原生回调。
+ *
+ * 说明：
+ * - 存储路径：`filesDir()` / `cacheDir()` 供 N-API 注入 Kotlin `OhosStorageBridge.filesDirPath`
+ *   与 `cacheDirPath`（上下文未附着时返回空字符串，Kotlin 侧自动回落到默认沙箱路径）。
+ * - 加密 / 安全能力（AES-GCM、PBKDF2、SHA-256/MD5、P-256/ECDSA、AES-128-CBC）统一由同目录
+ *   `OhosCryptoBridge.ets` 提供，对应 Kotlin `OhosSecurityBridge` 与 `OhosCryptoBridge`，
+ *   不在此类重复定义。
  */
 export class OhosPlatformBridge {
   private static abilityContext: common.UIAbilityContext | null = null;
@@ -22,6 +29,24 @@ export class OhosPlatformBridge {
 
   static detachContext(): void {
     OhosPlatformBridge.abilityContext = null;
+  }
+
+  /**
+   * 当前 Ability 沙箱 `filesDir` 绝对路径；未附着上下文时返回空字符串。
+   * 对应 Kotlin `OhosStorageBridge.filesDirPath`（用于 `defaultPlatformDataDir()`）。
+   */
+  static filesDir(): string {
+    const ctx = OhosPlatformBridge.abilityContext;
+    return ctx ? ctx.filesDir : '';
+  }
+
+  /**
+   * 当前 Ability 沙箱 `cacheDir` 绝对路径；未附着上下文时返回空字符串。
+   * 对应 Kotlin `OhosStorageBridge.cacheDirPath`（用于 `defaultPlatformCacheDir()`）。
+   */
+  static cacheDir(): string {
+    const ctx = OhosPlatformBridge.abilityContext;
+    return ctx ? ctx.cacheDir : '';
   }
 
   static openUrl(url: string): void {
