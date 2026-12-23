@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -40,7 +39,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,21 +58,52 @@ import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
-import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
+import com.wild0408.nanxinshiguang.core.ui.platform.rememberPlatformTopSystemBarInset
+import com.wild0408.nanxinshiguang.core.ui.utils.formatHourMinute
 import com.wild0408.nanxinshiguang.feature.servicehub.data.CampusWeatherSnapshot
 import com.wild0408.nanxinshiguang.feature.servicehub.data.CampusWeatherState
 import com.wild0408.nanxinshiguang.feature.servicehub.data.WeatherCondition
+import com.wild0408.nanxinshiguang.uishared.resources.Res
+import com.wild0408.nanxinshiguang.uishared.resources.action_close
+import com.wild0408.nanxinshiguang.uishared.resources.service_day_today
+import com.wild0408.nanxinshiguang.uishared.resources.service_day_tomorrow
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_campus_full
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_data_source_hint
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_dow_fri
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_dow_mon
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_dow_sat
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_dow_sun
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_dow_thu
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_dow_tue
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_dow_wed
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_high_low_format
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_loading
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_metric_feels
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_metric_humidity
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_metric_rain
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_metric_wind
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_now
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_refresh_a11y
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_section_daily
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_section_hourly
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_section_pro
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_tap_refresh
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_tip_cold
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_tip_hot
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_tip_pleasant
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_tip_rain
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_tip_wind
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_title
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_updated_at
 import kotlinx.coroutines.delay
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 
 @Composable
-internal fun ServiceWeatherDetailSheet(
+fun ServiceWeatherDetailSheet(
     show: Boolean,
     weatherState: CampusWeatherState,
     onDismiss: () -> Unit,
@@ -88,10 +117,9 @@ internal fun ServiceWeatherDetailSheet(
         }
     }
 
-    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val statusBarTop = rememberPlatformTopSystemBarInset()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    // 刷新按钮连续旋转动效（仅在刷新中运行，在 graphicsLayer 读取零重组）
     val idleSpin = remember { mutableFloatStateOf(0f) }
     val refreshSpinState: State<Float> = if (show && weatherState.isRefreshing) {
         val spinTransition = rememberInfiniteTransition(label = "weatherRefreshSpin")
@@ -110,7 +138,7 @@ internal fun ServiceWeatherDetailSheet(
 
     BlurBottomSheet(
         show = show,
-        title = stringResource(R.string.service_weather_title),
+        title = stringResource(Res.string.service_weather_title),
         dimBackground = true,
         onDismissRequest = onDismiss,
         startAction = {
@@ -121,7 +149,7 @@ internal fun ServiceWeatherDetailSheet(
                     onClick = onDismiss,
                     backdrop = backdrop,
                     icon = NexioIcons.Close,
-                    contentDescription = stringResource(R.string.action_close),
+                    contentDescription = stringResource(Res.string.action_close),
                     backdropAlpha = material.backdropAlpha,
                     shadowAlpha = material.shadowAlpha,
                     modifier = Modifier.padding(start = 16.dp),
@@ -136,7 +164,7 @@ internal fun ServiceWeatherDetailSheet(
                     onClick = onRefresh,
                     backdrop = backdrop,
                     icon = NexioIcons.Refresh,
-                    contentDescription = stringResource(R.string.service_weather_refresh_a11y),
+                    contentDescription = stringResource(Res.string.service_weather_refresh_a11y),
                     backdropAlpha = material.backdropAlpha,
                     shadowAlpha = material.shadowAlpha,
                     modifier = Modifier
@@ -184,9 +212,9 @@ internal fun ServiceWeatherDetailSheet(
                         )
                         NexioText(
                             text = if (weatherState.isRefreshing) {
-                                stringResource(R.string.service_weather_loading)
+                                stringResource(Res.string.service_weather_loading)
                             } else {
-                                weatherState.errorMessage ?: stringResource(R.string.service_weather_tap_refresh)
+                                weatherState.errorMessage ?: stringResource(Res.string.service_weather_tap_refresh)
                             },
                             fontSize = 13.5.sp,
                             color = NexioTheme.colorScheme.onSurfaceVariantSummary,
@@ -200,7 +228,6 @@ internal fun ServiceWeatherDetailSheet(
                     animClock = detailClock,
                 )
 
-                // 南京 / 南信大实时降水雷达云图动画
                 RainRadarMapCard(
                     radarSnapshot = weatherState.radarSnapshot,
                     isLoading = weatherState.radarLoading,
@@ -210,7 +237,7 @@ internal fun ServiceWeatherDetailSheet(
 
                 if (snapshot.hourly.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SmallTitle(text = stringResource(R.string.service_weather_section_hourly))
+                        SmallTitle(text = stringResource(Res.string.service_weather_section_hourly))
                         Card(modifier = Modifier.fillMaxWidth()) {
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp),
@@ -225,7 +252,7 @@ internal fun ServiceWeatherDetailSheet(
                                         verticalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
                                         NexioText(
-                                            text = if (idx == 0) stringResource(R.string.service_weather_now) else point.hourLabel,
+                                            text = if (idx == 0) stringResource(Res.string.service_weather_now) else point.hourLabel,
                                             style = TextStyle(fontFeatureSettings = TabularNumberFontFeature),
                                             fontSize = 11.5.sp,
                                             fontWeight = if (idx == 0) FontWeight.SemiBold else FontWeight.Normal,
@@ -264,7 +291,7 @@ internal fun ServiceWeatherDetailSheet(
                     val totalRange = (globalMax - globalMin).coerceAtLeast(1.0)
 
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SmallTitle(text = stringResource(R.string.service_weather_section_daily))
+                        SmallTitle(text = stringResource(Res.string.service_weather_section_daily))
                         Card(modifier = Modifier.fillMaxWidth()) {
                             Column(
                                 modifier = Modifier
@@ -277,7 +304,6 @@ internal fun ServiceWeatherDetailSheet(
                                     val endFrac = ((day.maxTempC - globalMin) / totalRange).toFloat().coerceIn(startFrac + 0.1f, 1f)
                                     val dayLabel = formatForecastDayLabel(idx, day.dateIso)
 
-                                    // 错峰弹性展开温度区间条
                                     val barReveal = remember(day.dateIso) { Animatable(0f) }
                                     LaunchedEffect(day.dateIso) {
                                         delay(idx * 65L)
@@ -377,16 +403,15 @@ internal fun ServiceWeatherDetailSheet(
                     }
                 }
 
-                // 日出日落动态太阳弧线 + 南信大气象观测站专业面板
                 SunriseSunsetArcCard(snapshot = snapshot)
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SmallTitle(text = stringResource(R.string.service_weather_section_pro))
+                    SmallTitle(text = stringResource(Res.string.service_weather_section_pro))
                     CampusMetStationGrid(snapshot = snapshot)
                 }
 
                 NexioText(
-                    text = stringResource(R.string.service_weather_data_source_hint),
+                    text = stringResource(Res.string.service_weather_data_source_hint),
                     fontSize = 11.sp,
                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.padding(horizontal = 4.dp),
@@ -405,20 +430,19 @@ private fun WeatherDetailHeroCard(
     val accent = weatherAccentColor(snapshot.condition)
     val condLabel = weatherConditionLabel(snapshot.condition)
     val updatedText = remember(snapshot.fetchedAtMillis, isRefreshing) {
-        if (snapshot.fetchedAtMillis <= 0L) ""
-        else SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(snapshot.fetchedAtMillis))
+        formatHourMinute(snapshot.fetchedAtMillis)
     }
     val tipText = when {
         snapshot.condition.isRainy || snapshot.todayPrecipProb >= 40 ->
-            stringResource(R.string.service_weather_tip_rain)
+            stringResource(Res.string.service_weather_tip_rain)
         snapshot.apparentTempC <= 5.0 ->
-            stringResource(R.string.service_weather_tip_cold)
+            stringResource(Res.string.service_weather_tip_cold)
         snapshot.windSpeedKmh >= 24.0 ->
-            stringResource(R.string.service_weather_tip_wind)
+            stringResource(Res.string.service_weather_tip_wind)
         snapshot.apparentTempC >= 30.0 ->
-            stringResource(R.string.service_weather_tip_hot)
+            stringResource(Res.string.service_weather_tip_hot)
         else ->
-            stringResource(R.string.service_weather_tip_pleasant)
+            stringResource(Res.string.service_weather_tip_pleasant)
     }
 
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -443,16 +467,16 @@ private fun WeatherDetailHeroCard(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         NexioText(
-                            text = stringResource(R.string.service_weather_campus_full),
+                            text = stringResource(Res.string.service_weather_campus_full),
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = NexioTheme.colorScheme.onSurface,
                         )
                         NexioText(
                             text = if (isRefreshing) {
-                                stringResource(R.string.service_weather_loading)
+                                stringResource(Res.string.service_weather_loading)
                             } else if (updatedText.isNotBlank()) {
-                                stringResource(R.string.service_weather_updated_at, updatedText)
+                                stringResource(Res.string.service_weather_updated_at, updatedText)
                             } else {
                                 condLabel
                             },
@@ -485,7 +509,7 @@ private fun WeatherDetailHeroCard(
                         )
                         NexioText(
                             text = stringResource(
-                                R.string.service_weather_high_low_format,
+                                Res.string.service_weather_high_low_format,
                                 formatTemp(snapshot.todayMaxC),
                                 formatTemp(snapshot.todayMinC),
                             ),
@@ -501,22 +525,22 @@ private fun WeatherDetailHeroCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     WeatherMetricMiniBox(
-                        label = stringResource(R.string.service_weather_metric_feels),
+                        label = stringResource(Res.string.service_weather_metric_feels),
                         value = formatTemp(snapshot.apparentTempC),
                         modifier = Modifier.weight(1f),
                     )
                     WeatherMetricMiniBox(
-                        label = stringResource(R.string.service_weather_metric_humidity),
+                        label = stringResource(Res.string.service_weather_metric_humidity),
                         value = "${snapshot.humidityPercent}%",
                         modifier = Modifier.weight(1f),
                     )
                     WeatherMetricMiniBox(
-                        label = stringResource(R.string.service_weather_metric_wind),
+                        label = stringResource(Res.string.service_weather_metric_wind),
                         value = "${snapshot.windSpeedKmh.roundToInt()} km/h",
                         modifier = Modifier.weight(1f),
                     )
                     WeatherMetricMiniBox(
-                        label = stringResource(R.string.service_weather_metric_rain),
+                        label = stringResource(Res.string.service_weather_metric_rain),
                         value = "${snapshot.todayPrecipProb}%",
                         modifier = Modifier.weight(1f),
                     )
@@ -576,16 +600,16 @@ private fun WeatherMetricMiniBox(
 
 @Composable
 private fun formatForecastDayLabel(index: Int, dateIso: String): String {
-    if (index == 0) return stringResource(R.string.service_day_today)
-    if (index == 1) return stringResource(R.string.service_day_tomorrow)
+    if (index == 0) return stringResource(Res.string.service_day_today)
+    if (index == 1) return stringResource(Res.string.service_day_tomorrow)
     val parsed = runCatching { LocalDate.parse(dateIso.trim()) }.getOrNull() ?: return dateIso.takeLast(5)
     return when (parsed.dayOfWeek) {
-        DayOfWeek.MONDAY -> stringResource(R.string.service_weather_dow_mon)
-        DayOfWeek.TUESDAY -> stringResource(R.string.service_weather_dow_tue)
-        DayOfWeek.WEDNESDAY -> stringResource(R.string.service_weather_dow_wed)
-        DayOfWeek.THURSDAY -> stringResource(R.string.service_weather_dow_thu)
-        DayOfWeek.FRIDAY -> stringResource(R.string.service_weather_dow_fri)
-        DayOfWeek.SATURDAY -> stringResource(R.string.service_weather_dow_sat)
-        DayOfWeek.SUNDAY -> stringResource(R.string.service_weather_dow_sun)
+        DayOfWeek.MONDAY -> stringResource(Res.string.service_weather_dow_mon)
+        DayOfWeek.TUESDAY -> stringResource(Res.string.service_weather_dow_tue)
+        DayOfWeek.WEDNESDAY -> stringResource(Res.string.service_weather_dow_wed)
+        DayOfWeek.THURSDAY -> stringResource(Res.string.service_weather_dow_thu)
+        DayOfWeek.FRIDAY -> stringResource(Res.string.service_weather_dow_fri)
+        DayOfWeek.SATURDAY -> stringResource(Res.string.service_weather_dow_sat)
+        DayOfWeek.SUNDAY -> stringResource(Res.string.service_weather_dow_sun)
     }
 }

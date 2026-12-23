@@ -148,31 +148,6 @@ internal fun CampusAssetsRow(
 }
 
 @Composable
-internal fun StatusPill(
-    text: String,
-    color: Color,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(color.copy(alpha = 0.13f))
-            .padding(horizontal = 7.dp, vertical = 2.dp),
-    ) {
-        NexioText(
-            text = text,
-            style = TextStyle(fontFeatureSettings = TabularNumberFontFeature),
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.Medium,
-            color = color,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
 internal fun ServiceAlertCard(
     alert: ServiceAlert,
     onClick: () -> Unit,

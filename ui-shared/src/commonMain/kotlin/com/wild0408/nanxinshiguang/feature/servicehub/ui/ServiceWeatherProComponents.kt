@@ -1,6 +1,5 @@
 package com.wild0408.nanxinshiguang.feature.servicehub.ui
 
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -9,14 +8,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,11 +35,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -51,20 +46,55 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
-import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
+import com.wild0408.nanxinshiguang.core.ui.platform.decodeImageBitmap
+import com.wild0408.nanxinshiguang.core.ui.utils.formatDecimal
+import com.wild0408.nanxinshiguang.core.ui.utils.formatHourMinute
 import com.wild0408.nanxinshiguang.feature.servicehub.data.CampusWeatherSnapshot
 import com.wild0408.nanxinshiguang.feature.servicehub.data.NUIST_WEATHER_LAT
 import com.wild0408.nanxinshiguang.feature.servicehub.data.NUIST_WEATHER_LNG
 import com.wild0408.nanxinshiguang.feature.servicehub.data.RainRadarSnapshot
+import com.wild0408.nanxinshiguang.uishared.resources.Res
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_daylight_format
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_dir_e
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_dir_n
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_dir_ne
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_dir_nw
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_dir_s
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_dir_se
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_dir_sw
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_dir_w
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_pressure_high
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_pressure_low
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_pressure_normal
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_pro_dew_desc
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_pro_dew_point
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_pro_pressure
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_pro_pressure_desc
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_pro_uv
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_pro_wind_dir
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_radar_heavy
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_radar_light
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_radar_live
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_radar_loading
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_radar_pause
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_radar_play
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_radar_subtitle
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_radar_title
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_sun_arc_title
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_sunrise_format
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_sunset_format
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_uv_high
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_uv_low
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_uv_moderate
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_uv_very_high
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import org.jetbrains.compose.resources.stringResource
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
@@ -73,25 +103,21 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.tan
+import kotlin.time.Clock
 
 private const val RADAR_ZOOM = 7
 
-/**
- * 南京 / 南信大实时降水雷达云图动画卡（Amap 矢量底图 + RainViewer 免费雷达瓦片）。
- */
 @Composable
-internal fun RainRadarMapCard(
+fun RainRadarMapCard(
     radarSnapshot: RainRadarSnapshot?,
     isLoading: Boolean,
     animClock: State<Float>,
     onFetchTileBytes: suspend (String) -> ByteArray?,
     modifier: Modifier = Modifier,
 ) {
-    // 计算南信大在 z=7 下的精确 Web Mercator 浮点瓦片坐标，取 2×1（宽景）覆盖南京江北及周边约 220km 范围
     val mercator = remember { latLngToTileFloat(NUIST_WEATHER_LAT, NUIST_WEATHER_LNG, RADAR_ZOOM) }
     val centerTileX = floor(mercator.first).toInt()
     val centerTileY = floor(mercator.second).toInt()
-    // 2×1 宽幅瓦片网格（左 tileX-1 或 tileX，保证南信大尽量居中偏右/偏左不贴边）
     val startTileX = if (mercator.first - centerTileX < 0.5) centerTileX - 1 else centerTileX
     val tileCoords = remember(startTileX, centerTileY) {
         listOf(startTileX to centerTileY, (startTileX + 1) to centerTileY)
@@ -102,16 +128,13 @@ internal fun RainRadarMapCard(
     val baseBitmaps = remember { mutableStateMapOf<Pair<Int, Int>, ImageBitmap>() }
     val radarBitmaps = remember { mutableStateMapOf<String, ImageBitmap>() }
 
-    // 异步加载底图瓦片
     LaunchedEffect(tileCoords) {
         tileCoords.forEach { (tx, ty) ->
             if (baseBitmaps[tx to ty] == null) {
                 launch {
                     val url = "https://webrd02.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x=$tx&y=$ty&z=$RADAR_ZOOM"
                     val bytes = onFetchTileBytes(url) ?: return@launch
-                    val bmp = withContext(Dispatchers.Default) {
-                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-                    }
+                    val bmp = withContext(Dispatchers.Default) { decodeImageBitmap(bytes) }
                     if (bmp != null) baseBitmaps[tx to ty] = bmp
                 }
             }
@@ -122,7 +145,6 @@ internal fun RainRadarMapCard(
     var isPlaying by remember { mutableStateOf(true) }
     var frameIndex by remember(frames.size) { mutableIntStateOf((frames.size - 1).coerceAtLeast(0)) }
 
-    // 预加载全部雷达帧瓦片
     LaunchedEffect(radarSnapshot) {
         val snap = radarSnapshot ?: return@LaunchedEffect
         snap.frames.forEach { frame ->
@@ -132,9 +154,7 @@ internal fun RainRadarMapCard(
                     launch {
                         val url = "${snap.host}${frame.path}/256/$RADAR_ZOOM/$tx/$ty/2/1_1.png"
                         val bytes = onFetchTileBytes(url) ?: return@launch
-                        val bmp = withContext(Dispatchers.Default) {
-                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-                        }
+                        val bmp = withContext(Dispatchers.Default) { decodeImageBitmap(bytes) }
                         if (bmp != null) radarBitmaps[key] = bmp
                     }
                 }
@@ -142,7 +162,6 @@ internal fun RainRadarMapCard(
         }
     }
 
-    // 雷达帧自动循环播放（最新帧停顿稍长，便于看清当前降雨云团）
     LaunchedEffect(isPlaying, frames.size) {
         if (!isPlaying || frames.size <= 1) return@LaunchedEffect
         while (isPlaying) {
@@ -156,7 +175,7 @@ internal fun RainRadarMapCard(
         if (activeFrame == null) {
             ""
         } else {
-            val hm = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(activeFrame.timeEpochSec * 1000L))
+            val hm = formatHourMinute(activeFrame.timeEpochSec * 1000L)
             if (activeFrame.isForecast) "$hm 预测" else hm
         }
     }
@@ -175,13 +194,13 @@ internal fun RainRadarMapCard(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     NexioText(
-                        text = stringResource(R.string.service_weather_radar_title),
+                        text = stringResource(Res.string.service_weather_radar_title),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = NexioTheme.colorScheme.onSurface,
                     )
                     NexioText(
-                        text = stringResource(R.string.service_weather_radar_subtitle),
+                        text = stringResource(Res.string.service_weather_radar_subtitle),
                         fontSize = 11.sp,
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                     )
@@ -189,7 +208,7 @@ internal fun RainRadarMapCard(
                 if (frameTimeLabel.isNotBlank()) {
                     StatusPill(
                         text = if (frameIndex == frames.lastIndex && activeFrame?.isForecast == false) {
-                            "$frameTimeLabel · ${stringResource(R.string.service_weather_radar_live)}"
+                            "$frameTimeLabel · ${stringResource(Res.string.service_weather_radar_live)}"
                         } else {
                             frameTimeLabel
                         },
@@ -198,7 +217,6 @@ internal fun RainRadarMapCard(
                 }
             }
 
-            // 雷达瓦片画布（2:1 宽幅视角）
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -237,7 +255,6 @@ internal fun RainRadarMapCard(
                     }
                 }
 
-                // 南信大位置脉冲光环（纯 Canvas 绘制阶段动画）
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val px = size.width * pinFracX
                     val py = size.height * pinFracY
@@ -259,7 +276,6 @@ internal fun RainRadarMapCard(
                     )
                 }
 
-                // 右下角降雨强度图例
                 Row(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
@@ -271,7 +287,7 @@ internal fun RainRadarMapCard(
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     NexioText(
-                        text = stringResource(R.string.service_weather_radar_light),
+                        text = stringResource(Res.string.service_weather_radar_light),
                         fontSize = 9.5.sp,
                         color = Color.White.copy(alpha = 0.9f),
                     )
@@ -292,7 +308,7 @@ internal fun RainRadarMapCard(
                             ),
                     )
                     NexioText(
-                        text = stringResource(R.string.service_weather_radar_heavy),
+                        text = stringResource(Res.string.service_weather_radar_heavy),
                         fontSize = 9.5.sp,
                         color = Color.White.copy(alpha = 0.9f),
                     )
@@ -307,7 +323,7 @@ internal fun RainRadarMapCard(
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     ) {
                         NexioText(
-                            text = stringResource(R.string.service_weather_radar_loading),
+                            text = stringResource(Res.string.service_weather_radar_loading),
                             fontSize = 11.5.sp,
                             color = Color.White,
                         )
@@ -315,7 +331,6 @@ internal fun RainRadarMapCard(
                 }
             }
 
-            // 播放控制与帧进度条
             if (frames.size > 1) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -331,9 +346,9 @@ internal fun RainRadarMapCard(
                     ) {
                         NexioText(
                             text = if (isPlaying) {
-                                stringResource(R.string.service_weather_radar_pause)
+                                stringResource(Res.string.service_weather_radar_pause)
                             } else {
-                                stringResource(R.string.service_weather_radar_play)
+                                stringResource(Res.string.service_weather_radar_play)
                             },
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -369,11 +384,8 @@ internal fun RainRadarMapCard(
     }
 }
 
-/**
- * 日出日落动态太阳弧线卡（按当前时刻动态定位太阳在天穹中的实时进度）。
- */
 @Composable
-internal fun SunriseSunsetArcCard(
+fun SunriseSunsetArcCard(
     snapshot: CampusWeatherSnapshot,
     modifier: Modifier = Modifier,
 ) {
@@ -385,8 +397,10 @@ internal fun SunriseSunsetArcCard(
     val sunsetMin = parseSimpleHm(sunsetHm) ?: return
     if (sunsetMin <= sunriseMin) return
 
-    val nowCal = remember { Calendar.getInstance() }
-    val nowMin = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE)
+    val nowDt = remember {
+        Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+    }
+    val nowMin = nowDt.hour * 60 + nowDt.minute
     val daylightMin = sunsetMin - sunriseMin
     val progress = ((nowMin - sunriseMin).toFloat() / daylightMin.toFloat()).coerceIn(0f, 1f)
     val isDaytime = nowMin in sunriseMin..sunsetMin
@@ -407,14 +421,14 @@ internal fun SunriseSunsetArcCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 NexioText(
-                    text = stringResource(R.string.service_weather_sun_arc_title),
+                    text = stringResource(Res.string.service_weather_sun_arc_title),
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = NexioTheme.colorScheme.onSurface,
                 )
                 NexioText(
                     text = stringResource(
-                        R.string.service_weather_daylight_format,
+                        Res.string.service_weather_daylight_format,
                         daylightMin / 60,
                         daylightMin % 60,
                     ),
@@ -434,7 +448,6 @@ internal fun SunriseSunsetArcCard(
                 val baseY = size.height - 10.dp.toPx()
                 val arcH = size.height - 20.dp.toPx()
 
-                // 地平线虚线
                 drawLine(
                     color = horizonColor,
                     start = Offset(padX * 0.5f, baseY),
@@ -443,7 +456,6 @@ internal fun SunriseSunsetArcCard(
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)),
                 )
 
-                // 全天半圆轨道
                 drawArc(
                     color = trackColor,
                     startAngle = 180f,
@@ -454,7 +466,6 @@ internal fun SunriseSunsetArcCard(
                     style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round),
                 )
 
-                // 已走过日照弧线
                 if (progress > 0.005f) {
                     drawArc(
                         brush = Brush.horizontalGradient(
@@ -469,7 +480,6 @@ internal fun SunriseSunsetArcCard(
                     )
                 }
 
-                // 实时太阳位置点
                 val angleRad = PI * (1.0 - progress)
                 val sunX = padX + arcW * 0.5f + (arcW * 0.5f) * cos(angleRad).toFloat()
                 val sunY = baseY - arcH * sin(angleRad).toFloat()
@@ -491,13 +501,13 @@ internal fun SunriseSunsetArcCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 NexioText(
-                    text = stringResource(R.string.service_weather_sunrise_format, sunriseHm),
+                    text = stringResource(Res.string.service_weather_sunrise_format, sunriseHm),
                     style = TextStyle(fontFeatureSettings = TabularNumberFontFeature),
                     fontSize = 11.5.sp,
                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                 )
                 NexioText(
-                    text = stringResource(R.string.service_weather_sunset_format, sunsetHm),
+                    text = stringResource(Res.string.service_weather_sunset_format, sunsetHm),
                     style = TextStyle(fontFeatureSettings = TabularNumberFontFeature),
                     fontSize = 11.5.sp,
                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
@@ -507,11 +517,8 @@ internal fun SunriseSunsetArcCard(
     }
 }
 
-/**
- * 南信大「气象观测站」专业气象 2×2 面板：气压、露点温度、带罗盘箭头的风向风速、今日 UV 强度。
- */
 @Composable
-internal fun CampusMetStationGrid(
+fun CampusMetStationGrid(
     snapshot: CampusWeatherSnapshot,
     modifier: Modifier = Modifier,
 ) {
@@ -522,16 +529,16 @@ internal fun CampusMetStationGrid(
     }
     val pressureStatus = when {
         snapshot.pressureHpa <= 0.0 -> ""
-        snapshot.pressureHpa >= 1020.0 -> stringResource(R.string.service_weather_pressure_high)
-        snapshot.pressureHpa <= 1005.0 -> stringResource(R.string.service_weather_pressure_low)
-        else -> stringResource(R.string.service_weather_pressure_normal)
+        snapshot.pressureHpa >= 1020.0 -> stringResource(Res.string.service_weather_pressure_high)
+        snapshot.pressureHpa <= 1005.0 -> stringResource(Res.string.service_weather_pressure_low)
+        else -> stringResource(Res.string.service_weather_pressure_normal)
     }
     val uvVal = snapshot.todayUvIndexMax
     val uvLevel = when {
-        uvVal < 3.0 -> stringResource(R.string.service_weather_uv_low)
-        uvVal < 6.0 -> stringResource(R.string.service_weather_uv_moderate)
-        uvVal < 8.0 -> stringResource(R.string.service_weather_uv_high)
-        else -> stringResource(R.string.service_weather_uv_very_high)
+        uvVal < 3.0 -> stringResource(Res.string.service_weather_uv_low)
+        uvVal < 6.0 -> stringResource(Res.string.service_weather_uv_moderate)
+        uvVal < 8.0 -> stringResource(Res.string.service_weather_uv_high)
+        else -> stringResource(Res.string.service_weather_uv_very_high)
     }
     val uvColor = when {
         uvVal < 3.0 -> BentoBoundGreen
@@ -548,19 +555,17 @@ internal fun CampusMetStationGrid(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // 气压
             MetMetricTile(
-                label = stringResource(R.string.service_weather_pro_pressure),
+                label = stringResource(Res.string.service_weather_pro_pressure),
                 value = pressureLabel,
-                detail = pressureStatus.ifBlank { stringResource(R.string.service_weather_pro_pressure_desc) },
+                detail = pressureStatus.ifBlank { stringResource(Res.string.service_weather_pro_pressure_desc) },
                 accent = BentoAcademicIndigo,
                 modifier = Modifier.weight(1f),
             )
-            // 露点温度
             MetMetricTile(
-                label = stringResource(R.string.service_weather_pro_dew_point),
+                label = stringResource(Res.string.service_weather_pro_dew_point),
                 value = formatTemp(snapshot.dewPointC),
-                detail = stringResource(R.string.service_weather_pro_dew_desc, snapshot.humidityPercent),
+                detail = stringResource(Res.string.service_weather_pro_dew_desc, snapshot.humidityPercent),
                 accent = WeatherSnowCyan,
                 modifier = Modifier.weight(1f),
             )
@@ -569,7 +574,6 @@ internal fun CampusMetStationGrid(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // 风向罗盘 + 风速
             Card(modifier = Modifier.weight(1f)) {
                 Row(
                     modifier = Modifier
@@ -580,7 +584,7 @@ internal fun CampusMetStationGrid(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         NexioText(
-                            text = stringResource(R.string.service_weather_pro_wind_dir),
+                            text = stringResource(Res.string.service_weather_pro_wind_dir),
                             fontSize = 11.5.sp,
                             color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                         )
@@ -604,7 +608,6 @@ internal fun CampusMetStationGrid(
                 }
             }
 
-            // 紫外线 UV 指数
             Card(modifier = Modifier.weight(1f)) {
                 Column(
                     modifier = Modifier
@@ -618,14 +621,14 @@ internal fun CampusMetStationGrid(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         NexioText(
-                            text = stringResource(R.string.service_weather_pro_uv),
+                            text = stringResource(Res.string.service_weather_pro_uv),
                             fontSize = 11.5.sp,
                             color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                         )
                         StatusPill(text = uvLevel, color = uvColor)
                     }
                     NexioText(
-                        text = String.format(Locale.US, "%.1f", uvVal),
+                        text = formatDecimal(uvVal, 1),
                         style = TextStyle(
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
@@ -728,21 +731,21 @@ private fun WindCompassDial(
 private fun windDirectionLabel(deg: Int): String {
     val idx = (((deg % 360) + 360) % 360 + 22) / 45 % 8
     return when (idx) {
-        0 -> stringResource(R.string.service_weather_dir_n)
-        1 -> stringResource(R.string.service_weather_dir_ne)
-        2 -> stringResource(R.string.service_weather_dir_e)
-        3 -> stringResource(R.string.service_weather_dir_se)
-        4 -> stringResource(R.string.service_weather_dir_s)
-        5 -> stringResource(R.string.service_weather_dir_sw)
-        6 -> stringResource(R.string.service_weather_dir_w)
-        else -> stringResource(R.string.service_weather_dir_nw)
+        0 -> stringResource(Res.string.service_weather_dir_n)
+        1 -> stringResource(Res.string.service_weather_dir_ne)
+        2 -> stringResource(Res.string.service_weather_dir_e)
+        3 -> stringResource(Res.string.service_weather_dir_se)
+        4 -> stringResource(Res.string.service_weather_dir_s)
+        5 -> stringResource(Res.string.service_weather_dir_sw)
+        6 -> stringResource(Res.string.service_weather_dir_w)
+        else -> stringResource(Res.string.service_weather_dir_nw)
     }
 }
 
 private fun latLngToTileFloat(lat: Double, lng: Double, zoom: Int): Pair<Double, Double> {
     val n = 2.0.pow(zoom)
     val x = (lng + 180.0) / 360.0 * n
-    val latRad = Math.toRadians(lat)
+    val latRad = lat * (PI / 180.0)
     val y = (1.0 - ln(tan(latRad) + 1.0 / cos(latRad)) / PI) / 2.0 * n
     return x to y
 }

@@ -25,19 +25,6 @@ import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaAuthState
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaOverviewState
 import java.util.Locale
 
-internal val BentoBoundGreen = Color(0xFF2E9E5B)
-internal val BentoAlertRed = Color(0xFFD93F3C)
-internal val BentoWarmAmber = Color(0xFFE0821D)
-internal val BentoAcademicIndigo = Color(0xFF4A6CF7)
-internal val BentoExamViolet = Color(0xFF7B5CE6)
-internal val BentoRoomTeal = Color(0xFF0E9AA7)
-internal val BentoPocketUniRose = Color(0xFFDC547A)
-internal val BentoBusBlue = Color(0xFF2B8AE2)
-internal val BentoExpressAmber = Color(0xFFCF7A1E)
-internal val BentoBookingOrange = Color(0xFFE07528)
-internal val BentoLibraryEmerald = Color(0xFF1F8A70)
-internal val BentoBulletinBlue = Color(0xFF3A7BD5)
-
 @Immutable
 internal data class UpcomingExamBrief(
     val record: ExamRecord,

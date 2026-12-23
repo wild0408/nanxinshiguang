@@ -41,6 +41,14 @@ fun formatDecimal(
     return "$sign$intPart.$fracPart"
 }
 
+fun formatHourMinute(epochMillis: Long): String {
+    if (epochMillis <= 0L) return ""
+    val dt = Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(TimeZone.currentSystemDefault())
+    val h = dt.hour.toString().padStart(2, '0')
+    val min = dt.minute.toString().padStart(2, '0')
+    return "$h:$min"
+}
+
 fun formatMonthDay(epochMillis: Long): String {
     val dt = Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(TimeZone.currentSystemDefault())
     val m = dt.month.number.toString().padStart(2, '0')

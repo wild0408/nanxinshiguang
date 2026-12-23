@@ -957,28 +957,3 @@ private fun FourByOneStripCard(
         }
     }
 }
-
-@Composable
-internal fun QuickActionPill(
-    text: String,
-    color: Color,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(color.copy(alpha = 0.14f))
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        NexioText(
-            text = text,
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = color,
-            maxLines = 1,
-        )
-    }
-}

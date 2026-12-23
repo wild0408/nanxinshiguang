@@ -10,6 +10,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -20,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.Dp
 import com.wild0408.nanxinshiguang.feature.servicehub.data.WeatherCondition
@@ -27,18 +30,13 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/**
- * 统一的天气动效相位时钟（0f..1f 匀速循环），仅在 Canvas 绘制阶段读取，零重组开销。
- */
 @Composable
-internal fun rememberWeatherAnimClock(
+fun rememberWeatherAnimClock(
     enabled: Boolean = true,
     durationMillis: Int = 12_000,
     label: String = "weatherClock",
 ): State<Float> {
-    val staticClock = androidx.compose.runtime.remember {
-        androidx.compose.runtime.mutableFloatStateOf(0.18f)
-    }
+    val staticClock = remember { mutableFloatStateOf(0.18f) }
     if (!enabled) return staticClock
     val transition = rememberInfiniteTransition(label = label)
     return transition.animateFloat(
@@ -52,17 +50,8 @@ internal fun rememberWeatherAnimClock(
     )
 }
 
-/**
- * 实时氛围天幕背景（纯 Canvas 绘制阶段读取 clockState，0 重组）：
- * - 晴昼：右上角柔和金色光晕呼吸 + 缓慢旋转微光束
- * - 晴夜：深邃靛蓝夜空 + 错峰闪烁星点 + 周期性划过流星
- * - 多云/阴：多层半透明云带视差缓缓飘动
- * - 雾：水平柔雾带轻缓起伏
- * - 雨/雷阵雨：斜向分层雨丝持续飘落（雷阵雨叠加周期性柔光闪电脉冲）
- * - 雪：轻盈雪花沿正弦曲线缓缓飘落
- */
 @Composable
-internal fun WeatherAtmosphereBackdrop(
+fun WeatherAtmosphereBackdrop(
     condition: WeatherCondition,
     clockState: State<Float>,
     modifier: Modifier = Modifier,
@@ -75,10 +64,9 @@ internal fun WeatherAtmosphereBackdrop(
         val h = size.height
         if (w <= 1f || h <= 1f) return@Canvas
 
-        val t = clockState.value // 0..1
+        val t = clockState.value
         val tau = (2.0 * PI).toFloat()
 
-        // 1. 柔和氛围渐层底色
         drawRect(
             brush = Brush.linearGradient(
                 colors = listOf(
@@ -108,7 +96,6 @@ internal fun WeatherAtmosphereBackdrop(
                     radius = maxR,
                     center = sunCenter,
                 )
-                // 缓慢旋转的柔和光线
                 rotate(degrees = t * 90f, pivot = sunCenter) {
                     val beamR = maxR * 0.85f
                     for (i in 0 until 6) {
@@ -147,7 +134,6 @@ internal fun WeatherAtmosphereBackdrop(
                     radius = glowR,
                     center = moonCenter,
                 )
-                // 闪烁星点
                 for (i in 0 until 9) {
                     val fx = ((i * 37 + 13) % 88 + 6) / 100f
                     val fy = ((i * 53 + 11) % 72 + 10) / 100f
@@ -159,7 +145,6 @@ internal fun WeatherAtmosphereBackdrop(
                         center = Offset(w * fx, h * fy),
                     )
                 }
-                // 每周期末尾划过一道轻盈流星
                 if (t in 0.72f..0.82f) {
                     val p = (t - 0.72f) / 0.10f
                     val fade = sin(p * PI.toFloat())
@@ -262,7 +247,6 @@ internal fun WeatherAtmosphereBackdrop(
                     )
                 }
                 if (condition == WeatherCondition.THUNDERSTORM) {
-                    // 周期性双闪柔光雷电
                     val flash = when {
                         t in 0.20f..0.225f -> sin(((t - 0.20f) / 0.025f) * PI.toFloat())
                         t in 0.24f..0.27f -> sin(((t - 0.24f) / 0.03f) * PI.toFloat()) * 0.75f
@@ -295,7 +279,7 @@ internal fun WeatherAtmosphereBackdrop(
     }
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDriftingClouds(
+private fun DrawScope.drawDriftingClouds(
     w: Float,
     h: Float,
     t: Float,
@@ -326,12 +310,8 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDriftingClouds(
     }
 }
 
-/**
- * 纯 Compose 矢量动态天气图标：传入 [clockState] 时自动激活太阳慢转、浮云轻晃、雨滴下落、雪花飘动与闪电闪烁；
- * 未传 [clockState] 时渲染静态图标（适合逐小时密集小图标），零重组开销。
- */
 @Composable
-internal fun WeatherGlyph(
+fun WeatherGlyph(
     condition: WeatherCondition,
     size: Dp,
     modifier: Modifier = Modifier,
@@ -343,10 +323,10 @@ internal fun WeatherGlyph(
     val moonColor = WeatherNightIndigo
     val rainColor = WeatherRainBlue
     val snowColor = WeatherSnowCyan
-    val cachedMoonPath = androidx.compose.runtime.remember { Path() }
-    val cachedMoonKey = androidx.compose.runtime.remember { FloatArray(3) { Float.NaN } }
-    val cachedBoltPath = androidx.compose.runtime.remember { Path() }
-    val cachedBoltKey = androidx.compose.runtime.remember { FloatArray(2) { Float.NaN } }
+    val cachedMoonPath = remember { Path() }
+    val cachedMoonKey = remember { FloatArray(3) { Float.NaN } }
+    val cachedBoltPath = remember { Path() }
+    val cachedBoltKey = remember { FloatArray(2) { Float.NaN } }
 
     Canvas(modifier = modifier.size(size)) {
         val w = this.size.width

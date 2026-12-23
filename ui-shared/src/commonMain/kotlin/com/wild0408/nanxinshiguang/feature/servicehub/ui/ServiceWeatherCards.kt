@@ -28,7 +28,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -41,22 +40,46 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
-import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import com.wild0408.nanxinshiguang.feature.servicehub.data.CampusWeatherSnapshot
 import com.wild0408.nanxinshiguang.feature.servicehub.data.CampusWeatherState
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceCardSpan
 import com.wild0408.nanxinshiguang.feature.servicehub.data.WeatherCondition
+import com.wild0408.nanxinshiguang.uishared.resources.Res
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_campus_short
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_cond_clear
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_cond_cloudy
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_cond_drizzle
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_cond_fog
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_cond_heavy_rain
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_cond_overcast
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_cond_rain
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_cond_snow
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_cond_thunder
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_feels_and_humidity
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_feels_compact
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_high_low_compact
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_high_low_format
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_humidity_compact
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_loading
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_now
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_rain_compact
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_strip_detail
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_tap_detail
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_tap_refresh
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_title
+import com.wild0408.nanxinshiguang.uishared.resources.service_weather_wind_compact
+import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 
-internal val WeatherSunAmber = Color(0xFFF09A20)
-internal val WeatherNightIndigo = Color(0xFF5C6BC0)
-internal val WeatherRainBlue = Color(0xFF2B8AE2)
-internal val WeatherSnowCyan = Color(0xFF3DA7C7)
-internal val WeatherCloudSlate = Color(0xFF6B7C93)
-internal val WeatherThunderViolet = Color(0xFF7B5CE6)
+val WeatherSunAmber = Color(0xFFF09A20)
+val WeatherNightIndigo = Color(0xFF5C6BC0)
+val WeatherRainBlue = Color(0xFF2B8AE2)
+val WeatherSnowCyan = Color(0xFF3DA7C7)
+val WeatherCloudSlate = Color(0xFF6B7C93)
+val WeatherThunderViolet = Color(0xFF7B5CE6)
 
-internal fun weatherAccentColor(condition: WeatherCondition): Color = when (condition) {
+fun weatherAccentColor(condition: WeatherCondition): Color = when (condition) {
     WeatherCondition.CLEAR_DAY,
     WeatherCondition.PARTLY_CLOUDY_DAY,
     -> WeatherSunAmber
@@ -75,26 +98,26 @@ internal fun weatherAccentColor(condition: WeatherCondition): Color = when (cond
 }
 
 @Composable
-internal fun weatherConditionLabel(condition: WeatherCondition): String = when (condition) {
+fun weatherConditionLabel(condition: WeatherCondition): String = when (condition) {
     WeatherCondition.CLEAR_DAY,
     WeatherCondition.CLEAR_NIGHT,
-    -> stringResource(R.string.service_weather_cond_clear)
+    -> stringResource(Res.string.service_weather_cond_clear)
     WeatherCondition.PARTLY_CLOUDY_DAY,
     WeatherCondition.PARTLY_CLOUDY_NIGHT,
-    -> stringResource(R.string.service_weather_cond_cloudy)
-    WeatherCondition.OVERCAST -> stringResource(R.string.service_weather_cond_overcast)
-    WeatherCondition.FOG -> stringResource(R.string.service_weather_cond_fog)
-    WeatherCondition.DRIZZLE -> stringResource(R.string.service_weather_cond_drizzle)
-    WeatherCondition.RAIN -> stringResource(R.string.service_weather_cond_rain)
-    WeatherCondition.HEAVY_RAIN -> stringResource(R.string.service_weather_cond_heavy_rain)
-    WeatherCondition.SNOW -> stringResource(R.string.service_weather_cond_snow)
-    WeatherCondition.THUNDERSTORM -> stringResource(R.string.service_weather_cond_thunder)
+    -> stringResource(Res.string.service_weather_cond_cloudy)
+    WeatherCondition.OVERCAST -> stringResource(Res.string.service_weather_cond_overcast)
+    WeatherCondition.FOG -> stringResource(Res.string.service_weather_cond_fog)
+    WeatherCondition.DRIZZLE -> stringResource(Res.string.service_weather_cond_drizzle)
+    WeatherCondition.RAIN -> stringResource(Res.string.service_weather_cond_rain)
+    WeatherCondition.HEAVY_RAIN -> stringResource(Res.string.service_weather_cond_heavy_rain)
+    WeatherCondition.SNOW -> stringResource(Res.string.service_weather_cond_snow)
+    WeatherCondition.THUNDERSTORM -> stringResource(Res.string.service_weather_cond_thunder)
 }
 
-internal fun formatTemp(tempC: Double): String = "${tempC.roundToInt()}°"
+fun formatTemp(tempC: Double): String = "${tempC.roundToInt()}°"
 
 @Composable
-internal fun AnimatedTemperatureText(
+fun AnimatedTemperatureText(
     tempC: Double,
     fontSize: TextUnit,
     color: Color = NexioTheme.colorScheme.onSurface,
@@ -132,7 +155,7 @@ internal fun AnimatedTemperatureText(
 }
 
 @Composable
-internal fun WeatherBentoCard(
+fun WeatherBentoCard(
     span: ServiceCardSpan,
     weatherState: CampusWeatherState,
     animate: Boolean = true,
@@ -148,7 +171,6 @@ internal fun WeatherBentoCard(
             .semantics(mergeDescendants = true) {},
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            // 实时氛围动态天幕（纯 Canvas 绘制阶段运行，0 重组）
             WeatherAtmosphereBackdrop(
                 condition = condition,
                 clockState = animClock,
@@ -183,9 +205,9 @@ private fun WeatherLoadingOrEmptyContent(
     animClock: State<Float>,
 ) {
     val label = if (isRefreshing) {
-        stringResource(R.string.service_weather_loading)
+        stringResource(Res.string.service_weather_loading)
     } else {
-        stringResource(R.string.service_weather_tap_refresh)
+        stringResource(Res.string.service_weather_tap_refresh)
     }
     if (span == ServiceCardSpan.ONE_BY_ONE) {
         Column(
@@ -216,7 +238,7 @@ private fun WeatherLoadingOrEmptyContent(
             WeatherGlyph(condition = WeatherCondition.CLEAR_DAY, size = 28.dp, clockState = animClock)
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 NexioText(
-                    text = stringResource(R.string.service_weather_title),
+                    text = stringResource(Res.string.service_weather_title),
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = NexioTheme.colorScheme.onSurface,
@@ -287,7 +309,7 @@ private fun WeatherTwoByOne(
             ) {
                 WeatherGlyph(condition = snapshot.condition, size = 22.dp, clockState = animClock)
                 NexioText(
-                    text = stringResource(R.string.service_weather_campus_short),
+                    text = stringResource(Res.string.service_weather_campus_short),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = NexioTheme.colorScheme.onSurface,
@@ -315,13 +337,13 @@ private fun WeatherTwoByOne(
             if (snapshot.todayPrecipProb >= 20) {
                 Spacer(modifier = Modifier.width(4.dp))
                 StatusPill(
-                    text = stringResource(R.string.service_weather_rain_compact, snapshot.todayPrecipProb),
+                    text = stringResource(Res.string.service_weather_rain_compact, snapshot.todayPrecipProb),
                     color = WeatherRainBlue,
                 )
             } else {
                 Spacer(modifier = Modifier.width(4.dp))
                 NexioText(
-                    text = stringResource(R.string.service_weather_feels_compact, formatTemp(snapshot.apparentTempC)),
+                    text = stringResource(Res.string.service_weather_feels_compact, formatTemp(snapshot.apparentTempC)),
                     style = TextStyle(fontFeatureSettings = TabularNumberFontFeature),
                     fontSize = 10.5.sp,
                     color = accent,
@@ -355,7 +377,7 @@ private fun WeatherTwoByTwo(
         ) {
             Column {
                 NexioText(
-                    text = stringResource(R.string.service_weather_campus_short),
+                    text = stringResource(Res.string.service_weather_campus_short),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = NexioTheme.colorScheme.onSurface,
@@ -376,7 +398,7 @@ private fun WeatherTwoByTwo(
             AnimatedTemperatureText(tempC = snapshot.temperatureC, fontSize = 32.sp)
             NexioText(
                 text = stringResource(
-                    R.string.service_weather_high_low_format,
+                    Res.string.service_weather_high_low_format,
                     formatTemp(snapshot.todayMaxC),
                     formatTemp(snapshot.todayMinC),
                 ),
@@ -397,7 +419,7 @@ private fun WeatherTwoByTwo(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             NexioText(
-                text = stringResource(R.string.service_weather_feels_compact, formatTemp(snapshot.apparentTempC)),
+                text = stringResource(Res.string.service_weather_feels_compact, formatTemp(snapshot.apparentTempC)),
                 style = TextStyle(fontFeatureSettings = TabularNumberFontFeature),
                 fontSize = 10.5.sp,
                 color = NexioTheme.colorScheme.onSurfaceVariantSummary,
@@ -405,9 +427,9 @@ private fun WeatherTwoByTwo(
             )
             NexioText(
                 text = if (snapshot.todayPrecipProb >= 20) {
-                    stringResource(R.string.service_weather_rain_compact, snapshot.todayPrecipProb)
+                    stringResource(Res.string.service_weather_rain_compact, snapshot.todayPrecipProb)
                 } else {
-                    stringResource(R.string.service_weather_humidity_compact, snapshot.humidityPercent)
+                    stringResource(Res.string.service_weather_humidity_compact, snapshot.humidityPercent)
                 },
                 style = TextStyle(fontFeatureSettings = TabularNumberFontFeature),
                 fontSize = 10.5.sp,
@@ -455,7 +477,7 @@ private fun WeatherFourByOne(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 NexioText(
-                    text = stringResource(R.string.service_weather_campus_short),
+                    text = stringResource(Res.string.service_weather_campus_short),
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = NexioTheme.colorScheme.onSurface,
@@ -472,7 +494,7 @@ private fun WeatherFourByOne(
             }
             NexioText(
                 text = stringResource(
-                    R.string.service_weather_strip_detail,
+                    Res.string.service_weather_strip_detail,
                     formatTemp(snapshot.todayMaxC),
                     formatTemp(snapshot.todayMinC),
                     formatTemp(snapshot.apparentTempC),
@@ -486,9 +508,9 @@ private fun WeatherFourByOne(
         }
 
         val pillText = if (snapshot.todayPrecipProb >= 20) {
-            stringResource(R.string.service_weather_rain_compact, snapshot.todayPrecipProb)
+            stringResource(Res.string.service_weather_rain_compact, snapshot.todayPrecipProb)
         } else {
-            stringResource(R.string.service_weather_humidity_compact, snapshot.humidityPercent)
+            stringResource(Res.string.service_weather_humidity_compact, snapshot.humidityPercent)
         }
         StatusPill(
             text = pillText,
@@ -527,7 +549,7 @@ private fun WeatherFourByTwo(
                 AnimatedTemperatureText(tempC = snapshot.temperatureC, fontSize = 28.sp)
                 Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     NexioText(
-                        text = "${stringResource(R.string.service_weather_campus_short)} · $condLabel",
+                        text = "${stringResource(Res.string.service_weather_campus_short)} · $condLabel",
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = NexioTheme.colorScheme.onSurface,
@@ -535,7 +557,7 @@ private fun WeatherFourByTwo(
                     )
                     NexioText(
                         text = stringResource(
-                            R.string.service_weather_feels_and_humidity,
+                            Res.string.service_weather_feels_and_humidity,
                             formatTemp(snapshot.apparentTempC),
                             snapshot.humidityPercent,
                         ),
@@ -550,7 +572,7 @@ private fun WeatherFourByTwo(
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 NexioText(
                     text = stringResource(
-                        R.string.service_weather_high_low_compact,
+                        Res.string.service_weather_high_low_compact,
                         formatTemp(snapshot.todayMaxC),
                         formatTemp(snapshot.todayMinC),
                     ),
@@ -564,12 +586,12 @@ private fun WeatherFourByTwo(
                 )
                 if (snapshot.todayPrecipProb >= 15) {
                     StatusPill(
-                        text = stringResource(R.string.service_weather_rain_compact, snapshot.todayPrecipProb),
+                        text = stringResource(Res.string.service_weather_rain_compact, snapshot.todayPrecipProb),
                         color = WeatherRainBlue,
                     )
                 } else {
                     NexioText(
-                        text = stringResource(R.string.service_weather_wind_compact, snapshot.windSpeedKmh.roundToInt()),
+                        text = stringResource(Res.string.service_weather_wind_compact, snapshot.windSpeedKmh.roundToInt()),
                         style = TextStyle(fontFeatureSettings = TabularNumberFontFeature),
                         fontSize = 10.5.sp,
                         color = accent,
@@ -590,7 +612,7 @@ private fun WeatherFourByTwo(
         ) {
             if (hourlySlice.isEmpty()) {
                 NexioText(
-                    text = stringResource(R.string.service_weather_tap_detail),
+                    text = stringResource(Res.string.service_weather_tap_detail),
                     fontSize = 12.sp,
                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                 )
@@ -603,7 +625,7 @@ private fun WeatherFourByTwo(
                         modifier = Modifier.weight(1f),
                     ) {
                         NexioText(
-                            text = if (idx == 0) stringResource(R.string.service_weather_now) else point.hourLabel,
+                            text = if (idx == 0) stringResource(Res.string.service_weather_now) else point.hourLabel,
                             style = TextStyle(fontFeatureSettings = TabularNumberFontFeature),
                             fontSize = 10.5.sp,
                             fontWeight = if (idx == 0) FontWeight.SemiBold else FontWeight.Normal,
