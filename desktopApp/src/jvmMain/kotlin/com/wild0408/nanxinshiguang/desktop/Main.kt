@@ -622,7 +622,10 @@ fun main() = application {
                             onBack = { route = DesktopRoute.SHELL },
                         )
                         DesktopRoute.CLASSROOM -> DesktopClassroomDemo(onBack = { route = DesktopRoute.SHELL })
-                        DesktopRoute.LIBRARY -> DesktopLibraryDemo(onBack = { route = DesktopRoute.SHELL })
+                        DesktopRoute.LIBRARY -> DesktopLibraryDemo(
+                            client = runtime.libraryClient,
+                            onBack = { route = DesktopRoute.SHELL },
+                        )
                         DesktopRoute.ELECTRICITY -> DesktopElectricityDemo(onBack = { route = DesktopRoute.SHELL })
                         DesktopRoute.GRADE -> DesktopGradeDemo(
                             portalBound = portalState is PortalBindingState.Bound,
@@ -639,7 +642,10 @@ fun main() = application {
                             onOpenMap = { route = DesktopRoute.CAMPUSMAP },
                             onBack = { route = DesktopRoute.SHELL },
                         )
-                        DesktopRoute.BULLETIN -> DesktopBulletinDemo(onBack = { route = DesktopRoute.SHELL })
+                        DesktopRoute.BULLETIN -> DesktopBulletinDemo(
+                            client = runtime.bulletinClient,
+                            onBack = { route = DesktopRoute.SHELL },
+                        )
                         DesktopRoute.SEVENMA -> DesktopSevenMaDemo(
                             mapClient = runtime.campusMapClient,
                             onBack = { route = DesktopRoute.SHELL },
@@ -1859,7 +1865,11 @@ private fun DesktopClassroomDemo(onBack: () -> Unit) {
 }
 
 @Composable
-private fun DesktopLibraryDemo(onBack: () -> Unit) {
+private fun DesktopLibraryDemo(
+    client: com.wild0408.nanxinshiguang.feature.library.data.LibraryPublicClient,
+    onBack: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
     var uiState by remember {
         mutableStateOf(
             LibraryUiState(
@@ -1897,7 +1907,18 @@ private fun DesktopLibraryDemo(onBack: () -> Unit) {
         onSelectTab = { uiState = uiState.copy(activeTab = it) },
         onUpdateQuery = { uiState = uiState.copy(query = it) },
         onSelectField = { uiState = uiState.copy(field = it) },
-        onSubmitSearch = { ToastManager.show("搜索：${uiState.query}") },
+        onSubmitSearch = {
+            scope.launch {
+                client.search(uiState.query, uiState.field).onSuccess { page ->
+                    uiState = uiState.copy(
+                        hasSearched = true,
+                        searchResults = page.items,
+                        searchTotal = page.total,
+                    )
+                    ToastManager.show("找到 ${page.total} 条馆藏记录")
+                }.onFailure { ToastManager.show(it.message ?: "图书馆检索失败") }
+            }
+        },
         onLoadMoreSearch = {},
         onRefreshLoans = {},
         onLoadMoreLoans = {},
@@ -2325,7 +2346,11 @@ private fun DesktopExpressScreen(
 }
 
 @Composable
-private fun DesktopBulletinDemo(onBack: () -> Unit) {
+private fun DesktopBulletinDemo(
+    client: com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinPublicClient,
+    onBack: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
     val allItems = remember {
         listOf(
             BulletinItem("b1", "关于开展 2026-2027 学年第一学期期末考试安排与考风考纪教育工作的通知", "https://bulletin.nuist.edu.cn/1", "教务处", "2026-12-22", BulletinCategory.TEACHING_EXAM.label),
@@ -2342,37 +2367,52 @@ private fun DesktopBulletinDemo(onBack: () -> Unit) {
             ),
         )
     }
+    fun refresh(category: BulletinCategory = BulletinCategory.ALL) {
+        scope.launch {
+            runCatching { client.fetch(category) }
+                .onSuccess { page ->
+                    if (page.items.isNotEmpty()) {
+                        uiState = uiState.copy(items = page.items, totalCount = page.totalCount ?: page.items.size)
+                        ToastManager.show("已刷新校园公告")
+                    } else ToastManager.show("公告列表为空")
+                }
+                .onFailure { ToastManager.show("公告刷新失败，请检查网络") }
+        }
+    }
+    LaunchedEffect(client) { refresh() }
     BulletinContent(
         uiState = uiState,
         isVpnConnecting = false,
         supportsBackgroundNotify = false,
         actions = BulletinActions(
             onBack = onBack,
-            onRefreshCurrentTab = { ToastManager.show("公告演示列表已刷新") },
+            onRefreshCurrentTab = { refresh(BulletinCategory.fromId(uiState.selectedTabId)) },
             onUpdateSearchQuery = { q -> uiState = uiState.copy(searchQuery = q) },
             onSetSearchScope = { s -> uiState = uiState.copy(searchScope = s) },
             onSubmitSearch = {
                 val q = uiState.searchQuery.trim()
-                val filtered = if (q.isEmpty()) allItems else allItems.filter {
+                val source = uiState.items
+                val filtered = if (q.isEmpty()) source else source.filter {
                     it.title.contains(q, ignoreCase = true) || it.publisher.contains(q, ignoreCase = true)
                 }
                 uiState = uiState.copy(activeSearchQuery = q, items = filtered, totalCount = filtered.size)
             },
             onClearSearch = {
-                uiState = uiState.copy(searchQuery = "", activeSearchQuery = "", items = allItems, totalCount = allItems.size)
+                uiState = uiState.copy(searchQuery = "", activeSearchQuery = "", totalCount = uiState.items.size)
             },
             onSelectTab = { tab ->
                 val filtered = when (tab) {
-                    BulletinCategory.ALL.id -> allItems
-                    BULLETIN_TAB_SUBSCRIBED -> allItems.filter { item ->
+                    BulletinCategory.ALL.id -> uiState.items
+                    BULLETIN_TAB_SUBSCRIBED -> uiState.items.filter { item ->
                         uiState.subscription.keywords.any { kw -> item.title.contains(kw, true) }
                     }
                     else -> {
                         val cat = BulletinCategory.fromId(tab)
-                        allItems.filter { it.categoryLabel == cat.label }
+                        uiState.items.filter { it.categoryLabel == cat.label }
                     }
                 }
                 uiState = uiState.copy(selectedTabId = tab, items = filtered, totalCount = filtered.size)
+                if (tab != BULLETIN_TAB_SUBSCRIBED) refresh(BulletinCategory.fromId(tab))
             },
             onOpenArticle = { item ->
                 uiState = uiState.copy(readIds = uiState.readIds + item.id)
