@@ -8,10 +8,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -243,6 +246,9 @@ fun SharedPortalBindSheet(
         },
     ) {
         val scrollState = rememberScrollState()
+        // BlurBottomSheet 的内容槽不会自动消费系统安全区。统一门户表单包含输入框和底部操作按钮，
+        // 需要显式避开状态栏、刘海、导航栏以及桌面端窗口边缘。
+        val safePadding = WindowInsets.safeDrawing.asPaddingValues()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -250,7 +256,12 @@ fun SharedPortalBindSheet(
                 .desktopWheelScrollAndBounce()
                 .overScrollVertical()
                 .verticalScroll(scrollState)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(
+                    start = 16.dp + safePadding.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
+                    end = 16.dp + safePadding.calculateRightPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
+                    top = 12.dp + safePadding.calculateTopPadding(),
+                    bottom = 12.dp + safePadding.calculateBottomPadding(),
+                ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             when (stage) {
