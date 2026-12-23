@@ -264,4 +264,53 @@ class MultiplatformScheduleRepository(
             store.write(next)
         }
     }
+
+    /** 将从教务系统同步的学期课表写入（存在同名课表则覆盖更新，否则新建并切换激活）。 */
+    suspend fun importPortalSchedule(
+        semesterName: String,
+        semesterStartDateIso: String,
+        totalWeeks: Int,
+        timeSlots: List<ScheduleTimeSlotModel>,
+        courses: List<ScheduleCourseItem>,
+    ): MultiplatformCourseTable {
+        ensureLoaded()
+        val cleanName = semesterName.trim().ifBlank { "教务同步课表" }
+        lateinit var target: MultiplatformCourseTable
+        mutex.withLock {
+            val cur = _state.value
+            val existing = cur.tables.firstOrNull { it.name == cleanName }
+            val effectiveStart = semesterStartDateIso.ifBlank {
+                existing?.semesterStartDateIso ?: cur.activeTable?.semesterStartDateIso.orEmpty()
+            }
+            target = if (existing != null) {
+                existing.copy(
+                    semesterStartDateIso = effectiveStart,
+                    totalWeeks = totalWeeks.coerceAtLeast(1),
+                )
+            } else {
+                MultiplatformCourseTable(
+                    id = "portal_${randomUuidV4().take(8)}",
+                    name = cleanName,
+                    semesterStartDateIso = effectiveStart,
+                    totalWeeks = totalWeeks.coerceAtLeast(1),
+                    firstDayOfWeek = 1,
+                )
+            }
+            val nextTables = if (existing != null) {
+                cur.tables.map { if (it.id == existing.id) target else it }
+            } else {
+                cur.tables + target
+            }
+            val next = cur.copy(
+                tables = nextTables,
+                activeTableId = target.id,
+                coursesByTable = cur.coursesByTable + (target.id to courses),
+                timeSlots = timeSlots.ifEmpty { cur.timeSlots },
+                isLoaded = true,
+            )
+            _state.value = next
+            store.write(next)
+        }
+        return target
+    }
 }

@@ -1,9 +1,10 @@
 package com.wild0408.nanxinshiguang.feature.portal.data
 
 import com.wild0408.nanxinshiguang.core.common.AppLog
+import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
 import com.wild0408.nanxinshiguang.core.storage.CryptoResult
 import com.wild0408.nanxinshiguang.core.storage.JsonFileStore
-import com.wild0408.nanxinshiguang.core.storage.SecureCrypto
+import com.wild0408.nanxinshiguang.core.storage.SecureVault
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -28,20 +29,20 @@ private data class EncryptedCastgcEnvelope(
 )
 
 /**
- * 加密持久化 CAS `CASTGC` 与频控冷却时间戳，支持冷启动复用登录态并避免频繁触发 CAS 限流。
+ * 加密持久化 CAS `CASTGC` 与频控冷却时间戳，支持冷启动复用登录态并避免频繁触发 CAS 限流（跨平台共享）。
  */
-internal class PortalCastgcStore internal constructor(
+class PortalCastgcStore(
     storePath: Path,
     private val encrypt: (String) -> CryptoResult?,
     private val decrypt: (String, String) -> String?,
 ) {
     constructor(
         filesDir: Path,
-        secureCrypto: SecureCrypto,
+        secureVault: SecureVault,
     ) : this(
         storePath = filesDir / CASTGC_FILE_NAME,
-        encrypt = { plain -> secureCrypto.encrypt(plain) },
-        decrypt = { cipher, iv -> secureCrypto.decrypt(cipher, iv) },
+        encrypt = { plain -> secureVault.encrypt(plain) },
+        decrypt = { cipher, iv -> secureVault.decrypt(cipher, iv) },
     )
 
     private val json = Json {
@@ -61,7 +62,7 @@ internal class PortalCastgcStore internal constructor(
 
     suspend fun loadValidCastgc(
         userId: String,
-        nowMs: Long = System.currentTimeMillis(),
+        nowMs: Long = currentTimeMillis(),
         maxAgeMs: Long = DEFAULT_CASTGC_MAX_AGE_MS,
     ): String? = mutex.withLock {
         val record = readLocked() ?: return@withLock null
@@ -74,7 +75,7 @@ internal class PortalCastgcStore internal constructor(
     suspend fun saveCastgc(
         userId: String,
         castgc: String,
-        nowMs: Long = System.currentTimeMillis(),
+        nowMs: Long = currentTimeMillis(),
     ) = mutex.withLock {
         if (userId.isBlank() || castgc.isBlank()) return@withLock
         val updated = PersistedCastgc(

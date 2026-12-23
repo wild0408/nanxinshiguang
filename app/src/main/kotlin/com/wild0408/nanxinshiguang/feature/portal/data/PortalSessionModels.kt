@@ -233,7 +233,7 @@ fun createPortalSession(
     secureCrypto: SecureCrypto? = null,
 ): PortalSession {
     val castgcStore = if (filesDir != null && secureCrypto != null) {
-        PortalCastgcStore(filesDir = filesDir, secureCrypto = secureCrypto)
+        PortalCastgcStore(filesDir = filesDir, secureVault = secureCrypto)
     } else {
         null
     }

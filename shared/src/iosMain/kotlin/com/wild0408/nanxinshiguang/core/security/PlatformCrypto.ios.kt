@@ -1,0 +1,131 @@
+package com.wild0408.nanxinshiguang.core.security
+
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.reinterpret
+import kotlinx.cinterop.usePinned
+import platform.CoreCrypto.CCKeyDerivationPBKDF
+import platform.CoreCrypto.CC_MD5
+import platform.CoreCrypto.CC_MD5_DIGEST_LENGTH
+import platform.CoreCrypto.CC_SHA256
+import platform.CoreCrypto.CC_SHA256_DIGEST_LENGTH
+import platform.CoreCrypto.kCCPBKDF2
+import platform.CoreCrypto.kCCPRFHmacAlgSHA256
+import platform.CoreCrypto.kCCSuccess
+import platform.Security.SecRandomCopyBytes
+import platform.Security.errSecSuccess
+import platform.Security.kSecRandomDefault
+
+/**
+ * iOS Swift CryptoKit / Security.framework 桥接点：
+ * - SHA-256、MD5、PBKDF2、安全随机数直接通过 CommonCrypto / Security C 互操作实现；
+ * - AES-GCM 与 P-256 PKCS#8 密钥生成/签名由 iOS 宿主 Swift 侧（CryptoKit）注入，保持与 Android/JVM 字节级兼容。
+ */
+object IosSecurityBridge {
+    var aesGcmEncryptDelegate: ((key: ByteArray, iv: ByteArray, plaintext: ByteArray) -> ByteArray)? = null
+    var aesGcmDecryptDelegate: ((key: ByteArray, iv: ByteArray, ciphertextWithTag: ByteArray) -> ByteArray)? = null
+    var generateEcP256Delegate: (() -> EcP256KeyPair)? = null
+    var ecdsaSignDelegate: ((privateKeyPkcs8Der: ByteArray, data: ByteArray) -> ByteArray)? = null
+}
+
+@OptIn(ExperimentalForeignApi::class)
+actual fun secureRandomBytes(size: Int): ByteArray {
+    if (size <= 0) return ByteArray(0)
+    val out = ByteArray(size)
+    val status = out.usePinned { pin ->
+        SecRandomCopyBytes(kSecRandomDefault, size.toULong(), pin.addressOf(0))
+    }
+    check(status == errSecSuccess) { "SecRandomCopyBytes failed with status=$status" }
+    return out
+}
+
+@OptIn(ExperimentalForeignApi::class)
+actual fun sha256(data: ByteArray): ByteArray {
+    val digest = UByteArray(CC_SHA256_DIGEST_LENGTH)
+    data.usePinned { inPin ->
+        digest.usePinned { outPin ->
+            CC_SHA256(
+                if (data.isEmpty()) null else inPin.addressOf(0),
+                data.size.toUInt(),
+                outPin.addressOf(0),
+            )
+        }
+    }
+    return ByteArray(digest.size) { digest[it].toByte() }
+}
+
+@OptIn(ExperimentalForeignApi::class)
+actual fun md5HexUpper(data: ByteArray): String {
+    val digest = UByteArray(CC_MD5_DIGEST_LENGTH)
+    data.usePinned { inPin ->
+        digest.usePinned { outPin ->
+            CC_MD5(
+                if (data.isEmpty()) null else inPin.addressOf(0),
+                data.size.toUInt(),
+                outPin.addressOf(0),
+            )
+        }
+    }
+    val hex = "0123456789ABCDEF"
+    return buildString(digest.size * 2) {
+        digest.forEach { b ->
+            val v = b.toInt() and 0xFF
+            append(hex[v ushr 4])
+            append(hex[v and 0x0F])
+        }
+    }
+}
+
+actual fun aesGcmEncrypt(key: ByteArray, iv: ByteArray, plaintext: ByteArray): ByteArray {
+    val delegate = IosSecurityBridge.aesGcmEncryptDelegate
+        ?: error("IosSecurityBridge.aesGcmEncryptDelegate is not installed by iOS CryptoKit host")
+    return delegate(key, iv, plaintext)
+}
+
+actual fun aesGcmDecrypt(key: ByteArray, iv: ByteArray, ciphertextWithTag: ByteArray): ByteArray {
+    val delegate = IosSecurityBridge.aesGcmDecryptDelegate
+        ?: error("IosSecurityBridge.aesGcmDecryptDelegate is not installed by iOS CryptoKit host")
+    return delegate(key, iv, ciphertextWithTag)
+}
+
+@OptIn(ExperimentalForeignApi::class)
+actual fun pbkdf2HmacSha256(
+    password: String,
+    salt: ByteArray,
+    iterations: Int,
+    keyBits: Int,
+): ByteArray {
+    val pwdBytes = password.encodeToByteArray()
+    val derived = UByteArray(keyBits / 8)
+    val status = pwdBytes.usePinned { pwdPin ->
+        salt.usePinned { saltPin ->
+            derived.usePinned { outPin ->
+                CCKeyDerivationPBKDF(
+                    algorithm = kCCPBKDF2,
+                    password = if (pwdBytes.isEmpty()) null else pwdPin.addressOf(0),
+                    passwordLen = pwdBytes.size.toULong(),
+                    salt = if (salt.isEmpty()) null else saltPin.addressOf(0).reinterpret(),
+                    saltLen = salt.size.toULong(),
+                    prf = kCCPRFHmacAlgSHA256,
+                    rounds = iterations.toUInt(),
+                    derivedKey = outPin.addressOf(0),
+                    derivedKeyLen = derived.size.toULong(),
+                )
+            }
+        }
+    }
+    check(status == kCCSuccess) { "CCKeyDerivationPBKDF failed with status=$status" }
+    return ByteArray(derived.size) { derived[it].toByte() }
+}
+
+actual fun generateEcP256KeyPair(): EcP256KeyPair {
+    val delegate = IosSecurityBridge.generateEcP256Delegate
+        ?: error("IosSecurityBridge.generateEcP256Delegate is not installed by iOS CryptoKit host")
+    return delegate()
+}
+
+actual fun ecdsaSha256Sign(privateKeyPkcs8Der: ByteArray, data: ByteArray): ByteArray {
+    val delegate = IosSecurityBridge.ecdsaSignDelegate
+        ?: error("IosSecurityBridge.ecdsaSignDelegate is not installed by iOS CryptoKit host")
+    return delegate(privateKeyPkcs8Der, data)
+}

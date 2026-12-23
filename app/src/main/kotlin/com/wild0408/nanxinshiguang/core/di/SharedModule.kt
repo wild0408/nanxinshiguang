@@ -33,6 +33,7 @@ import com.wild0408.nanxinshiguang.feature.settings.data.AppSettingsRepository
 import com.wild0408.nanxinshiguang.feature.grade.data.DataStoreAcademicSummaryRepository
 import com.wild0408.nanxinshiguang.feature.portal.data.DataStorePortalCredentialRepository
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalCredentialRepository
+import com.wild0408.nanxinshiguang.feature.portal.data.PortalCredentialTransfer
 import com.wild0408.nanxinshiguang.feature.settings.data.UpdateChecker
 import com.wild0408.nanxinshiguang.feature.settings.data.UpdateCoordinator
 import com.wild0408.nanxinshiguang.feature.settings.data.UpdateDownloader
@@ -127,6 +128,10 @@ class SharedModule {
 
     @Single
     fun providePortalCredentialRepository(repository: DataStorePortalCredentialRepository): PortalCredentialRepository = repository
+
+    @Single
+    fun providePortalCredentialTransfer(secureCrypto: SecureCrypto): PortalCredentialTransfer =
+        PortalCredentialTransfer(secureCrypto)
 
     @Single
     fun provideAcademicSummaryRepository(repository: DataStoreAcademicSummaryRepository): AcademicSummaryRepository = repository

@@ -57,6 +57,13 @@ import com.wild0408.nanxinshiguang.feature.express.ui.ExpressActions
 import com.wild0408.nanxinshiguang.feature.express.ui.ExpressContent
 import com.wild0408.nanxinshiguang.feature.express.ui.ExpressContentUiState
 import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniAuthState
+import com.wild0408.nanxinshiguang.feature.portal.data.KtorPortalLoginOutcome
+import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
+import com.wild0408.nanxinshiguang.feature.portal.data.PortalUserProfile
+import com.wild0408.nanxinshiguang.feature.portal.ui.SharedPortalAccountContent
+import com.wild0408.nanxinshiguang.feature.portal.ui.SharedPortalBindSheet
+import com.wild0408.nanxinshiguang.feature.portal.ui.SharedPortalPassportCard
+import com.wild0408.nanxinshiguang.feature.portal.ui.SharedVerifyBadgeState
 import com.wild0408.nanxinshiguang.feature.schedule.data.DEFAULT_SCHEDULE_COLOR_MAPS
 import com.wild0408.nanxinshiguang.feature.schedule.data.DailyQuote
 import com.wild0408.nanxinshiguang.feature.schedule.data.MultiplatformScheduleState
@@ -127,6 +134,7 @@ data class MultiplatformHostInfo(
 
 private enum class SharedHostRoute {
     SHELL,
+    PORTAL_ACCOUNT,
     EXAM,
     EXPRESS,
     BULLETIN,
@@ -194,6 +202,14 @@ fun NanxinMultiplatformRoot(
     val layoutItems by resolvedRuntime.serviceLayoutRepository.items.collectAsState()
     val weatherState by resolvedRuntime.weatherRepository.state.collectAsState()
     val expressState by resolvedRuntime.expressRepository.state.collectAsState()
+    val portalState by resolvedRuntime.portalCredentialRepository.state.collectAsState()
+    val portalProfile by resolvedRuntime.portalCredentialRepository.profile.collectAsState()
+
+    var showPortalBindSheet by remember { mutableStateOf(false) }
+    var portalVerifying by remember { mutableStateOf(false) }
+    var portalSyncingSchedule by remember { mutableStateOf(false) }
+    var portalVerifyBadge by remember { mutableStateOf(SharedVerifyBadgeState.IDLE) }
+    var portalVerifyDetail by remember { mutableStateOf<String?>(null) }
 
     val themeMode = prefs.toThemeMode()
     val materialLevel = prefs.toMaterialLevel()
@@ -278,9 +294,12 @@ fun NanxinMultiplatformRoot(
                         layoutItems = layoutItems,
                         weatherState = weatherState,
                         expressState = expressState,
+                        portalState = portalState,
+                        portalProfile = portalProfile,
                         dailyQuote = dailyQuote,
                         upcomingExams = upcomingExams,
                         runtime = resolvedRuntime,
+                        onOpenPortalAccount = { route = SharedHostRoute.PORTAL_ACCOUNT },
                         onRefreshDailyQuote = {
                             scope.launch {
                                 resolvedRuntime.dailyQuoteRepository.refresh()?.let { dailyQuote = it }
@@ -307,6 +326,81 @@ fun NanxinMultiplatformRoot(
                         onNavigateSubRoute = { route = it },
                     )
 
+                    SharedHostRoute.PORTAL_ACCOUNT -> SharedPortalAccountContent(
+                        portalState = portalState,
+                        profile = portalProfile,
+                        verifying = portalVerifying,
+                        syncingSchedule = portalSyncingSchedule,
+                        verifyBadge = portalVerifyBadge,
+                        verifyDetail = portalVerifyDetail,
+                        supportsKeyFileTransfer = false,
+                        onVerifyPasskey = {
+                            scope.launch {
+                                portalVerifying = true
+                                portalVerifyDetail = null
+                                when (val res = resolvedRuntime.portalSession.verifyCredential()) {
+                                    is KtorPortalLoginOutcome.Success -> {
+                                        portalVerifyBadge = SharedVerifyBadgeState.VERIFIED
+                                        val prof = resolvedRuntime.portalSession.fetchUserProfile(force = false)
+                                        portalVerifyDetail = if (prof.isSuccess) {
+                                            "免密登录状态正常，已同步最新校园身份资料"
+                                        } else {
+                                            "通行密钥验证通过"
+                                        }
+                                    }
+                                    is KtorPortalLoginOutcome.CredentialInvalid -> {
+                                        portalVerifyBadge = SharedVerifyBadgeState.INVALID
+                                        portalVerifyDetail = res.message
+                                    }
+                                    is KtorPortalLoginOutcome.NetworkError -> {
+                                        portalVerifyBadge = SharedVerifyBadgeState.NETWORK_ERROR
+                                        portalVerifyDetail = res.message
+                                    }
+                                    is KtorPortalLoginOutcome.MultiFactorRequired -> {
+                                        portalVerifyBadge = SharedVerifyBadgeState.INVALID
+                                        portalVerifyDetail = res.message
+                                    }
+                                    is KtorPortalLoginOutcome.Error -> {
+                                        portalVerifyBadge = SharedVerifyBadgeState.INVALID
+                                        portalVerifyDetail = res.message
+                                    }
+                                }
+                                portalVerifying = false
+                            }
+                        },
+                        onOpenBind = { showPortalBindSheet = true },
+                        onSyncScheduleFromPortal = {
+                            scope.launch {
+                                portalSyncingSchedule = true
+                                resolvedRuntime.portalSession.fetchCurrentCourseSchedule()
+                                    .onSuccess { synced ->
+                                        resolvedRuntime.scheduleRepository.importPortalSchedule(
+                                            semesterName = synced.semesterName,
+                                            semesterStartDateIso = synced.semesterStartDateIso,
+                                            totalWeeks = synced.totalWeeks,
+                                            timeSlots = synced.timeSlots,
+                                            courses = synced.courses,
+                                        )
+                                        ToastManager.show("已同步「${synced.semesterName}」共 ${synced.courses.size} 节课程")
+                                    }
+                                    .onFailure { err ->
+                                        ToastManager.show(err.message ?: "同步教务课表失败")
+                                    }
+                                portalSyncingSchedule = false
+                            }
+                        },
+                        onUnbind = {
+                            scope.launch {
+                                resolvedRuntime.portalSession.clear()
+                                resolvedRuntime.portalCredentialRepository.clear()
+                                portalVerifyBadge = SharedVerifyBadgeState.IDLE
+                                portalVerifyDetail = null
+                                ToastManager.show("已解除统一门户绑定")
+                            }
+                        },
+                        onBack = { route = SharedHostRoute.SHELL },
+                    )
+
                     SharedHostRoute.EXAM -> ExamScheduleContent(
                         state = ExamScheduleState(
                             snapshot = ExamScheduleSnapshot(
@@ -315,8 +409,8 @@ fun NanxinMultiplatformRoot(
                             ),
                             status = ExamScheduleStatus.Success,
                         ),
-                        onRefresh = { ToastManager.show("请先在原生宿主绑定统一门户后刷新") },
-                        onOpenPortalAccount = { ToastManager.show("请先在原生宿主绑定统一门户") },
+                        onRefresh = { ToastManager.show("请先在统一门户页面完成绑定") },
+                        onOpenPortalAccount = { route = SharedHostRoute.PORTAL_ACCOUNT },
                         onBack = { route = SharedHostRoute.SHELL },
                     )
 
@@ -490,6 +584,20 @@ fun NanxinMultiplatformRoot(
                         onBack = { route = SharedHostRoute.SHELL },
                     )
                 }
+
+                SharedPortalBindSheet(
+                    show = showPortalBindSheet,
+                    createBinder = { resolvedRuntime.createPortalNativeBinder() },
+                    onBound = { bundle ->
+                        scope.launch {
+                            resolvedRuntime.portalCredentialRepository.save(bundle)
+                            portalVerifyBadge = SharedVerifyBadgeState.VERIFIED
+                            portalVerifyDetail = "通行密钥已加密保存"
+                            resolvedRuntime.portalSession.fetchUserProfile(force = false)
+                        }
+                    },
+                    onDismiss = { showPortalBindSheet = false },
+                )
             }
         }
     }
@@ -510,9 +618,12 @@ private fun SharedMainTabShell(
     layoutItems: List<ServiceLayoutItem>,
     weatherState: CampusWeatherState,
     expressState: ExpressState,
+    portalState: PortalBindingState,
+    portalProfile: PortalUserProfile?,
     dailyQuote: DailyQuote,
     upcomingExams: List<UpcomingExamBrief>,
     runtime: MultiplatformRuntime,
+    onOpenPortalAccount: () -> Unit,
     onRefreshDailyQuote: () -> Unit,
     onToggleDark: (Boolean) -> Unit,
     onShowWeekendsChanged: (Boolean) -> Unit,
@@ -628,7 +739,7 @@ private fun SharedMainTabShell(
     }
 
     val renderData = ServiceBentoRenderData(
-        portalBound = false,
+        portalBound = portalState is PortalBindingState.Bound,
         cardSummary = null,
         electricityConfigured = false,
         electricityBalance = null,
@@ -856,6 +967,13 @@ private fun SharedMainTabShell(
                             ),
                             contentBackdrop = settingsBackdrop,
                             reselectCounter = settingsReselect,
+                            headerCard = {
+                                SharedPortalPassportCard(
+                                    portalState = portalState,
+                                    profile = portalProfile,
+                                    onClick = onOpenPortalAccount,
+                                )
+                            },
                             actions = SettingsContentActions(
                                 onOpenStyleSettings = { onNavigateSubRoute(SharedHostRoute.STYLE_SETTINGS) },
                                 onShowWeekendsChanged = onShowWeekendsChanged,

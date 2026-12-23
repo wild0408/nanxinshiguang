@@ -37,20 +37,6 @@ private const val CAS_RATE_LIMIT_COOLDOWN_MS = 15 * 60 * 1000L
 private const val PORTAL_QR_USER_AGENT =
     "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
-private val CAS_RATE_LIMIT_KEYWORDS = listOf(
-    "登录频繁",
-    "操作频繁",
-    "访问频繁",
-    "次数过多",
-    "账号已被锁定",
-)
-
-internal fun isCasRateLimitedResponse(status: Int, body: String): Boolean {
-    if (status == 429) return true
-    if (body.isBlank()) return false
-    return CAS_RATE_LIMIT_KEYWORDS.any { keyword -> body.contains(keyword) }
-}
-
 internal class AndroidPortalSession(
     private val repository: PortalCredentialRepository,
     private val castgcStore: PortalCastgcStore? = null,

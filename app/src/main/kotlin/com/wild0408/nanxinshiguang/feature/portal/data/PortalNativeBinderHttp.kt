@@ -1,6 +1,5 @@
 package com.wild0408.nanxinshiguang.feature.portal.data
 
-import android.net.Uri
 import android.webkit.CookieManager
 import com.wild0408.nanxinshiguang.core.common.AppLog
 import kotlinx.serialization.json.Json
@@ -393,91 +392,5 @@ internal class PortalNativeBinderHttpClient(
         if (cookiePath == "/") return true
         if (requestPath == cookiePath) return true
         return requestPath.startsWith("$cookiePath/")
-    }
-}
-
-internal data class CasFormTokens(
-    val pwdEncryptSalt: String?,
-    val execution: String?,
-    val lt: String?,
-)
-
-internal data class CasMultiFactorContext(
-    val userId: String,
-    val reAuthType: String,
-    val challengeUrl: String,
-    val service: String,
-)
-
-/**
- * CAS 登录页与多因素挑战页的纯 HTML/URL 解析工具。
- */
-internal object PortalCasHtmlParser {
-    fun extractFormTokens(html: String): CasFormTokens = CasFormTokens(
-        pwdEncryptSalt = Regex("""id="pwdEncryptSalt"[^>]*value="([^"]*)"""")
-            .find(html)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() },
-        execution = Regex("""id="execution"[^>]*value="([^"]*)"""")
-            .find(html)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() },
-        lt = Regex("""name="lt"[^>]*value="([^"]*)"""")
-            .find(html)?.groupValues?.getOrNull(1),
-    )
-
-    fun extractLoginError(html: String): String {
-        val patterns = listOf(
-            Regex("""id="showErrorTip"[^>]*>(.*?)</span>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)),
-            Regex("""id="msg"[^>]*>(.*?)</span>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)),
-        )
-        for (p in patterns) {
-            val raw = p.find(html)?.groupValues?.getOrNull(1)
-            val clean = raw?.replace(Regex("<[^>]+>"), "")?.trim().orEmpty()
-            if (clean.isNotBlank()) return clean
-        }
-        return ""
-    }
-
-    /** 是否落在 CAS 多因素校验流程。 */
-    fun isMultiFactorUrl(url: String): Boolean =
-        url.contains("/authserver/reAuthCheck/", ignoreCase = true)
-
-    fun extractReAuthType(html: String): String =
-        Regex(""""reAuthType"\s*:\s*"([^"]*)"""")
-            .find(html)?.groupValues?.getOrNull(1).orEmpty()
-
-    /** 从多因素挑战页解析 `reAuthUserId` / `reAuthType` / `service`。 */
-    fun parseMultiFactorContext(challengeUrl: String, html: String): CasMultiFactorContext? {
-        val userId = Regex(""""reAuthUserId"\s*:\s*"([^"]*)"""")
-            .find(html)?.groupValues?.getOrNull(1)
-            ?.takeIf { it.isNotBlank() } ?: return null
-        val reAuthType = Regex(""""reAuthType"\s*:\s*"([^"]*)"""")
-            .find(html)?.groupValues?.getOrNull(1)
-            ?.takeIf { it.isNotBlank() } ?: "3"
-        var service = runCatching {
-            Uri.parse(challengeUrl).getQueryParameter("service").orEmpty()
-        }.getOrDefault("")
-        if (service.isBlank()) {
-            service = listOf(
-                Regex("""[\"']service[\"']\s*[:=]\s*[\"']([^\"']*)"""),
-                Regex("""service\\\"\s*:\s*\\\"([^\\\"]*)"""),
-            ).firstNotNullOfOrNull { pattern ->
-                pattern.find(html)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
-            }.orEmpty()
-        }
-        return CasMultiFactorContext(
-            userId = userId,
-            reAuthType = reAuthType,
-            challengeUrl = challengeUrl,
-            service = service,
-        )
-    }
-
-    /** `reAuthType` → 短信接口的 `authCodeTypeName`（取自 reAuth.js）。 */
-    fun authCodeTypeNameOf(reAuthType: String): String = when (reAuthType) {
-        "4" -> "reAuthWChatDynamicCodeType"
-        "5" -> "reAuthCpdailyDynamicCodeType"
-        "11" -> "reAuthEmailDynamicCodeType"
-        "12" -> "reAuthDingTalkDynamicCodeType"
-        "13" -> "reAuthWeLinkDynamicCodeType"
-        "15" -> "reAuthWeChatServiceDynamicCodeType"
-        else -> "reAuthDynamicCodeType"
     }
 }

@@ -52,6 +52,7 @@ import com.wild0408.nanxinshiguang.core.common.AppLog
 import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
 import com.wild0408.nanxinshiguang.core.ui.components.AppBottomBar
 import com.wild0408.nanxinshiguang.core.ui.components.HorizontalPageSwitch
+import com.wild0408.nanxinshiguang.core.ui.components.NexioInputDialog
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.core.ui.components.rememberPageSwitchState
 import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
@@ -128,6 +129,15 @@ import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniUserProfile
 import com.wild0408.nanxinshiguang.feature.pocketuni.ui.PocketUniActions
 import com.wild0408.nanxinshiguang.feature.pocketuni.ui.PocketUniContent
 import com.wild0408.nanxinshiguang.feature.pocketuni.ui.PocketUniUiState
+import com.wild0408.nanxinshiguang.feature.portal.data.KtorPortalLoginOutcome
+import com.wild0408.nanxinshiguang.feature.portal.data.KtorPortalSession
+import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
+import com.wild0408.nanxinshiguang.feature.portal.data.PortalCredentialImportResult
+import com.wild0408.nanxinshiguang.feature.portal.data.PortalUserProfile
+import com.wild0408.nanxinshiguang.feature.portal.ui.SharedPortalAccountContent
+import com.wild0408.nanxinshiguang.feature.portal.ui.SharedPortalBindSheet
+import com.wild0408.nanxinshiguang.feature.portal.ui.SharedPortalPassportCard
+import com.wild0408.nanxinshiguang.feature.portal.ui.SharedVerifyBadgeState
 import com.wild0408.nanxinshiguang.feature.schedule.data.DEFAULT_SCHEDULE_COLOR_MAPS
 import com.wild0408.nanxinshiguang.feature.schedule.data.DailyQuote
 import com.wild0408.nanxinshiguang.feature.schedule.data.MultiplatformScheduleState
@@ -228,6 +238,9 @@ import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
+import java.awt.FileDialog
+import java.awt.Frame
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Clock
 
@@ -266,6 +279,7 @@ private fun parseDesktopMinutesOfDay(hhmm: String?, fallbackMinutes: Int): Int {
 
 private enum class DesktopRoute {
     SHELL,
+    PORTAL_ACCOUNT,
     CAMPUSMAP,
     BUS,
     EXAM,
@@ -322,6 +336,43 @@ fun main() = application {
         val layoutItems by runtime.serviceLayoutRepository.items.collectAsState()
         val weatherState by runtime.weatherRepository.state.collectAsState()
         val expressState by runtime.expressRepository.state.collectAsState()
+        val portalState by runtime.portalCredentialRepository.state.collectAsState()
+        val portalProfile by runtime.portalCredentialRepository.profile.collectAsState()
+
+        var route by remember { mutableStateOf(DesktopRoute.SHELL) }
+        var showPortalBindSheet by remember { mutableStateOf(false) }
+        var portalVerifying by remember { mutableStateOf(false) }
+        var portalSyncingSchedule by remember { mutableStateOf(false) }
+        var portalVerifyBadge by remember { mutableStateOf(SharedVerifyBadgeState.IDLE) }
+        var portalVerifyDetail by remember { mutableStateOf<String?>(null) }
+        var pendingImportKeyBytes by remember { mutableStateOf<ByteArray?>(null) }
+        var showImportKeyPwdDialog by remember { mutableStateOf(false) }
+
+        fun syncPortalSchedule() {
+            if (portalState !is PortalBindingState.Bound) {
+                ToastManager.show("请先绑定统一门户或导入通行密钥")
+                route = DesktopRoute.PORTAL_ACCOUNT
+                return
+            }
+            scope.launch {
+                portalSyncingSchedule = true
+                runtime.portalSession.fetchCurrentCourseSchedule()
+                    .onSuccess { synced ->
+                        runtime.scheduleRepository.importPortalSchedule(
+                            semesterName = synced.semesterName,
+                            semesterStartDateIso = synced.semesterStartDateIso,
+                            totalWeeks = synced.totalWeeks,
+                            timeSlots = synced.timeSlots,
+                            courses = synced.courses,
+                        )
+                        ToastManager.show("已从教务同步「${synced.semesterName}」共 ${synced.courses.size} 节课程")
+                    }
+                    .onFailure { err ->
+                        ToastManager.show(err.message ?: "同步教务课表失败")
+                    }
+                portalSyncingSchedule = false
+            }
+        }
 
         val themeMode = prefs.toThemeMode()
         val materialLevel = prefs.toMaterialLevel()
@@ -340,7 +391,6 @@ fun main() = application {
             runtime.dailyQuoteRepository.current()?.let { dailyQuote = it }
         }
 
-        var route by remember { mutableStateOf(DesktopRoute.SHELL) }
         var activeTab by remember { mutableIntStateOf(2) }
         var selectedCourseName by remember { mutableStateOf("大气物理学") }
         var showAddCourseSheet by remember { mutableStateOf(false) }
@@ -430,8 +480,12 @@ fun main() = application {
                             layoutItems = layoutItems,
                             weatherState = weatherState,
                             expressState = expressState,
+                            portalState = portalState,
+                            portalProfile = portalProfile,
                             dailyQuote = dailyQuote,
                             runtime = runtime,
+                            onOpenPortalAccount = { route = DesktopRoute.PORTAL_ACCOUNT },
+                            onSyncPortalSchedule = ::syncPortalSchedule,
                             onRefreshDailyQuote = {
                                 scope.launch {
                                     runtime.dailyQuoteRepository.refresh()?.let { dailyQuote = it }
@@ -456,6 +510,99 @@ fun main() = application {
                             onOpenAddCourse = { openCourseEditor(null) },
                             onNavigateSubRoute = { route = it },
                         )
+                        DesktopRoute.PORTAL_ACCOUNT -> SharedPortalAccountContent(
+                            portalState = portalState,
+                            profile = portalProfile,
+                            verifying = portalVerifying,
+                            syncingSchedule = portalSyncingSchedule,
+                            verifyBadge = portalVerifyBadge,
+                            verifyDetail = portalVerifyDetail,
+                            supportsKeyFileTransfer = true,
+                            onVerifyPasskey = {
+                                scope.launch {
+                                    portalVerifying = true
+                                    portalVerifyDetail = null
+                                    when (val res = runtime.portalSession.verifyCredential()) {
+                                        is KtorPortalLoginOutcome.Success -> {
+                                            portalVerifyBadge = SharedVerifyBadgeState.VERIFIED
+                                            val prof = runtime.portalSession.fetchUserProfile(force = false)
+                                            portalVerifyDetail = if (prof.isSuccess) {
+                                                "免密登录状态正常，已同步最新校园身份资料"
+                                            } else {
+                                                "通行密钥验证通过"
+                                            }
+                                        }
+                                        is KtorPortalLoginOutcome.CredentialInvalid -> {
+                                            portalVerifyBadge = SharedVerifyBadgeState.INVALID
+                                            portalVerifyDetail = res.message
+                                        }
+                                        is KtorPortalLoginOutcome.NetworkError -> {
+                                            portalVerifyBadge = SharedVerifyBadgeState.NETWORK_ERROR
+                                            portalVerifyDetail = res.message
+                                        }
+                                        is KtorPortalLoginOutcome.MultiFactorRequired -> {
+                                            portalVerifyBadge = SharedVerifyBadgeState.INVALID
+                                            portalVerifyDetail = res.message
+                                        }
+                                        is KtorPortalLoginOutcome.Error -> {
+                                            portalVerifyBadge = SharedVerifyBadgeState.INVALID
+                                            portalVerifyDetail = res.message
+                                        }
+                                    }
+                                    portalVerifying = false
+                                }
+                            },
+                            onOpenBind = { showPortalBindSheet = true },
+                            onSyncScheduleFromPortal = ::syncPortalSchedule,
+                            onExportKeyWithPassword = { pwd ->
+                                val bound = portalState as? PortalBindingState.Bound
+                                if (bound == null) {
+                                    ToastManager.show("尚未绑定统一门户")
+                                } else {
+                                    val bytes = runtime.portalCredentialTransfer.export(bound.bundle, portalProfile, pwd)
+                                    if (bytes == null) {
+                                        ToastManager.show("导出密钥失败")
+                                    } else {
+                                        val dialog = FileDialog(null as Frame?, "导出加密通行密钥文件", FileDialog.SAVE).apply {
+                                            file = runtime.portalCredentialTransfer.defaultFileName()
+                                            isVisible = true
+                                        }
+                                        val dir = dialog.directory
+                                        val name = dialog.file
+                                        if (dir != null && name != null) {
+                                            runCatching { File(dir, name).writeBytes(bytes) }
+                                                .onSuccess { ToastManager.show("加密密钥已导出至 $name") }
+                                                .onFailure { ToastManager.show("写入文件失败：${it.message}") }
+                                        }
+                                    }
+                                }
+                            },
+                            onImportKeyFile = {
+                                val dialog = FileDialog(null as Frame?, "选择南信拾光门户密钥文件 (.json)", FileDialog.LOAD).apply {
+                                    isVisible = true
+                                }
+                                val dir = dialog.directory
+                                val name = dialog.file
+                                if (dir != null && name != null) {
+                                    runCatching { File(dir, name).readBytes() }
+                                        .onSuccess { bytes ->
+                                            pendingImportKeyBytes = bytes
+                                            showImportKeyPwdDialog = true
+                                        }
+                                        .onFailure { ToastManager.show("读取文件失败：${it.message}") }
+                                }
+                            },
+                            onUnbind = {
+                                scope.launch {
+                                    runtime.portalSession.clear()
+                                    runtime.portalCredentialRepository.clear()
+                                    portalVerifyBadge = SharedVerifyBadgeState.IDLE
+                                    portalVerifyDetail = null
+                                    ToastManager.show("已解除统一门户绑定")
+                                }
+                            },
+                            onBack = { route = DesktopRoute.SHELL },
+                        )
                         DesktopRoute.CAMPUSMAP -> DesktopLiveCampusMap(
                             mapClient = runtime.campusMapClient,
                             onOpenBus = { route = DesktopRoute.BUS },
@@ -468,11 +615,21 @@ fun main() = application {
                             mapClient = runtime.campusMapClient,
                             onBack = { route = DesktopRoute.SHELL },
                         )
-                        DesktopRoute.EXAM -> DesktopExamDemo(onBack = { route = DesktopRoute.SHELL })
+                        DesktopRoute.EXAM -> DesktopExamDemo(
+                            portalBound = portalState is PortalBindingState.Bound,
+                            portalSession = runtime.portalSession,
+                            onOpenPortalAccount = { route = DesktopRoute.PORTAL_ACCOUNT },
+                            onBack = { route = DesktopRoute.SHELL },
+                        )
                         DesktopRoute.CLASSROOM -> DesktopClassroomDemo(onBack = { route = DesktopRoute.SHELL })
                         DesktopRoute.LIBRARY -> DesktopLibraryDemo(onBack = { route = DesktopRoute.SHELL })
                         DesktopRoute.ELECTRICITY -> DesktopElectricityDemo(onBack = { route = DesktopRoute.SHELL })
-                        DesktopRoute.GRADE -> DesktopGradeDemo(onBack = { route = DesktopRoute.SHELL })
+                        DesktopRoute.GRADE -> DesktopGradeDemo(
+                            portalBound = portalState is PortalBindingState.Bound,
+                            portalSession = runtime.portalSession,
+                            onOpenPortalAccount = { route = DesktopRoute.PORTAL_ACCOUNT },
+                            onBack = { route = DesktopRoute.SHELL },
+                        )
                         DesktopRoute.POCKETUNI -> DesktopPocketUniDemo(onBack = { route = DesktopRoute.SHELL })
                         DesktopRoute.BOOKING -> DesktopBookingDemo(onBack = { route = DesktopRoute.SHELL })
                         DesktopRoute.CAMPUSCARD -> DesktopCampusCardDemo(onBack = { route = DesktopRoute.SHELL })
@@ -697,6 +854,52 @@ fun main() = application {
                         ),
                         onDismiss = { showAddCourseSheet = false },
                     )
+
+                    SharedPortalBindSheet(
+                        show = showPortalBindSheet,
+                        createBinder = { runtime.createPortalNativeBinder() },
+                        onBound = { bundle ->
+                            scope.launch {
+                                runtime.portalCredentialRepository.save(bundle)
+                                portalVerifyBadge = SharedVerifyBadgeState.VERIFIED
+                                portalVerifyDetail = "通行密钥已加密保存至本机凭证库"
+                                runtime.portalSession.fetchUserProfile(force = false)
+                            }
+                        },
+                        onDismiss = { showPortalBindSheet = false },
+                    )
+
+                    NexioInputDialog(
+                        show = showImportKeyPwdDialog,
+                        title = "输入密钥导入口令",
+                        label = "请输入导出时设置的加密口令",
+                        onConfirm = { pwd ->
+                            val bytes = pendingImportKeyBytes
+                            pendingImportKeyBytes = null
+                            showImportKeyPwdDialog = false
+                            if (bytes != null && pwd.isNotBlank()) {
+                                when (val result = runtime.portalCredentialTransfer.import(bytes, pwd)) {
+                                    is PortalCredentialImportResult.Success -> {
+                                        scope.launch {
+                                            runtime.portalCredentialRepository.save(result.bundle)
+                                            result.profile?.let { runtime.portalCredentialRepository.saveProfile(it) }
+                                            portalVerifyBadge = SharedVerifyBadgeState.IDLE
+                                            portalVerifyDetail = "已从加密文件恢复通行密钥"
+                                            ToastManager.show("通行密钥导入成功")
+                                        }
+                                    }
+                                    is PortalCredentialImportResult.WrongPassword ->
+                                        ToastManager.show("口令错误或密钥文件已损坏")
+                                    is PortalCredentialImportResult.Invalid ->
+                                        ToastManager.show(result.message)
+                                }
+                            }
+                        },
+                        onDismiss = {
+                            pendingImportKeyBytes = null
+                            showImportKeyPwdDialog = false
+                        },
+                    )
                 }
             }
         }
@@ -718,8 +921,12 @@ private fun DesktopMainTabShell(
     layoutItems: List<ServiceLayoutItem>,
     weatherState: CampusWeatherState,
     expressState: ExpressState,
+    portalState: PortalBindingState,
+    portalProfile: PortalUserProfile?,
     dailyQuote: DailyQuote,
     runtime: MultiplatformRuntime,
+    onOpenPortalAccount: () -> Unit,
+    onSyncPortalSchedule: () -> Unit,
     onRefreshDailyQuote: () -> Unit,
     onShowWeekendsChanged: (Boolean) -> Unit,
     onShowNonCurrentWeekChanged: (Boolean) -> Unit,
@@ -856,7 +1063,7 @@ private fun DesktopMainTabShell(
     }
 
     val renderData = ServiceBentoRenderData(
-        portalBound = true,
+        portalBound = portalState is PortalBindingState.Bound,
         cardSummary = CampusCardSummaryCache(
             studentId = "20231234567",
             account = "10086",
@@ -1083,7 +1290,7 @@ private fun DesktopMainTabShell(
                             tabReselectTrigger = todayReselect,
                             actions = TodayScheduleActions(
                                 onOpenAddCourse = onOpenAddCourse,
-                                onOpenConversion = { ToastManager.show("桌面演示：导入课表") },
+                                onOpenConversion = onSyncPortalSchedule,
                                 onOpenStyleSettings = { onNavigateSubRoute(DesktopRoute.STYLE_SETTINGS) },
                                 onOpenManageTables = { onNavigateSubRoute(DesktopRoute.MANAGE_TABLES) },
                                 onOpenExamSchedule = { onNavigateSubRoute(DesktopRoute.EXAM) },
@@ -1111,7 +1318,7 @@ private fun DesktopMainTabShell(
                             actions = WeeklyScheduleActions(
                                 onUpdatePagerDate = { pagerMonday = it },
                                 onOpenAddCourse = { onOpenAddCourse() },
-                                onOpenConversion = { ToastManager.show("桌面演示：导入课表") },
+                                onOpenConversion = onSyncPortalSchedule,
                                 onOpenStyleSettings = { onNavigateSubRoute(DesktopRoute.STYLE_SETTINGS) },
                                 onOpenManageTables = { onNavigateSubRoute(DesktopRoute.MANAGE_TABLES) },
                                 onOpenCampusMap = { onNavigateSubRoute(DesktopRoute.CAMPUSMAP) },
@@ -1215,6 +1422,14 @@ private fun DesktopMainTabShell(
                             ),
                             contentBackdrop = settingsBackdrop,
                             reselectCounter = settingsReselect,
+                            headerCard = {
+                                SharedPortalPassportCard(
+                                    portalState = portalState,
+                                    profile = portalProfile,
+                                    statusPillText = if (portalState is PortalBindingState.Bound) "KMP 免密" else null,
+                                    onClick = onOpenPortalAccount,
+                                )
+                            },
                             actions = SettingsContentActions(
                                 onOpenManageCourseTables = { onNavigateSubRoute(DesktopRoute.MANAGE_TABLES) },
                                 onOpenCourseManagement = { onNavigateSubRoute(DesktopRoute.COURSE_MANAGEMENT) },
@@ -1551,23 +1766,56 @@ private fun DesktopLiveBusMap(
 }
 
 @Composable
-private fun DesktopExamDemo(onBack: () -> Unit) {
-    val state = remember {
-        ExamScheduleState(
-            snapshot = ExamScheduleSnapshot(
-                semesterName = "2026-2027 第一学期",
-                exams = listOf(
-                    ExamRecord("1", "MATH101", "高等数学（上）", "2027-01-08", "09:00", "11:00", "明德楼 N201", "座位号 18"),
-                    ExamRecord("2", "CS204", "数据结构与算法", "2027-01-11", "14:00", "16:00", "学科1号楼 S305", "闭卷"),
+private fun DesktopExamDemo(
+    portalBound: Boolean,
+    portalSession: KtorPortalSession,
+    onOpenPortalAccount: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var state by remember {
+        mutableStateOf(
+            ExamScheduleState(
+                snapshot = ExamScheduleSnapshot(
+                    semesterName = "2026-2027 第一学期",
+                    exams = listOf(
+                        ExamRecord("1", "MATH101", "高等数学（上）", "2027-01-08", "09:00", "11:00", "明德楼 N201", "座位号 18"),
+                        ExamRecord("2", "CS204", "数据结构与算法", "2027-01-11", "14:00", "16:00", "学科1号楼 S305", "闭卷"),
+                    ),
                 ),
+                status = ExamScheduleStatus.Success,
             ),
-            status = ExamScheduleStatus.Success,
         )
+    }
+    fun refreshReal() {
+        if (!portalBound) {
+            ToastManager.show("未绑定统一门户，当前显示预览数据")
+            return
+        }
+        scope.launch {
+            state = state.copy(loading = true, error = null, status = ExamScheduleStatus.Loading)
+            portalSession.fetchExamSchedule()
+                .onSuccess { snap ->
+                    state = ExamScheduleState(
+                        snapshot = snap,
+                        loading = false,
+                        status = if (snap.exams.isEmpty()) ExamScheduleStatus.Empty else ExamScheduleStatus.Success,
+                    )
+                    ToastManager.show("已同步 ${snap.exams.size} 场考试安排")
+                }
+                .onFailure { err ->
+                    state = state.copy(loading = false, error = err.message ?: "刷新失败", status = ExamScheduleStatus.Error)
+                    ToastManager.show(err.message ?: "考试安排同步失败")
+                }
+        }
+    }
+    LaunchedEffect(portalBound) {
+        if (portalBound) refreshReal()
     }
     ExamScheduleContent(
         state = state,
-        onRefresh = { ToastManager.show("桌面演示数据已刷新") },
-        onOpenPortalAccount = { ToastManager.show("需在移动端或完成统一认证后同步") },
+        onRefresh = ::refreshReal,
+        onOpenPortalAccount = onOpenPortalAccount,
         onBack = onBack,
     )
 }
@@ -1699,46 +1947,80 @@ private fun DesktopElectricityDemo(onBack: () -> Unit) {
 }
 
 @Composable
-private fun DesktopGradeDemo(onBack: () -> Unit) {
+private fun DesktopGradeDemo(
+    portalBound: Boolean,
+    portalSession: KtorPortalSession,
+    onOpenPortalAccount: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
     val now = remember { currentTimeMillis() }
     var detailsMode by remember { mutableStateOf(false) }
-    val records = remember {
-        listOf(
-            GradeRecord("1", "数据结构与算法", "专业必修", "4.0", "94", "4.4", "2026-2027-1", teacher = "张教授"),
-            GradeRecord("2", "高等数学（上）", "公共必修", "5.5", "91", "4.1", "2026-2027-1", teacher = "李教授"),
-            GradeRecord("3", "大学英语（三）", "公共必修", "3.0", "88", "3.8", "2026-2027-1", teacher = "王老师"),
+    var records by remember {
+        mutableStateOf(
+            listOf(
+                GradeRecord("1", "数据结构与算法", "专业必修", "4.0", "94", "4.4", "2026-2027-1", teacher = "张教授"),
+                GradeRecord("2", "高等数学（上）", "公共必修", "5.5", "91", "4.1", "2026-2027-1", teacher = "李教授"),
+                GradeRecord("3", "大学英语（三）", "公共必修", "3.0", "88", "3.8", "2026-2027-1", teacher = "王老师"),
+            ),
         )
     }
     val gradeState = remember(records) {
-        val sem = "2026-2027-1"
-        val summary = summarizeGradeRecords(records, sem)
+        val semesters = records.map { it.semester }.distinct().sortedDescending().ifEmpty { listOf("2026-2027-1") }
+        val sem = semesters.first()
+        val summaries = semesters.associateWith { s -> summarizeGradeRecords(records.filter { it.semester == s }, s) }
         GradeCenterUiState(
-            semesters = listOf(sem),
+            semesters = semesters,
             selectedSemester = sem,
-            summary = summary,
+            summary = summaries[sem] ?: summarizeGradeRecords(records, sem),
             records = records,
-            semesterSummaries = mapOf(sem to summary),
+            semesterSummaries = summaries,
         )
     }
-    val academicState = remember(now) {
-        AcademicSummaryUiState(
-            portalBound = true,
-            loading = false,
-            summary = AcademicSummary(
-                studentId = "202483290001",
-                requiredCredits = "160",
-                earnedCredits = "98.5",
-                averageGradePoint = "4.12",
-                gpa = "4.18",
-                averageScore = "91.2",
-                weightedAverageScore = "91.6",
-                classRank = "3/36",
-                majorRank = "12/210",
-                passRate = "1.0",
-                creditProgress = "61.6%",
-                fetchedAt = now,
+    var academicState by remember(now) {
+        mutableStateOf(
+            AcademicSummaryUiState(
+                portalBound = true,
+                loading = false,
+                summary = AcademicSummary(
+                    studentId = "202483290001",
+                    requiredCredits = "160",
+                    earnedCredits = "98.5",
+                    averageGradePoint = "4.12",
+                    gpa = "4.18",
+                    averageScore = "91.2",
+                    weightedAverageScore = "91.6",
+                    classRank = "3/36",
+                    majorRank = "12/210",
+                    passRate = "1.0",
+                    creditProgress = "61.6%",
+                    fetchedAt = now,
+                ),
             ),
         )
+    }
+    var syncState by remember { mutableStateOf(GradeSyncUiState()) }
+    fun refreshRealGrades() {
+        if (!portalBound) {
+            ToastManager.show("未绑定统一门户，当前显示预览数据")
+            return
+        }
+        scope.launch {
+            syncState = syncState.copy(loading = true, errorMessage = null)
+            portalSession.fetchAcademicSummary().onSuccess { sum ->
+                academicState = AcademicSummaryUiState(portalBound = true, loading = false, summary = sum)
+            }
+            portalSession.fetchGrades()
+                .onSuccess { list ->
+                    if (list.isNotEmpty()) records = list
+                    ToastManager.show("已同步 ${list.size} 条真实成绩记录")
+                }
+                .onFailure { err -> ToastManager.show(err.message ?: "成绩同步失败") }
+            syncState = syncState.copy(loading = false)
+        }
+    }
+    LaunchedEffect(portalBound) {
+        if (portalBound) refreshRealGrades()
     }
     val laborState = remember(now) {
         LaborScoreState(
@@ -1769,14 +2051,14 @@ private fun DesktopGradeDemo(onBack: () -> Unit) {
     GradeCenterContent(
         details = detailsMode,
         effectiveUiState = gradeState,
-        syncState = GradeSyncUiState(),
+        syncState = syncState,
         academicState = academicState,
         laborState = laborState,
         innovationState = innovationState,
-        onRefreshAll = { ToastManager.show("成绩中心演示数据已刷新") },
-        onRefreshGrades = { ToastManager.show("成绩明细已刷新") },
-        onRefreshLabor = { ToastManager.show("劳动积分已刷新") },
-        onOpenPortalAccount = {},
+        onRefreshAll = ::refreshRealGrades,
+        onRefreshGrades = ::refreshRealGrades,
+        onRefreshLabor = { ToastManager.show("劳动积分直连将于后续阶段开放") },
+        onOpenPortalAccount = onOpenPortalAccount,
         onOpenGradeDetails = { detailsMode = true },
         onOpenLaborDetails = { ToastManager.show("可在移动端查看劳动积分详情") },
         onOpenInnovationDetails = { ToastManager.show("可在移动端查看双创学分详情") },

@@ -2,6 +2,8 @@ package com.wild0408.nanxinshiguang.core.app
 
 import com.wild0408.nanxinshiguang.core.common.AppDispatchers
 import com.wild0408.nanxinshiguang.core.common.DefaultAppDispatchers
+import com.wild0408.nanxinshiguang.core.storage.FileSecureVault
+import com.wild0408.nanxinshiguang.core.storage.SecureVault
 import com.wild0408.nanxinshiguang.core.storage.defaultPlatformCacheDir
 import com.wild0408.nanxinshiguang.core.storage.defaultPlatformDataDir
 import com.wild0408.nanxinshiguang.feature.bus.data.BusRepository
@@ -10,6 +12,12 @@ import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapClient
 import com.wild0408.nanxinshiguang.feature.express.data.ExpressRepository
 import com.wild0408.nanxinshiguang.feature.express.data.ExpressSmsReader
 import com.wild0408.nanxinshiguang.feature.express.data.NoOpExpressSmsReader
+import com.wild0408.nanxinshiguang.feature.portal.data.FilePortalCredentialRepository
+import com.wild0408.nanxinshiguang.feature.portal.data.KtorPortalNativeBinder
+import com.wild0408.nanxinshiguang.feature.portal.data.KtorPortalSession
+import com.wild0408.nanxinshiguang.feature.portal.data.PortalCastgcStore
+import com.wild0408.nanxinshiguang.feature.portal.data.PortalCredentialRepository
+import com.wild0408.nanxinshiguang.feature.portal.data.PortalCredentialTransfer
 import com.wild0408.nanxinshiguang.feature.schedule.data.DailyQuoteApi
 import com.wild0408.nanxinshiguang.feature.schedule.data.MultiplatformDailyQuoteRepository
 import com.wild0408.nanxinshiguang.feature.schedule.data.MultiplatformScheduleRepository
@@ -25,13 +33,14 @@ import kotlinx.coroutines.coroutineScope
 import okio.Path
 
 /**
- * 跨平台统一运行时容器（供 Desktop / iOS / HarmonyOS 共享装配真实持久化仓库与纯 Ktor 客户端）。
+ * 跨平台统一运行时容器（供 Desktop / iOS / HarmonyOS 共享装配真实持久化仓库、加密门户认证与纯 Ktor 客户端）。
  */
 class MultiplatformRuntime(
     val filesDir: Path = defaultPlatformDataDir(),
     val cacheDir: Path = defaultPlatformCacheDir(),
     val dispatchers: AppDispatchers = DefaultAppDispatchers,
     smsReader: ExpressSmsReader = NoOpExpressSmsReader,
+    val secureVault: SecureVault = FileSecureVault(filesDir = filesDir),
 ) {
     val prefsRepository: MultiplatformAppPrefsRepository =
         MultiplatformAppPrefsRepository(filesDir = filesDir, dispatchers = dispatchers)
@@ -55,11 +64,41 @@ class MultiplatformRuntime(
     val dailyQuoteRepository: MultiplatformDailyQuoteRepository =
         MultiplatformDailyQuoteRepository(api = dailyQuoteApi, filesDir = filesDir, dispatchers = dispatchers)
 
+    val portalCredentialRepository: PortalCredentialRepository =
+        FilePortalCredentialRepository(
+            filesDir = filesDir,
+            secureVault = secureVault,
+            dispatchers = dispatchers,
+        )
+
+    val portalCredentialTransfer: PortalCredentialTransfer = PortalCredentialTransfer()
+
+    val portalCastgcStore: PortalCastgcStore =
+        PortalCastgcStore(filesDir = filesDir, secureVault = secureVault)
+
+    val portalSession: KtorPortalSession by lazy {
+        KtorPortalSession(
+            repository = portalCredentialRepository,
+            filesDir = filesDir,
+            secureVault = secureVault,
+            castgcStore = portalCastgcStore,
+            dispatchers = dispatchers,
+        )
+    }
+
     val busRepository: BusRepository by lazy { createBusRepository() }
 
     val campusMapClient: CampusMapClient by lazy { CampusMapClient() }
 
-    /** 启动并发预热本地持久化状态（设置、课表、Bento 布局、快递包裹、天气缓存）。 */
+    /** 创建单次统一门户原生登录绑定会话（使用完毕后由调用方 `close()` 释放）。 */
+    fun createPortalNativeBinder(): KtorPortalNativeBinder =
+        KtorPortalNativeBinder(
+            filesDir = filesDir,
+            secureVault = secureVault,
+            dispatchers = dispatchers,
+        )
+
+    /** 启动并发预热本地持久化状态（设置、课表、Bento 布局、快递包裹、天气缓存、统一门户加密凭据）。 */
     suspend fun warmLoad() = coroutineScope {
         listOf(
             async { prefsRepository.ensureLoaded() },
@@ -67,6 +106,7 @@ class MultiplatformRuntime(
             async { serviceLayoutRepository.ensureLoaded() },
             async { expressRepository.ensureLoaded() },
             async { weatherRepository.ensureLoaded() },
+            async { portalCredentialRepository.load() },
         ).awaitAll()
     }
 }

@@ -1,11 +1,11 @@
 package com.wild0408.nanxinshiguang.feature.portal.data
 
 import com.wild0408.nanxinshiguang.core.storage.DEFAULT_PBKDF2_ITERATIONS
-import com.wild0408.nanxinshiguang.core.storage.SecureCrypto
+import com.wild0408.nanxinshiguang.core.storage.PasswordCrypto
+import com.wild0408.nanxinshiguang.core.storage.PlatformPasswordCrypto
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.Json
-import org.koin.core.annotation.Single
 import kotlin.time.Clock
 import kotlin.time.Instant
 
@@ -25,7 +25,7 @@ private const val PORTAL_BACKUP_CIPHER_ALGORITHM: String = "AES/GCM/NoPadding"
 sealed interface PortalCredentialImportResult {
     data class Success(
         val bundle: PortalPasskeyBundle,
-        val profile: PortalUserProfile?
+        val profile: PortalUserProfile?,
     ) : PortalCredentialImportResult
 
     /** 口令错误，或文件在传输过程中损坏（GCM 校验失败无法区分两者）。 */
@@ -35,14 +35,13 @@ sealed interface PortalCredentialImportResult {
 }
 
 /**
- * 统一门户密钥的跨设备导出与导入。
+ * 统一门户密钥的跨设备导出与导入（Android / Desktop / iOS / 鸿蒙四端文件格式 100% 互通）。
  *
  * 本机保存的凭据由设备密钥库加密，换设备无法直接复用；导出时改用调用方设置的口令
- * 派生密钥（PBKDF2 + AES-GCM）重新加密，导入时再用本机密钥库重新落库。
+ * 派生密钥（PBKDF2-HMAC-SHA256 + AES-256-GCM）重新加密，导入时再用本机密钥库重新落库。
  */
-@Single
 class PortalCredentialTransfer(
-    private val secureCrypto: SecureCrypto
+    private val passwordCrypto: PasswordCrypto = PlatformPasswordCrypto,
 ) {
     private val json = Json {
         ignoreUnknownKeys = true
@@ -62,15 +61,15 @@ class PortalCredentialTransfer(
     fun export(
         bundle: PortalPasskeyBundle,
         profile: PortalUserProfile?,
-        password: String
+        password: String,
     ): ByteArray? {
         if (password.length < PORTAL_BACKUP_MIN_PASSWORD_LENGTH) return null
         val payload = PortalCredentialBackupPayload(bundle = bundle, profile = profile)
         val plain = json.encodeToString(payload)
-        val encrypted = secureCrypto.encryptWithPassword(
+        val encrypted = passwordCrypto.encryptWithPassword(
             data = plain,
             password = password,
-            iterations = DEFAULT_PBKDF2_ITERATIONS
+            iterations = DEFAULT_PBKDF2_ITERATIONS,
         ) ?: return null
 
         val envelope = PortalCredentialBackupEnvelope(
@@ -82,9 +81,9 @@ class PortalCredentialTransfer(
             kdfSalt = encrypted.salt,
             cipherAlgorithm = PORTAL_BACKUP_CIPHER_ALGORITHM,
             cipherIv = encrypted.iv,
-            cipherData = encrypted.encryptedData
+            cipherData = encrypted.encryptedData,
         )
-        return json.encodeToString(envelope).toByteArray(Charsets.UTF_8)
+        return json.encodeToString(envelope).encodeToByteArray()
     }
 
     fun import(bytes: ByteArray, password: String): PortalCredentialImportResult {
@@ -113,12 +112,12 @@ class PortalCredentialTransfer(
             return PortalCredentialImportResult.Invalid("密钥文件的加密参数异常")
         }
 
-        val plain = secureCrypto.decryptWithPassword(
+        val plain = passwordCrypto.decryptWithPassword(
             encryptedData = envelope.cipherData,
             ivString = envelope.cipherIv,
             salt = envelope.kdfSalt,
             iterations = envelope.kdfIterations,
-            password = password
+            password = password,
         ) ?: return PortalCredentialImportResult.WrongPassword
 
         val payload = runCatching {

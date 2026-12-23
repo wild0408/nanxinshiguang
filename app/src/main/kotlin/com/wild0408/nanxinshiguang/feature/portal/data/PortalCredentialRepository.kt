@@ -16,30 +16,6 @@ import org.koin.core.annotation.Single
 
 private const val TAG = "PortalCredentialRepository"
 
-sealed interface PortalBindingState {
-    data object Loading : PortalBindingState
-    data object Unbound : PortalBindingState
-    data class Bound(val bundle: PortalPasskeyBundle) : PortalBindingState
-    data class Invalid(val message: String) : PortalBindingState
-    data class Error(val message: String) : PortalBindingState
-}
-
-/**
- * 解析绑定凭据对应的规范账号标识：优先使用解密后的学号，缺失时回退至原始 `userId`。
- */
-fun PortalPasskeyBundle.resolvedAccountId(): String? =
-    studentId?.trim()?.takeIf { it.isNotEmpty() }
-        ?: userId.trim().takeIf { it.isNotEmpty() }
-
-interface PortalCredentialRepository {
-    val state: StateFlow<PortalBindingState>
-    val profile: StateFlow<PortalUserProfile?>
-    suspend fun load()
-    suspend fun save(bundle: PortalPasskeyBundle)
-    suspend fun saveProfile(profile: PortalUserProfile)
-    suspend fun clear()
-}
-
 @Single
 class DataStorePortalCredentialRepository(
     @Named("PortalAuth") private val dataStore: DataStore<Preferences>,
