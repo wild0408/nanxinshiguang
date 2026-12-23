@@ -165,6 +165,8 @@ import com.wild0408.nanxinshiguang.feature.servicehub.ui.ServiceHubActions
 import com.wild0408.nanxinshiguang.feature.servicehub.ui.ServiceHubTarget
 import com.wild0408.nanxinshiguang.feature.servicehub.ui.UpcomingExamBrief
 import com.wild0408.nanxinshiguang.feature.settings.data.MultiplatformAppPrefs
+import com.wild0408.nanxinshiguang.feature.settings.data.WebDavClient
+import com.wild0408.nanxinshiguang.feature.settings.data.WebDavConfig
 import com.wild0408.nanxinshiguang.feature.settings.ui.AddEditCourseContentActions
 import com.wild0408.nanxinshiguang.feature.settings.ui.AddEditCourseContentState
 import com.wild0408.nanxinshiguang.feature.settings.ui.AddEditCourseSheetContent
@@ -1684,6 +1686,7 @@ private fun DesktopQuickDeleteDemo(onBack: () -> Unit) {
 
 @Composable
 private fun DesktopBackupDemo(onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
     var uiState by remember {
         mutableStateOf(
             BackupContentUiState(
@@ -1696,14 +1699,19 @@ private fun DesktopBackupDemo(onBack: () -> Unit) {
     BackupContent(
         uiState = uiState,
         actions = BackupContentActions(
-            onTestConnection = { url, user, _, path ->
-                uiState = uiState.copy(
-                    baseUrl = url,
-                    username = user,
-                    rootPath = path,
-                    hasSavedPassword = true,
-                    testStatus = BackupTestStatus.Success,
-                )
+            onTestConnection = { url, user, password, path ->
+                uiState = uiState.copy(isTesting = true, testStatus = BackupTestStatus.Idle)
+                scope.launch {
+                    val config = WebDavConfig(url, user, password, path)
+                    val dav = WebDavClient(config)
+                    val ok = try { dav.ensureRootDirectoryExists() } finally { dav.close() }
+                    uiState = uiState.copy(
+                        baseUrl = url, username = user, rootPath = path,
+                        hasSavedPassword = ok, isTesting = false,
+                        testStatus = if (ok) BackupTestStatus.Success else BackupTestStatus.Error("无法创建 WebDAV 备份目录"),
+                    )
+                    ToastManager.show(if (ok) "WebDAV 连接成功" else "WebDAV 连接失败")
+                }
             },
             onDisconnect = { uiState = uiState.copy(hasSavedPassword = false, testStatus = BackupTestStatus.Idle) },
             onBackupToWebDav = { ToastManager.show("WebDAV 云端备份演示完成") },
