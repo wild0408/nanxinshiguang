@@ -702,6 +702,110 @@ class ArchitectureBoundaryTest {
         )
     }
 
+    /**
+     * KMP 多端宿主骨架守卫 #7：确保 Android / Desktop / iOS / HarmonyOS 四端宿主入口、
+     * 共享根壳与跨平台桥接契约齐备，且 Android 源码树不含无关 IDE 目录。
+     */
+    @Test
+    fun kmpMultiHostSkeletonsMustRemainIntact() {
+        val repoRoot = listOf(File(".."), File("."))
+            .firstOrNull { File(it, "settings.gradle.kts").isFile }
+            ?: fail("Could not locate repository root containing settings.gradle.kts")
+
+        val requiredPaths = listOf(
+            // 共享根壳与多平台 UI
+            "ui-shared/src/commonMain/kotlin/com/wild0408/nanxinshiguang/app/NanxinMultiplatformApp.kt",
+            "ui-shared/src/commonMain/kotlin/com/wild0408/nanxinshiguang/core/ui/platform/PlatformUiHost.kt",
+            // Android KMP 宿主
+            "app/src/main/kotlin/com/wild0408/nanxinshiguang/MainActivity.kt",
+            "app/src/main/kotlin/com/wild0408/nanxinshiguang/MyApplication.kt",
+            "app/src/main/kotlin/com/wild0408/nanxinshiguang/core/host/AndroidHostBootstrap.kt",
+            "app/src/main/kotlin/com/wild0408/nanxinshiguang/core/host/AndroidDeepLinkParser.kt",
+            // Desktop JVM 宿主
+            "desktopApp/src/jvmMain/kotlin/com/wild0408/nanxinshiguang/desktop/Main.kt",
+            "desktopApp/src/jvmMain/kotlin/com/wild0408/nanxinshiguang/desktop/DesktopPlatformUiHost.kt",
+            // iOS 宿主 + Kotlin/Native iosMain
+            "ui-shared/src/iosMain/kotlin/com/wild0408/nanxinshiguang/MainViewController.kt",
+            "ui-shared/src/iosMain/kotlin/com/wild0408/nanxinshiguang/core/ui/platform/IosPlatformUiHost.kt",
+            "iosApp/project.yml",
+            "iosApp/iosApp/iOSApp.swift",
+            "iosApp/iosApp/ContentView.swift",
+            "iosApp/iosApp/Info.plist",
+            // HarmonyOS NEXT 宿主 + ohos Kotlin/Native 桥接
+            "ohosApp/build-profile.json5",
+            "ohosApp/AppScope/app.json5",
+            "ohosApp/entry/src/main/module.json5",
+            "ohosApp/entry/src/main/ets/entryability/EntryAbility.ets",
+            "ohosApp/entry/src/main/ets/platform/OhosPlatformBridge.ets",
+            "ohosApp/entry/src/main/ets/pages/Index.ets",
+            "ohos/settings.gradle.kts",
+            "ohos/build.gradle.kts",
+            "ohos/src/ohosArm64Main/kotlin/com/wild0408/nanxinshiguang/OhosMain.kt",
+            "ohos/src/ohosArm64Main/kotlin/com/wild0408/nanxinshiguang/core/platform/Platform.ohos.kt",
+            "ohos/src/ohosArm64Main/kotlin/com/wild0408/nanxinshiguang/core/ui/platform/OhosPlatformUiHost.kt",
+        )
+        val missing = requiredPaths.filterNot { File(repoRoot, it).isFile }
+        assertTrue(
+            missing.isEmpty(),
+            "Missing required KMP multi-host skeleton files:\n${missing.joinToString("\n")}",
+        )
+
+        val strayVscodeDir = File(repoRoot, "app/src/main/kotlin/com/wild0408/nanxinshiguang/.vscode")
+        assertFalse(
+            strayVscodeDir.exists(),
+            "Found stray .vscode directory inside Android Kotlin source root: ${strayVscodeDir.absolutePath}",
+        )
+    }
+
+    /**
+     * KMP 多端桥接纯净性守卫 #8：iOS 与鸿蒙原生桥接源码禁止引入 Android / JVM 标准库依赖。
+     */
+    @Test
+    fun iosAndOhosBridgeSourcesMustStayFreeOfAndroidAndJvmImports() {
+        val repoRoot = listOf(File(".."), File("."))
+            .firstOrNull { File(it, "settings.gradle.kts").isFile }
+            ?: fail("Could not locate repository root containing settings.gradle.kts")
+
+        val bridgeRoots = listOf(
+            File(repoRoot, "shared/src/iosMain/kotlin"),
+            File(repoRoot, "ui-shared/src/iosMain/kotlin"),
+            File(repoRoot, "ohos/src/ohosArm64Main/kotlin"),
+        )
+        val forbiddenPrefixes = listOf(
+            "import android.",
+            "import java.",
+            "import javax.",
+        )
+
+        val violations = linkedMapOf<String, List<String>>()
+        for (root in bridgeRoots) {
+            assertTrue(root.isDirectory, "Expected bridge root directory: ${root.absolutePath}")
+            root.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .sortedBy { it.invariantSeparatorsPath }
+                .forEach { file ->
+                    val cleaned = stripKotlinComments(file.readText())
+                    val hits = cleaned.lines().mapIndexedNotNull { idx, line ->
+                        val trimmed = line.trim()
+                        if (forbiddenPrefixes.any { trimmed.startsWith(it) }) {
+                            "L${idx + 1}: $trimmed"
+                        } else {
+                            null
+                        }
+                    }
+                    if (hits.isNotEmpty()) {
+                        violations[file.relativeTo(repoRoot).invariantSeparatorsPath] = hits
+                    }
+                }
+        }
+
+        assertMatchesBaseline(
+            ruleName = "iosAndOhosBridgeSourcesMustStayFreeOfAndroidAndJvmImports",
+            actualViolations = violations,
+            baselineAllowlist = emptySet(),
+        )
+    }
+
     private data class SourceFile(
         val relativePath: String,
         val file: File,

@@ -1,0 +1,8 @@
+{
+  "modelVersion": "5.0.2",
+  "dependencies": {},
+  "execution": {
+    "daemon": true,
+    "incremental": true
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "南信拾光鸿蒙原生宿主模块"
+    },
+    {
+      "name": "entry_ability_desc",
+      "value": "南信拾光主界面入口"
+    }
+  ]
+}

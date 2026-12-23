@@ -122,24 +122,21 @@ composeCompiler {
 }
 
 dependencies {
-    // 跨平台共享纯 Kotlin 域层与多平台 Compose UI 层（Android / iOS / 鸿蒙 / 桌面共用）
+    // 1. 跨平台共享模块（纯 Kotlin 域/网络层 + Compose Multiplatform UI 层，Android / Desktop / iOS / 鸿蒙共用）
+    //    已通过 api(...) 传递导出 kotlinx-coroutines/serialization/datetime、okio、ktor-client-core、nexioui、softglass
     implementation(project(":shared"))
     implementation(project(":ui-shared"))
 
-    // Jetpack Compose BOM
+    // 2. Android 宿主 Compose & 导航返回事件桥接
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.animation)
     implementation(libs.androidx.compose.ui.tooling.preview)
-
-    // NexioUI & SoftGlass（统一 UI 与液态玻璃引擎）
-    implementation(libs.nexioui)
-    implementation(libs.softglass)
     implementation(libs.androidx.navigationevent.compose)
 
-    // AndroidX 基础与生命周期
+    // 3. AndroidX 宿主生命周期与后台任务
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)
@@ -147,7 +144,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.work.runtime.ktx)
 
-    // 依赖注入 Koin
+    // 4. 依赖注入 Koin（Android 宿主装配）
     implementation(platform(libs.koin.bom))
     implementation(libs.koin.core)
     implementation(libs.koin.android)
@@ -156,36 +153,29 @@ dependencies {
     implementation(libs.koin.compose.viewmodel)
     implementation(libs.koin.annotations)
 
-    // 持久化：Room 3 / DataStore / Wire
+    // 5. Android 宿主持久化与图片加载（Room 3 / DataStore / Wire / Coil）
     implementation(libs.androidx.room3.runtime)
     implementation(libs.androidx.sqlite.framework)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.datastore.core)
     implementation(libs.wire.runtime)
+    implementation(libs.coil.compose)
     ksp(libs.androidx.room3.compiler)
 
-    // 网络与序列化
-    implementation(libs.ktor.client.core)
+    // 6. JVM/Android Ktor 引擎与插件（:shared 对引擎仅使用 implementation 隐藏）
     implementation(libs.ktor.client.cio)
     implementation(libs.ktor.client.content.negotiation)
     implementation(libs.ktor.serialization.kotlinx.json)
-    implementation(libs.kotlinx.serialization.json)
-    implementation(libs.kotlinx.serialization.cbor)
-    implementation(libs.kotlinx.datetime)
-    implementation(libs.okio)
-    implementation(libs.coil.compose)
 
-    // 离线扫码（统一门户电脑端扫码登录）
+    // 7. Android 专属硬件与第三方 SDK（CameraX 离线扫码 / 支付宝 App 支付）
     implementation(libs.androidx.camera.core)
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
     implementation(libs.zxing.core)
-
-    // 支付宝 App 支付官方 SDK（用于 7MA 待支付订单唤起支付宝）
     implementation(libs.alipay.sdk.android)
 
-    // 单元测试与仪器测试
+    // 8. 单元测试与仪器测试
     testImplementation(libs.kotlin.test)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.test.ext.junit)

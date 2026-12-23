@@ -1,0 +1,8 @@
+{
+  "modelVersion": "5.0.2",
+  "name": "nanxinshiguang_ohos",
+  "version": "2.17.0",
+  "description": "南信拾光 HarmonyOS NEXT 原生宿主工程（复用根目录 :shared 与 :ui-shared）",
+  "dependencies": {},
+  "devDependencies": {}
+}
