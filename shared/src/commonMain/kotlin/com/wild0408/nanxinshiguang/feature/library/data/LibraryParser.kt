@@ -91,7 +91,10 @@ object LibraryParser {
         isbnSources.forEach { src ->
             isbnRegex.findAll(src).forEach { m ->
                 val normalized = m.value.replace(" ", "").uppercase()
-                isbnDedup.putIfAbsent(normalized.replace("-", ""), normalized)
+                val key = normalized.replace("-", "")
+                if (key !in isbnDedup) {
+                    isbnDedup[key] = normalized
+                }
             }
         }
 

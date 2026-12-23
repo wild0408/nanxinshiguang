@@ -120,7 +120,8 @@ actual fun pbkdf2HmacSha256(
             derived.usePinned { outPin ->
                 CCKeyDerivationPBKDF(
                     algorithm = kCCPBKDF2,
-                    password = if (pwdBytes.isEmpty()) null else pwdPin.addressOf(0),
+                    // platform.CoreCrypto 将 const char* password 桥接为 String?（自动转 UTF-8 C 字符串）。
+                    password = if (pwdBytes.isEmpty()) null else password,
                     passwordLen = pwdBytes.size.toULong(),
                     salt = if (salt.isEmpty()) null else saltPin.addressOf(0).reinterpret(),
                     saltLen = salt.size.toULong(),
