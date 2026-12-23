@@ -2,25 +2,29 @@ package com.wild0408.nanxinshiguang.core.ui.components
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollDispatcher
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import com.haooz.nexioui.overscroll.OverscrollMath
+import com.haooz.nexioui.overscroll.LocalOverScrollState
+import com.haooz.nexioui.overscroll.overScrollVertical
+import com.haooz.nexioui.scrolledge.LocalScrollEdgeState
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -35,33 +39,32 @@ actual fun Modifier.desktopWheelScrollAndBounce(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val wheelStepPx = with(density) { 64.dp.toPx() }
-    val minRangePx = with(density) { 420.dp.toPx() }
+
+    val ambientEdge = LocalScrollEdgeState.current
+    val targetEdge = scrollBehavior?.edge ?: ambientEdge
+    val overScrollState = LocalOverScrollState.current
 
     val latestScrollBehavior by rememberUpdatedState(scrollBehavior)
     val latestOnBounceOffsetChanged by rememberUpdatedState(onBounceOffsetChanged)
 
-    var containerHeightPx by remember { mutableFloatStateOf(0f) }
-    var overscrollOffset by remember { mutableFloatStateOf(0f) }
-    var rawAccumulation by remember { mutableFloatStateOf(0f) }
+    val wheelDispatcher = remember { NestedScrollDispatcher() }
+    val noOpConnection = remember { object : NestedScrollConnection {} }
     var settleJob by remember { mutableStateOf<Job?>(null) }
 
-    fun applyOffset(value: Float) {
-        overscrollOffset = value
-        latestOnBounceOffsetChanged?.invoke(value)
+    fun readCurrentBounceOffset(): Float =
+        targetEdge?.overScrollPx ?: overScrollState.offset
+
+    LaunchedEffect(targetEdge, overScrollState) {
+        snapshotFlow { readCurrentBounceOffset() }.collect { value ->
+            latestOnBounceOffsetChanged?.invoke(value)
+        }
     }
 
     fun scheduleSettle() {
         settleJob?.cancel()
         settleJob = scope.launch {
             delay(110L)
-            val start = overscrollOffset
-            if (abs(start) > 0.5f) {
-                OverscrollMath.settle(from = start, initialVelocity = 0f) { current ->
-                    applyOffset(current)
-                }
-            }
-            applyOffset(0f)
-            rawAccumulation = 0f
+            wheelDispatcher.dispatchPostFling(Velocity.Zero, Velocity.Zero)
             latestScrollBehavior?.nestedScrollConnection?.onPostFling(Velocity.Zero, Velocity.Zero)
         }
     }
@@ -69,25 +72,28 @@ actual fun Modifier.desktopWheelScrollAndBounce(
     DisposableEffect(Unit) {
         onDispose {
             settleJob?.cancel()
-            if (overscrollOffset != 0f) {
-                latestOnBounceOffsetChanged?.invoke(0f)
-            }
+            latestOnBounceOffsetChanged?.invoke(0f)
         }
     }
 
     return this
-        .onSizeChanged { size ->
-            if (size.height > 0) {
-                containerHeightPx = size.height.toFloat()
-            }
-        }
-        // 处于回弹偏移中且反向滚动时，先在 Initial 阶段平滑收回偏移，避免子列表跳变
-        .pointerInput(wheelStepPx, minRangePx) {
+        // 显式开启 NexioUI 原生 OverscrollNode 并绑定目标 ScrollEdgeState：
+        // - 主页/二级页同步驱动 scrollBehavior.edge 与 LocalOverScrollState
+        // - 底部弹窗同步驱动 LocalScrollEdgeState -> LocalSheetTopBarMaterial（按钮玻璃/阴影）与 contentBackdrop 重录
+        .overScrollVertical(
+            edge = targetEdge,
+            nestedScrollToParent = false,
+            isEnabled = { true },
+        )
+        .nestedScroll(noOpConnection, wheelDispatcher)
+        // 处于回弹偏移中且反向滚动时，先在 Initial 阶段交由原生 OverscrollNode 平滑收回偏移
+        .pointerInput(wheelStepPx, targetEdge) {
             awaitPointerEventScope {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     if (event.type != PointerEventType.Scroll) continue
-                    if (abs(overscrollOffset) <= 0.5f) continue
+                    val currentOffset = readCurrentBounceOffset()
+                    if (abs(currentOffset) <= 0.5f) continue
 
                     var deltaX = 0f
                     var deltaY = 0f
@@ -98,32 +104,26 @@ actual fun Modifier.desktopWheelScrollAndBounce(
                     if (abs(deltaY) < 0.001f || abs(deltaX) > abs(deltaY)) continue
 
                     val wheelPx = -deltaY * wheelStepPx
-                    val opposing = (overscrollOffset > 0f && wheelPx < 0f) ||
-                        (overscrollOffset < 0f && wheelPx > 0f)
+                    val opposing = (currentOffset > 0f && wheelPx < 0f) ||
+                        (currentOffset < 0f && wheelPx > 0f)
                     if (!opposing) continue
 
                     settleJob?.cancel()
-                    val range = containerHeightPx.coerceAtLeast(minRangePx)
-                    val currentRaw = if (abs(rawAccumulation) > 0.5f) {
-                        rawAccumulation
-                    } else {
-                        OverscrollMath.rawDistance(overscrollOffset, range)
+                    val pre = wheelDispatcher.dispatchPreScroll(
+                        available = Offset(0f, wheelPx),
+                        source = NestedScrollSource.UserInput,
+                    )
+                    if (abs(pre.y) > 0.5f) {
+                        event.changes.forEach { it.consume() }
+                        if (abs(readCurrentBounceOffset()) > 0.5f) {
+                            scheduleSettle()
+                        }
                     }
-                    val nextRaw = currentRaw + wheelPx
-                    if ((overscrollOffset > 0f && nextRaw <= 0f) || (overscrollOffset < 0f && nextRaw >= 0f)) {
-                        rawAccumulation = 0f
-                        applyOffset(0f)
-                    } else {
-                        rawAccumulation = nextRaw.coerceIn(-range, range)
-                        applyOffset(OverscrollMath.dampedDistance(rawAccumulation, range))
-                        scheduleSettle()
-                    }
-                    event.changes.forEach { it.consume() }
                 }
             }
         }
         // 在 Final 阶段承接子列表因触顶/触底或短内容页丢弃的滚轮事件
-        .pointerInput(wheelStepPx, minRangePx) {
+        .pointerInput(wheelStepPx, targetEdge) {
             awaitPointerEventScope {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Final)
@@ -160,20 +160,23 @@ actual fun Modifier.desktopWheelScrollAndBounce(
                     }
 
                     if (abs(remainingY) > 0.5f) {
-                        val range = containerHeightPx.coerceAtLeast(minRangePx)
-                        if (abs(overscrollOffset) > 0.5f && abs(rawAccumulation) <= 0.5f) {
-                            rawAccumulation = OverscrollMath.rawDistance(overscrollOffset, range)
+                        val pre = wheelDispatcher.dispatchPreScroll(
+                            available = Offset(0f, remainingY),
+                            source = NestedScrollSource.UserInput,
+                        )
+                        val left = Offset(0f, remainingY) - pre
+                        if (abs(left.y) > 0.5f) {
+                            wheelDispatcher.dispatchPostScroll(
+                                consumed = pre,
+                                available = left,
+                                source = NestedScrollSource.UserInput,
+                            )
                         }
-                        rawAccumulation = (rawAccumulation + remainingY).coerceIn(-range, range)
-                        applyOffset(OverscrollMath.dampedDistance(rawAccumulation, range))
                     }
 
                     event.changes.forEach { it.consume() }
                     scheduleSettle()
                 }
             }
-        }
-        .graphicsLayer {
-            translationY = overscrollOffset
         }
 }

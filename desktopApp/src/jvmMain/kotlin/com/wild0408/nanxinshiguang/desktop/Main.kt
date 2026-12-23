@@ -2,7 +2,11 @@ package com.wild0408.nanxinshiguang.desktop
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -12,14 +16,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.haooz.nexioui.blurbottomsheet.BlurBottomSheet
+import com.haooz.nexioui.blurbottomsheet.LocalSheetContentBackdrop
 import com.haooz.nexioui.bottombar.BottomBarItem
+import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.icon.extended.GridView
 import com.haooz.nexioui.icon.extended.Home
 import com.haooz.nexioui.icon.extended.ListView
@@ -221,6 +232,8 @@ import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Clock
+
+private var desktopBlurSheetPrewarmed = false
 
 private enum class DesktopRoute {
     SHELL,
@@ -785,13 +798,35 @@ private fun DesktopMainTabShell(
         }
     }
 
+    // 桌面端启动后静默预热 2 帧 BlurBottomSheet / SoftGlass 着色器与类加载，
+    // 避免首次点开天气等底部弹窗时首帧着色器编译吞掉整个弹出动画。
+    var sheetWarmupActive by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!desktopBlurSheetPrewarmed) {
+            desktopBlurSheetPrewarmed = true
+            delay(150L)
+            sheetWarmupActive = true
+            withFrameNanos { }
+            withFrameNanos { }
+            sheetWarmupActive = false
+        }
+    }
+
     CompositionLocalProvider(
         LocalOverlayDialogBackdrop provides if (NexioMaterial.isNone()) null else overlayGlassBackdrop,
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = surfaceColor,
-            popupHost = { NexioPopupHost() },
+            popupHost = {
+                Box(
+                    modifier = Modifier.graphicsLayer {
+                        alpha = if (sheetWarmupActive) 0f else 1f
+                    },
+                ) {
+                    NexioPopupHost()
+                }
+            },
             bottomBar = {
                 Box(
                     modifier = if (NexioMaterial.isNone()) {
@@ -838,6 +873,35 @@ private fun DesktopMainTabShell(
                             },
                         ),
                 )
+
+                if (sheetWarmupActive) {
+                    BlurBottomSheet(
+                        show = true,
+                        title = "",
+                        dimBackground = false,
+                        sheetBackgroundColor = Color.Transparent,
+                        onDismissRequest = { sheetWarmupActive = false },
+                        startAction = {
+                            val backdrop = LocalSheetContentBackdrop.current
+                            if (backdrop != null) {
+                                IconButton(
+                                    onClick = {},
+                                    backdrop = backdrop,
+                                    icon = NexioIcons.Close,
+                                    contentDescription = null,
+                                )
+                            }
+                        },
+                    ) {
+                        LazyColumn(modifier = Modifier.fillMaxWidth().height(120.dp)) {
+                            item {
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Spacer(modifier = Modifier.fillMaxWidth().height(64.dp))
+                                }
+                            }
+                        }
+                    }
+                }
 
                 HorizontalPageSwitch(
                     pageCount = 4,
