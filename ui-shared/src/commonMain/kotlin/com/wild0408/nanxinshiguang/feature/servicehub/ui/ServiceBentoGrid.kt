@@ -29,6 +29,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -75,7 +76,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -84,14 +85,20 @@ import androidx.compose.ui.zIndex
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
-import com.wild0408.nanxinshiguang.R
+import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import com.wild0408.nanxinshiguang.feature.servicehub.data.PixelRect
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceCardSpan
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceLayoutEngine
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceLayoutItem
+import com.wild0408.nanxinshiguang.uishared.resources.Res
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_action_add_card
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_action_reset
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_empty_subtitle
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_empty_title
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import org.jetbrains.compose.resources.stringResource
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.min
@@ -301,7 +308,7 @@ internal fun ServiceBentoGrid(
                                 if (rect != null) {
                                     val centerX = nextOffset.x + rect.width * 0.5f
                                     val centerY = nextOffset.y + rect.height * 0.5f
-                                    val now = System.currentTimeMillis()
+                                    val now = currentTimeMillis()
                                     if (now - lastReorderAtMs >= DRAG_REORDER_COOLDOWN_MS) {
                                         val curList = latestItems
                                         val curIdx = curList.indexOfFirst { it.id == activeId }
@@ -438,7 +445,7 @@ internal fun ServiceBentoGrid(
                             val currentRect = latestPixelLayout.rectsById[item.id] ?: targetRect
                             val centerX = nextOffset.x + currentRect.width * 0.5f
                             val centerY = nextOffset.y + currentRect.height * 0.5f
-                            val now = System.currentTimeMillis()
+                            val now = currentTimeMillis()
                             if (now - lastReorderAtMs >= DRAG_REORDER_COOLDOWN_MS) {
                                 val curList = latestItems
                                 val curIdx = curList.indexOfFirst { it.id == item.id }
@@ -757,7 +764,7 @@ private fun BentoGridItemContainer(
         }
     }
 
-    // 所有逐帧动画值仅通过 State 引用在 graphicsLayer 绘制阶段读取，零重组！
+    // 所有逐帧动画值仅通过 State 引用在 graphicsLayer 绘制阶段读取，零重组
     val jiggleStrengthState = animateFloatAsState(
         targetValue = if (isEditMode && !isDragging && !isResizing) 1f else 0f,
         animationSpec = tween(durationMillis = 180),
@@ -1082,9 +1089,7 @@ private fun SpanPickerCapsule(
             ) {
                 NexioText(
                     text = span.label,
-                    style = androidx.compose.ui.text.TextStyle(
-                        fontFeatureSettings = TabularNumberFontFeature,
-                    ),
+                    style = TextStyle(fontFeatureSettings = TabularNumberFontFeature),
                     fontSize = 12.sp,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     color = if (selected) onPrimary else onSurface,
@@ -1116,18 +1121,18 @@ internal fun ServiceBentoEmptyCanvas(
             .padding(horizontal = 20.dp, vertical = 28.dp),
         contentAlignment = Alignment.Center,
     ) {
-        androidx.compose.foundation.layout.Column(
+        Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             NexioText(
-                text = stringResource(R.string.service_bento_empty_title),
+                text = stringResource(Res.string.service_bento_empty_title),
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = NexioTheme.colorScheme.onSurface,
             )
             NexioText(
-                text = stringResource(R.string.service_bento_empty_subtitle),
+                text = stringResource(Res.string.service_bento_empty_subtitle),
                 fontSize = 12.5.sp,
                 color = NexioTheme.colorScheme.onSurfaceVariantSummary,
             )
@@ -1143,7 +1148,7 @@ internal fun ServiceBentoEmptyCanvas(
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
                     NexioText(
-                        text = stringResource(R.string.service_bento_action_add_card),
+                        text = stringResource(Res.string.service_bento_action_add_card),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         color = NexioTheme.colorScheme.onPrimary,
@@ -1157,7 +1162,7 @@ internal fun ServiceBentoEmptyCanvas(
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
                     NexioText(
-                        text = stringResource(R.string.service_bento_action_reset),
+                        text = stringResource(Res.string.service_bento_action_reset),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         color = NexioTheme.colorScheme.onSurface,

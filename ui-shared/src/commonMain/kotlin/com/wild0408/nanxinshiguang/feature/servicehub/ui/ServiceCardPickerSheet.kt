@@ -1,8 +1,5 @@
 package com.wild0408.nanxinshiguang.feature.servicehub.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -21,7 +18,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -31,7 +27,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -51,12 +46,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,12 +68,13 @@ import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
-import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.core.ui.components.NexioConfirmDialog
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
 import com.wild0408.nanxinshiguang.core.ui.components.NexioInputDialog
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
+import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
+import com.wild0408.nanxinshiguang.core.ui.platform.rememberPlatformTopSystemBarInset
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceCardCategory
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceCardSpan
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceCardType
@@ -91,6 +83,50 @@ import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceLayoutEngine
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceLayoutItem
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceLayoutPreset
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceSectionPresets
+import com.wild0408.nanxinshiguang.uishared.resources.Res
+import com.wild0408.nanxinshiguang.uishared.resources.action_close
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_action_reset
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_add_short
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_add_with_span
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_adjust_preview
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_all_added_hint
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_collapse_preview
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_custom_section_add
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_custom_section_dialog_title
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_custom_section_hint
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_import_invalid_toast
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_import_success_toast
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_picker_title
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_preset_applied_toast
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_preset_apply_action
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_preset_balanced
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_preset_balanced_desc
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_preset_confirm_title
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_preset_dashboard
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_preset_dashboard_desc
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_preset_exam
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_preset_exam_desc
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_preset_minimal
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_preset_minimal_desc
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_presets_title
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_remove_from_canvas
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_reset_confirm_summary
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_reset_confirm_title
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_section_header_name
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_section_optional_tag
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_share_copied_toast
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_share_export
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_share_import
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_share_import_dialog_title
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_share_import_hint
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_tab_all
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_tab_available
+import com.wild0408.nanxinshiguang.uishared.resources.service_section_academic
+import com.wild0408.nanxinshiguang.uishared.resources.service_section_assets
+import com.wild0408.nanxinshiguang.uishared.resources.service_section_bulletin
+import com.wild0408.nanxinshiguang.uishared.resources.service_section_campus_life
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.vectorResource
 
 private enum class PickerFilterTab {
     ALL,
@@ -127,9 +163,9 @@ internal fun ServiceCardPickerSheet(
     onImportShareCode: (rawCode: String, onResult: (Boolean) -> Unit) -> Unit,
     onResetDefault: () -> Unit,
 ) {
-    val context = LocalContext.current
+    val platformHost = LocalPlatformUiHost.current
     val haptic = LocalHapticFeedback.current
-    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val statusBarTop = rememberPlatformTopSystemBarInset()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     val existingByType = remember(currentItems) {
@@ -151,14 +187,14 @@ internal fun ServiceCardPickerSheet(
     var showImportCodeDialog by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
 
-    val exportedToast = stringResource(R.string.service_bento_share_copied_toast)
-    val importOkToast = stringResource(R.string.service_bento_import_success_toast)
-    val importFailToast = stringResource(R.string.service_bento_import_invalid_toast)
-    val presetAppliedToast = stringResource(R.string.service_bento_preset_applied_toast)
+    val exportedToast = stringResource(Res.string.service_bento_share_copied_toast)
+    val importOkToast = stringResource(Res.string.service_bento_import_success_toast)
+    val importFailToast = stringResource(Res.string.service_bento_import_invalid_toast)
+    val presetAppliedToast = stringResource(Res.string.service_bento_preset_applied_toast)
 
     BlurBottomSheet(
         show = show,
-        title = stringResource(R.string.service_bento_picker_title),
+        title = stringResource(Res.string.service_bento_picker_title),
         dimBackground = true,
         onDismissRequest = onDismiss,
         startAction = {
@@ -169,7 +205,7 @@ internal fun ServiceCardPickerSheet(
                     onClick = onDismiss,
                     backdrop = backdrop,
                     icon = NexioIcons.Close,
-                    contentDescription = stringResource(R.string.action_close),
+                    contentDescription = stringResource(Res.string.action_close),
                     backdropAlpha = material.backdropAlpha,
                     shadowAlpha = material.shadowAlpha,
                     modifier = Modifier.padding(start = 16.dp),
@@ -184,7 +220,7 @@ internal fun ServiceCardPickerSheet(
                     onClick = { showResetConfirm = true },
                     backdrop = backdrop,
                     icon = NexioIcons.Refresh,
-                    contentDescription = stringResource(R.string.service_bento_action_reset),
+                    contentDescription = stringResource(Res.string.service_bento_action_reset),
                     backdropAlpha = material.backdropAlpha,
                     shadowAlpha = material.shadowAlpha,
                     modifier = Modifier.padding(end = 16.dp),
@@ -207,7 +243,7 @@ internal fun ServiceCardPickerSheet(
             }
         }
 
-        // 采用 LazyColumn 按需虚拟化组合，彻底避免卡片库长时间停留掉帧
+        // 采用 LazyColumn 按需虚拟化组合，避免卡片库长时间停留掉帧
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
@@ -229,21 +265,20 @@ internal fun ServiceCardPickerSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        SmallTitle(text = stringResource(R.string.service_bento_presets_title))
+                        SmallTitle(text = stringResource(Res.string.service_bento_presets_title))
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             CompactActionChip(
-                                text = stringResource(R.string.service_bento_share_export),
+                                text = stringResource(Res.string.service_bento_share_export),
                                 accent = NexioTheme.colorScheme.primary,
                                 onClick = {
                                     val code = onExportShareCode()
-                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                    cm?.setPrimaryClip(ClipData.newPlainText("service_bento_layout", code))
+                                    platformHost.copyText(label = "service_bento_layout", text = code)
                                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                     ToastManager.show(exportedToast)
                                 },
                             )
                             CompactActionChip(
-                                text = stringResource(R.string.service_bento_share_import),
+                                text = stringResource(Res.string.service_bento_share_import),
                                 accent = NexioTheme.colorScheme.onSurfaceVariantSummary,
                                 onClick = { showImportCodeDialog = true },
                             )
@@ -271,13 +306,13 @@ internal fun ServiceCardPickerSheet(
                 ) {
                     items(PickerFilterTab.entries, key = { it.name }) { tab ->
                         val label = when (tab) {
-                            PickerFilterTab.ALL -> stringResource(R.string.service_bento_tab_all)
-                            PickerFilterTab.AVAILABLE -> stringResource(R.string.service_bento_tab_available, availableCount)
-                            PickerFilterTab.ASSETS -> stringResource(R.string.service_section_assets)
-                            PickerFilterTab.ACADEMIC -> stringResource(R.string.service_section_academic)
-                            PickerFilterTab.CAMPUS_LIFE -> stringResource(R.string.service_section_campus_life)
-                            PickerFilterTab.BULLETIN -> stringResource(R.string.service_section_bulletin)
-                            PickerFilterTab.SECTION -> stringResource(R.string.service_bento_section_header_name)
+                            PickerFilterTab.ALL -> stringResource(Res.string.service_bento_tab_all)
+                            PickerFilterTab.AVAILABLE -> stringResource(Res.string.service_bento_tab_available, availableCount)
+                            PickerFilterTab.ASSETS -> stringResource(Res.string.service_section_assets)
+                            PickerFilterTab.ACADEMIC -> stringResource(Res.string.service_section_academic)
+                            PickerFilterTab.CAMPUS_LIFE -> stringResource(Res.string.service_section_campus_life)
+                            PickerFilterTab.BULLETIN -> stringResource(Res.string.service_section_bulletin)
+                            PickerFilterTab.SECTION -> stringResource(Res.string.service_bento_section_header_name)
                         }
                         val active = tab == selectedTab
                         Box(
@@ -322,13 +357,13 @@ internal fun ServiceCardPickerSheet(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 NexioText(
-                                    text = stringResource(R.string.service_bento_section_header_name),
+                                    text = stringResource(Res.string.service_bento_section_header_name),
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = NexioTheme.colorScheme.onSurface,
                                 )
                                 NexioText(
-                                    text = stringResource(R.string.service_bento_section_optional_tag),
+                                    text = stringResource(Res.string.service_bento_section_optional_tag),
                                     fontSize = 11.sp,
                                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                                 )
@@ -366,7 +401,7 @@ internal fun ServiceCardPickerSheet(
                                             modifier = Modifier.size(14.dp),
                                         )
                                         NexioText(
-                                            text = stringResource(R.string.service_bento_custom_section_add),
+                                            text = stringResource(Res.string.service_bento_custom_section_add),
                                             fontSize = 12.5.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = NexioTheme.colorScheme.primary,
@@ -391,7 +426,7 @@ internal fun ServiceCardPickerSheet(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 NexioText(
-                                    text = stringResource(R.string.service_bento_all_added_hint),
+                                    text = stringResource(Res.string.service_bento_all_added_hint),
                                     fontSize = 13.sp,
                                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                                 )
@@ -443,9 +478,9 @@ internal fun ServiceCardPickerSheet(
     val presetToApply = pendingPreset
     NexioConfirmDialog(
         show = presetToApply != null,
-        title = stringResource(R.string.service_bento_preset_confirm_title),
+        title = stringResource(Res.string.service_bento_preset_confirm_title),
         summary = presetToApply?.let { presetSummary(it) },
-        confirmText = stringResource(R.string.service_bento_preset_apply_action),
+        confirmText = stringResource(Res.string.service_bento_preset_apply_action),
         onConfirm = {
             if (presetToApply != null) {
                 onApplyPreset(presetToApply)
@@ -458,8 +493,8 @@ internal fun ServiceCardPickerSheet(
 
     NexioInputDialog(
         show = showCustomSectionDialog,
-        title = stringResource(R.string.service_bento_custom_section_dialog_title),
-        label = stringResource(R.string.service_bento_custom_section_hint),
+        title = stringResource(Res.string.service_bento_custom_section_dialog_title),
+        label = stringResource(Res.string.service_bento_custom_section_hint),
         onConfirm = { input ->
             if (input.isNotBlank()) {
                 onAddSectionHeader(null, input)
@@ -471,8 +506,8 @@ internal fun ServiceCardPickerSheet(
 
     NexioInputDialog(
         show = showImportCodeDialog,
-        title = stringResource(R.string.service_bento_share_import_dialog_title),
-        label = stringResource(R.string.service_bento_share_import_hint),
+        title = stringResource(Res.string.service_bento_share_import_dialog_title),
+        label = stringResource(Res.string.service_bento_share_import_hint),
         onConfirm = { input ->
             onImportShareCode(input) { ok ->
                 if (ok) {
@@ -488,9 +523,9 @@ internal fun ServiceCardPickerSheet(
 
     NexioConfirmDialog(
         show = showResetConfirm,
-        title = stringResource(R.string.service_bento_reset_confirm_title),
-        summary = stringResource(R.string.service_bento_reset_confirm_summary),
-        confirmText = stringResource(R.string.service_bento_action_reset),
+        title = stringResource(Res.string.service_bento_reset_confirm_title),
+        summary = stringResource(Res.string.service_bento_reset_confirm_summary),
+        confirmText = stringResource(Res.string.service_bento_action_reset),
         onConfirm = {
             onResetDefault()
             onDismiss()
@@ -504,7 +539,6 @@ private fun PresetPreviewCard(
     preset: ServiceLayoutPreset,
     onClick: () -> Unit,
 ) {
-    // 预计算微型线框块列表，Canvas onDraw 阶段零对象分配
     val wireframeBlocks = remember(preset) {
         val presetItems = ServiceLayoutConfig.presetItems(preset)
         val placement = ServiceLayoutEngine.place(presetItems, columns = 4)
@@ -526,10 +560,10 @@ private fun PresetPreviewCard(
     val shape = remember { ContinuousRoundedRectangle(14.dp) }
     val innerShape = remember { ContinuousRoundedRectangle(9.dp) }
     val title = when (preset) {
-        ServiceLayoutPreset.BALANCED -> stringResource(R.string.service_bento_preset_balanced)
-        ServiceLayoutPreset.MINIMAL_ICONS -> stringResource(R.string.service_bento_preset_minimal)
-        ServiceLayoutPreset.DASHBOARD_RICH -> stringResource(R.string.service_bento_preset_dashboard)
-        ServiceLayoutPreset.EXAM_SPRINT -> stringResource(R.string.service_bento_preset_exam)
+        ServiceLayoutPreset.BALANCED -> stringResource(Res.string.service_bento_preset_balanced)
+        ServiceLayoutPreset.MINIMAL_ICONS -> stringResource(Res.string.service_bento_preset_minimal)
+        ServiceLayoutPreset.DASHBOARD_RICH -> stringResource(Res.string.service_bento_preset_dashboard)
+        ServiceLayoutPreset.EXAM_SPRINT -> stringResource(Res.string.service_bento_preset_exam)
     }
     val desc = presetSummary(preset)
     val surfaceBg = NexioTheme.colorScheme.onSurface.copy(alpha = 0.055f)
@@ -632,10 +666,10 @@ private fun miniatureColorForType(type: ServiceCardType): Color = when (type) {
 
 @Composable
 private fun presetSummary(preset: ServiceLayoutPreset): String = when (preset) {
-    ServiceLayoutPreset.BALANCED -> stringResource(R.string.service_bento_preset_balanced_desc)
-    ServiceLayoutPreset.MINIMAL_ICONS -> stringResource(R.string.service_bento_preset_minimal_desc)
-    ServiceLayoutPreset.DASHBOARD_RICH -> stringResource(R.string.service_bento_preset_dashboard_desc)
-    ServiceLayoutPreset.EXAM_SPRINT -> stringResource(R.string.service_bento_preset_exam_desc)
+    ServiceLayoutPreset.BALANCED -> stringResource(Res.string.service_bento_preset_balanced_desc)
+    ServiceLayoutPreset.MINIMAL_ICONS -> stringResource(Res.string.service_bento_preset_minimal_desc)
+    ServiceLayoutPreset.DASHBOARD_RICH -> stringResource(Res.string.service_bento_preset_dashboard_desc)
+    ServiceLayoutPreset.EXAM_SPRINT -> stringResource(Res.string.service_bento_preset_exam_desc)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -686,7 +720,7 @@ private fun LivePreviewPickerCard(
                     contentAlignment = Alignment.Center,
                 ) {
                     NexioIcon(
-                        imageVector = ImageVector.vectorResource(meta.iconRes),
+                        imageVector = vectorResource(meta.icon),
                         contentDescription = null,
                         tint = meta.accent,
                         modifier = Modifier.size(20.dp),
@@ -727,9 +761,9 @@ private fun LivePreviewPickerCard(
                 if (isAdded) {
                     CompactActionChip(
                         text = if (isExpanded) {
-                            stringResource(R.string.service_bento_collapse_preview)
+                            stringResource(Res.string.service_bento_collapse_preview)
                         } else {
-                            stringResource(R.string.service_bento_adjust_preview)
+                            stringResource(Res.string.service_bento_adjust_preview)
                         },
                         accent = BentoBoundGreen,
                         onClick = onToggleExpand,
@@ -743,7 +777,7 @@ private fun LivePreviewPickerCard(
                             .padding(horizontal = 13.dp, vertical = 6.dp),
                     ) {
                         NexioText(
-                            text = stringResource(R.string.service_bento_add_short),
+                            text = stringResource(Res.string.service_bento_add_short),
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = NexioTheme.colorScheme.onPrimary,
@@ -752,7 +786,6 @@ private fun LivePreviewPickerCard(
                 }
             }
 
-            // 展开后的高对比度点阵桌面舞台 + 清晰描边阴影预览卡（深浅色下卡片边缘一目了然）
             AnimatedVisibility(
                 visible = isExpanded,
                 enter = fadeIn() + expandVertically(),
@@ -798,7 +831,6 @@ private fun LivePreviewPickerCard(
                             .border(0.75.dp, stageBorderColor, stageShape),
                         contentAlignment = Alignment.Center,
                     ) {
-                        // 内凹点阵桌面底纹，清晰衬托卡片轮廓
                         Canvas(modifier = Modifier.matchParentSize()) {
                             val step = 14.dp.toPx()
                             val dotR = 1.dp.toPx()
@@ -884,7 +916,7 @@ private fun LivePreviewPickerCard(
                             contentAlignment = Alignment.Center,
                         ) {
                             NexioText(
-                                text = stringResource(R.string.service_bento_remove_from_canvas),
+                                text = stringResource(Res.string.service_bento_remove_from_canvas),
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = BentoAlertRed,
@@ -901,7 +933,7 @@ private fun LivePreviewPickerCard(
                             contentAlignment = Alignment.Center,
                         ) {
                             NexioText(
-                                text = stringResource(R.string.service_bento_add_with_span, selectedSpan.label),
+                                text = stringResource(Res.string.service_bento_add_with_span, selectedSpan.label),
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = NexioTheme.colorScheme.onPrimary,

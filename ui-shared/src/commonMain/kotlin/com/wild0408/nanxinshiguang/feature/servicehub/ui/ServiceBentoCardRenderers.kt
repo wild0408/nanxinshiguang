@@ -27,9 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -44,17 +41,41 @@ import com.haooz.nexioui.icon.extended.Edit
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
-import com.wild0408.nanxinshiguang.R
-import com.wild0408.nanxinshiguang.core.navigation.Destination
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
+import com.wild0408.nanxinshiguang.core.ui.utils.formatDecimal
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinItem
 import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniAuthState
-import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceCardSpan
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceCardType
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceLayoutItem
-import java.util.Locale
+import com.wild0408.nanxinshiguang.uishared.resources.Res
+import com.wild0408.nanxinshiguang.uishared.resources.qr_code_scanner_24px
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_action_picked
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_caption_balance
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_caption_next_exam
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_caption_pickup_code
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_caption_power
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_caption_pu_total
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_metric_credits
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_metric_gpa
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_no_upcoming
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_sevenma_scan
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_tap_rename
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_view_detail
+import com.wild0408.nanxinshiguang.uishared.resources.service_card_bank_subtitle
+import com.wild0408.nanxinshiguang.uishared.resources.service_card_default_subtitle
+import com.wild0408.nanxinshiguang.uishared.resources.service_card_lost_subtitle
+import com.wild0408.nanxinshiguang.uishared.resources.service_elec_default_subtitle
+import com.wild0408.nanxinshiguang.uishared.resources.service_exam_default_subtitle
+import com.wild0408.nanxinshiguang.uishared.resources.service_express_default_subtitle
+import com.wild0408.nanxinshiguang.uishared.resources.service_pu_credit_badge
+import com.wild0408.nanxinshiguang.uishared.resources.service_sevenma_unpaid_subtitle
+import com.wild0408.nanxinshiguang.uishared.resources.sevenma_status_riding
+import com.wild0408.nanxinshiguang.uishared.resources.view_agenda_24px
+import com.wild0408.nanxinshiguang.uishared.resources.widget_express_empty_title
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.vectorResource
 
 @Composable
 internal fun ServiceBentoCardContent(
@@ -62,7 +83,7 @@ internal fun ServiceBentoCardContent(
     data: ServiceBentoRenderData,
     isEditMode: Boolean,
     animateWeather: Boolean = true,
-    onNavigate: (Destination) -> Unit,
+    onNavigate: (ServiceHubTarget) -> Unit,
     onMarkExpressPickedUp: (String) -> Unit,
     onBulletinItemClick: (BulletinItem) -> Unit,
     onBulletinRetry: () -> Unit,
@@ -113,8 +134,8 @@ internal fun ServiceBentoCardContent(
                     isEditMode = isEditMode,
                     onItemClick = onBulletinItemClick,
                     onRetry = onBulletinRetry,
-                    onOpenAll = { onNavigate(Destination.Bulletin()) },
-                    onOpenSubscribed = { onNavigate(Destination.Bulletin(initialSubscribedTab = true)) },
+                    onOpenAll = { onNavigate(ServiceHubTarget.Bulletin()) },
+                    onOpenSubscribed = { onNavigate(ServiceHubTarget.Bulletin(initialSubscribedTab = true)) },
                 )
             }
 
@@ -131,8 +152,8 @@ internal fun ServiceBentoCardContent(
                 SevenMaFourByTwoCard(
                     meta = meta,
                     isEditMode = isEditMode,
-                    onOpenScan = { onNavigate(Destination.SevenMa(autoOpenScan = true)) },
-                    onOpenHome = { onNavigate(Destination.SevenMa()) },
+                    onOpenScan = { onNavigate(ServiceHubTarget.SevenMa(autoOpenScan = true)) },
+                    onOpenHome = { onNavigate(ServiceHubTarget.SevenMa()) },
                 )
             }
 
@@ -199,7 +220,7 @@ private fun SectionHeaderBentoRow(
         ) {
             if (isEditMode) {
                 NexioIcon(
-                    imageVector = ImageVector.vectorResource(R.drawable.view_agenda_24px),
+                    imageVector = vectorResource(Res.drawable.view_agenda_24px),
                     contentDescription = null,
                     tint = NexioTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.7f),
                     modifier = Modifier.size(16.dp),
@@ -230,7 +251,7 @@ private fun SectionHeaderBentoRow(
                     modifier = Modifier.size(13.dp),
                 )
                 NexioText(
-                    text = stringResource(R.string.service_bento_tap_rename),
+                    text = stringResource(Res.string.service_bento_tap_rename),
                     fontSize = 11.sp,
                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
@@ -266,7 +287,7 @@ private fun OneByOneIconCard(meta: ServiceCardMeta) {
                     contentAlignment = Alignment.Center,
                 ) {
                     NexioIcon(
-                        imageVector = ImageVector.vectorResource(meta.iconRes),
+                        imageVector = vectorResource(meta.icon),
                         contentDescription = null,
                         tint = meta.accent,
                         modifier = Modifier.size(19.dp),
@@ -335,7 +356,7 @@ private fun TwoByOneCompactCard(meta: ServiceCardMeta) {
                     contentAlignment = Alignment.Center,
                 ) {
                     NexioIcon(
-                        imageVector = ImageVector.vectorResource(meta.iconRes),
+                        imageVector = vectorResource(meta.icon),
                         contentDescription = null,
                         tint = meta.accent,
                         modifier = Modifier.size(15.dp),
@@ -385,7 +406,7 @@ private fun TwoByTwoRichCard(
     meta: ServiceCardMeta,
     data: ServiceBentoRenderData,
     isEditMode: Boolean,
-    onNavigate: (Destination) -> Unit,
+    onNavigate: (ServiceHubTarget) -> Unit,
 ) {
     val iconShape = remember { ContinuousRoundedRectangle(9.dp) }
     val panelShape = remember { ContinuousRoundedRectangle(11.dp) }
@@ -402,7 +423,6 @@ private fun TwoByTwoRichCard(
                 .padding(horizontal = 13.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            // 1. 顶栏：图标 + 标题 + 状态角标
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -421,7 +441,7 @@ private fun TwoByTwoRichCard(
                         contentAlignment = Alignment.Center,
                     ) {
                         NexioIcon(
-                            imageVector = ImageVector.vectorResource(meta.iconRes),
+                            imageVector = vectorResource(meta.icon),
                             contentDescription = null,
                             tint = meta.accent,
                             modifier = Modifier.size(16.dp),
@@ -442,11 +462,9 @@ private fun TwoByTwoRichCard(
                 }
             }
 
-            // 2. 中部核心视觉区 + 3. 底部轻质感上下文面板（按服务定制）
             when (item.type) {
                 ServiceCardType.ELECTRICITY -> {
-                    val cfg = data.electricityConfig
-                    val bal = cfg?.cachedBalance
+                    val bal = data.electricityBalance
                     val isLow = bal != null && bal < 15.0
                     val barColor = when {
                         bal == null -> BentoWarmAmber.copy(alpha = 0.45f)
@@ -455,13 +473,12 @@ private fun TwoByTwoRichCard(
                         else -> BentoBoundGreen
                     }
                     val progress = bal?.let { (it / 100.0).toFloat().coerceIn(0.08f, 1f) } ?: 0.35f
-                    val roomText = cfg?.let {
-                        listOf(it.building.name, it.room.name).filter(String::isNotBlank).joinToString(" ")
-                    }?.takeIf { it.isNotBlank() } ?: stringResource(R.string.service_elec_default_subtitle)
+                    val roomText = data.electricityRoomLabel?.takeIf { it.isNotBlank() }
+                        ?: stringResource(Res.string.service_elec_default_subtitle)
 
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         NexioText(
-                            text = stringResource(R.string.service_bento_caption_power),
+                            text = stringResource(Res.string.service_bento_caption_power),
                             fontSize = 11.sp,
                             color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                         )
@@ -501,18 +518,18 @@ private fun TwoByTwoRichCard(
                 }
 
                 ServiceCardType.CAMPUS_CARD -> {
-                    val active = if (data.portalState is PortalBindingState.Bound) data.cardSummary else null
+                    val active = if (data.portalBound) data.cardSummary else null
                     val isLost = active?.isLost == true
                     val maskedBankAcc = active?.maskedBankAcc
                     val footerText = when {
-                        isLost -> stringResource(R.string.service_card_lost_subtitle)
-                        maskedBankAcc != null -> stringResource(R.string.service_card_bank_subtitle, maskedBankAcc)
-                        else -> stringResource(R.string.service_card_default_subtitle)
+                        isLost -> stringResource(Res.string.service_card_lost_subtitle)
+                        maskedBankAcc != null -> stringResource(Res.string.service_card_bank_subtitle, maskedBankAcc)
+                        else -> stringResource(Res.string.service_card_default_subtitle)
                     }
 
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         NexioText(
-                            text = stringResource(R.string.service_bento_caption_balance),
+                            text = stringResource(Res.string.service_bento_caption_balance),
                             fontSize = 11.sp,
                             color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                         )
@@ -549,7 +566,7 @@ private fun TwoByTwoRichCard(
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             NexioText(
-                                text = latest.carrier.ifBlank { stringResource(R.string.service_bento_caption_pickup_code) },
+                                text = latest.carrier.ifBlank { stringResource(Res.string.service_bento_caption_pickup_code) },
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = BentoExpressAmber,
@@ -576,14 +593,14 @@ private fun TwoByTwoRichCard(
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             NexioText(
-                                text = stringResource(R.string.widget_express_empty_title),
+                                text = stringResource(Res.string.widget_express_empty_title),
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = NexioTheme.colorScheme.onSurface,
                                 maxLines = 1,
                             )
                             NexioText(
-                                text = stringResource(R.string.service_express_default_subtitle),
+                                text = stringResource(Res.string.service_express_default_subtitle),
                                 fontSize = 11.sp,
                                 color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                                 maxLines = 2,
@@ -591,7 +608,7 @@ private fun TwoByTwoRichCard(
                             )
                         }
                         TwoByTwoFooterPill(
-                            text = stringResource(R.string.service_bento_view_detail),
+                            text = stringResource(Res.string.service_bento_view_detail),
                             shape = panelShape,
                             bg = panelBg,
                         )
@@ -601,9 +618,9 @@ private fun TwoByTwoRichCard(
                 ServiceCardType.SEVEN_MA -> {
                     val auth = data.sevenMaOverviewState.authority
                     val caption = when {
-                        auth?.isRiding == true -> stringResource(R.string.sevenma_status_riding)
-                        auth?.hasUnpaidOrder == true -> stringResource(R.string.service_sevenma_unpaid_subtitle)
-                        else -> stringResource(R.string.service_bento_caption_balance)
+                        auth?.isRiding == true -> stringResource(Res.string.sevenma_status_riding)
+                        auth?.hasUnpaidOrder == true -> stringResource(Res.string.service_sevenma_unpaid_subtitle)
+                        else -> stringResource(Res.string.service_bento_caption_balance)
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         NexioText(
@@ -635,21 +652,21 @@ private fun TwoByTwoRichCard(
                             .clip(panelShape)
                             .background(BentoBusBlue.copy(alpha = 0.14f))
                             .clickable(enabled = !isEditMode) {
-                                onNavigate(Destination.SevenMa(autoOpenScan = true))
+                                onNavigate(ServiceHubTarget.SevenMa(autoOpenScan = true))
                             }
                             .padding(horizontal = 10.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
                     ) {
                         NexioIcon(
-                            imageVector = ImageVector.vectorResource(R.drawable.qr_code_scanner_24px),
+                            imageVector = vectorResource(Res.drawable.qr_code_scanner_24px),
                             contentDescription = null,
                             tint = BentoBusBlue,
                             modifier = Modifier.size(14.dp),
                         )
                         Spacer(modifier = Modifier.width(5.dp))
                         NexioText(
-                            text = stringResource(R.string.service_bento_sevenma_scan),
+                            text = stringResource(Res.string.service_bento_sevenma_scan),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = BentoBusBlue,
@@ -663,7 +680,7 @@ private fun TwoByTwoRichCard(
                     val credits = data.academicSummary?.earnedCredits?.trim()?.takeIf { it.isNotBlank() }
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         NexioText(
-                            text = stringResource(R.string.service_bento_metric_gpa),
+                            text = stringResource(Res.string.service_bento_metric_gpa),
                             fontSize = 11.sp,
                             color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                         )
@@ -688,7 +705,7 @@ private fun TwoByTwoRichCard(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         NexioText(
-                            text = stringResource(R.string.service_bento_metric_credits),
+                            text = stringResource(Res.string.service_bento_metric_credits),
                             fontSize = 11.sp,
                             color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                             maxLines = 1,
@@ -711,7 +728,7 @@ private fun TwoByTwoRichCard(
                     if (next != null) {
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             NexioText(
-                                text = stringResource(R.string.service_bento_caption_next_exam),
+                                text = stringResource(Res.string.service_bento_caption_next_exam),
                                 fontSize = 11.sp,
                                 color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                             )
@@ -729,20 +746,20 @@ private fun TwoByTwoRichCard(
                             .filter(String::isNotBlank)
                             .joinToString(" · ")
                         TwoByTwoFooterPill(
-                            text = detail.ifBlank { stringResource(R.string.service_exam_default_subtitle) },
+                            text = detail.ifBlank { stringResource(Res.string.service_exam_default_subtitle) },
                             shape = panelShape,
                             bg = panelBg,
                         )
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             NexioText(
-                                text = stringResource(R.string.service_bento_no_upcoming),
+                                text = stringResource(Res.string.service_bento_no_upcoming),
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = NexioTheme.colorScheme.onSurface,
                             )
                             NexioText(
-                                text = stringResource(R.string.service_exam_default_subtitle),
+                                text = stringResource(Res.string.service_exam_default_subtitle),
                                 fontSize = 11.sp,
                                 color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                                 maxLines = 2,
@@ -750,7 +767,7 @@ private fun TwoByTwoRichCard(
                             )
                         }
                         TwoByTwoFooterPill(
-                            text = stringResource(R.string.service_bento_view_detail),
+                            text = stringResource(Res.string.service_bento_view_detail),
                             shape = panelShape,
                             bg = panelBg,
                         )
@@ -762,15 +779,15 @@ private fun TwoByTwoRichCard(
                     val summary = data.puCreditSummary
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         NexioText(
-                            text = stringResource(R.string.service_bento_caption_pu_total),
+                            text = stringResource(Res.string.service_bento_caption_pu_total),
                             fontSize = 11.sp,
                             color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                         )
                         NexioText(
                             text = if (loggedIn && summary != null) {
-                                stringResource(R.string.service_pu_credit_badge, String.format(Locale.US, "%.1f", summary.totalCredit))
+                                stringResource(Res.string.service_pu_credit_badge, formatDecimal(summary.totalCredit, 1))
                             } else {
-                                stringResource(R.string.service_bento_view_detail)
+                                stringResource(Res.string.service_bento_view_detail)
                             },
                             style = TextStyle(
                                 fontSize = if (loggedIn && summary != null) 25.sp else 17.sp,
@@ -850,7 +867,7 @@ private fun FourByOneStripCard(
     meta: ServiceCardMeta,
     data: ServiceBentoRenderData,
     isEditMode: Boolean,
-    onNavigate: (Destination) -> Unit,
+    onNavigate: (ServiceHubTarget) -> Unit,
     onMarkExpressPickedUp: (String) -> Unit,
 ) {
     val iconShape = remember { ContinuousRoundedRectangle(10.dp) }
@@ -874,7 +891,7 @@ private fun FourByOneStripCard(
                 contentAlignment = Alignment.Center,
             ) {
                 NexioIcon(
-                    imageVector = ImageVector.vectorResource(meta.iconRes),
+                    imageVector = vectorResource(meta.icon),
                     contentDescription = null,
                     tint = meta.accent,
                     modifier = Modifier.size(20.dp),
@@ -915,7 +932,7 @@ private fun FourByOneStripCard(
                 item.type == ServiceCardType.EXPRESS && data.pendingExpressParcels.isNotEmpty() -> {
                     val latest = data.pendingExpressParcels.first()
                     QuickActionPill(
-                        text = stringResource(R.string.service_bento_action_picked),
+                        text = stringResource(Res.string.service_bento_action_picked),
                         color = BentoBoundGreen,
                         enabled = !isEditMode,
                         onClick = { onMarkExpressPickedUp(latest.id) },
@@ -923,10 +940,10 @@ private fun FourByOneStripCard(
                 }
                 item.type == ServiceCardType.SEVEN_MA -> {
                     QuickActionPill(
-                        text = stringResource(R.string.service_bento_sevenma_scan),
+                        text = stringResource(Res.string.service_bento_sevenma_scan),
                         color = BentoBusBlue,
                         enabled = !isEditMode,
-                        onClick = { onNavigate(Destination.SevenMa(autoOpenScan = true)) },
+                        onClick = { onNavigate(ServiceHubTarget.SevenMa(autoOpenScan = true)) },
                     )
                 }
                 meta.isNumericHero -> {

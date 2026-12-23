@@ -1,14 +1,8 @@
 package com.wild0408.nanxinshiguang.desktop
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -18,25 +12,33 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
-import com.haooz.nexioui.card.Card
+import com.haooz.nexioui.bottombar.BottomBarItem
+import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.GridView
+import com.haooz.nexioui.icon.extended.Home
+import com.haooz.nexioui.icon.extended.ListView
+import com.haooz.nexioui.iconbutton.IconButton
+import com.haooz.nexioui.material.NexioMaterial
 import com.haooz.nexioui.material.NexioMaterialLevel
-import com.haooz.nexioui.text.NexioText
+import com.haooz.nexioui.overlaydialog.LocalOverlayDialogBackdrop
+import com.haooz.nexioui.overlaydialog.NexioPopupHost
+import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.backdrop.backdrops.layerBackdrop
+import com.haooz.softglass.backdrop.backdrops.rememberCombinedBackdrop
+import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.wild0408.nanxinshiguang.core.common.AppLog
 import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
-import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
-import com.wild0408.nanxinshiguang.core.ui.components.NexioConfirmDialog
-import com.wild0408.nanxinshiguang.core.ui.components.NexioSwitch
-import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
+import com.wild0408.nanxinshiguang.core.ui.components.AppBottomBar
+import com.wild0408.nanxinshiguang.core.ui.components.HorizontalPageSwitch
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
+import com.wild0408.nanxinshiguang.core.ui.components.rememberPageSwitchState
 import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
 import com.wild0408.nanxinshiguang.core.ui.platform.decodeImageBitmap
 import com.wild0408.nanxinshiguang.core.ui.theme.NanxinBaseTheme
@@ -56,6 +58,7 @@ import com.wild0408.nanxinshiguang.feature.bus.ui.BusMapUiState
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardAccount
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardBillItem
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardCategoryStat
+import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardSummaryCache
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardTrendPoint
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardTurnoverCount
 import com.wild0408.nanxinshiguang.feature.campuscard.ui.CampusCardActions
@@ -112,8 +115,36 @@ import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniUserProfile
 import com.wild0408.nanxinshiguang.feature.pocketuni.ui.PocketUniActions
 import com.wild0408.nanxinshiguang.feature.pocketuni.ui.PocketUniContent
 import com.wild0408.nanxinshiguang.feature.pocketuni.ui.PocketUniUiState
-import com.wild0408.nanxinshiguang.feature.servicehub.data.CampusWeatherSnapshot
+import com.wild0408.nanxinshiguang.feature.schedule.data.DEFAULT_SCHEDULE_COLOR_MAPS
+import com.wild0408.nanxinshiguang.feature.schedule.data.DailyQuote
+import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleCourseItem
+import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleTimeSlotModel
+import com.wild0408.nanxinshiguang.feature.schedule.data.mergeScheduleCourseItems
+import com.wild0408.nanxinshiguang.feature.schedule.ui.ScheduleGridStyleComposed
+import com.wild0408.nanxinshiguang.feature.schedule.ui.TodayCourseItem
+import com.wild0408.nanxinshiguang.feature.schedule.ui.TodayScheduleActions
+import com.wild0408.nanxinshiguang.feature.schedule.ui.TodayScheduleContent
+import com.wild0408.nanxinshiguang.feature.schedule.ui.TodayScheduleUiState
+import com.wild0408.nanxinshiguang.feature.schedule.ui.TodayStatus
+import com.wild0408.nanxinshiguang.feature.schedule.ui.UpcomingExamBanner
+import com.wild0408.nanxinshiguang.feature.schedule.ui.WeeklyScheduleActions
+import com.wild0408.nanxinshiguang.feature.schedule.ui.WeeklyScheduleContent
+import com.wild0408.nanxinshiguang.feature.schedule.ui.WeeklyScheduleContentState
+import com.wild0408.nanxinshiguang.feature.servicehub.data.CampusWeatherState
+import com.wild0408.nanxinshiguang.feature.servicehub.data.NowBriefInput
+import com.wild0408.nanxinshiguang.feature.servicehub.data.NowCourseSlot
+import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceCardSpan
+import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceCardType
+import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceLayoutCodec
+import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceLayoutConfig
+import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceLayoutItem
+import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceNowBriefEngine
 import com.wild0408.nanxinshiguang.feature.servicehub.data.createCampusWeatherApi
+import com.wild0408.nanxinshiguang.feature.servicehub.ui.ServiceBentoRenderData
+import com.wild0408.nanxinshiguang.feature.servicehub.ui.ServiceContent
+import com.wild0408.nanxinshiguang.feature.servicehub.ui.ServiceHubActions
+import com.wild0408.nanxinshiguang.feature.servicehub.ui.ServiceHubTarget
+import com.wild0408.nanxinshiguang.feature.servicehub.ui.UpcomingExamBrief
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaAuthState
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaOrderRecord
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaOverviewState
@@ -126,28 +157,41 @@ import com.wild0408.nanxinshiguang.feature.sevenma.ui.SevenMaActions
 import com.wild0408.nanxinshiguang.feature.sevenma.ui.SevenMaContent
 import com.wild0408.nanxinshiguang.feature.sevenma.ui.SevenMaUiState
 import com.wild0408.nanxinshiguang.uishared.resources.Res
-import com.wild0408.nanxinshiguang.uishared.resources.app_name
+import com.wild0408.nanxinshiguang.uishared.resources.nav_course_schedule
+import com.wild0408.nanxinshiguang.uishared.resources.nav_service
+import com.wild0408.nanxinshiguang.uishared.resources.nav_today_schedule
+import com.wild0408.nanxinshiguang.uishared.resources.wb_sunny_24px
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.isoDayNumber
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
+import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.vectorResource
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.Clock
 
-private enum class DesktopRoute(val label: String) {
-    HOME("总览"),
-    CAMPUSMAP("校园地图 2.5D"),
-    BUS("校园公交(实时)"),
-    EXAM("考试安排"),
-    CLASSROOM("空教室"),
-    LIBRARY("图书馆"),
-    ELECTRICITY("寝室电费"),
-    GRADE("成绩中心"),
-    POCKETUNI("第二课堂"),
-    BOOKING("场馆预约"),
-    CAMPUSCARD("校园一卡通"),
-    EXPRESS("快递取件中心"),
-    BULLETIN("校园公告"),
-    SEVENMA("7MA 共享单车"),
+private enum class DesktopRoute {
+    SHELL,
+    CAMPUSMAP,
+    BUS,
+    EXAM,
+    CLASSROOM,
+    LIBRARY,
+    ELECTRICITY,
+    GRADE,
+    POCKETUNI,
+    BOOKING,
+    CAMPUSCARD,
+    EXPRESS,
+    BULLETIN,
+    SEVENMA,
 }
 
 fun main() = application {
@@ -164,11 +208,12 @@ fun main() = application {
 
     Window(
         onCloseRequest = ::exitApplication,
-        title = "南信拾光 · Compose Multiplatform 桌面验收台",
-        state = rememberWindowState(width = 440.dp, height = 860.dp),
+        title = "南信拾光 · Compose Multiplatform 桌面端（16 共享页面）",
+        state = rememberWindowState(width = 440.dp, height = 880.dp),
     ) {
         var darkTheme by remember { mutableStateOf(false) }
-        var route by remember { mutableStateOf(DesktopRoute.HOME) }
+        var route by remember { mutableStateOf(DesktopRoute.SHELL) }
+        var activeTab by remember { mutableIntStateOf(2) } // 默认展示服务页 Bento 网格，底部可自由切今日/周课表
 
         CompositionLocalProvider(LocalPlatformUiHost provides desktopHost) {
             NanxinBaseTheme(
@@ -177,33 +222,34 @@ fun main() = application {
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     when (route) {
-                        DesktopRoute.HOME -> DesktopHomeHub(
+                        DesktopRoute.SHELL -> DesktopMainTabShell(
+                            selectedTab = activeTab,
+                            onSelectTab = { activeTab = it },
                             darkTheme = darkTheme,
                             onToggleDark = { darkTheme = it },
-                            toastBanner = toastBanner,
-                            onNavigate = { route = it },
+                            onNavigateSubRoute = { route = it },
                         )
                         DesktopRoute.CAMPUSMAP -> DesktopLiveCampusMap(
                             onOpenBus = { route = DesktopRoute.BUS },
                             onOpenClassroom = { route = DesktopRoute.CLASSROOM },
                             onOpenSevenMa = { route = DesktopRoute.SEVENMA },
-                            onBack = { route = DesktopRoute.HOME },
+                            onBack = { route = DesktopRoute.SHELL },
                         )
-                        DesktopRoute.BUS -> DesktopLiveBusMap(onBack = { route = DesktopRoute.HOME })
-                        DesktopRoute.EXAM -> DesktopExamDemo(onBack = { route = DesktopRoute.HOME })
-                        DesktopRoute.CLASSROOM -> DesktopClassroomDemo(onBack = { route = DesktopRoute.HOME })
-                        DesktopRoute.LIBRARY -> DesktopLibraryDemo(onBack = { route = DesktopRoute.HOME })
-                        DesktopRoute.ELECTRICITY -> DesktopElectricityDemo(onBack = { route = DesktopRoute.HOME })
-                        DesktopRoute.GRADE -> DesktopGradeDemo(onBack = { route = DesktopRoute.HOME })
-                        DesktopRoute.POCKETUNI -> DesktopPocketUniDemo(onBack = { route = DesktopRoute.HOME })
-                        DesktopRoute.BOOKING -> DesktopBookingDemo(onBack = { route = DesktopRoute.HOME })
-                        DesktopRoute.CAMPUSCARD -> DesktopCampusCardDemo(onBack = { route = DesktopRoute.HOME })
+                        DesktopRoute.BUS -> DesktopLiveBusMap(onBack = { route = DesktopRoute.SHELL })
+                        DesktopRoute.EXAM -> DesktopExamDemo(onBack = { route = DesktopRoute.SHELL })
+                        DesktopRoute.CLASSROOM -> DesktopClassroomDemo(onBack = { route = DesktopRoute.SHELL })
+                        DesktopRoute.LIBRARY -> DesktopLibraryDemo(onBack = { route = DesktopRoute.SHELL })
+                        DesktopRoute.ELECTRICITY -> DesktopElectricityDemo(onBack = { route = DesktopRoute.SHELL })
+                        DesktopRoute.GRADE -> DesktopGradeDemo(onBack = { route = DesktopRoute.SHELL })
+                        DesktopRoute.POCKETUNI -> DesktopPocketUniDemo(onBack = { route = DesktopRoute.SHELL })
+                        DesktopRoute.BOOKING -> DesktopBookingDemo(onBack = { route = DesktopRoute.SHELL })
+                        DesktopRoute.CAMPUSCARD -> DesktopCampusCardDemo(onBack = { route = DesktopRoute.SHELL })
                         DesktopRoute.EXPRESS -> DesktopExpressDemo(
                             onOpenMap = { route = DesktopRoute.CAMPUSMAP },
-                            onBack = { route = DesktopRoute.HOME },
+                            onBack = { route = DesktopRoute.SHELL },
                         )
-                        DesktopRoute.BULLETIN -> DesktopBulletinDemo(onBack = { route = DesktopRoute.HOME })
-                        DesktopRoute.SEVENMA -> DesktopSevenMaDemo(onBack = { route = DesktopRoute.HOME })
+                        DesktopRoute.BULLETIN -> DesktopBulletinDemo(onBack = { route = DesktopRoute.SHELL })
+                        DesktopRoute.SEVENMA -> DesktopSevenMaDemo(onBack = { route = DesktopRoute.SHELL })
                     }
                 }
             }
@@ -212,208 +258,498 @@ fun main() = application {
 }
 
 @Composable
-private fun DesktopHomeHub(
+private fun DesktopMainTabShell(
+    selectedTab: Int,
+    onSelectTab: (Int) -> Unit,
     darkTheme: Boolean,
     onToggleDark: (Boolean) -> Unit,
-    toastBanner: String?,
-    onNavigate: (DesktopRoute) -> Unit,
+    onNavigateSubRoute: (DesktopRoute) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val weatherApi = remember { createCampusWeatherApi() }
-    var weather by remember { mutableStateOf<CampusWeatherSnapshot?>(null) }
-    var weatherStatus by remember { mutableStateOf("点击拉取南信大实时天气（:shared Ktor CIO）") }
-    var showConfirm by remember { mutableStateOf(false) }
+    val pageSwitchState = rememberPageSwitchState(initialPage = selectedTab)
+    var todayReselect by remember { mutableIntStateOf(0) }
+    var serviceReselect by remember { mutableIntStateOf(0) }
+    var serviceEditMode by remember { mutableStateOf(false) }
 
-    val sampleParcel = remember {
-        ExpressSmsParser.parse(
-            "【圆通快递】尾号3861包裹已到南信大气象谷驿站，凭213-1-7599取件",
-        ).firstOrNull()
+    LaunchedEffect(selectedTab) {
+        if (pageSwitchState.currentPage != selectedTab) {
+            pageSwitchState.animateTo(selectedTab)
+        }
     }
 
-    DocumentPageScaffold(
-        title = stringResource(Res.string.app_name),
-        onBack = { ToastManager.show("当前已在桌面验收首页") },
-    ) { paddingValues, scrollBehavior, _ ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = paddingValues.calculateTopPadding() + 12.dp,
-                bottom = paddingValues.calculateBottomPadding() + 24.dp,
+    val navItems = listOf(
+        BottomBarItem(icon = NexioIcons.ListView, label = stringResource(Res.string.nav_today_schedule)),
+        BottomBarItem(icon = NexioIcons.Home, label = stringResource(Res.string.nav_course_schedule)),
+        BottomBarItem(icon = NexioIcons.GridView, label = stringResource(Res.string.nav_service)),
+    )
+
+    val surfaceColor = NexioTheme.colorScheme.surface
+    val surfaceBackdrop = rememberLayerBackdrop()
+    val todayBackdrop = rememberLayerBackdrop()
+    val scheduleBackdrop = rememberLayerBackdrop()
+    val serviceBackdrop = rememberLayerBackdrop()
+    val bottomBarSampleBackdrop = rememberLayerBackdrop()
+    val mainContentBackdrop = rememberCombinedBackdrop(
+        surfaceBackdrop,
+        todayBackdrop,
+        scheduleBackdrop,
+        serviceBackdrop,
+    )
+    val overlayGlassBackdrop = rememberCombinedBackdrop(mainContentBackdrop, bottomBarSampleBackdrop)
+
+    // ── 共享演示数据 + 实时 Open-Meteo 天气与 RainViewer 雷达 ──
+    val todayDate = remember { Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date }
+    val mondayDate = remember(todayDate) {
+        todayDate.minus(todayDate.dayOfWeek.isoDayNumber - 1, DateTimeUnit.DAY)
+    }
+    var pagerMonday by remember { mutableStateOf(mondayDate) }
+    val semesterStart = remember(mondayDate) { mondayDate.minus(49, DateTimeUnit.DAY) }
+
+    val timeSlots = remember {
+        listOf(
+            ScheduleTimeSlotModel(1, "08:00", "08:45"),
+            ScheduleTimeSlotModel(2, "08:55", "09:40"),
+            ScheduleTimeSlotModel(3, "10:10", "10:55"),
+            ScheduleTimeSlotModel(4, "11:05", "11:50"),
+            ScheduleTimeSlotModel(5, "13:45", "14:30"),
+            ScheduleTimeSlotModel(6, "14:40", "15:25"),
+            ScheduleTimeSlotModel(7, "15:55", "16:40"),
+            ScheduleTimeSlotModel(8, "16:50", "17:35"),
+            ScheduleTimeSlotModel(9, "18:45", "19:30"),
+            ScheduleTimeSlotModel(10, "19:40", "20:25"),
+        )
+    }
+
+    val sampleCourses = remember {
+        listOf(
+            ScheduleCourseItem("c1", "大气物理学", "张教授", "气象楼 302", 1, 1, 2, colorInt = 0, weeks = (1..16).toList()),
+            ScheduleCourseItem("c2", "高等数学(下)", "李老师", "明德楼 N204", 1, 3, 4, colorInt = 1, weeks = (1..16).toList()),
+            ScheduleCourseItem("c3", "数值天气预报", "王教授", "学科一号楼 S308", 2, 1, 2, colorInt = 2, weeks = (1..16).toList()),
+            ScheduleCourseItem("c4", "数据结构与算法", "周老师", "文德楼 C305", 2, 5, 6, colorInt = 3, weeks = (1..16).toList()),
+            ScheduleCourseItem("c5", "气象卫星遥感", "赵老师", "气象楼 410", 3, 3, 4, colorInt = 4, weeks = (1..16).toList()),
+            ScheduleCourseItem("c6", "大学物理实验", "孙老师", "尚贤楼 512", 4, 5, 7, colorInt = 5, weeks = (1..16).toList()),
+            ScheduleCourseItem("c7", "计算机网络", "陈老师", "文德楼 S201", 5, 1, 2, colorInt = 6, weeks = (1..16).toList()),
+        )
+    }
+    val mergedWeek = remember(sampleCourses, timeSlots) {
+        mergeScheduleCourseItems(
+            courses = sampleCourses,
+            timeSlots = timeSlots,
+            currentWeek = 8,
+        )
+    }
+    val todayCourses = remember(sampleCourses, todayDate, timeSlots) {
+        val day = todayDate.dayOfWeek.isoDayNumber
+        val matched = sampleCourses.filter { it.day == day }.ifEmpty { sampleCourses.take(3) }
+        matched.map { c ->
+            TodayCourseItem(
+                course = c,
+                startTime = timeSlots.firstOrNull { it.number == c.startSection }?.startTime,
+                endTime = timeSlots.firstOrNull { it.number == c.endSection }?.endTime,
+            )
+        }
+    }
+
+    val quotes = remember {
+        listOf(
+            DailyQuote("明德格物，立己达人。", "——《南信大校训》"),
+            DailyQuote("风起气象谷，心向星辰海。", "——南信拾光 · Compose Multiplatform"),
+            DailyQuote("代码一次编写，四端原生共鸣。", "——KMP 架构演进笔记"),
+        )
+    }
+    var quoteIndex by remember { mutableIntStateOf(0) }
+
+    // 实时天气 & 雷达
+    val weatherApi = remember { createCampusWeatherApi() }
+    var weatherState by remember { mutableStateOf(CampusWeatherState(isRefreshing = true)) }
+    fun refreshWeather() {
+        scope.launch {
+            weatherState = weatherState.copy(isRefreshing = true, errorMessage = null)
+            val snap = runCatching { weatherApi.fetchNuistWeather() }.getOrNull()
+            weatherState = weatherState.copy(
+                snapshot = snap ?: weatherState.snapshot,
+                isRefreshing = false,
+                errorMessage = if (snap == null) "天气请求失败" else null,
+            )
+        }
+    }
+    LaunchedEffect(Unit) { refreshWeather() }
+
+    // 可交互 Bento 网格状态
+    var layoutItems by remember { mutableStateOf(ServiceLayoutConfig.defaultItems()) }
+    var lastAddedCardEvent by remember { mutableStateOf<Pair<String, Long>?>(null) }
+    var expressParcels by remember {
+        mutableStateOf(
+            listOf(
+                ExpressParcel(
+                    id = "exp_1",
+                    pickupCode = "213-1-7599",
+                    station = "南信大气象谷驿站",
+                    carrier = "圆通快递",
+                    trackingTail = "3861",
+                    rawSms = "【圆通快递】尾号3861包裹已到南信大气象谷驿站，凭213-1-7599取件",
+                    source = ExpressParcelSource.SMS,
+                    receivedAtMillis = currentTimeMillis() - 18 * 60_000L,
+                ),
             ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        NexioText(
-                            text = "Phase 3A + 3B + 3C 跨平台页面直达（:ui-shared · 13 大功能）",
-                            style = NexioTheme.textStyles.headline1,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            NexioTextButton(
-                                text = "2.5D 校园地图",
-                                primary = true,
-                                onClick = { onNavigate(DesktopRoute.CAMPUSMAP) },
-                                modifier = Modifier.weight(1f),
-                            )
-                            NexioTextButton(
-                                text = "实时公交 2.5D",
-                                primary = true,
-                                onClick = { onNavigate(DesktopRoute.BUS) },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            NexioTextButton(
-                                text = "快递取件",
-                                onClick = { onNavigate(DesktopRoute.EXPRESS) },
-                                modifier = Modifier.weight(1f),
-                            )
-                            NexioTextButton(
-                                text = "校园公告",
-                                onClick = { onNavigate(DesktopRoute.BULLETIN) },
-                                modifier = Modifier.weight(1f),
-                            )
-                            NexioTextButton(
-                                text = "7MA 骑行",
-                                onClick = { onNavigate(DesktopRoute.SEVENMA) },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            NexioTextButton(
-                                text = "考试安排",
-                                onClick = { onNavigate(DesktopRoute.EXAM) },
-                                modifier = Modifier.weight(1f),
-                            )
-                            NexioTextButton(
-                                text = "空教室",
-                                onClick = { onNavigate(DesktopRoute.CLASSROOM) },
-                                modifier = Modifier.weight(1f),
-                            )
-                            NexioTextButton(
-                                text = "图书馆",
-                                onClick = { onNavigate(DesktopRoute.LIBRARY) },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            NexioTextButton(
-                                text = "寝室电费",
-                                onClick = { onNavigate(DesktopRoute.ELECTRICITY) },
-                                modifier = Modifier.weight(1f),
-                            )
-                            NexioTextButton(
-                                text = "成绩中心",
-                                onClick = { onNavigate(DesktopRoute.GRADE) },
-                                modifier = Modifier.weight(1f),
-                            )
-                            NexioTextButton(
-                                text = "第二课堂",
-                                onClick = { onNavigate(DesktopRoute.POCKETUNI) },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            NexioTextButton(
-                                text = "场馆预约",
-                                onClick = { onNavigate(DesktopRoute.BOOKING) },
-                                modifier = Modifier.weight(1f),
-                            )
-                            NexioTextButton(
-                                text = "校园一卡通",
-                                onClick = { onNavigate(DesktopRoute.CAMPUSCARD) },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                }
-            }
+        )
+    }
 
-            item {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            NexioText(text = "深色模式（NexioTheme）")
-                            NexioSwitch(checked = darkTheme, onCheckedChange = onToggleDark)
-                        }
-                        toastBanner?.let { msg ->
-                            NexioText(
-                                text = "Toast：$msg",
-                                style = NexioTheme.textStyles.footnote1,
-                                color = NexioTheme.colorScheme.primary,
-                            )
-                        }
-                        NexioText(
-                            text = sampleParcel?.let {
-                                "快递解析：${it.carrier} · ${it.station} · ${it.pickupCode}"
-                            } ?: "未匹配",
-                            style = NexioTheme.textStyles.footnote1,
-                        )
-                    }
-                }
-            }
+    val upcomingExams = remember(todayDate) {
+        val d1 = todayDate.plus(2, DateTimeUnit.DAY).toString()
+        val d2 = todayDate.plus(6, DateTimeUnit.DAY).toString()
+        listOf(
+            UpcomingExamBrief(
+                record = ExamRecord("大气物理学", d1, "09:00", "11:00", "气象楼 302", "18号", "期中"),
+                daysUntil = 2,
+            ),
+            UpcomingExamBrief(
+                record = ExamRecord("数值天气预报", d2, "14:00", "16:00", "明德楼 N204", "07号", "期末"),
+                daysUntil = 6,
+            ),
+        )
+    }
 
-            item {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        NexioText(
-                            text = "南信大实时天气（:shared CampusWeatherApi）",
-                            style = NexioTheme.textStyles.headline1,
+    val nowBrief = remember(todayCourses, weatherState.snapshot, expressParcels) {
+        val nowLocal = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+        ServiceNowBriefEngine.compute(
+            NowBriefInput(
+                nowMinuteOfDay = nowLocal.hour * 60 + nowLocal.minute,
+                todayCourses = todayCourses.map { tc ->
+                    NowCourseSlot(
+                        name = tc.course.name,
+                        location = tc.course.position,
+                        startMinuteOfDay = 8 * 60,
+                        endMinuteOfDay = 9 * 60 + 40,
+                        startTimeText = tc.startTime ?: "08:00",
+                        endTimeText = tc.endTime ?: "09:40",
+                    )
+                },
+                tomorrowCourses = emptyList(),
+                weather = weatherState.snapshot,
+                pendingParcels = expressParcels.filter { !it.isPickedUp },
+                sevenMaRiding = false,
+                sevenMaRidingCar = null,
+                sevenMaUnpaidAmount = null,
+                electricityBalance = 26.8,
+            ),
+        )
+    }
+
+    val renderData = ServiceBentoRenderData(
+        portalBound = true,
+        cardSummary = CampusCardSummaryCache(
+            studentId = "20231234567",
+            account = "10086",
+            cardName = "校园卡",
+            totalCardBalanceYuan = 128.50,
+            elecBalanceYuan = 128.50,
+            isLost = false,
+            isFrozen = false,
+            maskedBankAcc = "6222 **** 8899",
+            updatedAt = currentTimeMillis(),
+        ),
+        electricityConfigured = true,
+        electricityBalance = 26.8,
+        electricityRoomLabel = "东苑 5 栋 408",
+        academicSummary = AcademicSummary(
+            studentId = "202483290001",
+            requiredCredits = "160",
+            earnedCredits = "98.5",
+            averageGradePoint = "3.86",
+            gpa = "3.86",
+            averageScore = "90.4",
+            weightedAverageScore = "91.0",
+            classRank = "3/36",
+            majorRank = "12/210",
+            passRate = "1.0",
+            creditProgress = "61.6%",
+            fetchedAt = currentTimeMillis(),
+        ),
+        upcomingExams = upcomingExams,
+        puAuthState = PocketUniAuthState.LoggedIn(
+            username = "202483290001",
+            sid = PocketUniConstants.NUIST_SID,
+            hasPassword = true,
+        ),
+        puCreditSummary = PocketUniCreditSummary(totalCredit = 12.5, activityCredit = 9.5, applyCredit = 3.0),
+        sevenMaAuthState = SevenMaAuthState.LoggedIn(
+            userId = 1001L,
+            phoneMasked = "138****0408",
+            nickname = "林拾光",
+            schoolName = "南京信息工程大学",
+        ),
+        sevenMaOverviewState = SevenMaOverviewState(
+            profile = SevenMaUserProfile(nickname = "南信同学", balance = "12.50"),
+        ),
+        pendingExpressParcels = expressParcels.filter { !it.isPickedUp },
+        weatherState = weatherState,
+        nowBrief = nowBrief,
+        bulletinItems = listOf(
+            BulletinItem(
+                id = "b1",
+                title = "关于 2026-2027 学年秋季学期期末考试安排的通知",
+                url = "https://jwc.nuist.edu.cn/",
+                publisher = "教务处",
+                publishDate = todayDate.toString(),
+                categoryLabel = BulletinCategory.TEACHING_EXAM.label,
+            ),
+            BulletinItem(
+                id = "b2",
+                title = "气象谷智慧校园总线寒假班次调整公告",
+                url = "https://www.nuist.edu.cn/",
+                publisher = "后勤保障处",
+                publishDate = todayDate.toString(),
+                categoryLabel = BulletinCategory.OFFICIAL_DOCUMENT.label,
+            ),
+        ),
+        bulletinReadIds = emptySet(),
+        bulletinLoading = false,
+        bulletinError = null,
+        bulletinHasSubscription = true,
+    )
+
+    fun handleServiceTarget(target: ServiceHubTarget) {
+        when (target) {
+            ServiceHubTarget.CampusCard -> onNavigateSubRoute(DesktopRoute.CAMPUSCARD)
+            ServiceHubTarget.ElectricityCenter -> onNavigateSubRoute(DesktopRoute.ELECTRICITY)
+            ServiceHubTarget.GradeCenter -> onNavigateSubRoute(DesktopRoute.GRADE)
+            ServiceHubTarget.ExamSchedule -> onNavigateSubRoute(DesktopRoute.EXAM)
+            ServiceHubTarget.FreeClassroom -> onNavigateSubRoute(DesktopRoute.CLASSROOM)
+            ServiceHubTarget.PocketUni -> onNavigateSubRoute(DesktopRoute.POCKETUNI)
+            is ServiceHubTarget.SevenMa -> onNavigateSubRoute(DesktopRoute.SEVENMA)
+            ServiceHubTarget.ExpressDelivery -> onNavigateSubRoute(DesktopRoute.EXPRESS)
+            is ServiceHubTarget.CampusMap -> onNavigateSubRoute(DesktopRoute.CAMPUSMAP)
+            ServiceHubTarget.BusMap -> onNavigateSubRoute(DesktopRoute.BUS)
+            ServiceHubTarget.CampusBooking -> onNavigateSubRoute(DesktopRoute.BOOKING)
+            ServiceHubTarget.Library -> onNavigateSubRoute(DesktopRoute.LIBRARY)
+            ServiceHubTarget.TodaySchedule -> onSelectTab(0)
+            ServiceHubTarget.ServiceHome -> onSelectTab(2)
+            is ServiceHubTarget.Bulletin -> onNavigateSubRoute(DesktopRoute.BULLETIN)
+        }
+    }
+
+    CompositionLocalProvider(
+        LocalOverlayDialogBackdrop provides if (NexioMaterial.isNone()) null else overlayGlassBackdrop,
+    ) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = surfaceColor,
+            popupHost = { NexioPopupHost() },
+            bottomBar = {
+                Box(
+                    modifier = if (NexioMaterial.isNone()) {
+                        Modifier
+                    } else {
+                        Modifier.layerBackdrop(
+                            backdrop = bottomBarSampleBackdrop,
+                            recordKey = Pair(selectedTab, surfaceColor.value),
                         )
-                        NexioText(
-                            text = weather?.let {
-                                "${it.temperatureC}°C · 体感 ${it.apparentTempC}°C · 湿度 ${it.humidityPercent}%"
-                            } ?: weatherStatus,
-                            style = NexioTheme.textStyles.body2,
+                    },
+                ) {
+                    AppBottomBar(
+                        items = navItems,
+                        selectedTab = selectedTab,
+                        onTabSelected = { index ->
+                            if (index == selectedTab) {
+                                if (index == 0) todayReselect++
+                                if (index == 2) serviceReselect++
+                            } else {
+                                serviceEditMode = false
+                                onSelectTab(index)
+                                scope.launch { pageSwitchState.animateTo(index) }
+                            }
+                        },
+                        liquidGlassBackdrop = mainContentBackdrop,
+                    )
+                }
+            },
+        ) { _ ->
+            Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(surfaceColor)
+                        .then(
+                            if (NexioMaterial.isNone()) {
+                                Modifier
+                            } else {
+                                Modifier.layerBackdrop(
+                                    backdrop = surfaceBackdrop,
+                                    recordKey = surfaceColor.value,
+                                )
+                            },
+                        ),
+                )
+
+                HorizontalPageSwitch(
+                    pageCount = 3,
+                    state = pageSwitchState,
+                    modifier = Modifier.fillMaxSize(),
+                ) { page ->
+                    when (page) {
+                        0 -> TodayScheduleContent(
+                            uiState = TodayScheduleUiState.Success(
+                                courses = todayCourses,
+                                weekIndex = 8,
+                                today = todayDate,
+                                status = TodayStatus.Normal,
+                                startDate = semesterStart,
+                                totalWeeks = 20,
+                                firstDayOfWeek = DayOfWeek.MONDAY.isoDayNumber,
+                            ),
+                            courseColorMaps = DEFAULT_SCHEDULE_COLOR_MAPS,
+                            dailyQuote = quotes[quoteIndex],
+                            nextSoonExam = UpcomingExamBanner(
+                                courseName = "大气物理学",
+                                date = upcomingExams.first().record.date,
+                                startTime = "09:00",
+                                endTime = "11:00",
+                                location = "气象楼 302",
+                                daysLeft = 2,
+                            ),
+                            contentBackdrop = todayBackdrop,
+                            tabReselectTrigger = todayReselect,
+                            actions = TodayScheduleActions(
+                                onOpenAddCourse = { ToastManager.show("桌面演示：添加课程") },
+                                onOpenConversion = { ToastManager.show("桌面演示：导入课表") },
+                                onOpenStyleSettings = { onToggleDark(!darkTheme) },
+                                onOpenManageTables = { ToastManager.show("桌面演示：管理课表") },
+                                onOpenExamSchedule = { onNavigateSubRoute(DesktopRoute.EXAM) },
+                                onOpenCampusMap = { onNavigateSubRoute(DesktopRoute.CAMPUSMAP) },
+                                onRefreshDailyQuote = { quoteIndex = (quoteIndex + 1) % quotes.size },
+                            ),
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            NexioTextButton(
-                                text = "拉取实时天气",
-                                primary = true,
-                                onClick = {
-                                    weatherStatus = "请求中..."
-                                    scope.launch {
-                                        weather = runCatching { weatherApi.fetchNuistWeather() }.getOrNull()
-                                        if (weather == null) weatherStatus = "拉取失败，请检查网络"
+
+                        1 -> WeeklyScheduleContent(
+                            uiState = WeeklyScheduleContentState(
+                                style = ScheduleGridStyleComposed.DEFAULT,
+                                showWeekends = false,
+                                totalWeeks = 20,
+                                timeSlots = timeSlots,
+                                courseCache = mapOf(pagerMonday.toString() to mergedWeek),
+                                currentMergedCourses = mergedWeek,
+                                isSemesterSet = true,
+                                semesterStartDate = semesterStart,
+                                firstDayOfWeek = DayOfWeek.MONDAY.isoDayNumber,
+                                currentWeekNumber = 8,
+                                pagerMondayDate = pagerMonday,
+                                currentSectionIndex = 2,
+                            ),
+                            contentBackdrop = scheduleBackdrop,
+                            actions = WeeklyScheduleActions(
+                                onUpdatePagerDate = { pagerMonday = it },
+                                onOpenAddCourse = { ToastManager.show("桌面演示：编辑/添加课程") },
+                                onOpenConversion = { ToastManager.show("桌面演示：导入课表") },
+                                onOpenStyleSettings = { onToggleDark(!darkTheme) },
+                                onOpenManageTables = { ToastManager.show("桌面演示：管理课表") },
+                                onOpenCampusMap = { onNavigateSubRoute(DesktopRoute.CAMPUSMAP) },
+                                onOpenExamSchedule = { onNavigateSubRoute(DesktopRoute.EXAM) },
+                            ),
+                        )
+
+                        2 -> ServiceContent(
+                            layoutItems = layoutItems,
+                            renderData = renderData,
+                            lastAddedCardEvent = lastAddedCardEvent,
+                            contentBackdrop = serviceBackdrop,
+                            isEditMode = serviceEditMode,
+                            onEditModeChange = { serviceEditMode = it },
+                            isTabActive = selectedTab == 2,
+                            reselectCounter = serviceReselect,
+                            idleEndAction = { backdropAlpha, shadowAlpha, backdrop ->
+                                IconButton(
+                                    onClick = {
+                                        onToggleDark(!darkTheme)
+                                        ToastManager.show(if (!darkTheme) "已切换深色模式" else "已切换浅色模式")
+                                    },
+                                    backdrop = backdrop,
+                                    icon = vectorResource(Res.drawable.wb_sunny_24px),
+                                    contentDescription = "切换深浅色模式",
+                                    backdropAlpha = backdropAlpha,
+                                    shadowAlpha = shadowAlpha,
+                                )
+                            },
+                            actions = ServiceHubActions(
+                                onNavigate = ::handleServiceTarget,
+                                onBulletinItemClick = { onNavigateSubRoute(DesktopRoute.BULLETIN) },
+                                onBulletinRetry = { ToastManager.show("已刷新公告") },
+                                onMarkExpressPickedUp = { id ->
+                                    expressParcels = expressParcels.map {
+                                        if (it.id == id) it.copy(isPickedUp = true) else it
                                     }
                                 },
-                            )
-                            NexioTextButton(
-                                text = "测试弹窗",
-                                onClick = { showConfirm = true },
-                            )
-                        }
+                                onRefreshWeather = ::refreshWeather,
+                                onEnsureWeatherRadarLoaded = {
+                                    if (weatherState.radarSnapshot == null && !weatherState.radarLoading) {
+                                        scope.launch {
+                                            weatherState = weatherState.copy(radarLoading = true)
+                                            val radar = runCatching { weatherApi.fetchRainRadar() }.getOrNull()
+                                            weatherState = weatherState.copy(
+                                                radarSnapshot = radar,
+                                                radarLoading = false,
+                                            )
+                                        }
+                                    }
+                                },
+                                onFetchRadarTileBytes = { url ->
+                                    runCatching { weatherApi.fetchTileBytes(url) }.getOrNull()
+                                },
+                                onConsumeLastAddedCardEvent = { lastAddedCardEvent = null },
+                                onSaveLayoutOrder = { layoutItems = it },
+                                onResizeLayoutItem = { id, span ->
+                                    layoutItems = layoutItems.map {
+                                        if (it.id == id) it.copy(span = it.type.normalizeSpan(span)) else it
+                                    }
+                                },
+                                onRemoveLayoutItem = { id ->
+                                    layoutItems = layoutItems.filterNot { it.id == id }
+                                },
+                                onAddFunctionalCard = { type, span ->
+                                    val newItem = ServiceLayoutItem(type.name, type, type.normalizeSpan(span))
+                                    layoutItems = layoutItems.filterNot { it.type == type } + newItem
+                                    lastAddedCardEvent = newItem.id to currentTimeMillis()
+                                },
+                                onAddSectionHeader = { presetKey, customTitle ->
+                                    val id = "section_${presetKey ?: currentTimeMillis()}"
+                                    val newItem = ServiceLayoutItem(
+                                        id = id,
+                                        type = ServiceCardType.SECTION_HEADER,
+                                        span = ServiceCardSpan.FOUR_BY_ONE,
+                                        sectionPresetKey = presetKey,
+                                        customTitle = customTitle,
+                                    )
+                                    layoutItems = layoutItems + newItem
+                                    lastAddedCardEvent = newItem.id to currentTimeMillis()
+                                },
+                                onRenameSectionHeader = { id, newTitle ->
+                                    layoutItems = layoutItems.map {
+                                        if (it.id == id) it.copy(customTitle = newTitle) else it
+                                    }
+                                },
+                                onApplyLayoutPreset = { preset ->
+                                    layoutItems = ServiceLayoutConfig.presetItems(preset)
+                                },
+                                onExportLayoutShareCode = { ServiceLayoutCodec.encode(layoutItems) },
+                                onImportLayoutShareCode = { raw, cb ->
+                                    val decoded = ServiceLayoutCodec.decode(raw)
+                                    if (decoded != null) {
+                                        layoutItems = decoded
+                                        cb(true)
+                                    } else {
+                                        cb(false)
+                                    }
+                                },
+                                onResetLayoutToDefault = {
+                                    layoutItems = ServiceLayoutConfig.defaultItems()
+                                },
+                            ),
+                        )
                     }
                 }
             }
         }
     }
-
-    NexioConfirmDialog(
-        show = showConfirm,
-        title = "跨平台 OverlayDialog 验收",
-        summary = "该弹窗、按钮与三语文案均来自 :ui-shared，可在 Android / 桌面 / iOS / 鸿蒙共用。",
-        onConfirm = { ToastManager.show("确认成功") },
-        onDismiss = { showConfirm = false },
-    )
 }
 
 @Composable

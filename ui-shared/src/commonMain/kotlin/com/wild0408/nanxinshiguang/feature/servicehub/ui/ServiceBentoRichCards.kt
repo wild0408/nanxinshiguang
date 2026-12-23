@@ -20,9 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -34,15 +31,40 @@ import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
-import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinItem
 import com.wild0408.nanxinshiguang.feature.express.data.ExpressParcel
 import com.wild0408.nanxinshiguang.feature.grade.data.AcademicSummary
-import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceCardType
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceLayoutItem
+import com.wild0408.nanxinshiguang.uishared.resources.Res
+import com.wild0408.nanxinshiguang.uishared.resources.qr_code_scanner_24px
+import com.wild0408.nanxinshiguang.uishared.resources.service_action_retry
+import com.wild0408.nanxinshiguang.uishared.resources.service_alert_action_recharge
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_action_picked
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_caption_balance
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_caption_power
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_metric_credits
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_metric_gpa
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_sevenma_nearby
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_sevenma_scan
+import com.wild0408.nanxinshiguang.uishared.resources.service_bento_view_detail
+import com.wild0408.nanxinshiguang.uishared.resources.service_bulletin_all
+import com.wild0408.nanxinshiguang.uishared.resources.service_bulletin_empty_hint
+import com.wild0408.nanxinshiguang.uishared.resources.service_bulletin_subscribed
+import com.wild0408.nanxinshiguang.uishared.resources.service_card_bank_subtitle
+import com.wild0408.nanxinshiguang.uishared.resources.service_card_default_subtitle
+import com.wild0408.nanxinshiguang.uishared.resources.service_card_lost_subtitle
+import com.wild0408.nanxinshiguang.uishared.resources.service_day_today
+import com.wild0408.nanxinshiguang.uishared.resources.service_day_tomorrow
+import com.wild0408.nanxinshiguang.uishared.resources.service_days_later_compact
+import com.wild0408.nanxinshiguang.uishared.resources.service_elec_default_subtitle
+import com.wild0408.nanxinshiguang.uishared.resources.service_exam_default_subtitle
+import com.wild0408.nanxinshiguang.uishared.resources.service_express_default_subtitle
+import com.wild0408.nanxinshiguang.uishared.resources.service_section_bulletin
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.vectorResource
 
 @Composable
 internal fun AssetFourByTwoCard(
@@ -53,18 +75,17 @@ internal fun AssetFourByTwoCard(
     val iconShape = remember { ContinuousRoundedRectangle(11.dp) }
     val detailSub = when (item.type) {
         ServiceCardType.CAMPUS_CARD -> {
-            val active = if (data.portalState is PortalBindingState.Bound) data.cardSummary else null
+            val active = if (data.portalBound) data.cardSummary else null
             val maskedBankAcc = active?.maskedBankAcc
             when {
-                active?.isLost == true -> stringResource(R.string.service_card_lost_subtitle)
-                maskedBankAcc != null -> stringResource(R.string.service_card_bank_subtitle, maskedBankAcc)
-                else -> stringResource(R.string.service_card_default_subtitle)
+                active?.isLost == true -> stringResource(Res.string.service_card_lost_subtitle)
+                maskedBankAcc != null -> stringResource(Res.string.service_card_bank_subtitle, maskedBankAcc)
+                else -> stringResource(Res.string.service_card_default_subtitle)
             }
         }
         ServiceCardType.ELECTRICITY -> {
-            val cfg = data.electricityConfig
-            cfg?.let { listOf(it.building.name, it.room.name).filter(String::isNotBlank).joinToString(" ") }
-                ?.takeIf { it.isNotBlank() } ?: stringResource(R.string.service_elec_default_subtitle)
+            data.electricityRoomLabel?.takeIf { it.isNotBlank() }
+                ?: stringResource(Res.string.service_elec_default_subtitle)
         }
         else -> meta.subtitle
     }
@@ -93,7 +114,7 @@ internal fun AssetFourByTwoCard(
                         contentAlignment = Alignment.Center,
                     ) {
                         NexioIcon(
-                            imageVector = ImageVector.vectorResource(meta.iconRes),
+                            imageVector = vectorResource(meta.icon),
                             contentDescription = null,
                             tint = meta.accent,
                             modifier = Modifier.size(18.dp),
@@ -129,9 +150,9 @@ internal fun AssetFourByTwoCard(
                 ) {
                     NexioText(
                         text = if (item.type == ServiceCardType.ELECTRICITY) {
-                            stringResource(R.string.service_bento_caption_power)
+                            stringResource(Res.string.service_bento_caption_power)
                         } else {
-                            stringResource(R.string.service_bento_caption_balance)
+                            stringResource(Res.string.service_bento_caption_balance)
                         },
                         fontSize = 11.5.sp,
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary,
@@ -160,9 +181,9 @@ internal fun AssetFourByTwoCard(
                 ) {
                     NexioText(
                         text = if (item.type == ServiceCardType.ELECTRICITY) {
-                            stringResource(R.string.service_alert_action_recharge)
+                            stringResource(Res.string.service_alert_action_recharge)
                         } else {
-                            stringResource(R.string.service_bento_view_detail)
+                            stringResource(Res.string.service_bento_view_detail)
                         },
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -172,7 +193,7 @@ internal fun AssetFourByTwoCard(
             }
 
             if (item.type == ServiceCardType.ELECTRICITY) {
-                val bal = data.electricityConfig?.cachedBalance
+                val bal = data.electricityBalance
                 val isLow = bal != null && bal < 15.0
                 val barColor = when {
                     bal == null -> BentoWarmAmber.copy(alpha = 0.45f)
@@ -270,7 +291,7 @@ internal fun ExpressFourByTwoCard(
                         contentAlignment = Alignment.Center,
                     ) {
                         NexioIcon(
-                            imageVector = ImageVector.vectorResource(meta.iconRes),
+                            imageVector = vectorResource(meta.icon),
                             contentDescription = null,
                             tint = meta.accent,
                             modifier = Modifier.size(15.dp),
@@ -304,7 +325,7 @@ internal fun ExpressFourByTwoCard(
                     contentAlignment = Alignment.Center,
                 ) {
                     NexioText(
-                        text = stringResource(R.string.service_express_default_subtitle),
+                        text = stringResource(Res.string.service_express_default_subtitle),
                         fontSize = 12.5.sp,
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                     )
@@ -353,7 +374,7 @@ internal fun ExpressFourByTwoCard(
                                 )
                             }
                             QuickActionPill(
-                                text = stringResource(R.string.service_bento_action_picked),
+                                text = stringResource(Res.string.service_bento_action_picked),
                                 color = BentoBoundGreen,
                                 enabled = !isEditMode,
                                 onClick = { onMarkPickedUp(parcel.id) },
@@ -398,7 +419,7 @@ internal fun SevenMaFourByTwoCard(
                         contentAlignment = Alignment.Center,
                     ) {
                         NexioIcon(
-                            imageVector = ImageVector.vectorResource(meta.iconRes),
+                            imageVector = vectorResource(meta.icon),
                             contentDescription = null,
                             tint = meta.accent,
                             modifier = Modifier.size(17.dp),
@@ -444,13 +465,13 @@ internal fun SevenMaFourByTwoCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         NexioIcon(
-                            imageVector = ImageVector.vectorResource(R.drawable.qr_code_scanner_24px),
+                            imageVector = vectorResource(Res.drawable.qr_code_scanner_24px),
                             contentDescription = null,
                             tint = BentoBusBlue,
                             modifier = Modifier.size(16.dp),
                         )
                         NexioText(
-                            text = stringResource(R.string.service_bento_sevenma_scan),
+                            text = stringResource(Res.string.service_bento_sevenma_scan),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = BentoBusBlue,
@@ -467,7 +488,7 @@ internal fun SevenMaFourByTwoCard(
                     contentAlignment = Alignment.Center,
                 ) {
                     NexioText(
-                        text = stringResource(R.string.service_bento_sevenma_nearby),
+                        text = stringResource(Res.string.service_bento_sevenma_nearby),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         color = NexioTheme.colorScheme.onSurface,
@@ -512,7 +533,7 @@ internal fun GradeFourByTwoCard(
                         contentAlignment = Alignment.Center,
                     ) {
                         NexioIcon(
-                            imageVector = ImageVector.vectorResource(meta.iconRes),
+                            imageVector = vectorResource(meta.icon),
                             contentDescription = null,
                             tint = meta.accent,
                             modifier = Modifier.size(16.dp),
@@ -546,7 +567,7 @@ internal fun GradeFourByTwoCard(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     NexioText(
-                        text = stringResource(R.string.service_bento_metric_gpa),
+                        text = stringResource(Res.string.service_bento_metric_gpa),
                         fontSize = 11.5.sp,
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                     )
@@ -570,7 +591,7 @@ internal fun GradeFourByTwoCard(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     NexioText(
-                        text = stringResource(R.string.service_bento_metric_credits),
+                        text = stringResource(Res.string.service_bento_metric_credits),
                         fontSize = 11.5.sp,
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                     )
@@ -621,7 +642,7 @@ internal fun ExamFourByTwoCard(
                         contentAlignment = Alignment.Center,
                     ) {
                         NexioIcon(
-                            imageVector = ImageVector.vectorResource(meta.iconRes),
+                            imageVector = vectorResource(meta.icon),
                             contentDescription = null,
                             tint = meta.accent,
                             modifier = Modifier.size(15.dp),
@@ -649,7 +670,7 @@ internal fun ExamFourByTwoCard(
                     contentAlignment = Alignment.Center,
                 ) {
                     NexioText(
-                        text = stringResource(R.string.service_exam_default_subtitle),
+                        text = stringResource(Res.string.service_exam_default_subtitle),
                         fontSize = 12.5.sp,
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                     )
@@ -661,9 +682,9 @@ internal fun ExamFourByTwoCard(
                 ) {
                     exams.take(2).forEach { brief ->
                         val whenLabel = when (brief.daysUntil) {
-                            0 -> stringResource(R.string.service_day_today)
-                            1 -> stringResource(R.string.service_day_tomorrow)
-                            else -> stringResource(R.string.service_days_later_compact, brief.daysUntil)
+                            0 -> stringResource(Res.string.service_day_today)
+                            1 -> stringResource(Res.string.service_day_tomorrow)
+                            else -> stringResource(Res.string.service_days_later_compact, brief.daysUntil)
                         }
                         val color = if (brief.daysUntil <= 3) BentoAlertRed else BentoExamViolet
                         Row(
@@ -740,14 +761,14 @@ internal fun BulletinBentoRichCard(
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
                     NexioText(
-                        text = stringResource(R.string.service_section_bulletin),
+                        text = stringResource(Res.string.service_section_bulletin),
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = NexioTheme.colorScheme.onSurface,
                     )
                     if (data.bulletinHasSubscription) {
                         StatusPill(
-                            text = stringResource(R.string.service_bulletin_subscribed),
+                            text = stringResource(Res.string.service_bulletin_subscribed),
                             color = BentoBoundGreen,
                             modifier = Modifier.clickable(enabled = !isEditMode, onClick = onOpenSubscribed),
                         )
@@ -762,7 +783,7 @@ internal fun BulletinBentoRichCard(
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     NexioText(
-                        text = stringResource(R.string.service_bulletin_all),
+                        text = stringResource(Res.string.service_bulletin_all),
                         fontSize = 12.sp,
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                     )
@@ -820,7 +841,7 @@ internal fun BulletinBentoRichCard(
                             modifier = Modifier.weight(1f),
                         )
                         NexioText(
-                            text = stringResource(R.string.service_action_retry),
+                            text = stringResource(Res.string.service_action_retry),
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = primary,
@@ -839,7 +860,7 @@ internal fun BulletinBentoRichCard(
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         NexioText(
-                            text = stringResource(R.string.service_bulletin_empty_hint),
+                            text = stringResource(Res.string.service_bulletin_empty_hint),
                             fontSize = 12.5.sp,
                             color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                         )
