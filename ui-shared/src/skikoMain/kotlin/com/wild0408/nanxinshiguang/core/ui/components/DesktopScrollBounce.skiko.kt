@@ -28,6 +28,7 @@ import com.haooz.nexioui.scrolledge.LocalScrollEdgeState
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -48,24 +49,54 @@ actual fun Modifier.desktopWheelScrollAndBounce(
     val latestOnBounceOffsetChanged by rememberUpdatedState(onBounceOffsetChanged)
 
     val wheelDispatcher = remember { NestedScrollDispatcher() }
-    val noOpConnection = remember { object : NestedScrollConnection {} }
     var settleJob by remember { mutableStateOf<Job?>(null) }
 
     fun readCurrentBounceOffset(): Float =
         targetEdge?.overScrollPx ?: overScrollState.offset
 
-    LaunchedEffect(targetEdge, overScrollState) {
-        snapshotFlow { readCurrentBounceOffset() }.collect { value ->
-            latestOnBounceOffsetChanged?.invoke(value)
+    fun scheduleSettle(delayMs: Long = 110L) {
+        settleJob?.cancel()
+        settleJob = scope.launch {
+            delay(delayMs)
+            wheelDispatcher.dispatchPostFling(Velocity.Zero, Velocity.Zero)
+            latestScrollBehavior?.nestedScrollConnection?.onPostFling(Velocity.Zero, Velocity.Zero)
         }
     }
 
-    fun scheduleSettle() {
-        settleJob?.cancel()
-        settleJob = scope.launch {
-            delay(110L)
-            wheelDispatcher.dispatchPostFling(Velocity.Zero, Velocity.Zero)
-            latestScrollBehavior?.nestedScrollConnection?.onPostFling(Velocity.Zero, Velocity.Zero)
+    // 监听子列表快速滚动撞边时派发的剩余 postScroll：
+    // Desktop MouseWheelScrollingLogic 撞边取消动画时往往不会派发 onPostFling，
+    // 这里接管定时触发原生 OverscrollNode 回弹，杜绝撞顶/撞底卡住。
+    val settleWatchConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (abs(available.y) > 0.5f) {
+                    scheduleSettle(110L)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                settleJob?.cancel()
+                return Velocity.Zero
+            }
+        }
+    }
+
+    // 双保险看门狗：同步回弹偏移给 backdrop 重录；若任意场景下静止停留在非 0 偏移超过 180ms 则自动触发回弹
+    LaunchedEffect(targetEdge, overScrollState) {
+        snapshotFlow { readCurrentBounceOffset() }.collectLatest { value ->
+            latestOnBounceOffsetChanged?.invoke(value)
+            if (abs(value) > 0.5f) {
+                delay(180L)
+                if (abs(readCurrentBounceOffset()) > 0.5f) {
+                    wheelDispatcher.dispatchPostFling(Velocity.Zero, Velocity.Zero)
+                    latestScrollBehavior?.nestedScrollConnection?.onPostFling(Velocity.Zero, Velocity.Zero)
+                }
+            }
         }
     }
 
@@ -85,7 +116,7 @@ actual fun Modifier.desktopWheelScrollAndBounce(
             nestedScrollToParent = false,
             isEnabled = { true },
         )
-        .nestedScroll(noOpConnection, wheelDispatcher)
+        .nestedScroll(settleWatchConnection, wheelDispatcher)
         // 处于回弹偏移中且反向滚动时，先在 Initial 阶段交由原生 OverscrollNode 平滑收回偏移
         .pointerInput(wheelStepPx, targetEdge) {
             awaitPointerEventScope {
