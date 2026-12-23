@@ -14,6 +14,9 @@ import platform.UIKit.UIDocumentPickerDelegateProtocol
 import platform.darwin.NSObject
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
+import platform.posix.fclose
+import platform.posix.fopen
+import platform.posix.fwrite
 import platform.posix.memcpy
 
 private const val FALLBACK_EXPORT_FILE_NAME = "nanxinshiguang-portal-key.json"
@@ -49,8 +52,7 @@ internal fun writeTempExportFile(fileName: String, bytes: ByteArray): String? {
     val manager = NSFileManager.defaultManager
     // 先删除同名旧临时文件，避免残留内容或 createFileAtPath 因文件已存在而失败。
     manager.removeItemAtPath(path, null)
-    val data = bytes.toNSData()
-    return if (manager.createFileAtPath(path, data, null)) path else null
+    return if (writeBytesToFile(path, bytes)) path else null
 }
 
 /** 删除临时文件（失败可忽略）。 */
@@ -76,13 +78,21 @@ internal fun readBytesFromPickedUrl(url: NSURL): ByteArray? {
     }
 }
 
-private fun ByteArray.toNSData(): NSData =
-    if (isEmpty()) {
-        NSData.create(bytes = null, length = 0uL)
-    } else {
-        usePinned { pinned ->
-            NSData.create(bytes = pinned.addressOf(0), length = size.toULong())
+private fun writeBytesToFile(path: String, bytes: ByteArray): Boolean {
+    val file = fopen(path, "wb") ?: return false
+    return try {
+        if (bytes.isEmpty()) {
+            true
+        } else {
+            val written = bytes.usePinned { pinned ->
+                fwrite(pinned.addressOf(0), 1uL, bytes.size.toULong(), file)
+            }
+            written == bytes.size.toULong()
         }
+    } catch (_: Throwable) {
+        false
+    } finally {
+        fclose(file)
     }
 
 private fun NSData.toByteArray(): ByteArray {
