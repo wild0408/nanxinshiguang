@@ -24,9 +24,10 @@ object IosQrScannerHostBridge {
     /**
      * 由 iOS 宿主 Swift 侧（AVFoundation 扫码控制器）通过
      * `MainViewControllerKt.installIosQrScannerHostBridge` 注入。
-     * 返回 false 表示当前无法发起（例如已有扫码进行中、无相机或未找到可展示的控制器）。
+     * 无法发起（已有扫码进行中、无相机、权限拒绝或未找到可展示的控制器）时，
+     * Swift 侧必须调用 `deliverIosQrScanResult(result = null)` 结束本次请求。
      */
-    var startScanDelegate: (() -> Boolean)? = null
+    var startScanDelegate: (() -> Unit)? = null
 
     /** 当前等待中的扫码结果回调（一次性）。Swift 扫码结束后通过 `deliverIosQrScanResult` 投递。 */
     var pendingResultCallback: ((String?) -> Unit)? = null
@@ -112,11 +113,8 @@ class IosPlatformUiHost(
         val startScan = IosQrScannerHostBridge.startScanDelegate ?: return false
         if (IosQrScannerHostBridge.pendingResultCallback != null) return false
         IosQrScannerHostBridge.pendingResultCallback = onResult
-        val started = startScan()
-        if (!started) {
-            IosQrScannerHostBridge.pendingResultCallback = null
-        }
-        return started
+        startScan()
+        return true
     }
 
     @OptIn(ExperimentalForeignApi::class)

@@ -68,11 +68,11 @@ fun installIosSecurityHostBridge(
  * 由 iOS Swift 宿主（AVFoundation）在 `iOSApp.init()` 中调用一次，安装 [IosQrScannerHostBridge]。
  *
  * Swift 侧在主线程调用 [deliverIosQrScanResult] 恰好回调一次：取消/权限拒绝/相机不可用/
- * 扫码失败传 `null`，成功传二维码文本；`startScan` 返回 `false` 表示无法发起。
+ * 扫码失败传 `null`，成功传二维码文本；无法发起时由 Swift 侧立即回传 `null`。
  * 入口放在本文件以确保导出到 Swift 的类名稳定为 `MainViewControllerKt`。
  */
 fun installIosQrScannerHostBridge(
-    startScan: () -> Boolean,
+    startScan: () -> Unit,
 ) {
     IosQrScannerHostBridge.startScanDelegate = startScan
 }

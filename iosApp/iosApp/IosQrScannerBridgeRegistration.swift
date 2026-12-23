@@ -19,7 +19,11 @@ enum IosQrScannerBridgeRegistration {
             MainViewControllerKt.deliverIosQrScanResult(result: value)
         }
         MainViewControllerKt.installIosQrScannerHostBridge(
-            startScan: { IosQrScannerHost.shared.scan() }
+            startScan: {
+                if !IosQrScannerHost.shared.scan() {
+                    IosQrScannerHost.shared.deliver(nil)
+                }
+            }
         )
     }
 }
@@ -113,7 +117,7 @@ final class IosQrScannerHost: NSObject {
     }
 
     /// 投递结果到 Kotlin 侧（主线程），由 Kotlin 侧保证一次性消费。
-    private func deliver(_ text: String?) {
+    func deliver(_ text: String?) {
         if Thread.isMainThread {
             resultHandler?(text)
         } else {
