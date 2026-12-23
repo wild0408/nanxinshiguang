@@ -67,4 +67,10 @@ open iosApp/iosApp.xcodeproj
 
 手动触发验证工作流：GitHub Actions → **iOS Shared Framework Check** → Run workflow（文件：`.github/workflows/ios-shared-check.yml`；不参与 PR 门禁）。
 
+## 真机未签名 IPA 构建与安装
+
+- 手动触发 GitHub Actions → **iOS Device Unsigned IPA**（`.github/workflows/ios-device-ipa.yml`）；工作流会在 `macos-latest` 上编译 `iosArm64` Release 框架、生成 Xcode 工程、以 `CODE_SIGNING_ALLOWED=NO` 构建 `iphoneos` Release，并上传 `nanxinshiguang-v2.17.0-ios-arm64-unsigned.ipa` 及 SHA-256。
+- 该 IPA 为**未签名包**，不能直接安装到普通 iPhone：下载到 Windows / macOS 后，用 Sideloadly、AltStore、爱思助手等工具登录自己的 Apple ID 重签名，再通过 USB 或无线安装到设备（免费 Apple ID 签名有效期通常为 7 天）。
+- 若后续需要 CI 直接产出可安装的已签名 IPA，可在仓库 Secrets 配置 Apple 开发者证书（`.p12`）、描述文件与 Team ID 后新增签名归档步骤；当前工作流只负责产出可重签名的未签名 IPA。
+
 > 说明：根目录 Gradle 默认关闭 iOS 目标（`nanxin.ios=false`），以确保 Windows / Linux 日常 Android 与桌面端构建无需 Apple 工具链；macOS 与 Xcode 预构建脚本均通过 `-Pnanxin.ios=true` 显式开启。

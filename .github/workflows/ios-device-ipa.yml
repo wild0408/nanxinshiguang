@@ -1,0 +1,101 @@
+name: iOS Device Unsigned IPA
+
+# 手动触发：在 macOS runner 上构建 iphoneos arm64 Release 包并打包为未签名 IPA。
+# 未签名 IPA 可下载到 Windows/macOS 后用 Sideloadly / AltStore / 爱思助手等工具
+# 使用自己的 Apple ID 重签名后安装到真机（免费开发者账号 7 天有效期）。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-device-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-unsigned-ipa:
+    runs-on: macos-latest
+
+    steps:
+      - name: 检出代码 (Checkout)
+        uses: actions/checkout@v4
+
+      - name: 设置 JDK 21 (Setup JDK)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: 设置 Gradle 缓存 (Cache Gradle Dependencies)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.konan
+          key: ${{ runner.os }}-gradle-ipa-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: 显示 Xcode 版本
+        run: xcodebuild -version
+
+      - name: 预编译 :ui-shared 真机 Release 框架 (iosArm64)
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :ui-shared:linkReleaseFrameworkIosArm64 -Pnanxin.ios=true --stacktrace
+
+      - name: 生成 Xcode 工程
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          cd iosApp
+          xcodegen generate
+
+      - name: xcodebuild 构建 iphoneos Release（未签名）
+        run: |
+          cd iosApp
+          xcodebuild \
+            -project iosApp.xcodeproj \
+            -target iosApp \
+            -configuration Release \
+            -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            build
+
+      - name: 检查 App 产物
+        run: |
+          APP_DIR="iosApp/build/Release-iphoneos/iosApp.app"
+          ls -la "$APP_DIR"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP_DIR/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_DIR/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP_DIR/Info.plist"
+          lipo -info "$APP_DIR/iosApp"
+
+      - name: 打包未签名 IPA
+        run: |
+          APP_DIR="iosApp/build/Release-iphoneos/iosApp.app"
+          IPA_DIR="build/ios-ipa"
+          rm -rf "$IPA_DIR"
+          mkdir -p "$IPA_DIR/Payload"
+          cp -R "$APP_DIR" "$IPA_DIR/Payload/iosApp.app"
+          cd "$IPA_DIR"
+          zip -qry nanxinshiguang-v2.17.0-ios-arm64-unsigned.ipa Payload
+          ls -la
+          shasum -a 256 nanxinshiguang-v2.17.0-ios-arm64-unsigned.ipa | tee nanxinshiguang-v2.17.0-ios-arm64-unsigned.ipa.sha256
+
+      - name: 上传未签名 IPA 产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-device-unsigned-ipa
+          path: |
+            build/ios-ipa/nanxinshiguang-v2.17.0-ios-arm64-unsigned.ipa
+            build/ios-ipa/nanxinshiguang-v2.17.0-ios-arm64-unsigned.ipa.sha256
+          retention-days: 14
