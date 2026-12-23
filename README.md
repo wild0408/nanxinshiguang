@@ -123,7 +123,7 @@ C6:23:57:85:44:DF:D6:12:2E:8C:37:1E:D4:55:5A:CF:90:41:1A:FD:C0:4B:92:67:CC:D7:91
 
 ## 构建与测试
 
-需要 **JDK 21** 与 **Android SDK**（compileSdk 37 / minSdk 26）。
+需要 **JDK 21** 与 **Android SDK**（compileSdk 37.1 / minSdk 26）。
 
 ```powershell
 # 调试构建
@@ -153,7 +153,7 @@ APK 按 ABI 分别输出到 `app/build/outputs/apk/debug/` 与 `app/build/output
 
 | 方面 | 选型 |
 |---|---|
-| 语言与构建 | Kotlin 2.4.0、AGP 9.3.1、Gradle 版本目录（`gradle/libs.versions.toml`） |
+| 语言与构建 | Kotlin 2.5.0、AGP 9.5.3、Gradle 9.9.3、版本目录（`gradle/libs.versions.toml`） |
 | UI 与动效 | Jetpack Compose（Android 原生）、NexioUI、SoftGlass（Apache-2.0） |
 | 架构 | 纯 Android 单模块 MVVM（ViewModel + StateFlow + `AppStartupPreloader` 并发预热） |
 | 依赖注入 | Koin 4.2.2（Annotations + Compiler Plugin） |

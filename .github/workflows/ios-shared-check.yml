@@ -1,8 +1,8 @@
 name: iOS Shared Framework Check
 
 # 手动触发（也可在相关路径 push 时按需触发；不参与 PR 门禁）。
-# 仅验证不依赖 NexioUI / SoftGlass 的 :shared iOS 共享层可编译链接；
-# :ui-shared 因上游无 iOS 变体暂无法链接，详见 iosApp/README.md。
+# 验证 :shared 与 :ui-shared iOS 共享层可编译链接（NexioUI 0.1.14 / SoftGlass 0.1.12
+# 已改由上游 maven-repo 分支提供含 iosArm64 / iosSimulatorArm64 变体的制品，详见 iosApp/README.md）。
 on:
   workflow_dispatch:
   push:
@@ -11,7 +11,7 @@ on:
       - dev
     paths:
       - 'shared/**'
-      - 'ui-shared/src/iosMain/**'
+      - 'ui-shared/**'
       - 'iosApp/**'
       - 'gradle/libs.versions.toml'
       - 'gradle.properties'
@@ -60,6 +60,14 @@ jobs:
         run: |
           ls -la shared/build/bin/iosSimulatorArm64/debugFramework/
 
+      - name: 编译并链接 :ui-shared iOS 模拟器框架
+        run: |
+          ./gradlew :ui-shared:linkDebugFrameworkIosSimulatorArm64 -Pnanxin.ios=true --stacktrace
+
+      - name: 校验 :ui-shared 产物存在 (Verify ui-shared framework artifact)
+        run: |
+          ls -la ui-shared/build/bin/iosSimulatorArm64/debugFramework/
+
       - name: 可选：校验 XcodeGen project.yml 可生成工程
         # 不作为红门禁：即使失败也仅提示宿主工程声明需在 macOS 本地复核。
         continue-on-error: true
@@ -69,3 +77,16 @@ jobs:
           fi
           cd iosApp
           xcodegen generate
+
+      - name: 可选：xcodebuild 模拟器构建（观察用，暂不设红门禁）
+        # 依赖上一步生成的 iosApp.xcodeproj；先在 CI 中观察真实 macOS 结果，稳定后再收紧为必过门禁。
+        continue-on-error: true
+        run: |
+          cd iosApp
+          xcodebuild \
+            -project iosApp.xcodeproj \
+            -target iosApp \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            CODE_SIGNING_ALLOWED=NO \
+            build

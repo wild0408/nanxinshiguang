@@ -1,17 +1,17 @@
 [versions]
 # 构建与 SDK 版本
-agp = "9.3.1"
-android-compileSdk = "37"
+agp = "9.5.3"
+android-compileSdk = "37.1"
 android-minSdk = "26"
 android-targetSdk = "37"
-kotlin = "2.4.10"
-composeMultiplatform = "1.12.2"
+kotlin = "2.5.0"
+composeMultiplatform = "1.13.0"
 ksp = "2.3.10"
 
 # Jetpack Compose & NexioUI / SoftGlass
 composeBom = "2026.05.01"
-nexioui = "0.1.10"
-softglass = "0.1.8"
+nexioui = "0.1.14"
+softglass = "0.1.12"
 navigationevent = "1.1.2"
 jetbrainsLifecycle = "2.11.0"
 
@@ -34,7 +34,8 @@ kotlinxDateTime = "0.8.0"
 
 # 依赖注入 (DI) & 工具库
 koin = "4.2.2"
-koin-plugin = "1.1.0"
+# Kotlin 2.5.0 需 Koin Compiler Plugin 1.3.0-Beta1+（1.2.4 及更早版本在 Kotlin 2.5.0 上编译崩溃）
+koin-plugin = "1.3.0-Beta1"
 coil = "3.5.0"
 aboutLibraries = "15.0.4"
 camerax = "1.4.2"
@@ -57,7 +58,7 @@ androidx-compose-animation = { group = "androidx.compose.animation", name = "ani
 androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
 androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
 
-# NexioUI & SoftGlass（Apache-2.0，JitPack，KMP 多平台制品）
+# NexioUI & SoftGlass（Apache-2.0，上游 maven-repo 分支，含 iOS 变体的 KMP 多平台制品）
 nexioui = { module = "com.github.HaoZai000.NexioUI:nexioui", version.ref = "nexioui" }
 softglass = { module = "com.github.HaoZai000.SoftGlass:softglass", version.ref = "softglass" }
 androidx-navigationevent-compose = { group = "androidx.navigationevent", name = "navigationevent-compose", version.ref = "navigationevent" }

@@ -21,7 +21,7 @@ nanxinshiguang/
 │       ├── skikoMain/    # Skia 位图解码、桌面滚轮越界弹性回弹
 │       └── iosMain/      # MainViewController (ComposeUIViewController) + IosPlatformUiHost
 │
-├── app/             # Android 宿主（AGP 9.3.1 · 保持 :app 模块名兼容既有 CI/Release 流水线）
+├── app/             # Android 宿主（AGP 9.5.3 · 保持 :app 模块名兼容既有 CI/Release 流水线）
 │   └── src/main/kotlin/com/wild0408/nanxinshiguang/
 │       ├── MyApplication.kt              # 精简 Koin + WorkManager 宿主入口
 │       ├── MainActivity.kt               # 精简 Edge-to-Edge Activity，注入 AndroidPlatformUiHost
@@ -106,8 +106,8 @@ cd iosApp && xcodegen generate
 ### iOS
 
 - **源码就绪（尚未在 macOS 实编验证）**：`ComposeUIViewController` 宿主入口、UIKit 平台能力桥接（链接 / 剪贴板 / 分享 / Toast / 触觉 / 文档选择器与系统保存面板）、`Application Support` 存储目录、Ktor Darwin 引擎、CommonCrypto 摘要与口令派生、CryptoKit 安全桥接（AES-GCM / P-256 PKCS#8 / ECDSA DER 签名，启动时由 `iOSApp.init()` 注册），并支持共享门户账户页的加密密钥文件导入导出。
-- **已接入手动校验**：`.github/workflows/ios-shared-check.yml` 在 `macos-latest` 上编译链接 `:shared:linkDebugFrameworkIosSimulatorArm64 -Pnanxin.ios=true`。
-- **待解锁**：上游 `NexioUI 0.1.10` / `SoftGlass 0.1.8` 仅发布 android/jvm 变体，缺少 `iosArm64` / `iosSimulatorArm64` 制品，因此 `:ui-shared` iOS 框架与完整 Xcode 构建仍需等待上游制品或替换依赖；解锁后需在 macOS 实际运行 `:ui-shared:linkDebugFrameworkIosSimulatorArm64` 与 `xcodebuild` 验证。
+- **已接入手动校验**：`.github/workflows/ios-shared-check.yml` 在 `macos-latest` 上依次编译链接 `:shared:linkDebugFrameworkIosSimulatorArm64 -Pnanxin.ios=true` 与 `:ui-shared:linkDebugFrameworkIosSimulatorArm64 -Pnanxin.ios=true`；可选 XcodeGen 与 `xcodebuild` 模拟器构建步骤暂以 `continue-on-error` 观察，待真实 macOS CI 结果稳定后再收紧。
+- **iOS 依赖已解除阻塞（待 macOS 实跑验证）**：NexioUI `0.1.14` / SoftGlass `0.1.12` 已改由上游 `maven-repo` 分支提供 `android / jvm / iosArm64 / iosSimulatorArm64` 全变体（上游 maven-repo 无 `maven-metadata.xml`，必须使用固定版本）。`settings.gradle.kts` 在 `jitpack.io` 之前配置了 `https://raw.githubusercontent.com/HaoZai000/NexioUI/maven-repo`（主）与 `https://cdn.jsdelivr.net/gh/HaoZai000/NexioUI@maven-repo`（备用镜像；实测 jsDelivr 对部分 jar 制品返回 403，故 raw GitHub 置于首位），并按 group 精确过滤。制品由 Kotlin `2.5.0` / Compose Multiplatform `1.13.0` 编译，因此工程工具链升级为 Kotlin `2.5.0`、Compose Multiplatform `1.13.0`、AGP `9.5.3`、Gradle `9.9.3`、`compileSdk 37.1`（`compileSdk { version = release(37) { minorApiLevel = 1 } }`，`targetSdk 37`、`minSdk 26`）。Windows 本机已验证 Android/JVM 构建、测试与 lint，但 `:ui-shared` iOS 链接与完整 Xcode 构建尚未在 macOS 实际运行，仍需在 macOS 本机或 CI 实跑确认。
 
 ### 跨平台共享增强
 

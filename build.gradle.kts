@@ -23,5 +23,11 @@ allprojects {
         exclude(group = "io.opentelemetry", module = "opentelemetry-context")
         // 锁定 kotlinx-datetime 单一版本，避免 KMP 与传递依赖带入不同版本导致链接冲突
         resolutionStrategy.force(pinnedDatetime)
+        // 对齐主 runtime 与 androidTest 的 concurrent-futures 版本（1.2.0），
+        // 避免 AGP consistent resolution 将主 runtime 的 1.1.0 作为 strict 约束与测试依赖的 1.2.0 冲突
+        resolutionStrategy.force(
+            "androidx.concurrent:concurrent-futures:1.2.0",
+            "androidx.concurrent:concurrent-futures-ktx:1.2.0",
+        )
     }
 }

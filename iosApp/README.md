@@ -24,7 +24,7 @@
   - 导入：`pickFileBytes` 使用 `UIDocumentPickerViewController(documentTypes = ["public.json", "public.text", "public.data"], inMode = UIDocumentPickerModeImport)` 调起系统文件选择器，通过 `IosDocumentPickerDelegate`（宿主侧强引用防弱引用提前释放，一次性保护防重复回调）读取所选 URL；读取前调用 `startAccessingSecurityScopedResource()` 并在 `finally` 中按需 `stopAccessingSecurityScopedResource()`，使用 `NSData.dataWithContentsOfURL` 转 `ByteArray`，取消/失败回调 `null`，业务回调统一 `dispatch_async` 切回主线程。
   - 导出：`saveFileBytes` 将字节写入 `NSTemporaryDirectory()` 下的临时文件（文件名经 `sanitizeExportFileName` 过滤路径分隔符、控制字符、`.`/`..` 等避免路径穿越），再用 `UIActivityViewController(activityItems = listOf(tempUrl))` 让用户“存储到文件”或分享；iPad 同样设置 popover 的 `sourceView/sourceRect`（缺少锚点视图时直接失败并清理临时文件），在 `completionWithItemsHandler` 中仅回调一次、清理临时文件并回传成功/取消结果。
   - 说明：受限于当前 Windows 开发环境，以上 UIKit / Foundation Kotlin/Native 绑定（如 `UIDocumentPickerDelegateProtocol` 方法签名、`NSData.dataWithBytes`/`dataWithContentsOfURL`、`dispatch_async` 主队列切换）**尚未在 macOS/Xcode 实编译与真机验证**，需在 macOS 上执行 `:ui-shared` 链接与 Xcode 构建并实机验证选择/保存/取消/iPad popover 交互。
-- **手动 CI 工作流**：`.github/workflows/ios-shared-check.yml` 支持 `workflow_dispatch`，在 `macos-latest` 上使用 JDK 21 运行 `./gradlew :shared:linkDebugFrameworkIosSimulatorArm64 -Pnanxin.ios=true`，验证 `:shared` 的 iosMain 层可编译链接（可选校验 XcodeGen `project.yml` 生成，且不设为红门禁）。
+- **手动 CI 工作流**：`.github/workflows/ios-shared-check.yml` 支持 `workflow_dispatch`，在 `macos-latest` 上使用 JDK 21 依次运行 `:shared:linkDebugFrameworkIosSimulatorArm64` 与 `:ui-shared:linkDebugFrameworkIosSimulatorArm64`（均带 `-Pnanxin.ios=true`）验证 iOS 共享层可编译链接；保留可选 XcodeGen `project.yml` 生成与 `xcodebuild` 模拟器构建步骤（`continue-on-error`，暂不设为红门禁，待真实 macOS CI 结果稳定后再收紧）。
 
 ## 安全桥接格式与失败语义（与 Android/JVM 互通）
 
@@ -38,12 +38,13 @@
 
 > 以上 Swift/CryptoKit 实现因当前开发环境为 Windows，**尚未在 macOS/Xcode 实际编译与运行验证**；需按下方命令在 macOS 上验证，尤其关注 PKCS#8 DER 与 DER 签名的跨端互通及 Swift 导出符号命名（`MainViewControllerKt.installIosSecurityHostBridge(...)`、`EcP256KeyPair`、`KotlinByteArray`）。
 
-## 已知外部阻塞（非本仓库代码可修复）
+## iOS 依赖制品与工具链要求（已接入上游 maven-repo）
 
-- **NexioUI 0.1.10 / SoftGlass 0.1.8 尚未发布 iOS（Kotlin/Native）变体**，仅提供 android/jvm 制品。因此 `-Pnanxin.ios=true` 下：
-  - `:shared:linkDebugFrameworkIosSimulatorArm64` 可正常验证（不依赖上述库，已配置手动工作流）；
-  - `:ui-shared:linkDebugFrameworkIosSimulatorArm64` / `:ui-shared:embedAndSignAppleFrameworkForXcode` 会因依赖解析缺少 iOS 变体而失败，Xcode 完整构建需待上游发布 iOS 制品或替换依赖后解锁，当前不伪造绕过方案。
-- 解锁条件：NexioUI、SoftGlass（及其 iOS 所需传递依赖）发布包含 `iosArm64` / `iosSimulatorArm64` 变体的制品后，再执行下述 `:ui-shared` 链接与 Xcode 构建验证。
+- **NexioUI / SoftGlass 已改用上游 `maven-repo` 分支发布的含 iOS 变体制品**（JitPack 上仍未发布 iOS 变体）：
+  - 仓库地址：`https://raw.githubusercontent.com/HaoZai000/NexioUI/maven-repo`（主）与 `https://cdn.jsdelivr.net/gh/HaoZai000/NexioUI@maven-repo`（备用镜像，实测 jsDelivr 对部分 jar 制品返回 403，故 raw GitHub 置于首位），配置在 `settings.gradle.kts` 中 `jitpack.io` 之前，并分别以 content filter 仅匹配 `com.github.HaoZai000.NexioUI` 与 `com.github.HaoZai000.SoftGlass`。
+  - 固定版本（该 maven-repo 无 `maven-metadata.xml`，请勿使用动态版本）：NexioUI `0.1.14`、SoftGlass `0.1.12`。两者均提供 `android / jvm / iosArm64 / iosSimulatorArm64` 全变体（klib manifest 为 `compiler_version=2.5.0`，依赖 Compose `1.13.0` 与 `kotlin-stdlib:2.5.0`）；NexioUI `0.1.14` 的 POM 依赖 SoftGlass `0.1.11`，本工程直接声明 `0.1.12` 并由 Gradle 统一解析升级。
+  - 兼容工具链：Kotlin `2.5.0`、Compose Multiplatform `1.13.0`、AGP `9.5.3`、Gradle `9.9.3`、`compileSdk 37.1`（AGP 9.5 新 DSL：`compileSdk { version = release(37) { minorApiLevel = 1 } }`）、`targetSdk 37`、`minSdk 26`。
+- **解锁状态**：`:ui-shared` 的 iOS 依赖解析阻塞已由上游 maven-repo 制品解除，手动工作流已加入 `:ui-shared:linkDebugFrameworkIosSimulatorArm64 -Pnanxin.ios=true` 必过步骤；但当前开发环境为 Windows，**尚未在 macOS 上实际运行 `:ui-shared` 链接与 Xcode 构建验证**，需由 macOS 本机或 GitHub Actions `macos-latest` 首次实跑确认（可选 `xcodegen` / `xcodebuild` 步骤暂以 `continue-on-error` 观察）。
 
 ## macOS / Xcode 构建步骤
 
@@ -55,11 +56,11 @@ brew install xcodegen
 cd iosApp
 xcodegen generate
 
-# 3. 命令行预验证 :shared iOS 共享层（待 macOS / 手动 CI 首次实跑确认）
+# 3. 命令行预验证 :shared iOS 共享层（macOS）
 cd ..
 ./gradlew :shared:linkDebugFrameworkIosSimulatorArm64 -Pnanxin.ios=true
 
-# 4. 待 NexioUI / SoftGlass 发布 iOS 变体后，再验证 :ui-shared 框架与 Xcode 构建
+# 4. 链接 :ui-shared iOS 共享 UI 框架（已接入上游 maven-repo iOS 制品，仍需 macOS 实跑验证）
 ./gradlew :ui-shared:linkDebugFrameworkIosSimulatorArm64 -Pnanxin.ios=true
 open iosApp/iosApp.xcodeproj
 ```

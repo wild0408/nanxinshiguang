@@ -34,7 +34,14 @@ kotlin {
 
     android {
         namespace = "com.wild0408.nanxinshiguang.uishared"
-        compileSdk = libs.versions.android.compileSdk.get().toInt()
+        val compileSdkParts = libs.versions.android.compileSdk.get().split(".")
+        compileSdk {
+            version = release(compileSdkParts[0].toInt()) {
+                if (compileSdkParts.size > 1) {
+                    minorApiLevel = compileSdkParts[1].toInt()
+                }
+            }
+        }
         minSdk = libs.versions.android.minSdk.get().toInt()
         androidResources.enable = true
         withHostTest {}

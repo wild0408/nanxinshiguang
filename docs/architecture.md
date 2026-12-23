@@ -13,7 +13,7 @@
 | 维度 | 选型与基线 | 说明 |
 |---|---|---|
 | 模块形态 | 纯 Android 单模块 `:app` | 包名 `com.wild0408.nanxinshiguang`，零历史 KMP `expect/actual` 与 `*.android.kt` 分裂 |
-| 编译环境 | AGP 9.3.1 / Kotlin 2.4.0 / Java 21 / `minSdk 26` / `compileSdk 37` / `targetSdk 37` | 启用 R8 混淆压缩与分 ABI 打包（`armeabi-v7a`、`arm64-v8a`、`x86_64`） |
+| 编译环境 | AGP 9.5.3 / Kotlin 2.5.0 / Gradle 9.9.3 / Java 21 / `minSdk 26` / `compileSdk 37.1` / `targetSdk 37` | 启用 R8 混淆压缩与分 ABI 打包（`armeabi-v7a`、`arm64-v8a`、`x86_64`） |
 | UI 与动效 | Jetpack Compose + **NexioUI** + **SoftGlass** | 100% NexioUI 视觉体系与 `NexioIcon` 基础原语，**零 `androidx.compose.material3` 依赖与导入** |
 | 依赖注入 | Koin 4.2.2 + Koin Annotations (`koin-compiler`) | 唯一根 `@ComponentScan`，构造器注入，数据/核心层零服务定位器 |
 | 网络与序列化 | Ktor 3.5.2 (CIO) + `kotlinx.serialization` + `HttpClientFactory` + `CampusRequest` | 统一直连工厂、纯 `suspend`（零 `runBlocking`）校园隧道路由与纯 Kotlin VPN 隧道 |
