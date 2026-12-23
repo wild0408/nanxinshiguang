@@ -628,7 +628,11 @@ fun main() = application {
                             client = runtime.libraryClient,
                             onBack = { route = DesktopRoute.SHELL },
                         )
-                        DesktopRoute.ELECTRICITY -> DesktopElectricityDemo(onBack = { route = DesktopRoute.SHELL })
+                        DesktopRoute.ELECTRICITY -> DesktopElectricityDemo(
+                            portalBound = portalState is PortalBindingState.Bound,
+                            onOpenPortalAccount = { route = DesktopRoute.PORTAL_ACCOUNT },
+                            onBack = { route = DesktopRoute.SHELL },
+                        )
                         DesktopRoute.GRADE -> DesktopGradeDemo(
                             portalBound = portalState is PortalBindingState.Bound,
                             portalSession = runtime.portalSession,
@@ -636,8 +640,16 @@ fun main() = application {
                             onBack = { route = DesktopRoute.SHELL },
                         )
                         DesktopRoute.POCKETUNI -> DesktopPocketUniDemo(onBack = { route = DesktopRoute.SHELL })
-                        DesktopRoute.BOOKING -> DesktopBookingDemo(onBack = { route = DesktopRoute.SHELL })
-                        DesktopRoute.CAMPUSCARD -> DesktopCampusCardDemo(onBack = { route = DesktopRoute.SHELL })
+                        DesktopRoute.BOOKING -> DesktopBookingDemo(
+                            portalBound = portalState is PortalBindingState.Bound,
+                            onOpenPortalBind = { route = DesktopRoute.PORTAL_ACCOUNT },
+                            onBack = { route = DesktopRoute.SHELL },
+                        )
+                        DesktopRoute.CAMPUSCARD -> DesktopCampusCardDemo(
+                            portalBound = portalState is PortalBindingState.Bound,
+                            onOpenPortalBind = { route = DesktopRoute.PORTAL_ACCOUNT },
+                            onBack = { route = DesktopRoute.SHELL },
+                        )
                         DesktopRoute.EXPRESS -> DesktopExpressScreen(
                             expressState = expressState,
                             expressRepository = runtime.expressRepository,
@@ -1938,18 +1950,22 @@ private fun DesktopLibraryDemo(
 }
 
 @Composable
-private fun DesktopElectricityDemo(onBack: () -> Unit) {
+private fun DesktopElectricityDemo(
+    portalBound: Boolean,
+    onOpenPortalAccount: () -> Unit,
+    onBack: () -> Unit,
+) {
     val now = remember { currentTimeMillis() }
     val dayMs = 24L * 3600_000L
     val state = remember {
         ElectricityUiState(
             isInitializing = false,
-            isConfigured = true,
-            isLoggedIn = true,
+            isConfigured = false,
+            isLoggedIn = portalBound,
             selectedCampus = ElectricityLocation("校本部", "1"),
             selectedBuilding = ElectricityLocation("沁园 12 栋", "12"),
             selectedRoom = ElectricityLocation("408 室", "408"),
-            balance = 42.65,
+            balance = null,
             lastUpdated = now,
             history = listOf(
                 now - 6 * dayMs to 68.4,
@@ -1965,13 +1981,13 @@ private fun DesktopElectricityDemo(onBack: () -> Unit) {
     ElectricityCenterContent(
         state = state,
         onBack = onBack,
-        onEditConfiguration = { ToastManager.show("编辑宿舍配置") },
-        onRefresh = { ToastManager.show("电费预览已刷新") },
-        onLoginAndLoadCampuses = {},
+        onEditConfiguration = { ToastManager.show("请先配置校区、楼栋和房间") },
+        onRefresh = { ToastManager.show("请先完成电费配置") },
+        onLoginAndLoadCampuses = onOpenPortalAccount,
         onSelectCampus = {},
         onSelectBuilding = {},
         onSelectRoom = {},
-        onSaveAndQuery = {},
+        onSaveAndQuery = { ToastManager.show("电费查询需要统一门户票据") },
     )
 }
 
@@ -2100,28 +2116,15 @@ private fun DesktopPocketUniDemo(onBack: () -> Unit) {
     var uiState by remember {
         mutableStateOf(
             PocketUniUiState(
-                activitiesTotal = 2,
-                activities = listOf(
-                    PocketUniActivityItem(101L, "南信大人工智能前沿学术讲座", "", 0.5, 0.5, 200, "2026-12-26 14:00", "2026-12-26 16:00", "进行中", "2 天后开始"),
-                    PocketUniActivityItem(102L, "气象谷冬季校园志愿服务", "", 1.0, 1.0, 80, "2026-12-28 09:00", "2026-12-28 11:30", "未开始", "4 天后开始"),
-                ),
+                activitiesTotal = 0,
+                activities = emptyList(),
             ),
         )
     }
-    val profile = remember {
-        PocketUniUserProfile(username = "202483290001", realname = "林拾光", degreeName = "本科生", roleAliasName = "学生")
-    }
-    val summary = remember {
-        PocketUniCreditSummary(totalCredit = 12.5, activityCredit = 9.5, applyCredit = 3.0, rank = 128, overPercent = 91.4, level = "A")
-    }
     PocketUniContent(
-        authState = PocketUniAuthState.LoggedIn(
-            username = "202483290001",
-            sid = PocketUniConstants.NUIST_SID,
-            hasPassword = true,
-        ),
-        profile = profile,
-        creditSummary = summary,
+        authState = PocketUniAuthState.LoggedOut,
+        profile = null,
+        creditSummary = null,
         uiState = uiState,
         actions = PocketUniActions(
             onSelectTab = { uiState = uiState.copy(activeTab = it) },
@@ -2129,7 +2132,7 @@ private fun DesktopPocketUniDemo(onBack: () -> Unit) {
             onUpdateActivityQuery = { uiState = uiState.copy(activityQuery = it) },
             onSelectActivitySort = { uiState = uiState.copy(activitySort = it) },
             onSelectMyActivityType = { uiState = uiState.copy(myActivityType = it) },
-            onRefreshCurrentTab = { ToastManager.show("PU 第二课堂预览已刷新") },
+            onRefreshCurrentTab = { ToastManager.show("请先登录 PocketUni 后刷新") },
             onOpenActivityDetail = { _, title -> ToastManager.show("活动：$title") },
         ),
         onBack = onBack,
@@ -2137,18 +2140,16 @@ private fun DesktopPocketUniDemo(onBack: () -> Unit) {
 }
 
 @Composable
-private fun DesktopBookingDemo(onBack: () -> Unit) {
+private fun DesktopBookingDemo(
+    portalBound: Boolean,
+    onOpenPortalBind: () -> Unit,
+    onBack: () -> Unit,
+) {
     var uiState by remember {
         mutableStateOf(
             CampusBookingUiState(
-                portalBound = true,
-                venuePreviews = mapOf(
-                    "badminton" to BookingVenueAvailabilityPreview(
-                        eventId = "badminton",
-                        primaryDate = "2026-12-23",
-                        primaryAvailable = 6,
-                    ),
-                ),
+                portalBound = portalBound,
+                venuePreviews = emptyMap(),
             ),
         )
     }
@@ -2158,50 +2159,25 @@ private fun DesktopBookingDemo(onBack: () -> Unit) {
             onSelectTab = { uiState = uiState.copy(activeTab = it) },
             onToggleSecondaryCampus = { uiState = uiState.copy(secondaryCampusExpanded = !uiState.secondaryCampusExpanded) },
             onSelectMyBookingFilter = { uiState = uiState.copy(myBookingFilter = it) },
-            onOpenVenue = { ToastManager.show("场馆：${it.name}（需绑定统一门户拉取实时槽位）") },
-            onRefreshCurrentView = { ToastManager.show("场馆预约预览已刷新") },
+            onOpenVenue = { ToastManager.show("场馆：${it.name}，请先绑定统一门户") },
+            onRefreshCurrentView = { ToastManager.show("请先绑定统一门户后查询实时场次") },
         ),
-        onOpenPortalBind = {},
+        onOpenPortalBind = onOpenPortalBind,
         onBack = onBack,
     )
 }
 
 @Composable
-private fun DesktopCampusCardDemo(onBack: () -> Unit) {
-    val now = remember { currentTimeMillis() }
+private fun DesktopCampusCardDemo(
+    portalBound: Boolean,
+    onOpenPortalBind: () -> Unit,
+    onBack: () -> Unit,
+) {
     var state by remember {
         mutableStateOf(
             CampusCardUiState(
-                initialized = true,
-                card = CampusCardAccount(
-                    account = "202483290001",
-                    cardName = "南信大校园一卡通",
-                    elecAccAmtFen = 12860L,
-                    bankAcc = "6222021001123456",
-                ),
-                billLastSyncedAt = now,
-                billSummary = CampusCardTurnoverCount(expensesFen = 34250L, incomeFen = 40000L),
-                bills = listOf(
-                    CampusCardBillItem("ord1", "中苑第一食堂二楼风味窗", 1450L, false, "校园卡消费", "2026-12-22 12:18", "2026-12-22", "午餐", "", "", "POS01", 12860L),
-                    CampusCardBillItem("ord2", "西苑超市便利店", 680L, false, "校园卡消费", "2026-12-21 19:42", "2026-12-21", "饮品", "", "", "POS09", 14310L),
-                    CampusCardBillItem("ord3", "电子账户银行卡直充", 10000L, true, "银行卡充值", "2026-12-20 08:30", "2026-12-20", "充值", "", "", "", 14990L),
-                ),
-                billsTotal = 3,
-                billsNextPage = 0,
-                statsSummary = CampusCardTurnoverCount(expensesFen = 34250L, incomeFen = 40000L),
-                trendPoints = listOf(
-                    CampusCardTrendPoint("12-17", "17日", 24.5, 0.0),
-                    CampusCardTrendPoint("12-18", "18日", 31.2, 0.0),
-                    CampusCardTrendPoint("12-19", "19日", 19.8, 0.0),
-                    CampusCardTrendPoint("12-20", "20日", 28.0, 100.0),
-                    CampusCardTrendPoint("12-21", "21日", 22.6, 0.0),
-                    CampusCardTrendPoint("12-22", "22日", 14.5, 0.0),
-                ),
-                expenseCategories = listOf(
-                    CampusCardCategoryStat("1", "食堂餐饮", 248.5),
-                    CampusCardCategoryStat("2", "校园商超", 56.0),
-                    CampusCardCategoryStat("3", "洗浴水电", 38.0),
-                ),
+                initialized = portalBound,
+                card = null,
             ),
         )
     }
@@ -2209,14 +2185,14 @@ private fun DesktopCampusCardDemo(onBack: () -> Unit) {
         state = state,
         actions = CampusCardActions(
             onConsumeToast = { state = state.copy(toastMessage = null) },
-            onRefreshAll = { ToastManager.show("一卡通演示数据已刷新") },
+            onRefreshAll = { ToastManager.show(if (portalBound) "正在刷新一卡通数据" else "请先绑定统一门户") },
             onSwitchTab = { state = state.copy(activeTab = it) },
             onUpdateSearchQuery = { state = state.copy(searchQuery = it) },
             onClearSearch = { state = state.copy(searchQuery = "") },
             onToggleFilterByMonth = { state = state.copy(filterByMonth = it) },
             onSetStatsYearly = { state = state.copy(statsYearly = it) },
         ),
-        onOpenPortalBind = {},
+        onOpenPortalBind = onOpenPortalBind,
         onBack = onBack,
     )
 }
@@ -2568,19 +2544,14 @@ private fun DesktopSevenMaDemo(
     }
 
     SevenMaContent(
-        authState = SevenMaAuthState.LoggedIn(
-            userId = 1001L,
-            phoneMasked = "138****0408",
-            nickname = "林拾光",
-            schoolName = "南京信息工程大学",
-        ),
+        authState = SevenMaAuthState.LoggedOut,
         overviewState = overview,
         uiState = uiState,
         mapTileRevision = tileRevision,
         peekTileImage = { coord -> tileCache[coord.cacheKey] },
         actions = SevenMaActions(
             onBack = onBack,
-            onRefreshOverview = { ToastManager.show("7MA 演示数据已刷新") },
+            onRefreshOverview = { ToastManager.show("请先登录 7MA 后刷新") },
             onScanQr = { ToastManager.show("桌面端无摄像头，可使用「输车号」或「附近车辆」") },
             onOpenNearby = { uiState = uiState.copy(showSurroundingSheet = true) },
             onDismissSurroundingCars = { uiState = uiState.copy(showSurroundingSheet = false) },
