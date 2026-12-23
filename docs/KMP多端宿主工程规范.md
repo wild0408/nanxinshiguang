@@ -113,6 +113,10 @@ cd iosApp && xcodegen generate
 
 - **二维码生成**：`:shared` 提供纯 Kotlin QR Code Model 2 编码器（UTF-8 字节模式、版本 1–40、L/M/Q/H、自动掩码），`:ui-shared` 提供 Android `Bitmap` 与 Skiko `Image` 两种 `renderQrImageBitmap` 实现；桌面端与鸿蒙宿主已接入 `PlatformUiHost.generateQrBitmap`，iOS 复用 skikoMain actual。
 - **门户密钥文件导入导出**：`PlatformUiHost` 新增 `pickFileBytes` / `saveFileBytes` 与 `supportsKeyFileTransfer` 能力位；iOS 通过 `UIDocumentPickerViewController` 导入、`UIActivityViewController` 存储/分享导出，共享根入口的门户账户页已接线导出/导入口令弹窗，并已通过 macOS CI 编译链接验证。
+- **欢迎引导与关于页对齐**：新增共享 `SharedOnboardingHost`（欢迎页、启动主页选择、功能展示、收尾动画）并持久化 `hasCompletedOnboarding`；关于与更多页启用重播引导、系统诊断页与开源许可页。
+- **信息公告详情页**：迁移公告详情解析到 `:shared`（标题/元信息/正文 blocks/图片/附件/校内网受限检测），新增共享 `BulletinDetailContent` + `LiveBulletinDetail`，支持图片预览、原网页打开与分享。
+- **扫码登录电脑端**：新增共享 `PortalQrHelper`/`KtorPortalSession.authorizePortalQr`/`confirmPortalQr` 与 `SharedPortalQrScanSheet`；iOS 通过 Swift AVFoundation 扫码桥接（`IosQrScannerBridgeRegistration.swift`）实现相机扫码，并补充 `NSCameraUsageDescription`。
+- **iOS 真机修复**：保留原有 Liquid Glass 顶栏/底栏效果；共享根首屏 Tab 跟随“启动主页”设置；CAS 多因素挑战页解析兼容多种 `reAuthUserId`/`reAuthType`/`service` 输出格式；校园公交改用 `www.ns-res.cn` 域名 + 限定域名 ATS 例外 + 友好短错误提示；补齐 1024×1024 iOS AppIcon 与 LaunchScreen 全屏声明。
 
 ### HarmonyOS
 

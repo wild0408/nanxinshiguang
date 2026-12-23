@@ -257,28 +257,29 @@ object PortalCasHtmlParser {
         url.contains("/authserver/reAuthCheck/", ignoreCase = true) ||
             url.contains("isMultifactor=true", ignoreCase = true)
 
-    fun extractReAuthType(html: String): String =
-        Regex(""""reAuthType"\s*:\s*"([^"]*)"""")
-            .find(html)?.groupValues?.getOrNull(1).orEmpty()
+    fun extractReAuthType(html: String): String = extractJsString(html, "reAuthType").orEmpty()
 
     /** 从多因素挑战页解析 `reAuthUserId` / `reAuthType` / `service`。 */
     fun parseMultiFactorContext(challengeUrl: String, html: String): CasMultiFactorContext? {
-        val userId = Regex(""""reAuthUserId"\s*:\s*"([^"]*)"""")
-            .find(html)?.groupValues?.getOrNull(1)
-            ?.takeIf { it.isNotBlank() } ?: return null
-        val reAuthType = Regex(""""reAuthType"\s*:\s*"([^"]*)"""")
-            .find(html)?.groupValues?.getOrNull(1)
-            ?.takeIf { it.isNotBlank() } ?: "3"
+        val urlParams = runCatching { URLBuilder(challengeUrl).parameters }.getOrNull()
+        val userId = extractJsString(html, "reAuthUserId")
+            ?: urlParams?.get("reAuthUserId")?.takeIf { it.isNotBlank() }
+            ?: urlParams?.get("userId")?.takeIf { it.isNotBlank() }
+            ?: return null
+        val reAuthType = extractJsString(html, "reAuthType")
+            ?: urlParams?.get("reAuthType")?.takeIf { it.isNotBlank() }
+            ?: "3"
         var service = runCatching {
             URLBuilder(challengeUrl).parameters["service"].orEmpty()
         }.getOrDefault("")
         if (service.isBlank()) {
-            service = listOf(
-                Regex("""["']service["']\s*[:=]\s*["']([^"']*)"""),
-                Regex("""service\\"\s*:\s*\\"([^\\"]*)"""),
-            ).firstNotNullOfOrNull { pattern ->
-                pattern.find(html)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
-            }.orEmpty()
+            service = extractJsString(html, "service")
+                ?: listOf(
+                    Regex("""["']service["']\s*[:=]\s*["']([^"']*)"""),
+                    Regex("""service\\"\s*:\s*\\"([^\\"]*)"""),
+                ).firstNotNullOfOrNull { pattern ->
+                    pattern.find(html)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
+                }.orEmpty()
         }
         return CasMultiFactorContext(
             userId = userId,
@@ -286,6 +287,29 @@ object PortalCasHtmlParser {
             challengeUrl = challengeUrl,
             service = service,
         )
+    }
+
+    /**
+     * 提取 CAS 页面里的字符串常量，兼容旧版 JSON 双引号、单引号、转义 JSON、
+     * 无引号 JS 赋值、隐藏 input 以及 URL 查询参数等多种写法。
+     */
+    private fun extractJsString(html: String, key: String): String? {
+        val escapedKey = Regex.escape(key)
+        val patterns = listOf(
+            Regex(""""$escapedKey"\s*[:=]\s*"([^"]+)""""),
+            Regex("""'$escapedKey'\s*[:=]\s*'([^']+)'"""),
+            Regex("""\\"$escapedKey\\"\s*:\s*\\"([^"\\]+)\\""""),
+            Regex("""&quot;$escapedKey&quot;\s*:\s*&quot;([^&]+)&quot;"""),
+            Regex("""\b$escapedKey\b\s*[:=]\s*["']([^"']+)["']"""),
+            Regex("""\b$escapedKey\b\s*[:=]\s*([A-Za-z0-9_.:-]{3,})"""),
+            Regex("""(?:id|name)\s*=\s*["']$escapedKey["'][^>]*\bvalue\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE),
+            Regex("""[?&]$escapedKey=([^&#"'\s<]+)"""),
+        )
+        for (pattern in patterns) {
+            val value = pattern.find(html)?.groupValues?.getOrNull(1)?.trim()
+            if (!value.isNullOrBlank() && value != "null") return value
+        }
+        return null
     }
 
     /** `reAuthType` → 短信接口的 `authCodeTypeName`（取自 reAuth.js）。 */

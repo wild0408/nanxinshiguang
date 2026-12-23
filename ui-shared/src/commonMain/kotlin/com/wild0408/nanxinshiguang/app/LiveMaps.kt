@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.core.ui.platform.decodeImageBitmap
 import com.wild0408.nanxinshiguang.feature.bus.data.BusRepository
+import com.wild0408.nanxinshiguang.feature.bus.data.busErrorMessage
 import com.wild0408.nanxinshiguang.feature.bus.ui.BusMapContent
 import com.wild0408.nanxinshiguang.feature.bus.ui.BusMapUiState
 import com.wild0408.nanxinshiguang.feature.campusmap.data.*
@@ -49,7 +50,7 @@ fun LiveBusMap(
         mapState = mapState.copy(loading = true)
         request { busRepo.fetchSnapshot() }
             .onSuccess { snap -> mapState = BusMapUiState(snapshot = snap, loading = false) }
-            .onFailure { err -> mapState = mapState.copy(loading = false, error = err.message ?: "刷新失败") }
+            .onFailure { err -> mapState = mapState.copy(loading = false, error = busErrorMessage(err)) }
     }
 
     LaunchedEffect(Unit) {

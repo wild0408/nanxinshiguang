@@ -52,6 +52,8 @@ import com.wild0408.nanxinshiguang.feature.express.data.ExpressState
 import com.wild0408.nanxinshiguang.feature.express.ui.ExpressActions
 import com.wild0408.nanxinshiguang.feature.express.ui.ExpressContent
 import com.wild0408.nanxinshiguang.feature.express.ui.ExpressContentUiState
+import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinItem
+import com.wild0408.nanxinshiguang.feature.onboarding.ui.SharedOnboardingHost
 import com.wild0408.nanxinshiguang.feature.portal.data.KtorPortalLoginOutcome
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalCredentialImportResult
@@ -82,13 +84,16 @@ import com.wild0408.nanxinshiguang.feature.settings.data.MultiplatformAppPrefs
 import com.wild0408.nanxinshiguang.feature.settings.ui.MoreOptionsContent
 import com.wild0408.nanxinshiguang.feature.settings.ui.MoreOptionsContentActions
 import com.wild0408.nanxinshiguang.feature.settings.ui.MoreOptionsContentState
+import com.wild0408.nanxinshiguang.feature.settings.ui.OpenSourceLicensesContent
 import com.wild0408.nanxinshiguang.feature.settings.ui.SettingsContent
 import com.wild0408.nanxinshiguang.feature.settings.ui.SettingsContentActions
 import com.wild0408.nanxinshiguang.feature.settings.ui.SettingsContentUiState
 import com.wild0408.nanxinshiguang.feature.settings.ui.SharedStartScreen
+import com.wild0408.nanxinshiguang.feature.settings.ui.SharedSystemDiagnostics
 import com.wild0408.nanxinshiguang.feature.settings.ui.SharedThemeMode
 import com.wild0408.nanxinshiguang.feature.settings.ui.StyleSettingsContent
 import com.wild0408.nanxinshiguang.feature.settings.ui.StyleSettingsContentActions
+import com.wild0408.nanxinshiguang.feature.settings.ui.SystemDiagnosticsContent
 import com.wild0408.nanxinshiguang.feature.settings.ui.ThemeSettingsActions
 import com.wild0408.nanxinshiguang.feature.settings.ui.ThemeSettingsContent
 import com.wild0408.nanxinshiguang.feature.settings.ui.ThemeSettingsUiState
@@ -125,9 +130,12 @@ private enum class SharedHostRoute {
     EXAM, CLASSROOM, LIBRARY, ELECTRICITY, GRADE, POCKETUNI, BOOKING, CAMPUSCARD, SEVENMA, BUS, CAMPUSMAP,
     EXPRESS,
     BULLETIN,
+    BULLETIN_DETAIL,
     THEME_SETTINGS,
     STYLE_SETTINGS,
     MORE_OPTIONS,
+    SYSTEM_DIAGNOSTICS,
+    OPEN_SOURCE_LICENSES,
 }
 
 private fun MultiplatformAppPrefs.toThemeMode(): SharedThemeMode =
@@ -163,7 +171,6 @@ private fun MultiplatformAppPrefs.toScheduleStyle(): ScheduleGridStyleComposed =
 fun NanxinMultiplatformRoot(
     platformHost: PlatformUiHost,
     hostInfo: MultiplatformHostInfo,
-    initialTab: Int = 2,
     runtime: MultiplatformRuntime? = null,
 ) {
     val resolvedRuntime = runtime ?: remember { MultiplatformRuntime() }
@@ -177,6 +184,7 @@ fun NanxinMultiplatformRoot(
     }
 
     val prefs by resolvedRuntime.prefsRepository.state.collectAsState()
+    val prefsLoaded by resolvedRuntime.prefsRepository.isLoaded.collectAsState()
     val scheduleState by resolvedRuntime.scheduleRepository.state.collectAsState()
     val layoutItems by resolvedRuntime.serviceLayoutRepository.items.collectAsState()
     val weatherState by resolvedRuntime.weatherRepository.state.collectAsState()
@@ -191,10 +199,14 @@ fun NanxinMultiplatformRoot(
     var portalVerifyDetail by remember { mutableStateOf<String?>(null) }
     var pendingImportKeyBytes by remember { mutableStateOf<ByteArray?>(null) }
     var showImportKeyPwdDialog by remember { mutableStateOf(false) }
+    var bulletinDetailItem by remember { mutableStateOf<BulletinItem?>(null) }
+    var bulletinReturnRoute by remember { mutableStateOf(SharedHostRoute.BULLETIN) }
+    var onboardingReplay by remember { mutableStateOf(false) }
 
     val themeMode = prefs.toThemeMode()
     val materialLevel = prefs.toMaterialLevel()
     val startScreen = prefs.toStartScreen()
+    val showOnboarding = prefsLoaded && (!prefs.hasCompletedOnboarding || onboardingReplay)
     val scheduleStyle = prefs.toScheduleStyle()
     val systemDark = isSystemInDarkTheme()
     val darkTheme = when (themeMode) {
@@ -204,7 +216,17 @@ fun NanxinMultiplatformRoot(
     }
 
     var route by remember { mutableStateOf(SharedHostRoute.SHELL) }
-    var activeTab by remember { mutableIntStateOf(initialTab.coerceIn(0, 3)) }
+    // 首屏必须跟随“启动主页”设置：今日课表 = Tab 0，周课表 = Tab 1。
+    // 等本地设置加载完成后再决定首屏，避免先闪一下默认服务页。
+    var activeTab by remember { mutableIntStateOf(-1) }
+    LaunchedEffect(prefsLoaded, startScreen) {
+        if (prefsLoaded && activeTab < 0) {
+            activeTab = when (startScreen) {
+                SharedStartScreen.TODAY_SCHEDULE -> 0
+                SharedStartScreen.COURSE_SCHEDULE -> 1
+            }
+        }
+    }
     val services = rememberCampusServices(resolvedRuntime, portalState, activeTab == 2 || activeTab == 0)
     val bindPortal: () -> Unit = { route = SharedHostRoute.PORTAL_ACCOUNT }
     val backToShell: () -> Unit = { route = SharedHostRoute.SHELL }
@@ -224,7 +246,7 @@ fun NanxinMultiplatformRoot(
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 when (route) {
-                    SharedHostRoute.SHELL -> SharedMainTabShell(
+                    SharedHostRoute.SHELL -> if (activeTab >= 0) SharedMainTabShell(
                         selectedTab = activeTab,
                         onSelectTab = { activeTab = it },
                         darkTheme = darkTheme,
@@ -268,6 +290,15 @@ fun NanxinMultiplatformRoot(
                             scope.launch { resolvedRuntime.prefsRepository.update { it.copy(startScreenName = s.name) } }
                         },
                         onNavigateSubRoute = { route = it },
+                        onOpenBulletinDetail = { item ->
+                            bulletinDetailItem = item
+                            bulletinReturnRoute = SharedHostRoute.SHELL
+                            route = SharedHostRoute.BULLETIN_DETAIL
+                        },
+                    ) else Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(NexioTheme.colorScheme.surface),
                     )
 
                     SharedHostRoute.PORTAL_ACCOUNT -> SharedPortalAccountContent(
@@ -375,6 +406,10 @@ fun NanxinMultiplatformRoot(
                                 ToastManager.show("已解除统一门户绑定")
                             }
                         },
+                        portalSessionProvider = { resolvedRuntime.portalSession },
+                        onQrLoginConfirmed = {
+                            ToastManager.show("已确认电脑端统一身份认证登录")
+                        },
                         onBack = { route = SharedHostRoute.SHELL },
                     )
 
@@ -449,7 +484,30 @@ fun NanxinMultiplatformRoot(
                         ),
                     )
 
-                    SharedHostRoute.BULLETIN -> LiveBulletin(services, backToShell)
+                    SharedHostRoute.BULLETIN -> LiveBulletin(
+                        services = services,
+                        back = backToShell,
+                        onOpenArticle = { item ->
+                            bulletinDetailItem = item
+                            bulletinReturnRoute = SharedHostRoute.BULLETIN
+                            route = SharedHostRoute.BULLETIN_DETAIL
+                        },
+                    )
+                    SharedHostRoute.BULLETIN_DETAIL -> {
+                        val detailItem = bulletinDetailItem
+                        if (detailItem != null) {
+                            LiveBulletinDetail(
+                                services = services,
+                                item = detailItem,
+                                onBack = {
+                                    bulletinDetailItem = null
+                                    route = bulletinReturnRoute
+                                },
+                            )
+                        } else {
+                            LiveBulletin(services, back = backToShell)
+                        }
+                    }
                     SharedHostRoute.SEVENMA -> LiveSevenMa(resolvedRuntime, backToShell)
                     SharedHostRoute.THEME_SETTINGS -> ThemeSettingsContent(
                         uiState = ThemeSettingsUiState(
@@ -531,12 +589,32 @@ fun NanxinMultiplatformRoot(
                             platformFooterLabel = hostInfo.platformLabel,
                             diagnosticsText = "南信拾光 · ${hostInfo.platformLabel} v${hostInfo.versionName} (${hostInfo.versionCode})\n数据目录：${resolvedRuntime.filesDir}",
                             showUpdateSection = false,
-                            showReplayOnboarding = false,
-                            showSystemDiagnostics = false,
-                            showOpenSourceLicenses = false,
+                            showReplayOnboarding = true,
+                            showSystemDiagnostics = true,
+                            showOpenSourceLicenses = true,
                         ),
-                        actions = MoreOptionsContentActions(),
+                        actions = MoreOptionsContentActions(
+                            onReplayOnboarding = { onboardingReplay = true },
+                            onOpenSystemDiagnostics = { route = SharedHostRoute.SYSTEM_DIAGNOSTICS },
+                            onOpenSourceLicenses = { route = SharedHostRoute.OPEN_SOURCE_LICENSES },
+                        ),
                         onBack = { route = SharedHostRoute.SHELL },
+                    )
+
+                    SharedHostRoute.SYSTEM_DIAGNOSTICS -> SystemDiagnosticsContent(
+                        state = SharedSystemDiagnostics.createState(
+                            versionName = hostInfo.versionName,
+                            versionCode = hostInfo.versionCode,
+                            platformLabel = hostInfo.platformLabel,
+                            dataDirectory = resolvedRuntime.filesDir.toString(),
+                            capabilities = platformHost.capabilities,
+                            diagnosticsText = "南信拾光 · ${hostInfo.platformLabel} v${hostInfo.versionName} (${hostInfo.versionCode})\n数据目录：${resolvedRuntime.filesDir}",
+                        ),
+                        onBack = { route = SharedHostRoute.MORE_OPTIONS },
+                    )
+
+                    SharedHostRoute.OPEN_SOURCE_LICENSES -> OpenSourceLicensesContent(
+                        onBack = { route = SharedHostRoute.MORE_OPTIONS },
                     )
                 }
 
@@ -587,6 +665,30 @@ fun NanxinMultiplatformRoot(
                         showImportKeyPwdDialog = false
                     },
                 )
+
+                SharedOnboardingHost(
+                    show = showOnboarding,
+                    startScreen = startScreen,
+                    onStartScreenChanged = { screen ->
+                        scope.launch {
+                            resolvedRuntime.prefsRepository.update { it.copy(startScreenName = screen.name) }
+                        }
+                    },
+                    onComplete = {
+                        onboardingReplay = false
+                        scope.launch {
+                            resolvedRuntime.prefsRepository.update { it.copy(hasCompletedOnboarding = true) }
+                        }
+                    },
+                    onDismiss = {
+                        onboardingReplay = false
+                        scope.launch {
+                            resolvedRuntime.prefsRepository.update { it.copy(hasCompletedOnboarding = true) }
+                        }
+                    },
+                    userName = portalProfile?.name,
+                    courseCount = scheduleState.activeCourses.size,
+                )
             }
         }
     }
@@ -620,6 +722,7 @@ private fun SharedMainTabShell(
     onShowExamsInScheduleChanged: (Boolean) -> Unit,
     onStartScreenChanged: (SharedStartScreen) -> Unit,
     onNavigateSubRoute: (SharedHostRoute) -> Unit,
+    onOpenBulletinDetail: (BulletinItem) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val pageSwitchState = rememberPageSwitchState(initialPage = selectedTab, pageCount = 4)
@@ -828,7 +931,7 @@ private fun SharedMainTabShell(
                                         is ServiceHubTarget.Bulletin -> { services.openSubscribed = target.initialSubscribedTab; onNavigateSubRoute(SharedHostRoute.BULLETIN) }
                                     }
                                 },
-                                onBulletinItemClick = { services.markRead(it.id); host.openUrl(it.url) },
+                                    onBulletinItemClick = { item -> onOpenBulletinDetail(item) },
                                 onBulletinRetry = { scope.launch { services.loadBulletin() } },
                                 onMarkExpressPickedUp = { id ->
                                     scope.launch { runtime.expressRepository.markParcelPickedUp(id) }

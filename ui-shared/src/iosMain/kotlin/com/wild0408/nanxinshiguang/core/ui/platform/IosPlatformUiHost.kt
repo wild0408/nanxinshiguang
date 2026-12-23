@@ -17,6 +17,22 @@ import platform.UIKit.UIPasteboard
 import platform.UIKit.UIViewController
 
 /**
+ * iOS 相机扫码桥接点：Swift 侧通过 `MainViewControllerKt.installIosQrScannerHostBridge`
+ * 注入发起扫码的闭包，扫码结束后调用 `MainViewControllerKt.deliverIosQrScanResult` 投递结果。
+ */
+object IosQrScannerHostBridge {
+    /**
+     * 由 iOS 宿主 Swift 侧（AVFoundation 扫码控制器）通过
+     * `MainViewControllerKt.installIosQrScannerHostBridge` 注入。
+     * 返回 false 表示当前无法发起（例如已有扫码进行中、无相机或未找到可展示的控制器）。
+     */
+    var startScanDelegate: (() -> Boolean)? = null
+
+    /** 当前等待中的扫码结果回调（一次性）。Swift 扫码结束后通过 `deliverIosQrScanResult` 投递。 */
+    var pendingResultCallback: ((String?) -> Unit)? = null
+}
+
+/**
  * iOS 宿主平台能力桥接（UIKit / Foundation）：
  * 将共享 UI 层的链接打开、剪贴板、系统分享与 Taptic Engine 触觉反馈桥接到苹果原生 API。
  */
@@ -39,7 +55,7 @@ class IosPlatformUiHost(
         supportsNotificationExpressListener = false,
         supportsHomeScreenWidgets = false, // 后续通过 WidgetKit Extension 接入
         supportsQuickSettingsTiles = false,
-        supportsCameraQrScanner = false, // 后续通过 AVFoundation 接入
+        supportsCameraQrScanner = true,
         supportsAlipayAppPay = false,
         supportsInAppApkUpdate = false,
         supportsSystemShare = true,
@@ -90,6 +106,17 @@ class IosPlatformUiHost(
         picker.delegate = delegate
         presenter.presentViewController(picker, animated = true, completion = null)
         return true
+    }
+
+    override fun scanQrCode(onResult: (String?) -> Unit): Boolean {
+        val startScan = IosQrScannerHostBridge.startScanDelegate ?: return false
+        if (IosQrScannerHostBridge.pendingResultCallback != null) return false
+        IosQrScannerHostBridge.pendingResultCallback = onResult
+        val started = startScan()
+        if (!started) {
+            IosQrScannerHostBridge.pendingResultCallback = null
+        }
+        return started
     }
 
     @OptIn(ExperimentalForeignApi::class)

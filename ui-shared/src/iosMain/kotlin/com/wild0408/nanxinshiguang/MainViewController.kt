@@ -24,6 +24,7 @@ import com.wild0408.nanxinshiguang.app.NanxinMultiplatformRoot
 import com.wild0408.nanxinshiguang.core.common.AppLog
 import com.wild0408.nanxinshiguang.core.security.EcP256KeyPair
 import com.wild0408.nanxinshiguang.core.security.IosSecurityBridge
+import com.wild0408.nanxinshiguang.core.ui.platform.IosQrScannerHostBridge
 import com.wild0408.nanxinshiguang.core.ui.platform.IosPlatformUiHost
 import kotlinx.coroutines.delay
 import platform.UIKit.UIViewController
@@ -61,6 +62,28 @@ fun installIosSecurityHostBridge(
     IosSecurityBridge.aesGcmDecryptDelegate = aesGcmDecrypt
     IosSecurityBridge.generateEcP256Delegate = generateEcP256
     IosSecurityBridge.ecdsaSignDelegate = ecdsaSign
+}
+
+/**
+ * 由 iOS Swift 宿主（AVFoundation）在 `iOSApp.init()` 中调用一次，安装 [IosQrScannerHostBridge]。
+ *
+ * Swift 侧在主线程调用 [deliverIosQrScanResult] 恰好回调一次：取消/权限拒绝/相机不可用/
+ * 扫码失败传 `null`，成功传二维码文本；`startScan` 返回 `false` 表示无法发起。
+ * 入口放在本文件以确保导出到 Swift 的类名稳定为 `MainViewControllerKt`。
+ */
+fun installIosQrScannerHostBridge(
+    startScan: () -> Boolean,
+) {
+    IosQrScannerHostBridge.startScanDelegate = startScan
+}
+
+/**
+ * 由 Swift 扫码控制器在平台主线程投递扫码结果；一次性消费 [IosQrScannerHostBridge.pendingResultCallback]。
+ */
+fun deliverIosQrScanResult(result: String?) {
+    val callback = IosQrScannerHostBridge.pendingResultCallback ?: return
+    IosQrScannerHostBridge.pendingResultCallback = null
+    callback(result)
 }
 
 /**

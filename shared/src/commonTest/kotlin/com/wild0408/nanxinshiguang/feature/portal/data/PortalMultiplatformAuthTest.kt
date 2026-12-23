@@ -170,6 +170,39 @@ class PortalMultiplatformAuthTest {
         assertEquals("20230000001", ctx.userId)
         assertEquals("3", ctx.reAuthType)
         assertEquals("https://i.nuist.edu.cn/login", ctx.service)
+
+        // 新主题/脚本可能使用无引号 JS 变量、单引号或隐藏 input 输出挑战参数。
+        val jsAssignment = """
+            <script>
+                var reAuthUserId = "20230000002";
+                var reAuthType = '11';
+                var service = "https://i.nuist.edu.cn/login";
+            </script>
+        """.trimIndent()
+        val jsCtx = PortalCasHtmlParser.parseMultiFactorContext(
+            challengeUrl = "https://authserver.nuist.edu.cn/authserver/reAuthCheck/reAuthLoginView.do",
+            html = jsAssignment,
+        )
+        assertNotNull(jsCtx)
+        assertEquals("20230000002", jsCtx.userId)
+        assertEquals("11", jsCtx.reAuthType)
+        assertEquals("https://i.nuist.edu.cn/login", jsCtx.service)
+
+        val hiddenInput = """<input type="hidden" id="reAuthUserId" value="20230000003" />"""
+        val inputCtx = PortalCasHtmlParser.parseMultiFactorContext(
+            challengeUrl = "https://authserver.nuist.edu.cn/authserver/reAuthCheck/reAuthLoginView.do?reAuthType=3",
+            html = hiddenInput,
+        )
+        assertNotNull(inputCtx)
+        assertEquals("20230000003", inputCtx.userId)
+        assertEquals("3", inputCtx.reAuthType)
+
+        val urlOnly = PortalCasHtmlParser.parseMultiFactorContext(
+            challengeUrl = "https://authserver.nuist.edu.cn/authserver/reAuthCheck/reAuthLoginView.do?reAuthUserId=20230000004&reAuthType=3",
+            html = "<html></html>",
+        )
+        assertNotNull(urlOnly)
+        assertEquals("20230000004", urlOnly.userId)
     }
 
     @Test

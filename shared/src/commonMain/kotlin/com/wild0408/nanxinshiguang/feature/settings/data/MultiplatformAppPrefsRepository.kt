@@ -37,6 +37,8 @@ data class MultiplatformAppPrefs(
     val hideLocation: Boolean = false,
     val hideTeacher: Boolean = false,
     val textAlignCenterHorizontal: Boolean = false,
+    /** 是否已完成首次欢迎引导（共享根 iOS / 鸿蒙 / 桌面宿主复用）。 */
+    val hasCompletedOnboarding: Boolean = false,
 )
 
 class MultiplatformAppPrefsRepository(
@@ -58,8 +60,14 @@ class MultiplatformAppPrefsRepository(
     private val _state = MutableStateFlow(MultiplatformAppPrefs())
     val state: StateFlow<MultiplatformAppPrefs> = _state.asStateFlow()
 
+    private val _isLoaded = MutableStateFlow(false)
+    val isLoaded: StateFlow<Boolean> = _isLoaded.asStateFlow()
+
     suspend fun ensureLoaded() {
-        if (loaded) return
+        if (loaded) {
+            _isLoaded.value = true
+            return
+        }
         mutex.withLock {
             if (loaded) return
             val persisted = store.readOrNull()
@@ -67,6 +75,7 @@ class MultiplatformAppPrefsRepository(
                 _state.value = persisted
             }
             loaded = true
+            _isLoaded.value = true
         }
     }
 

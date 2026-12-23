@@ -41,7 +41,7 @@ data class BusMapPoint(
 class BusRepository(private val client: HttpClient) {
     companion object {
         private const val PAGE_URL = "http://www.ns-res.cn/hydxflat/indexelct.html"
-        private const val API_BASE = "http://47.96.16.23:8080"
+        private const val API_BASE = "http://www.ns-res.cn:8080"
         // Keep this list synchronized with the public campus page. The page
         // currently monitors NXD5 and NXD6; the previous list omitted both,
         // which made active buses appear as zero online in the app.
@@ -107,6 +107,43 @@ class BusRepository(private val client: HttpClient) {
         return token
     }
 }
+
+/**
+ * 将校园公交请求异常压缩成简短的中文用户提示，避免把底层异常（ATS / 网络 / 登录失败等）直接铺在界面上。
+ */
+fun busErrorMessage(throwable: Throwable?): String {
+    val detail = generateSequence(throwable) { it.cause }
+        .mapNotNull { it.message }
+        .joinToString(" ")
+        .lowercase()
+    return when {
+        detail.isBlank() -> BUS_ERROR_FALLBACK
+        "-1022" in detail ||
+            "app transport security" in detail ||
+            "nsurlerror" in detail ||
+            "cleartext" in detail ||
+            "timeout" in detail ||
+            "timed out" in detail ||
+            "connect" in detail ||
+            "unresolved" in detail ||
+            "network" in detail ||
+            "offline" in detail ||
+            "socket" in detail ||
+            "网络" in detail -> "校园公交暂时无法连接，请检查网络后重试"
+        "登录" in detail ||
+            "会话" in detail ||
+            "密码" in detail ||
+            "账号" in detail ||
+            "鉴权" in detail ||
+            "login" in detail ||
+            "session" in detail ||
+            "unauthorized" in detail -> "校园公交登录失败，请稍后重试"
+        else -> BUS_ERROR_FALLBACK
+    }
+}
+
+private const val BUS_ERROR_FALLBACK = "校园公交刷新失败，请稍后重试"
+
 fun projectBusCoordinate(longitude: Double, latitude: Double): BusMapPoint {
     val rawX = (longitude - LONGITUDE_MIN) / (LONGITUDE_MAX - LONGITUDE_MIN)
     val rawY = 1.0 - (latitude - LATITUDE_MIN) / (LATITUDE_MAX - LATITUDE_MIN)

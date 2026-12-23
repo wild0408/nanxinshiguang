@@ -25,6 +25,7 @@ import io.ktor.http.decodeURLQueryComponent
 import io.ktor.client.HttpClient
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
+import io.ktor.http.encodeURLParameter
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -47,6 +48,8 @@ private const val KTOR_SESSION_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; r
 private const val KTOR_ASSERTION_PATH = "/authserver/startAssertion"
 private const val KTOR_CASTGC_COOKIE = "CASTGC"
 private const val KTOR_RATE_LIMIT_COOLDOWN_MS = 15 * 60 * 1000L
+private const val KTOR_QR_USER_AGENT =
+    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 private const val KTOR_JWXT_BASE = "https://jwxt.nuist.edu.cn"
 private const val KTOR_WDKB_INDEX_URL = "$KTOR_JWXT_BASE/jwapp/sys/wdkb/*default/index.do?EMAP_LANG=zh"
 private const val KTOR_WDKB_MODULE_BASE = "$KTOR_JWXT_BASE/jwapp/sys/wdkb/modules"
@@ -124,6 +127,181 @@ class KtorPortalSession(
     suspend fun ensureLoggedIn(
         service: MultiplatformPortalService,
     ): KtorPortalLoginOutcome = login(service, force = false)
+
+    /**
+     * 扫描南信大统一身份认证电脑端登录二维码后，用本机通行密钥建立统一身份认证会话，
+     * 再携带移动端 WebView UA 打开 `qrCodeLogin.do` 并解析确认入口。
+     */
+    suspend fun authorizePortalQr(qrUrl: String): KtorPortalQrScanResult = withContext(dispatchers.io) {
+        val uuid = KtorPortalQrHelper.extractNuistQrUuid(qrUrl)
+            ?: return@withContext KtorPortalQrScanResult.Error("请扫描南信大统一身份认证电脑端的登录二维码")
+        val serviceUrl = KtorPortalQrHelper.buildQrLoginServiceUrl(uuid)
+
+        when (val loginRes = login(MultiplatformPortalService.AUTH_SERVER, force = true)) {
+            is KtorPortalLoginOutcome.Success -> {
+                try {
+                    // authserver 的 qrCodeLogin.do 对桌面 Firefox UA 会直接返回 500，
+                    // 必须使用移动端 WebView UA 才能拿到确认页（与 Android 宿主一致）。
+                    val landed = followGet(
+                        url = serviceUrl,
+                        accept = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                        service = MultiplatformPortalService.AUTH_SERVER,
+                        userAgent = KTOR_QR_USER_AGENT,
+                        extraHeaders = mapOf("Upgrade-Insecure-Requests" to "1"),
+                    )
+                    AppLog.d(
+                        KTOR_SESSION_TAG,
+                        "qr login landed path=${landed.url.substringBefore('?')} status=${landed.status} hasConfirm=${landed.body.contains("qrCodeConfirm", ignoreCase = true)}",
+                    )
+                    if (landed.status >= 400) {
+                        val visible = Regex("<(script|style)[^>]*>[\\s\\S]*?</\\1>", RegexOption.IGNORE_CASE)
+                            .replace(landed.body, " ")
+                            .replace(Regex("<[^>]+>"), " ")
+                            .replace(Regex("\\s+"), " ")
+                            .replace(Regex("[A-Za-z0-9_%+.-]{24,}"), "<token>")
+                            .trim()
+                        AppLog.w(KTOR_SESSION_TAG, "qr login error page visible=${visible.take(200)}")
+                        return@withContext KtorPortalQrScanResult.Error("扫码确认页加载失败（HTTP ${landed.status}）")
+                    }
+                    if (landed.url.contains("/authserver/login", ignoreCase = true)) {
+                        return@withContext KtorPortalQrScanResult.NotLoggedIn("统一身份认证会话未建立，请刷新电脑端二维码后重试")
+                    }
+                    val confirmSpec = KtorPortalQrHelper.parseQrConfirmSpec(landed.url, landed.body, uuid)
+                        ?: KtorPortalQrHelper.buildQrConfirmSpec()
+                    AppLog.d(
+                        KTOR_SESSION_TAG,
+                        "qr confirm spec action=${confirmSpec.actionUrl.substringBefore('?')} method=${confirmSpec.method} fields=${confirmSpec.fields.entries.joinToString(",") { "${it.key}:${it.value.length}" }}",
+                    )
+                    KtorPortalQrScanResult.ReadyToConfirm(
+                        uuid = uuid,
+                        landedUrl = landed.url,
+                        landedHtml = landed.body,
+                        confirmSpec = confirmSpec,
+                    )
+                } catch (e: Exception) {
+                    AppLog.w(KTOR_SESSION_TAG, "qr authorize failed: ${e.message}")
+                    KtorPortalQrScanResult.NetworkError("无法加载扫码确认页，请检查网络后重试")
+                }
+            }
+            is KtorPortalLoginOutcome.CredentialInvalid -> KtorPortalQrScanResult.NotLoggedIn(loginRes.message)
+            is KtorPortalLoginOutcome.NetworkError -> KtorPortalQrScanResult.NetworkError(loginRes.message)
+            is KtorPortalLoginOutcome.Error -> KtorPortalQrScanResult.Error(loginRes.message)
+            is KtorPortalLoginOutcome.MultiFactorRequired -> KtorPortalQrScanResult.NotLoggedIn("新设备登录需要短信验证")
+        }
+    }
+
+    /**
+     * 提交电脑端登录确认。仅允许访问 `https://authserver.nuist.edu.cn`，并校验返回 JSON `res == "1"`。
+     */
+    suspend fun confirmPortalQr(
+        spec: KtorPortalQrConfirmSpec,
+        referer: String,
+    ): KtorPortalQrConfirmResult = withContext(dispatchers.io) {
+        try {
+            val actionUri = runCatching { Url(spec.actionUrl) }.getOrNull()
+            if (actionUri == null ||
+                actionUri.protocol.name != "https" ||
+                actionUri.host.lowercase() != "authserver.nuist.edu.cn"
+            ) {
+                return@withContext KtorPortalQrConfirmResult.Error("确认地址非法")
+            }
+            val isGet = spec.method.equals("GET", ignoreCase = true)
+            val initialMethod = if (isGet) HttpMethod.Get else HttpMethod.Post
+            val initialUrl = if (isGet) {
+                val query = spec.fields.entries.joinToString("&") { (k, v) ->
+                    "${k.encodeURLParameter()}=${v.encodeURLParameter()}"
+                }
+                if (query.isEmpty()) {
+                    spec.actionUrl
+                } else {
+                    val sep = if (spec.actionUrl.contains('?')) "&" else "?"
+                    "${spec.actionUrl}$sep$query"
+                }
+            } else {
+                spec.actionUrl
+            }
+            val initialBody = if (isGet) null else encodeUrlForm(spec.fields)
+            val initialContentType = if (isGet) null else ContentType.Application.FormUrlEncoded
+            val resp = followQrConfirmRequest(
+                initialMethod = initialMethod,
+                initialUrl = initialUrl,
+                initialBody = initialBody,
+                initialContentType = initialContentType,
+                referer = referer,
+                origin = if (isGet) null else PORTAL_IDS_ORIGIN,
+            )
+            val res = runCatching {
+                json.parseToJsonElement(resp.body).jsonObject["res"]?.jsonPrimitive?.contentOrNull
+            }.getOrNull()
+            if (resp.status in 200..299 && res == "1") {
+                KtorPortalQrConfirmResult.Success("已确认电脑端登录")
+            } else if (resp.url.contains("/authserver/login", ignoreCase = true)) {
+                KtorPortalQrConfirmResult.Error("电脑端登录会话已失效，请刷新二维码后重试")
+            } else {
+                AppLog.d(KTOR_SESSION_TAG, "qr confirm status=${resp.status} res=${res ?: "-"}")
+                KtorPortalQrConfirmResult.Error(
+                    "确认登录失败（${res?.let { "res=$it" } ?: "HTTP ${resp.status}"}）",
+                )
+            }
+        } catch (e: Exception) {
+            AppLog.w(KTOR_SESSION_TAG, "confirmPortalQr failed: ${e.message}")
+            KtorPortalQrConfirmResult.Error("网络连接异常，请重试")
+        }
+    }
+
+    /**
+     * 携带移动端 UA 跟随确认跳转：首跳保留原始 GET/POST，后续 30x 转为 GET，
+     * 且仅允许跳转到 authserver.nuist.edu.cn 的 HTTPS 地址。
+     */
+    private suspend fun followQrConfirmRequest(
+        initialMethod: HttpMethod,
+        initialUrl: String,
+        initialBody: String?,
+        initialContentType: ContentType?,
+        referer: String,
+        origin: String?,
+    ): KtorSimpleResponse {
+        var method = initialMethod
+        var currentUrl = initialUrl
+        var currentBody = initialBody
+        var currentContentType = initialContentType
+        var currentReferer = referer
+        var currentOrigin = origin
+        val visited = hashSetOf(currentUrl)
+        var lastResponse: KtorSimpleResponse? = null
+        repeat(10) {
+            val response = client.executePortalRequest(
+                cookieJar = cookieJar,
+                method = method,
+                url = currentUrl,
+                userAgent = KTOR_QR_USER_AGENT,
+                body = currentBody,
+                contentTypeHeader = currentContentType,
+                referer = currentReferer,
+                origin = currentOrigin,
+                accept = "application/json, text/javascript, */*; q=0.01",
+                xhr = true,
+            )
+            lastResponse = response
+            if (response.status !in 300..399) return response
+            val location = response.location ?: return response
+            val nextUrl = runCatching { resolveRelativeUrl(response.url, location) }.getOrNull() ?: return response
+            val parsedNext = runCatching { Url(nextUrl) }.getOrNull() ?: return response
+            if (parsedNext.protocol.name != "https" ||
+                parsedNext.host.lowercase() != "authserver.nuist.edu.cn"
+            ) {
+                return response
+            }
+            if (!visited.add(nextUrl)) return response.copy(url = nextUrl)
+            method = HttpMethod.Get
+            currentUrl = nextUrl
+            currentBody = null
+            currentContentType = null
+            currentReferer = response.url
+            currentOrigin = null
+        }
+        return lastResponse ?: KtorSimpleResponse(status = 0, url = currentUrl, body = "", location = null)
+    }
 
     private suspend fun landing(service: MultiplatformPortalService): String {
         val outcome = ensureLoggedIn(service)
@@ -678,6 +856,8 @@ class KtorPortalSession(
         url: String,
         accept: String = "text/html,application/xhtml+xml,*/*",
         service: MultiplatformPortalService? = null,
+        userAgent: String = KTOR_SESSION_UA,
+        extraHeaders: Map<String, String> = emptyMap(),
     ): KtorSimpleResponse {
         fun stop(target: String): Boolean {
             val parsed = Url(target)
@@ -692,8 +872,9 @@ class KtorPortalSession(
             cookieJar = cookieJar,
             method = HttpMethod.Get,
             url = url,
-            userAgent = KTOR_SESSION_UA,
+            userAgent = userAgent,
             accept = accept,
+            extraHeaders = extraHeaders,
         )
         val visited = hashSetOf(resp.url)
         repeat(10) {
@@ -711,9 +892,10 @@ class KtorPortalSession(
                 cookieJar = cookieJar,
                 method = HttpMethod.Get,
                 url = nextUrl,
-                userAgent = KTOR_SESSION_UA,
+                userAgent = userAgent,
                 referer = resp.url,
                 accept = accept,
+                extraHeaders = extraHeaders,
             )
         }
         return resp

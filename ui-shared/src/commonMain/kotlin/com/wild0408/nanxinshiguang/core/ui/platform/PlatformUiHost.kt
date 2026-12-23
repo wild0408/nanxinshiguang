@@ -62,6 +62,17 @@ interface PlatformUiHost {
     fun pickFileBytes(onResult: (ByteArray?) -> Unit): Boolean = false
 
     /**
+     * 发起系统相机二维码扫描流程（目前仅 iOS 宿主实现；其余平台默认返回 false）。
+     *
+     * 回调约定：
+     * - 返回 `true` 表示已发起扫码流程，随后会在平台主线程恰好回调一次 [onResult]；
+     *   用户取消、权限被拒绝、设备无相机或扫码失败时传 `null`，成功时传二维码文本。
+     * - 返回 `false` 表示当前平台/宿主不支持或当前无法发起（如尚未挂载到窗口、已有扫码进行中），
+     *   此时不会回调。
+     */
+    fun scanQrCode(onResult: (String?) -> Unit): Boolean = false
+
+    /**
      * 将字节保存为文件（例如调起系统“存储到文件”/分享面板）。
      *
      * @param suggestedFileName 建议文件名；平台实现必须过滤路径分隔符与相对路径片段，避免路径穿越。

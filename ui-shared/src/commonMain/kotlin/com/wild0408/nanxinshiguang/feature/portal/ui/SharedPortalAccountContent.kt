@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.arrowpreference.ArrowPreference
 import com.haooz.nexioui.card.Card
+import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
@@ -38,9 +39,14 @@ import com.wild0408.nanxinshiguang.core.ui.components.NexioConfirmDialog
 import com.wild0408.nanxinshiguang.core.ui.components.NexioInputDialog
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
+import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
 import com.wild0408.nanxinshiguang.feature.portal.data.PORTAL_BACKUP_MIN_PASSWORD_LENGTH
+import com.wild0408.nanxinshiguang.feature.portal.data.KtorPortalSession
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalUserProfile
+import com.wild0408.nanxinshiguang.uishared.resources.Res
+import com.wild0408.nanxinshiguang.uishared.resources.qr_code_scanner_24px
+import org.jetbrains.compose.resources.vectorResource
 
 private val SharedPasskeyGreen = Color(0xFF2E9E5B)
 
@@ -70,13 +76,45 @@ fun SharedPortalAccountContent(
     onImportKeyFile: (() -> Unit)? = null,
     onUnbind: () -> Unit,
     onBack: () -> Unit,
+    /**
+     * 可选：由宿主注入共享运行时 [KtorPortalSession]（例如 `{ resolvedRuntime.portalSession }`），
+     * 以复用同一 CookieJar；未注入时使用基于当前绑定凭据的共享 Ktor 会话兜底完成扫码登录确认。
+     */
+    portalSessionProvider: (() -> KtorPortalSession?)? = null,
+    onQrLoginConfirmed: (() -> Unit)? = null,
 ) {
     var showUnbindDialog by remember { mutableStateOf(false) }
     var showExportPwdDialog by remember { mutableStateOf(false) }
+    var showQrScanSheet by remember { mutableStateOf(false) }
+    val platformHost = LocalPlatformUiHost.current
+    val supportsQrScan = platformHost.capabilities.supportsCameraQrScanner
+    val boundBundle = (portalState as? PortalBindingState.Bound)?.bundle
+    // 仅当宿主未注入共享会话且用户实际发起扫码时才创建兜底会话，避免额外 HttpClient 开销。
+    val fallbackQrSession: Lazy<KtorPortalSession>? = remember(boundBundle) {
+        boundBundle?.let { bundle ->
+            lazy {
+                createStandalonePortalQrSession(bundle)
+            }
+        }
+    }
 
     DocumentPageScaffold(
         title = "统一门户账户",
         onBack = onBack,
+        endAction = if (portalState is PortalBindingState.Bound && supportsQrScan) {
+            { backdropAlpha, shadowAlpha, backdrop ->
+                IconButton(
+                    onClick = { showQrScanSheet = true },
+                    backdrop = backdrop,
+                    icon = vectorResource(Res.drawable.qr_code_scanner_24px),
+                    contentDescription = "扫码登录电脑端",
+                    backdropAlpha = backdropAlpha,
+                    shadowAlpha = shadowAlpha,
+                )
+            }
+        } else {
+            null
+        },
     ) { paddingValues, scrollBehavior, _ ->
         LazyColumn(
             modifier = Modifier
@@ -282,6 +320,19 @@ fun SharedPortalAccountContent(
                         )
                     }
                 }
+
+                if (supportsQrScan) {
+                    item(key = "portal_qr_login") {
+                        SmallTitle(text = "电脑端登录")
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            ArrowPreference(
+                                title = "扫码登录电脑端",
+                                summary = "扫描南信大统一身份认证电脑端登录二维码并确认登录",
+                                onClick = { showQrScanSheet = true },
+                            )
+                        }
+                    }
+                }
             }
 
             item(key = "key_security") {
@@ -362,4 +413,15 @@ fun SharedPortalAccountContent(
             onDismiss = { showExportPwdDialog = false },
         )
     }
+
+    SharedPortalQrScanSheet(
+        show = showQrScanSheet,
+        portalState = portalState,
+        profile = profile,
+        createSession = {
+            portalSessionProvider?.invoke() ?: fallbackQrSession?.value
+        },
+        onDismiss = { showQrScanSheet = false },
+        onConfirmed = { onQrLoginConfirmed?.invoke() },
+    )
 }

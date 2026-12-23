@@ -7,6 +7,8 @@ struct iOSApp: App {
         // 必须在 initializeIosPlatform(...) 之前注入 CryptoKit 安全桥接，
         // 确保共享 KMP 层启动后即可执行 AES-GCM、P-256 与 ECDSA 操作。
         IosSecurityBridgeRegistration.register()
+        // 注入 AVFoundation 相机扫码桥接（真机需 Info.plist 提供 NSCameraUsageDescription）。
+        IosQrScannerBridgeRegistration.register()
         #if DEBUG
         MainViewControllerKt.initializeIosPlatform(debugEnabled: true)
         #else

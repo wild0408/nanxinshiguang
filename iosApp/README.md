@@ -8,8 +8,10 @@
 - `Configuration/Config.xcconfig`：Bundle ID、版本号与 iOS 16.0 最低系统版本配置
 - `iosApp/iOSApp.swift`：SwiftUI `@main` 应用入口，启动时先注册 CryptoKit 安全桥接，再调用 `MainViewControllerKt.initializeIosPlatform`
 - `iosApp/IosSecurityBridgeRegistration.swift`：iOS 宿主安全桥接（CryptoKit + Security），实现 AES-GCM、P-256 密钥生成与 ECDSA 签名并注入 KMP 层
+- `iosApp/IosQrScannerBridgeRegistration.swift`：iOS 宿主相机扫码桥接（AVFoundation），向共享层注入统一身份认证电脑端扫码登录控制器
 - `iosApp/ContentView.swift`：`UIViewControllerRepresentable` 全屏沉浸式挂载 `MainViewControllerKt.MainViewController()`
-- `iosApp/Info.plist`：已开启 `CADisableMinimumFrameDurationOnPhone`（120Hz ProMotion 高刷渲染）与中繁英三语声明
+- `iosApp/Info.plist`：已开启 `CADisableMinimumFrameDurationOnPhone`（120Hz ProMotion 高刷渲染）与中繁英三语声明；仅对校园公交域名 `ns-res.cn` 开放 ATS 明文例外，并声明 `NSCameraUsageDescription`
+- `iosApp/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png`：从 Android 启动图标合成的 1024×1024 不透明 iOS App 图标
 
 ## 已完成项
 
@@ -66,6 +68,18 @@ open iosApp/iosApp.xcodeproj
 ```
 
 手动触发验证工作流：GitHub Actions → **iOS Shared Framework Check** → Run workflow（文件：`.github/workflows/ios-shared-check.yml`；不参与 PR 门禁）。
+
+## 真机反馈对齐与修复（第六轮）
+
+- **全屏显示 / 顶栏底栏**：保留 iOS 原有 Liquid Glass 顶栏与底栏效果，不做降级；`ContentView` 显式全屏并补充 `LaunchScreen.storyboard` 声明以引导系统按原生屏幕比例全屏布局。注意 iDroid 等模拟器用 iPhone 虚拟屏幕比例运行时，Xiaomi 15 的 20:9 屏幕上下可能额外出现模拟器自身的黑边，需与 Compose 布局区分；若出现页面内容/背景未铺满，请附带标注截图继续定位。
+- **新设备多因素登录**：`PortalCasHtmlParser` 扩展 CAS 挑战页参数解析，兼容无引号 JS 赋值、单引号、转义 JSON、隐藏 input 与 URL 查询参数等 `reAuthUserId` / `reAuthType` / `service` 输出格式，避免误落入“需要在新设备上完成安全校验”的提示。
+- **默认首屏跟随设置**：共享根加载完本地偏好后再决定首屏 Tab（`TODAY_SCHEDULE → 今日`、`COURSE_SCHEDULE → 课表`），不再固定落到服务页。
+- **欢迎引导**：新增共享 `SharedOnboardingHost`（欢迎页、启动主页选择、功能展示、收尾动画），首次启动展示，可在关于页重播。
+- **关于页面**：关于与更多页启用重播引导、系统诊断页与开源许可页；诊断页汇总版本/平台/数据目录与宿主能力状态，许可页内置跨平台依赖清单。
+- **信息公告详情页**：新增共享公告详情解析与页面（正文块、图片预览、附件列表、原网页打开/分享、错误重试与校内网受限提示），替换原先直接跳外部浏览器。
+- **扫码登录电脑端**：新增共享扫码登录弹窗与 iOS AVFoundation 扫码桥接，支持权限请求、取消、待确认信息展示与确认登录。
+- **校园公交**：`BusRepository` API 域名改为 `http://www.ns-res.cn:8080` 并在 Info.plist 添加仅限该域名的 ATS 例外；错误统一转换为简短中文提示并限制状态条行数，不再显示原始长异常文本。
+- **软件图标**：补齐 iOS AppIcon 1024×1024 不透明图标，修复真机桌面图标空白。
 
 ## 真机未签名 IPA 构建与安装
 

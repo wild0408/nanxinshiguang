@@ -6,7 +6,11 @@ import com.wild0408.nanxinshiguang.feature.bulletin.data.*
 import com.wild0408.nanxinshiguang.feature.bulletin.ui.*
 
 @Composable
-fun LiveBulletin(services: CampusServices, back: () -> Unit) = key(services) {
+fun LiveBulletin(
+    services: CampusServices,
+    back: () -> Unit,
+    onOpenArticle: ((BulletinItem) -> Unit)? = null,
+) = key(services) {
     val host = LocalPlatformUiHost.current
     var state by remember {
         val tab = if (services.openSubscribed) BULLETIN_TAB_SUBSCRIBED else BulletinCategory.ALL.id
@@ -55,7 +59,11 @@ fun LiveBulletin(services: CampusServices, back: () -> Unit) = key(services) {
                     state = BulletinListUiState(selectedTabId = it, isLoading = true)
                 }
             },
-            onOpenArticle = { services.markRead(it.id); host.openUrl(it.url) },
+            onOpenArticle = { item ->
+                services.markRead(item.id)
+                val external = onOpenArticle
+                if (external != null) external(item) else host.openUrl(item.url)
+            },
             onSetSubscriptionSheetVisible = { state = state.copy(subscriptionSheetVisible = it) },
             onToggleCategory = { id ->
                 val ids = rules.categoryIds
