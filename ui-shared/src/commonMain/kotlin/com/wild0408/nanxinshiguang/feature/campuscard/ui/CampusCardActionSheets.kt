@@ -53,6 +53,7 @@ import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.icon.extended.Refresh
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overscroll.overScrollVertical
+import com.wild0408.nanxinshiguang.core.ui.components.desktopWheelScrollAndBounce
 import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
@@ -155,6 +156,7 @@ internal fun SecureNumberKeyboardSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (LocalBlurBottomSheetContentExpanded.current) Modifier.fillMaxHeight() else Modifier)
+                .desktopWheelScrollAndBounce()
                 .overScrollVertical()
                 .verticalScroll(rememberScrollState())
                 .padding(
@@ -344,6 +346,7 @@ internal fun PayLimitEditSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (LocalBlurBottomSheetContentExpanded.current) Modifier.fillMaxHeight() else Modifier)
+                .desktopWheelScrollAndBounce()
                 .overScrollVertical()
                 .verticalScroll(rememberScrollState())
                 .padding(
@@ -465,6 +468,7 @@ internal fun BillDetailSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(if (LocalBlurBottomSheetContentExpanded.current) Modifier.fillMaxHeight() else Modifier)
+                    .desktopWheelScrollAndBounce()
                     .overScrollVertical()
                     .verticalScroll(rememberScrollState())
                     .padding(

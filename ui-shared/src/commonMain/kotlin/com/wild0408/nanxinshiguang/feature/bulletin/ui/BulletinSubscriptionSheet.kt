@@ -44,6 +44,8 @@ import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overscroll.overScrollVertical
+import com.haooz.nexioui.scrolledge.scrollEdge
+import com.wild0408.nanxinshiguang.core.ui.components.desktopWheelScrollAndBounce
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
@@ -211,6 +213,8 @@ fun BulletinSubscriptionSheet(
                     if (LocalBlurBottomSheetContentExpanded.current) Modifier.fillMaxHeight()
                     else Modifier,
                 )
+                .desktopWheelScrollAndBounce()
+                .scrollEdge(scrollState, overscroll = false)
                 .overScrollVertical()
                 .verticalScroll(scrollState)
                 .padding(

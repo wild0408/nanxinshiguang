@@ -42,6 +42,7 @@ import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overscroll.overScrollVertical
+import com.wild0408.nanxinshiguang.core.ui.components.desktopWheelScrollAndBounce
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
@@ -378,6 +379,7 @@ internal fun PocketUniAccountSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .desktopWheelScrollAndBounce()
                 .overScrollVertical()
                 .verticalScroll(rememberScrollState())
                 .padding(

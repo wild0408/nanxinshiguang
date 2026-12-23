@@ -66,6 +66,7 @@ import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overscroll.overScrollVertical
+import com.wild0408.nanxinshiguang.core.ui.components.desktopWheelScrollAndBounce
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
@@ -150,6 +151,7 @@ fun SevenMaLoginSheet(
                     if (LocalBlurBottomSheetContentExpanded.current) Modifier.fillMaxHeight()
                     else Modifier,
                 )
+                .desktopWheelScrollAndBounce()
                 .overScrollVertical()
                 .verticalScroll(rememberScrollState())
                 .padding(

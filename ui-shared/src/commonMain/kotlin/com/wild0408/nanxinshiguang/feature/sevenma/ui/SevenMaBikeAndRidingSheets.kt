@@ -49,6 +49,8 @@ import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overscroll.overScrollVertical
+import com.haooz.nexioui.scrolledge.scrollEdge
+import com.wild0408.nanxinshiguang.core.ui.components.desktopWheelScrollAndBounce
 import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.progressindicator.ProgressIndicatorDefaults
 import com.haooz.nexioui.text.NexioText
@@ -177,6 +179,7 @@ fun SevenMaCarDetailSheet(
                     if (LocalBlurBottomSheetContentExpanded.current) Modifier.fillMaxHeight()
                     else Modifier,
                 )
+                .desktopWheelScrollAndBounce()
                 .overScrollVertical()
                 .verticalScroll(rememberScrollState())
                 .padding(
@@ -472,6 +475,8 @@ fun SevenMaSurroundingCarsSheet(
                     if (LocalBlurBottomSheetContentExpanded.current) Modifier.fillMaxHeight()
                     else Modifier,
                 )
+                .desktopWheelScrollAndBounce()
+                .scrollEdge(scrollState, overscroll = false)
                 .overScrollVertical()
                 .verticalScroll(scrollState)
                 .padding(

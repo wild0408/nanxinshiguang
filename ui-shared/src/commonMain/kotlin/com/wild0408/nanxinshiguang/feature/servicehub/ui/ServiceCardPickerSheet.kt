@@ -231,7 +231,6 @@ internal fun ServiceCardPickerSheet(
             }
         },
     ) {
-        if (!show) return@BlurBottomSheet
         val expanded = LocalBlurBottomSheetContentExpanded.current
 
         val filteredTypes = remember(selectedTab, existingByType) {

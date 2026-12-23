@@ -46,6 +46,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.overscroll.overScrollVertical
+import com.haooz.nexioui.scrolledge.scrollEdge
+import com.wild0408.nanxinshiguang.core.ui.components.desktopWheelScrollAndBounce
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
@@ -330,6 +332,8 @@ internal fun CampusMapToolsContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .desktopWheelScrollAndBounce()
+            .scrollEdge(scrollState, overscroll = false)
             .overScrollVertical()
             .verticalScroll(scrollState)
             .padding(
@@ -614,6 +618,8 @@ internal fun CampusPoiDetailContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .desktopWheelScrollAndBounce()
+            .scrollEdge(scrollState, overscroll = false)
             .overScrollVertical()
             .verticalScroll(scrollState)
             .padding(
