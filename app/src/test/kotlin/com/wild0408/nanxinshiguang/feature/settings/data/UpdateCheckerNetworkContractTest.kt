@@ -740,11 +740,14 @@ private class FakeUpdateTransport(
 /**
  * 检查更新的网络契约测试（**需要联网**）。
  * 覆盖 Gitee 与 GitHub 两个渠道的 API 与 Web 302 跳转契约。
- * 离线环境可通过 `-DskipUpdateNetworkTests=true` 跳过。
+ * 离线/CI 环境可通过 `-DskipUpdateNetworkTests=true` 或环境变量
+ * `SKIP_UPDATE_NETWORK_TESTS=true` 跳过（CI 默认跳过，避免 Gitee 地域访问波动导致门禁抖动）。
  */
 class UpdateCheckerNetworkContractTest {
 
-    private fun shouldRun(): Boolean = !java.lang.Boolean.getBoolean("skipUpdateNetworkTests")
+    private fun shouldRun(): Boolean =
+        !java.lang.Boolean.getBoolean("skipUpdateNetworkTests") &&
+            System.getenv("SKIP_UPDATE_NETWORK_TESTS") != "true"
 
     @Test
     fun giteeChannelApiAndWebRedirectContractsHold() = runBlocking {

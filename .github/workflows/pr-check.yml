@@ -38,6 +38,9 @@ jobs:
             ${{ runner.os }}-gradle-
 
       - name: Run Debug Unit Tests, Lint, and Build Verification
+        env:
+          # 上游 Gitee/GitHub 发布 API 的地域可达性会影响联网契约测试，PR 门禁跳过联网用例。
+          SKIP_UPDATE_NETWORK_TESTS: 'true'
         run: |
           chmod +x ./gradlew
           ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:compileDebugAndroidTestKotlin \
