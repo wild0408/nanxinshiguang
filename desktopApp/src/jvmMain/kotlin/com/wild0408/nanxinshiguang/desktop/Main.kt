@@ -23,6 +23,7 @@ import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.GridView
 import com.haooz.nexioui.icon.extended.Home
 import com.haooz.nexioui.icon.extended.ListView
+import com.haooz.nexioui.icon.extended.Settings
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.material.NexioMaterial
 import com.haooz.nexioui.material.NexioMaterialLevel
@@ -145,6 +146,49 @@ import com.wild0408.nanxinshiguang.feature.servicehub.ui.ServiceContent
 import com.wild0408.nanxinshiguang.feature.servicehub.ui.ServiceHubActions
 import com.wild0408.nanxinshiguang.feature.servicehub.ui.ServiceHubTarget
 import com.wild0408.nanxinshiguang.feature.servicehub.ui.UpcomingExamBrief
+import com.wild0408.nanxinshiguang.feature.settings.ui.AddEditCourseContentActions
+import com.wild0408.nanxinshiguang.feature.settings.ui.AddEditCourseContentState
+import com.wild0408.nanxinshiguang.feature.settings.ui.AddEditCourseSheetContent
+import com.wild0408.nanxinshiguang.feature.settings.ui.BackupContent
+import com.wild0408.nanxinshiguang.feature.settings.ui.BackupContentActions
+import com.wild0408.nanxinshiguang.feature.settings.ui.BackupContentUiState
+import com.wild0408.nanxinshiguang.feature.settings.ui.BackupTestStatus
+import com.wild0408.nanxinshiguang.feature.settings.ui.ComboBaseTableOption
+import com.wild0408.nanxinshiguang.feature.settings.ui.ComboRuleEntry
+import com.wild0408.nanxinshiguang.feature.settings.ui.ComboScheduleEditContent
+import com.wild0408.nanxinshiguang.feature.settings.ui.CourseInstanceListContent
+import com.wild0408.nanxinshiguang.feature.settings.ui.CourseInstanceSummaryItem
+import com.wild0408.nanxinshiguang.feature.settings.ui.CourseNameListContent
+import com.wild0408.nanxinshiguang.feature.settings.ui.CourseNameSummaryItem
+import com.wild0408.nanxinshiguang.feature.settings.ui.CourseTableSummaryItem
+import com.wild0408.nanxinshiguang.feature.settings.ui.ManageCourseTablesContent
+import com.wild0408.nanxinshiguang.feature.settings.ui.MoreOptionsContent
+import com.wild0408.nanxinshiguang.feature.settings.ui.MoreOptionsContentActions
+import com.wild0408.nanxinshiguang.feature.settings.ui.MoreOptionsContentState
+import com.wild0408.nanxinshiguang.feature.settings.ui.QuickActionsContent
+import com.wild0408.nanxinshiguang.feature.settings.ui.QuickDeleteContent
+import com.wild0408.nanxinshiguang.feature.settings.ui.QuickDeleteContentActions
+import com.wild0408.nanxinshiguang.feature.settings.ui.QuickDeleteContentState
+import com.wild0408.nanxinshiguang.feature.settings.ui.QuickDeletePreviewItem
+import com.wild0408.nanxinshiguang.feature.settings.ui.SettingsContent
+import com.wild0408.nanxinshiguang.feature.settings.ui.SettingsContentActions
+import com.wild0408.nanxinshiguang.feature.settings.ui.SettingsContentUiState
+import com.wild0408.nanxinshiguang.feature.settings.ui.SharedCourseScheme
+import com.wild0408.nanxinshiguang.feature.settings.ui.SharedScheduleType
+import com.wild0408.nanxinshiguang.feature.settings.ui.SharedStartScreen
+import com.wild0408.nanxinshiguang.feature.settings.ui.SharedThemeMode
+import com.wild0408.nanxinshiguang.feature.settings.ui.SharedTweakMode
+import com.wild0408.nanxinshiguang.feature.settings.ui.SingleScheduleEditContent
+import com.wild0408.nanxinshiguang.feature.settings.ui.StyleSettingsContent
+import com.wild0408.nanxinshiguang.feature.settings.ui.StyleSettingsContentActions
+import com.wild0408.nanxinshiguang.feature.settings.ui.ThemeSettingsActions
+import com.wild0408.nanxinshiguang.feature.settings.ui.ThemeSettingsContent
+import com.wild0408.nanxinshiguang.feature.settings.ui.ThemeSettingsUiState
+import com.wild0408.nanxinshiguang.feature.settings.ui.TimeScheduleManagementContent
+import com.wild0408.nanxinshiguang.feature.settings.ui.TimeScheduleOptionItem
+import com.wild0408.nanxinshiguang.feature.settings.ui.TweakScheduleContent
+import com.wild0408.nanxinshiguang.feature.settings.ui.TweakScheduleContentActions
+import com.wild0408.nanxinshiguang.feature.settings.ui.TweakScheduleContentState
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaAuthState
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaOrderRecord
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaOverviewState
@@ -159,6 +203,7 @@ import com.wild0408.nanxinshiguang.feature.sevenma.ui.SevenMaUiState
 import com.wild0408.nanxinshiguang.uishared.resources.Res
 import com.wild0408.nanxinshiguang.uishared.resources.nav_course_schedule
 import com.wild0408.nanxinshiguang.uishared.resources.nav_service
+import com.wild0408.nanxinshiguang.uishared.resources.nav_settings
 import com.wild0408.nanxinshiguang.uishared.resources.nav_today_schedule
 import com.wild0408.nanxinshiguang.uishared.resources.wb_sunny_24px
 import kotlinx.coroutines.delay
@@ -192,6 +237,19 @@ private enum class DesktopRoute {
     EXPRESS,
     BULLETIN,
     SEVENMA,
+    THEME_SETTINGS,
+    STYLE_SETTINGS,
+    MANAGE_TABLES,
+    COURSE_MANAGEMENT,
+    COURSE_DETAIL,
+    QUICK_ACTIONS,
+    TIME_SCHEDULE,
+    SINGLE_SCHEDULE_EDIT,
+    COMBO_SCHEDULE_EDIT,
+    TWEAK_SCHEDULE,
+    QUICK_DELETE,
+    BACKUP,
+    MORE_OPTIONS,
 }
 
 fun main() = application {
@@ -208,17 +266,45 @@ fun main() = application {
 
     Window(
         onCloseRequest = ::exitApplication,
-        title = "南信拾光 · Compose Multiplatform 桌面端（16 共享页面）",
+        title = "南信拾光 · Compose Multiplatform 桌面端（4 主 Tab · 30 共享页面）",
         state = rememberWindowState(width = 440.dp, height = 880.dp),
     ) {
-        var darkTheme by remember { mutableStateOf(false) }
+        var themeMode by remember { mutableStateOf(SharedThemeMode.LIGHT) }
+        var materialLevel by remember { mutableStateOf(NexioMaterialLevel.Soft) }
+        var trueProgressiveBlur by remember { mutableStateOf(true) }
+        var scheduleStyle by remember { mutableStateOf(ScheduleGridStyleComposed.DEFAULT) }
+        var showWeekends by remember { mutableStateOf(false) }
+        var showNonCurrentWeek by remember { mutableStateOf(false) }
+        var showExamsInSchedule by remember { mutableStateOf(true) }
+        var startScreen by remember { mutableStateOf(SharedStartScreen.COURSE_SCHEDULE) }
         var route by remember { mutableStateOf(DesktopRoute.SHELL) }
-        var activeTab by remember { mutableIntStateOf(2) } // 默认展示服务页 Bento 网格，底部可自由切今日/周课表
+        var activeTab by remember { mutableIntStateOf(2) }
+        var selectedCourseName by remember { mutableStateOf("大气物理学") }
+        var showAddCourseSheet by remember { mutableStateOf(false) }
+        var addCourseToken by remember { mutableIntStateOf(0) }
+        var draftCourseName by remember { mutableStateOf("") }
+        var draftSchemes by remember {
+            mutableStateOf(
+                listOf(
+                    SharedCourseScheme(
+                        id = "s1",
+                        teacher = "张教授",
+                        position = "气象楼 302",
+                        day = 1,
+                        startSection = 1,
+                        endSection = 2,
+                        weeks = (1..16).toSet(),
+                    ),
+                ),
+            )
+        }
+        val darkTheme = themeMode == SharedThemeMode.DARK
 
         CompositionLocalProvider(LocalPlatformUiHost provides desktopHost) {
             NanxinBaseTheme(
                 darkTheme = darkTheme,
-                materialLevel = NexioMaterialLevel.Soft,
+                materialLevel = materialLevel,
+                trueProgressiveBlur = trueProgressiveBlur,
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     when (route) {
@@ -226,7 +312,24 @@ fun main() = application {
                             selectedTab = activeTab,
                             onSelectTab = { activeTab = it },
                             darkTheme = darkTheme,
-                            onToggleDark = { darkTheme = it },
+                            themeMode = themeMode,
+                            scheduleStyle = scheduleStyle,
+                            showWeekends = showWeekends,
+                            showNonCurrentWeek = showNonCurrentWeek,
+                            showExamsInSchedule = showExamsInSchedule,
+                            startScreen = startScreen,
+                            onShowWeekendsChanged = { showWeekends = it },
+                            onShowNonCurrentWeekChanged = { showNonCurrentWeek = it },
+                            onShowExamsInScheduleChanged = { showExamsInSchedule = it },
+                            onStartScreenChanged = { startScreen = it },
+                            onToggleDark = { dark ->
+                                themeMode = if (dark) SharedThemeMode.DARK else SharedThemeMode.LIGHT
+                            },
+                            onOpenAddCourse = {
+                                draftCourseName = ""
+                                addCourseToken += 1
+                                showAddCourseSheet = true
+                            },
                             onNavigateSubRoute = { route = it },
                         )
                         DesktopRoute.CAMPUSMAP -> DesktopLiveCampusMap(
@@ -250,7 +353,145 @@ fun main() = application {
                         )
                         DesktopRoute.BULLETIN -> DesktopBulletinDemo(onBack = { route = DesktopRoute.SHELL })
                         DesktopRoute.SEVENMA -> DesktopSevenMaDemo(onBack = { route = DesktopRoute.SHELL })
+                        DesktopRoute.THEME_SETTINGS -> ThemeSettingsContent(
+                            uiState = ThemeSettingsUiState(
+                                themeMode = themeMode,
+                                materialLevel = materialLevel,
+                                trueProgressiveBlur = trueProgressiveBlur,
+                                showInteractionSection = false,
+                            ),
+                            actions = ThemeSettingsActions(
+                                onThemeModeChanged = { themeMode = it },
+                                onMaterialLevelChanged = { materialLevel = it },
+                                onTrueProgressiveBlurChanged = { trueProgressiveBlur = it },
+                            ),
+                            onBack = { route = DesktopRoute.SHELL },
+                        )
+                        DesktopRoute.STYLE_SETTINGS -> StyleSettingsContent(
+                            style = scheduleStyle,
+                            savedWallpaperDim = 0f,
+                            savedWallpaperBlur = 0f,
+                            wallpaperBitmap = null,
+                            showWallpaperSection = false,
+                            actions = StyleSettingsContentActions(
+                                onUpdateSectionHeight = { scheduleStyle = scheduleStyle.copy(sectionHeight = it.dp) },
+                                onUpdateCornerRadius = { scheduleStyle = scheduleStyle.copy(courseBlockCornerRadius = it.dp) },
+                                onUpdateAlpha = { scheduleStyle = scheduleStyle.copy(courseBlockAlpha = it) },
+                                onUpdateFontScale = { scheduleStyle = scheduleStyle.copy(fontScale = it) },
+                                onUpdateHideGridLines = { scheduleStyle = scheduleStyle.copy(hideGridLines = it) },
+                                onUpdateHideSectionTime = { scheduleStyle = scheduleStyle.copy(hideSectionTime = it) },
+                                onUpdateHideDateUnderDay = { scheduleStyle = scheduleStyle.copy(hideDateUnderDay = it) },
+                                onUpdateHideLocation = { scheduleStyle = scheduleStyle.copy(hideLocation = it) },
+                                onUpdateHideTeacher = { scheduleStyle = scheduleStyle.copy(hideTeacher = it) },
+                                onUpdateTextAlignCenterHorizontal = { scheduleStyle = scheduleStyle.copy(textAlignCenterHorizontal = it) },
+                                onResetStyleSettings = { scheduleStyle = ScheduleGridStyleComposed.DEFAULT },
+                            ),
+                            onBack = { route = DesktopRoute.SHELL },
+                        )
+                        DesktopRoute.MANAGE_TABLES -> DesktopManageTablesDemo(onBack = { route = DesktopRoute.SHELL })
+                        DesktopRoute.COURSE_MANAGEMENT -> DesktopCourseManagementDemo(
+                            onAddCourse = {
+                                draftCourseName = ""
+                                addCourseToken += 1
+                                showAddCourseSheet = true
+                            },
+                            onOpenDetail = { name ->
+                                selectedCourseName = name
+                                route = DesktopRoute.COURSE_DETAIL
+                            },
+                            onBack = { route = DesktopRoute.SHELL },
+                        )
+                        DesktopRoute.COURSE_DETAIL -> DesktopCourseDetailDemo(
+                            courseName = selectedCourseName,
+                            onEditCourse = {
+                                draftCourseName = selectedCourseName
+                                addCourseToken += 1
+                                showAddCourseSheet = true
+                            },
+                            onBack = { route = DesktopRoute.COURSE_MANAGEMENT },
+                        )
+                        DesktopRoute.QUICK_ACTIONS -> QuickActionsContent(
+                            onOpenTweakSchedule = { route = DesktopRoute.TWEAK_SCHEDULE },
+                            onOpenQuickDelete = { route = DesktopRoute.QUICK_DELETE },
+                            onOpenTimeScheduleManagement = { route = DesktopRoute.TIME_SCHEDULE },
+                            onBack = { route = DesktopRoute.SHELL },
+                        )
+                        DesktopRoute.TIME_SCHEDULE -> DesktopTimeScheduleDemo(
+                            onEditSingle = { route = DesktopRoute.SINGLE_SCHEDULE_EDIT },
+                            onEditCombo = { route = DesktopRoute.COMBO_SCHEDULE_EDIT },
+                            onBack = { route = DesktopRoute.QUICK_ACTIONS },
+                        )
+                        DesktopRoute.SINGLE_SCHEDULE_EDIT -> DesktopSingleScheduleEditDemo(
+                            onBack = { route = DesktopRoute.TIME_SCHEDULE },
+                        )
+                        DesktopRoute.COMBO_SCHEDULE_EDIT -> DesktopComboScheduleEditDemo(
+                            onBack = { route = DesktopRoute.TIME_SCHEDULE },
+                        )
+                        DesktopRoute.TWEAK_SCHEDULE -> DesktopTweakScheduleDemo(
+                            onBack = { route = DesktopRoute.QUICK_ACTIONS },
+                        )
+                        DesktopRoute.QUICK_DELETE -> DesktopQuickDeleteDemo(
+                            onBack = { route = DesktopRoute.QUICK_ACTIONS },
+                        )
+                        DesktopRoute.BACKUP -> DesktopBackupDemo(onBack = { route = DesktopRoute.SHELL })
+                        DesktopRoute.MORE_OPTIONS -> MoreOptionsContent(
+                            state = MoreOptionsContentState(
+                                versionName = "2.15.0",
+                                versionCode = 33,
+                                platformFooterLabel = "Desktop JVM · Compose Multiplatform",
+                                diagnosticsText = "应用：南信拾光 Desktop JVM\n共享模块：:shared + :ui-shared（30 共享页面）",
+                                showUpdateSection = false,
+                                showReplayOnboarding = false,
+                                showSystemDiagnostics = false,
+                                showOpenSourceLicenses = false,
+                            ),
+                            actions = MoreOptionsContentActions(),
+                            onBack = { route = DesktopRoute.SHELL },
+                        )
                     }
+
+                    AddEditCourseSheetContent(
+                        show = showAddCourseSheet,
+                        requestToken = addCourseToken,
+                        state = AddEditCourseContentState(
+                            isEditing = draftCourseName.isNotBlank(),
+                            name = draftCourseName,
+                            schemes = draftSchemes,
+                            courseColorMaps = DEFAULT_SCHEDULE_COLOR_MAPS,
+                            maxSlot = 12,
+                            semesterTotalWeeks = 20,
+                        ),
+                        actions = AddEditCourseContentActions(
+                            onNameChange = { draftCourseName = it },
+                            onUpdateAllSchemesColor = { idx ->
+                                draftSchemes = draftSchemes.map { it.copy(colorIndex = idx) }
+                            },
+                            onUpdateScheme = { id, tf ->
+                                draftSchemes = draftSchemes.map { if (it.id == id) tf(it) else it }
+                            },
+                            onRemoveScheme = { id ->
+                                draftSchemes = draftSchemes.filterNot { it.id == id }
+                            },
+                            onAddScheme = {
+                                draftSchemes = draftSchemes + SharedCourseScheme(
+                                    id = "s_${currentTimeMillis()}",
+                                    day = 3,
+                                    startSection = 3,
+                                    endSection = 4,
+                                    weeks = (1..16).toSet(),
+                                )
+                            },
+                            onSave = {
+                                ToastManager.show("已保存课程「$draftCourseName」")
+                                showAddCourseSheet = false
+                            },
+                            onDelete = {
+                                ToastManager.show("已删除课程「$draftCourseName」")
+                                showAddCourseSheet = false
+                            },
+                        ),
+                        onDismiss = { showAddCourseSheet = false },
+                    )
                 }
             }
         }
@@ -262,13 +503,25 @@ private fun DesktopMainTabShell(
     selectedTab: Int,
     onSelectTab: (Int) -> Unit,
     darkTheme: Boolean,
+    themeMode: SharedThemeMode,
+    scheduleStyle: ScheduleGridStyleComposed,
+    showWeekends: Boolean,
+    showNonCurrentWeek: Boolean,
+    showExamsInSchedule: Boolean,
+    startScreen: SharedStartScreen,
+    onShowWeekendsChanged: (Boolean) -> Unit,
+    onShowNonCurrentWeekChanged: (Boolean) -> Unit,
+    onShowExamsInScheduleChanged: (Boolean) -> Unit,
+    onStartScreenChanged: (SharedStartScreen) -> Unit,
     onToggleDark: (Boolean) -> Unit,
+    onOpenAddCourse: () -> Unit,
     onNavigateSubRoute: (DesktopRoute) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val pageSwitchState = rememberPageSwitchState(initialPage = selectedTab)
     var todayReselect by remember { mutableIntStateOf(0) }
     var serviceReselect by remember { mutableIntStateOf(0) }
+    var settingsReselect by remember { mutableIntStateOf(0) }
     var serviceEditMode by remember { mutableStateOf(false) }
 
     LaunchedEffect(selectedTab) {
@@ -281,6 +534,7 @@ private fun DesktopMainTabShell(
         BottomBarItem(icon = NexioIcons.ListView, label = stringResource(Res.string.nav_today_schedule)),
         BottomBarItem(icon = NexioIcons.Home, label = stringResource(Res.string.nav_course_schedule)),
         BottomBarItem(icon = NexioIcons.GridView, label = stringResource(Res.string.nav_service)),
+        BottomBarItem(icon = NexioIcons.Settings, label = stringResource(Res.string.nav_settings)),
     )
 
     val surfaceColor = NexioTheme.colorScheme.surface
@@ -288,12 +542,14 @@ private fun DesktopMainTabShell(
     val todayBackdrop = rememberLayerBackdrop()
     val scheduleBackdrop = rememberLayerBackdrop()
     val serviceBackdrop = rememberLayerBackdrop()
+    val settingsBackdrop = rememberLayerBackdrop()
     val bottomBarSampleBackdrop = rememberLayerBackdrop()
     val mainContentBackdrop = rememberCombinedBackdrop(
         surfaceBackdrop,
         todayBackdrop,
         scheduleBackdrop,
         serviceBackdrop,
+        settingsBackdrop,
     )
     val overlayGlassBackdrop = rememberCombinedBackdrop(mainContentBackdrop, bottomBarSampleBackdrop)
 
@@ -554,6 +810,7 @@ private fun DesktopMainTabShell(
                             if (index == selectedTab) {
                                 if (index == 0) todayReselect++
                                 if (index == 2) serviceReselect++
+                                if (index == 3) settingsReselect++
                             } else {
                                 serviceEditMode = false
                                 onSelectTab(index)
@@ -583,7 +840,7 @@ private fun DesktopMainTabShell(
                 )
 
                 HorizontalPageSwitch(
-                    pageCount = 3,
+                    pageCount = 4,
                     state = pageSwitchState,
                     modifier = Modifier.fillMaxSize(),
                 ) { page ->
@@ -611,10 +868,10 @@ private fun DesktopMainTabShell(
                             contentBackdrop = todayBackdrop,
                             tabReselectTrigger = todayReselect,
                             actions = TodayScheduleActions(
-                                onOpenAddCourse = { ToastManager.show("桌面演示：添加课程") },
+                                onOpenAddCourse = onOpenAddCourse,
                                 onOpenConversion = { ToastManager.show("桌面演示：导入课表") },
-                                onOpenStyleSettings = { onToggleDark(!darkTheme) },
-                                onOpenManageTables = { ToastManager.show("桌面演示：管理课表") },
+                                onOpenStyleSettings = { onNavigateSubRoute(DesktopRoute.STYLE_SETTINGS) },
+                                onOpenManageTables = { onNavigateSubRoute(DesktopRoute.MANAGE_TABLES) },
                                 onOpenExamSchedule = { onNavigateSubRoute(DesktopRoute.EXAM) },
                                 onOpenCampusMap = { onNavigateSubRoute(DesktopRoute.CAMPUSMAP) },
                                 onRefreshDailyQuote = { quoteIndex = (quoteIndex + 1) % quotes.size },
@@ -623,8 +880,8 @@ private fun DesktopMainTabShell(
 
                         1 -> WeeklyScheduleContent(
                             uiState = WeeklyScheduleContentState(
-                                style = ScheduleGridStyleComposed.DEFAULT,
-                                showWeekends = false,
+                                style = scheduleStyle,
+                                showWeekends = showWeekends,
                                 totalWeeks = 20,
                                 timeSlots = timeSlots,
                                 courseCache = mapOf(pagerMonday.toString() to mergedWeek),
@@ -639,10 +896,10 @@ private fun DesktopMainTabShell(
                             contentBackdrop = scheduleBackdrop,
                             actions = WeeklyScheduleActions(
                                 onUpdatePagerDate = { pagerMonday = it },
-                                onOpenAddCourse = { ToastManager.show("桌面演示：编辑/添加课程") },
+                                onOpenAddCourse = { onOpenAddCourse() },
                                 onOpenConversion = { ToastManager.show("桌面演示：导入课表") },
-                                onOpenStyleSettings = { onToggleDark(!darkTheme) },
-                                onOpenManageTables = { ToastManager.show("桌面演示：管理课表") },
+                                onOpenStyleSettings = { onNavigateSubRoute(DesktopRoute.STYLE_SETTINGS) },
+                                onOpenManageTables = { onNavigateSubRoute(DesktopRoute.MANAGE_TABLES) },
                                 onOpenCampusMap = { onNavigateSubRoute(DesktopRoute.CAMPUSMAP) },
                                 onOpenExamSchedule = { onNavigateSubRoute(DesktopRoute.EXAM) },
                             ),
@@ -745,11 +1002,291 @@ private fun DesktopMainTabShell(
                                 },
                             ),
                         )
+
+                        3 -> SettingsContent(
+                            uiState = SettingsContentUiState(
+                                dailyAutoSyncSchedule = true,
+                                showWeekends = showWeekends,
+                                showNonCurrentWeekCourses = showNonCurrentWeek,
+                                showExamsInSchedule = showExamsInSchedule,
+                                themeMode = themeMode,
+                                startScreen = startScreen,
+                                showCourseTableConversionEntry = false,
+                                showReminderEntry = false,
+                                showWidgetEntry = false,
+                                showLanguageSelector = false,
+                            ),
+                            contentBackdrop = settingsBackdrop,
+                            reselectCounter = settingsReselect,
+                            actions = SettingsContentActions(
+                                onOpenManageCourseTables = { onNavigateSubRoute(DesktopRoute.MANAGE_TABLES) },
+                                onOpenCourseManagement = { onNavigateSubRoute(DesktopRoute.COURSE_MANAGEMENT) },
+                                onOpenQuickActions = { onNavigateSubRoute(DesktopRoute.QUICK_ACTIONS) },
+                                onShowWeekendsChanged = onShowWeekendsChanged,
+                                onShowNonCurrentWeekChanged = onShowNonCurrentWeekChanged,
+                                onShowExamsInScheduleChanged = onShowExamsInScheduleChanged,
+                                onOpenThemeSettings = { onNavigateSubRoute(DesktopRoute.THEME_SETTINGS) },
+                                onOpenStyleSettings = { onNavigateSubRoute(DesktopRoute.STYLE_SETTINGS) },
+                                onStartScreenChanged = onStartScreenChanged,
+                                onOpenBackupAndRestore = { onNavigateSubRoute(DesktopRoute.BACKUP) },
+                                onOpenMoreOptions = { onNavigateSubRoute(DesktopRoute.MORE_OPTIONS) },
+                            ),
+                        )
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun DesktopManageTablesDemo(onBack: () -> Unit) {
+    var tables by remember {
+        mutableStateOf(
+            listOf(
+                CourseTableSummaryItem("t1", "2026-2027 第一学期"),
+                CourseTableSummaryItem("t2", "2025-2026 第二学期"),
+            ),
+        )
+    }
+    var activeId by remember { mutableStateOf("t1") }
+    ManageCourseTablesContent(
+        courseTables = tables,
+        currentActiveTableId = activeId,
+        onSwitchCourseTable = { activeId = it },
+        onCreateNewCourseTable = { name ->
+            val id = "t_${currentTimeMillis()}"
+            tables = tables + CourseTableSummaryItem(id, name)
+        },
+        onRenameCourseTable = { id, newName ->
+            tables = tables.map { if (it.id == id) it.copy(name = newName) else it }
+        },
+        onDeleteCourseTable = { id ->
+            tables = tables.filterNot { it.id == id }
+            if (activeId == id) activeId = tables.firstOrNull()?.id.orEmpty()
+        },
+        onBack = onBack,
+    )
+}
+
+@Composable
+private fun DesktopCourseManagementDemo(
+    onAddCourse: () -> Unit,
+    onOpenDetail: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    val courses = remember {
+        listOf(
+            CourseNameSummaryItem("大气物理学", 2),
+            CourseNameSummaryItem("高等数学(下)", 3),
+            CourseNameSummaryItem("数值天气预报", 2),
+            CourseNameSummaryItem("数据结构与算法", 2),
+        )
+    }
+    CourseNameListContent(
+        courses = courses,
+        onAddCourse = onAddCourse,
+        onOpenCourseDetail = onOpenDetail,
+        onBack = onBack,
+    )
+}
+
+@Composable
+private fun DesktopCourseDetailDemo(
+    courseName: String,
+    onEditCourse: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    var instances by remember(courseName) {
+        mutableStateOf(
+            listOf(
+                CourseInstanceSummaryItem("i1", 1, 1, 2, false, null, null, "张教授", "气象楼 302", (1..16).toList()),
+                CourseInstanceSummaryItem("i2", 3, 3, 4, false, null, null, "张教授", "气象楼 410", (1..16 step 2).toList()),
+            ),
+        )
+    }
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf(emptySet<String>()) }
+    CourseInstanceListContent(
+        courseName = courseName,
+        instances = instances,
+        isSelectionMode = selectionMode,
+        selectedCourseIds = selectedIds,
+        onToggleSelectionMode = {
+            selectionMode = !selectionMode
+            selectedIds = emptySet()
+        },
+        onToggleCourseSelection = { id ->
+            selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+        },
+        onDeleteSelected = {
+            instances = instances.filterNot { it.id in selectedIds }
+            selectedIds = emptySet()
+            selectionMode = false
+        },
+        onEditCourse = onEditCourse,
+        onBack = onBack,
+    )
+}
+
+@Composable
+private fun DesktopTimeScheduleDemo(
+    onEditSingle: () -> Unit,
+    onEditCombo: () -> Unit,
+    onBack: () -> Unit,
+) {
+    var selectedId by remember { mutableStateOf("ts1") }
+    val items = listOf(
+        TimeScheduleOptionItem("ts1", "南信大标准作息（夏季）", SharedScheduleType.PUBLIC, selectedId == "ts1", true, "2026-09-01"),
+        TimeScheduleOptionItem("ts2", "南信大冬季作息", SharedScheduleType.PUBLIC, selectedId == "ts2", true, "2026-11-01"),
+        TimeScheduleOptionItem("ts3", "冬夏自动切换组合", SharedScheduleType.COMBO, selectedId == "ts3", true, null),
+    )
+    TimeScheduleManagementContent(
+        items = items,
+        onBindTimeSchedule = { selectedId = it.id },
+        onEditSingleSchedule = { _, _, _ -> onEditSingle() },
+        onEditComboSchedule = { _, _ -> onEditCombo() },
+        onBack = onBack,
+    )
+}
+
+@Composable
+private fun DesktopSingleScheduleEditDemo(onBack: () -> Unit) {
+    var name by remember { mutableStateOf("南信大标准作息") }
+    val slots = remember {
+        listOf(
+            ScheduleTimeSlotModel(1, "08:00", "08:45"),
+            ScheduleTimeSlotModel(2, "08:55", "09:40"),
+            ScheduleTimeSlotModel(3, "10:10", "10:55"),
+            ScheduleTimeSlotModel(4, "11:05", "11:50"),
+        )
+    }
+    SingleScheduleEditContent(
+        isNew = false,
+        name = name,
+        initialSlots = slots,
+        isDataLoaded = true,
+        defaultClassDuration = 45,
+        defaultBreakDuration = 10,
+        onNameChange = { name = it },
+        onSave = { n, _ ->
+            ToastManager.show("已保存作息「$n」")
+            onBack()
+        },
+        onBack = onBack,
+    )
+}
+
+@Composable
+private fun DesktopComboScheduleEditDemo(onBack: () -> Unit) {
+    var name by remember { mutableStateOf("冬夏自动切换组合") }
+    var baseId by remember { mutableStateOf("ts1") }
+    var rules by remember { mutableStateOf(listOf(ComboRuleEntry("r1", "南信大冬季作息"))) }
+    ComboScheduleEditContent(
+        isNew = false,
+        name = name,
+        baseTimeTableId = baseId,
+        availablePublicTables = listOf(
+            ComboBaseTableOption("ts1", "南信大标准作息"),
+            ComboBaseTableOption("ts2", "南信大冬季作息"),
+        ),
+        rules = rules,
+        onNameChange = { name = it },
+        onBaseTableChange = { baseId = it },
+        onAddRule = { rules = rules + ComboRuleEntry("r_${currentTimeMillis()}", "南信大冬季作息") },
+        onRemoveRule = { idx -> rules = rules.filterIndexed { i, _ -> i != idx } },
+        onSave = {
+            ToastManager.show("已保存组合作息「$name」")
+            onBack()
+        },
+        onBack = onBack,
+    )
+}
+
+@Composable
+private fun DesktopTweakScheduleDemo(onBack: () -> Unit) {
+    val today = remember { Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date }
+    var mode by remember { mutableStateOf(SharedTweakMode.EXCHANGE) }
+    var fromDate by remember { mutableStateOf(today) }
+    var toDate by remember { mutableStateOf(today.plus(1, DateTimeUnit.DAY)) }
+    TweakScheduleContent(
+        state = TweakScheduleContentState(
+            courseTables = listOf(CourseTableSummaryItem("t1", "2026-2027 第一学期")),
+            selectedCourseTableId = "t1",
+            tweakMode = mode,
+            fromDate = fromDate,
+            toDate = toDate,
+            fromCourseCount = 3,
+            toCourseCount = 2,
+        ),
+        actions = TweakScheduleContentActions(
+            onTweakModeChanged = { mode = it },
+            onFromDateSelected = { fromDate = it },
+            onToDateSelected = { toDate = it },
+            onMoveCourses = { ToastManager.show("调课演示执行成功") },
+        ),
+        onBack = onBack,
+    )
+}
+
+@Composable
+private fun DesktopQuickDeleteDemo(onBack: () -> Unit) {
+    var days by remember { mutableStateOf(setOf(1)) }
+    var weeks by remember { mutableStateOf(setOf(1, 2)) }
+    val previews = remember(days, weeks) {
+        if (days.isEmpty() || weeks.isEmpty()) emptyList()
+        else weeks.sorted().flatMap { w ->
+            days.sorted().map { d ->
+                QuickDeletePreviewItem("k_${w}_$d", "大气物理学", w, d, 1, 2)
+            }
+        }
+    }
+    QuickDeleteContent(
+        state = QuickDeleteContentState(
+            selectedDays = days,
+            selectedWeeks = weeks,
+            affectedCourses = previews,
+        ),
+        actions = QuickDeleteContentActions(
+            onToggleDay = { d -> days = if (d in days) days - d else days + d },
+            onSelectAllDays = { days = (1..7).toSet() },
+            onClearFilters = { days = emptySet(); weeks = emptySet() },
+            onToggleWeek = { w -> weeks = if (w in weeks) weeks - w else weeks + w },
+            onExecuteDelete = { ToastManager.show("批量删除演示完成（${previews.size} 条）") },
+        ),
+        onBack = onBack,
+    )
+}
+
+@Composable
+private fun DesktopBackupDemo(onBack: () -> Unit) {
+    var uiState by remember {
+        mutableStateOf(
+            BackupContentUiState(
+                baseUrl = "https://dav.jianguoyun.com/dav/",
+                username = "demo@nuist.edu.cn",
+                hasSavedPassword = true,
+            ),
+        )
+    }
+    BackupContent(
+        uiState = uiState,
+        actions = BackupContentActions(
+            onTestConnection = { url, user, _, path ->
+                uiState = uiState.copy(
+                    baseUrl = url,
+                    username = user,
+                    rootPath = path,
+                    hasSavedPassword = true,
+                    testStatus = BackupTestStatus.Success,
+                )
+            },
+            onDisconnect = { uiState = uiState.copy(hasSavedPassword = false, testStatus = BackupTestStatus.Idle) },
+            onBackupToWebDav = { ToastManager.show("WebDAV 云端备份演示完成") },
+            onRestoreFromWebDav = { ToastManager.show("WebDAV 云端恢复演示完成") },
+        ),
+        onBack = onBack,
+    )
 }
 
 @Composable
