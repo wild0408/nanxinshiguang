@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -96,6 +97,7 @@ fun DocumentPageScaffold(
         listOf(isDark, surfaceColor, windowMetrics.widthDp, windowMetrics.heightDp, noTopStatusBar)
     }
     val pageOverScroll = remember { OverScrollState() }
+    var desktopBounceOffset by remember { mutableFloatStateOf(0f) }
     val liquidGlassBackdrop = rememberLayerBackdrop()
     var measuredBarHeight by remember { mutableStateOf(if (effectiveCollapsedOnly || windowMetrics.isExpandedWidth) 52.dp else 108.dp) }
     val totalTopInset = statusBarTop + measuredBarHeight
@@ -110,6 +112,8 @@ fun DocumentPageScaffold(
             val materialThresholdPx = with(LocalDensity.current) { TopBarMaterialThreshold.toPx() }
             val material = rememberTopBarMaterialState {
                 scrollBehavior.edge.isUnderEdge(materialThresholdPx) ||
+                    -pageOverScroll.offset > materialThresholdPx ||
+                    -desktopBounceOffset > materialThresholdPx ||
                     (!effectiveCollapsedOnly && -scrollBehavior.state.heightOffset > materialThresholdPx)
             }
             CompositionLocalProvider(
@@ -133,21 +137,34 @@ fun DocumentPageScaffold(
                                         Modifier.layerBackdrop(
                                             backdrop = liquidGlassBackdrop,
                                             recordKey = backdropSyncKey,
-                                            mustRecord = rememberScrollRecordPredicate(scrollBehavior, pageOverScroll),
+                                            mustRecord = rememberScrollRecordPredicate(
+                                                scrollBehavior = scrollBehavior,
+                                                overScrollState = pageOverScroll,
+                                                extraOffset = desktopBounceOffset,
+                                            ),
                                         )
                                     },
                                 )
                                 .background(surfaceColor),
                         ) {
-                            AdaptiveContentContainer(metrics = windowMetrics) {
-                                content(
-                                    PaddingValues(
-                                        top = totalTopInset,
-                                        bottom = paddingValues.calculateBottomPadding(),
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .desktopWheelScrollAndBounce(
+                                        scrollBehavior = scrollBehavior,
+                                        onBounceOffsetChanged = { desktopBounceOffset = it },
                                     ),
-                                    scrollBehavior,
-                                    liquidGlassBackdrop,
-                                )
+                            ) {
+                                AdaptiveContentContainer(metrics = windowMetrics) {
+                                    content(
+                                        PaddingValues(
+                                            top = totalTopInset,
+                                            bottom = paddingValues.calculateBottomPadding(),
+                                        ),
+                                        scrollBehavior,
+                                        liquidGlassBackdrop,
+                                    )
+                                }
                             }
                         }
 
@@ -212,12 +229,14 @@ fun DocumentPageScaffold(
 fun rememberScrollRecordPredicate(
     scrollBehavior: SharedScrollBehavior,
     overScrollState: OverScrollState,
+    extraOffset: Float = 0f,
 ): () -> Boolean {
     val windowMetrics = rememberAdaptiveWindowMetrics()
     val currentHeightOffset = rememberUpdatedState(scrollBehavior.state.heightOffset)
     val currentScrolledPx = rememberUpdatedState(scrollBehavior.edge.scrolledPx)
     val currentEdgeOverScroll = rememberUpdatedState(scrollBehavior.edge.overScrollPx)
     val currentOverScroll = rememberUpdatedState(overScrollState.offset)
+    val currentExtraOffset = rememberUpdatedState(extraOffset)
     val currentIsDark = rememberUpdatedState(NexioTheme.isDark)
     val currentSurface = rememberUpdatedState(NexioTheme.colorScheme.surface)
     val currentWidthDp = rememberUpdatedState(windowMetrics.widthDp)
@@ -227,6 +246,7 @@ fun rememberScrollRecordPredicate(
         var lastScrolledPx = Float.NaN
         var lastEdgeOverScroll = Float.NaN
         var lastOverScroll = Float.NaN
+        var lastExtraOffset = Float.NaN
         var lastIsDark: Boolean? = null
         var lastSurface = Color.Unspecified
         var lastWidthDp = -1
@@ -236,6 +256,7 @@ fun rememberScrollRecordPredicate(
             val sp = currentScrolledPx.value
             val eo = currentEdgeOverScroll.value
             val o = currentOverScroll.value
+            val ex = currentExtraOffset.value
             val dark = currentIsDark.value
             val surface = currentSurface.value
             val w = currentWidthDp.value
@@ -245,6 +266,7 @@ fun rememberScrollRecordPredicate(
                     sp != lastScrolledPx ||
                     eo != lastEdgeOverScroll ||
                     o != lastOverScroll ||
+                    ex != lastExtraOffset ||
                     dark != lastIsDark ||
                     surface != lastSurface ||
                     w != lastWidthDp ||
@@ -254,6 +276,7 @@ fun rememberScrollRecordPredicate(
                 lastScrolledPx = sp
                 lastEdgeOverScroll = eo
                 lastOverScroll = o
+                lastExtraOffset = ex
                 lastIsDark = dark
                 lastSurface = surface
                 lastWidthDp = w

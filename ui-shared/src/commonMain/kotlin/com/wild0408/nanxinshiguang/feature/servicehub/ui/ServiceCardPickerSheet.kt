@@ -75,6 +75,7 @@ import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
 import com.wild0408.nanxinshiguang.core.ui.components.NexioInputDialog
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
+import com.wild0408.nanxinshiguang.core.ui.components.desktopWheelScrollAndBounce
 import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
 import com.wild0408.nanxinshiguang.core.ui.platform.rememberPlatformTopSystemBarInset
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceCardCategory
@@ -252,6 +253,7 @@ internal fun ServiceCardPickerSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (expanded) Modifier.fillMaxHeight() else Modifier)
+                .desktopWheelScrollAndBounce()
                 .scrollEdge(listState, overscroll = false)
                 .overScrollVertical(),
             contentPadding = PaddingValues(

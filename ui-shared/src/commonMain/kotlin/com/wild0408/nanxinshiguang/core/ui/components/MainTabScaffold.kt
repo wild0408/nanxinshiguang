@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -83,6 +84,7 @@ fun MainTabScaffold(
         backdropRecordKey to backdropSyncKey
     }
     val pageOverScroll = remember { OverScrollState() }
+    var desktopBounceOffset by remember { mutableFloatStateOf(0f) }
     val bottomBarReserve = appBottomBarHeight() + 24.dp
     // CollapsibleTopAppBar.contentPadding 上报的是不含状态栏高度的栏体高度，
     // 因此总顶部避让必须叠加 statusBarTop。
@@ -93,13 +95,19 @@ fun MainTabScaffold(
         val materialThresholdPx = with(LocalDensity.current) { TopBarMaterialThreshold.toPx() }
         val material = rememberTopBarMaterialState {
             scrollBehavior.edge.isUnderEdge(materialThresholdPx) ||
+                -pageOverScroll.offset > materialThresholdPx ||
+                -desktopBounceOffset > materialThresholdPx ||
                 (!effectiveCollapsedOnly && -scrollBehavior.state.heightOffset > materialThresholdPx)
         }
         CompositionLocalProvider(LocalTopBarMaterial provides material) {
             Box(
                 modifier = modifier.fillMaxSize(),
             ) {
-                val scrollMustRecord = rememberScrollRecordPredicate(scrollBehavior, pageOverScroll)
+                val scrollMustRecord = rememberScrollRecordPredicate(
+                    scrollBehavior = scrollBehavior,
+                    overScrollState = pageOverScroll,
+                    extraOffset = desktopBounceOffset,
+                )
                 val combinedMustRecord = remember(scrollMustRecord, extraMustRecord) {
                     if (extraMustRecord == null) {
                         scrollMustRecord
@@ -131,7 +139,11 @@ fun MainTabScaffold(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                            .desktopWheelScrollAndBounce(
+                                scrollBehavior = scrollBehavior,
+                                onBounceOffsetChanged = { desktopBounceOffset = it },
+                            ),
                     ) {
                         content(
                             PaddingValues(

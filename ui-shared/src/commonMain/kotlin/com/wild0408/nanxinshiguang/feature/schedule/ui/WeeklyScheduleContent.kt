@@ -35,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,6 +74,7 @@ import com.haooz.softglass.backdrop.backdrops.LayerBackdrop
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.wild0408.nanxinshiguang.core.ui.components.appBottomBarHeight
+import com.wild0408.nanxinshiguang.core.ui.components.desktopWheelScrollAndBounce
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 import com.wild0408.nanxinshiguang.core.ui.components.rememberScrollRecordPredicate
 import com.wild0408.nanxinshiguang.core.ui.platform.rememberPlatformTopSystemBarInset
@@ -213,11 +215,16 @@ fun WeeklyScheduleContent(
         derivedStateOf { pagerState.currentPage == initialWeekPage }
     }
 
+    var desktopBounceOffset by remember { mutableFloatStateOf(0f) }
     CompositionLocalProvider(LocalOverScrollState provides pageOverScroll) {
         val material = rememberTopBarMaterialState(scrollBehavior)
         CompositionLocalProvider(LocalTopBarMaterial provides material) {
             Box(modifier = Modifier.fillMaxSize()) {
-                val baseRecordPredicate = rememberScrollRecordPredicate(scrollBehavior, pageOverScroll)
+                val baseRecordPredicate = rememberScrollRecordPredicate(
+                    scrollBehavior = scrollBehavior,
+                    overScrollState = pageOverScroll,
+                    extraOffset = desktopBounceOffset,
+                )
                 val currentCoursesRef = rememberUpdatedState(uiState.courseCache)
                 val scheduleRecordPredicate = remember(baseRecordPredicate, scrollState, pagerState) {
                     var lastScroll = Int.MIN_VALUE
@@ -294,6 +301,10 @@ fun WeeklyScheduleContent(
                         modifier = Modifier
                             .fillMaxSize()
                             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                            .desktopWheelScrollAndBounce(
+                                scrollBehavior = scrollBehavior,
+                                onBounceOffsetChanged = { desktopBounceOffset = it },
+                            )
                             .scrollEdge(scrollState, scrollBehavior, overscroll = false)
                             .overScrollVertical()
                             .nestedScroll(scrollBehavior.nestedScrollConnection)

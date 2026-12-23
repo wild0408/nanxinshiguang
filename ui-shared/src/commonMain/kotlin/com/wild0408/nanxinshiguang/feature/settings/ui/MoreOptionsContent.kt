@@ -40,6 +40,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -98,6 +99,7 @@ import com.wild0408.nanxinshiguang.core.ui.components.AdaptiveContentContainer
 import com.wild0408.nanxinshiguang.core.ui.components.NexioSwitchPreference
 import com.wild0408.nanxinshiguang.core.ui.components.OverlayDropdownMenu
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
+import com.wild0408.nanxinshiguang.core.ui.components.desktopWheelScrollAndBounce
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 import com.wild0408.nanxinshiguang.core.ui.components.rememberAdaptiveWindowMetrics
 import com.wild0408.nanxinshiguang.core.ui.components.rememberScrollRecordPredicate
@@ -251,6 +253,7 @@ fun MoreOptionsContent(
         derivedStateOf { readHeroScrollProgress() > 0.55f }
     }
 
+    var desktopBounceOffset by remember { mutableFloatStateOf(0f) }
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {},
@@ -272,7 +275,11 @@ fun MoreOptionsContent(
                                     Modifier.layerBackdrop(
                                         backdrop = liquidGlassBackdrop,
                                         recordKey = NexioTheme.isDark to surfaceColor,
-                                        mustRecord = rememberScrollRecordPredicate(scrollBehavior, pageOverScroll),
+                                        mustRecord = rememberScrollRecordPredicate(
+                                            scrollBehavior = scrollBehavior,
+                                            overScrollState = pageOverScroll,
+                                            extraOffset = desktopBounceOffset,
+                                        ),
                                     )
                                 },
                             )
@@ -289,7 +296,11 @@ fun MoreOptionsContent(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+                                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                                .desktopWheelScrollAndBounce(
+                                    scrollBehavior = scrollBehavior,
+                                    onBounceOffsetChanged = { desktopBounceOffset = it },
+                                ),
                         ) {
                             AdaptiveContentContainer(metrics = windowMetrics) {
                                 LazyColumn(

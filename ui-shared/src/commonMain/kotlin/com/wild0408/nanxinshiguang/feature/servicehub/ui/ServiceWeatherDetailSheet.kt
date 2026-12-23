@@ -63,6 +63,7 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
+import com.wild0408.nanxinshiguang.core.ui.components.desktopWheelScrollAndBounce
 import com.wild0408.nanxinshiguang.core.ui.platform.rememberPlatformTopSystemBarInset
 import com.wild0408.nanxinshiguang.core.ui.utils.formatHourMinute
 import com.wild0408.nanxinshiguang.feature.servicehub.data.CampusWeatherSnapshot
@@ -202,6 +203,7 @@ fun ServiceWeatherDetailSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (expanded) Modifier.fillMaxHeight() else Modifier)
+                .desktopWheelScrollAndBounce()
                 .scrollEdge(listState, overscroll = false)
                 .overScrollVertical(),
             contentPadding = PaddingValues(
