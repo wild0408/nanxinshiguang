@@ -20,6 +20,25 @@ class PlatformUiHostTest {
         assertFalse(caps.supportsSmsExpressSync)
         assertFalse(caps.supportsHomeScreenWidgets)
         assertFalse(caps.supportsAlipayAppPay)
+        assertFalse(caps.supportsKeyFileTransfer)
+    }
+
+    @Test
+    fun keyFileTransferDefaultsToDisabledAndNeverInvokesCallbacks() {
+        assertFalse(PlatformCapabilities().supportsKeyFileTransfer)
+
+        var pickCallbackInvoked = false
+        var saveCallbackInvoked = false
+        val pickStarted = NoOpPlatformUiHost.pickFileBytes { pickCallbackInvoked = true }
+        val saveStarted = NoOpPlatformUiHost.saveFileBytes(
+            suggestedFileName = "nanxinshiguang-portal-key.json",
+            bytes = byteArrayOf(1, 2, 3),
+        ) { saveCallbackInvoked = true }
+
+        assertFalse(pickStarted)
+        assertFalse(saveStarted)
+        assertFalse(pickCallbackInvoked)
+        assertFalse(saveCallbackInvoked)
     }
 
     @Test

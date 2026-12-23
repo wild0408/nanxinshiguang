@@ -1,8 +1,10 @@
 package com.wild0408.nanxinshiguang.desktop
 
+import androidx.compose.ui.graphics.ImageBitmap
 import com.wild0408.nanxinshiguang.core.ui.platform.PlatformCapabilities
 import com.wild0408.nanxinshiguang.core.ui.platform.PlatformHaptic
 import com.wild0408.nanxinshiguang.core.ui.platform.PlatformUiHost
+import com.wild0408.nanxinshiguang.core.ui.qr.renderQrImageBitmap
 import java.awt.Desktop
 import java.awt.Toolkit
 import java.awt.datatransfer.DataFlavor
@@ -56,4 +58,7 @@ class DesktopPlatformUiHost(
     }
 
     override fun performHaptic(type: PlatformHaptic) = Unit
+
+    override fun generateQrBitmap(content: String, sizePx: Int): ImageBitmap? =
+        renderQrImageBitmap(content, sizePx)
 }

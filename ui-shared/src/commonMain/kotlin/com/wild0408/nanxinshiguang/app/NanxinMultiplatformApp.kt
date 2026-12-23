@@ -42,6 +42,7 @@ import com.wild0408.nanxinshiguang.core.app.MultiplatformRuntime
 import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
 import com.wild0408.nanxinshiguang.core.ui.components.AdaptiveNavigationBar
 import com.wild0408.nanxinshiguang.core.ui.components.HorizontalPageSwitch
+import com.wild0408.nanxinshiguang.core.ui.components.NexioInputDialog
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.core.ui.components.rememberPageSwitchState
 import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
@@ -53,6 +54,7 @@ import com.wild0408.nanxinshiguang.feature.express.ui.ExpressContent
 import com.wild0408.nanxinshiguang.feature.express.ui.ExpressContentUiState
 import com.wild0408.nanxinshiguang.feature.portal.data.KtorPortalLoginOutcome
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
+import com.wild0408.nanxinshiguang.feature.portal.data.PortalCredentialImportResult
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalUserProfile
 import com.wild0408.nanxinshiguang.feature.portal.ui.SharedPortalAccountContent
 import com.wild0408.nanxinshiguang.feature.portal.ui.SharedPortalBindSheet
@@ -187,6 +189,8 @@ fun NanxinMultiplatformRoot(
     var portalSyncingSchedule by remember { mutableStateOf(false) }
     var portalVerifyBadge by remember { mutableStateOf(SharedVerifyBadgeState.IDLE) }
     var portalVerifyDetail by remember { mutableStateOf<String?>(null) }
+    var pendingImportKeyBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var showImportKeyPwdDialog by remember { mutableStateOf(false) }
 
     val themeMode = prefs.toThemeMode()
     val materialLevel = prefs.toMaterialLevel()
@@ -273,7 +277,7 @@ fun NanxinMultiplatformRoot(
                         syncingSchedule = portalSyncingSchedule,
                         verifyBadge = portalVerifyBadge,
                         verifyDetail = portalVerifyDetail,
-                        supportsKeyFileTransfer = false,
+                        supportsKeyFileTransfer = platformHost.capabilities.supportsKeyFileTransfer,
                         onVerifyPasskey = {
                             scope.launch {
                                 portalVerifying = true
@@ -309,6 +313,39 @@ fun NanxinMultiplatformRoot(
                             }
                         },
                         onOpenBind = { showPortalBindSheet = true },
+                        onExportKeyWithPassword = { pwd ->
+                            val bound = portalState as? PortalBindingState.Bound
+                            if (bound == null) {
+                                ToastManager.show("尚未绑定统一门户")
+                            } else {
+                                val bytes = resolvedRuntime.portalCredentialTransfer
+                                    .export(bound.bundle, portalProfile, pwd)
+                                if (bytes == null) {
+                                    ToastManager.show("导出密钥失败")
+                                } else {
+                                    val started = platformHost.saveFileBytes(
+                                        suggestedFileName = resolvedRuntime.portalCredentialTransfer.defaultFileName(),
+                                        bytes = bytes,
+                                    ) { ok ->
+                                        ToastManager.show(if (ok) "加密密钥已导出" else "导出已取消或失败")
+                                    }
+                                    if (!started) {
+                                        ToastManager.show("当前平台暂不支持文件导出")
+                                    }
+                                }
+                            }
+                        },
+                        onImportKeyFile = {
+                            val started = platformHost.pickFileBytes { bytes ->
+                                if (bytes != null) {
+                                    pendingImportKeyBytes = bytes
+                                    showImportKeyPwdDialog = true
+                                }
+                            }
+                            if (!started) {
+                                ToastManager.show("当前平台暂不支持文件导入")
+                            }
+                        },
                         onSyncScheduleFromPortal = {
                             scope.launch {
                                 portalSyncingSchedule = true
@@ -515,6 +552,40 @@ fun NanxinMultiplatformRoot(
                         }
                     },
                     onDismiss = { showPortalBindSheet = false },
+                )
+
+                NexioInputDialog(
+                    show = showImportKeyPwdDialog,
+                    title = "输入密钥导入口令",
+                    label = "请输入导出时设置的加密口令",
+                    onConfirm = { pwd ->
+                        val bytes = pendingImportKeyBytes
+                        pendingImportKeyBytes = null
+                        showImportKeyPwdDialog = false
+                        if (bytes != null && pwd.isNotBlank()) {
+                            when (val result = resolvedRuntime.portalCredentialTransfer.import(bytes, pwd)) {
+                                is PortalCredentialImportResult.Success -> {
+                                    scope.launch {
+                                        resolvedRuntime.portalCredentialRepository.save(result.bundle)
+                                        result.profile?.let {
+                                            resolvedRuntime.portalCredentialRepository.saveProfile(it)
+                                        }
+                                        portalVerifyBadge = SharedVerifyBadgeState.IDLE
+                                        portalVerifyDetail = "已从加密文件恢复通行密钥"
+                                        ToastManager.show("通行密钥导入成功")
+                                    }
+                                }
+                                is PortalCredentialImportResult.WrongPassword ->
+                                    ToastManager.show("口令错误或密钥文件已损坏")
+                                is PortalCredentialImportResult.Invalid ->
+                                    ToastManager.show(result.message)
+                            }
+                        }
+                    },
+                    onDismiss = {
+                        pendingImportKeyBytes = null
+                        showImportKeyPwdDialog = false
+                    },
                 )
             }
         }

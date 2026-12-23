@@ -19,6 +19,11 @@
   - Swift 侧 `IosSecurityBridgeRegistration.register()` 在 `iOSApp.init()` 中、`initIosPlatform(...)` 之前调用，保证应用启动即完成注入。
   - `PlatformCrypto.ios.kt` 中 SHA-256 / MD5 / PBKDF2 / 安全随机数仍走 CommonCrypto / Security；AES-GCM、P-256 密钥生成与 ECDSA 签名走 Swift CryptoKit 实现。
 - **平台 UI Host 修复**：`IosPlatformUiHost.shareText` 为 iPad 的 `UIActivityViewController` 设置 `popoverPresentationController.sourceView/sourceRect`，避免 popover 缺少锚点导致 UIKit 抛异常崩溃。
+- **统一门户密钥文件导入导出（iOS）**：
+  - `PlatformCapabilities.supportsKeyFileTransfer` 仅由 `IosPlatformUiHost` 置为 `true`，共享根入口 `NanxinMultiplatformRoot` 据此为门户账户页接入导出/导入回调与导入口令弹窗（PBKDF2 + AES-GCM 加密文件格式与 Android / Desktop / 鸿蒙互通）。
+  - 导入：`pickFileBytes` 使用 `UIDocumentPickerViewController(documentTypes = ["public.json", "public.text", "public.data"], inMode = UIDocumentPickerModeImport)` 调起系统文件选择器，通过 `IosDocumentPickerDelegate`（宿主侧强引用防弱引用提前释放，一次性保护防重复回调）读取所选 URL；读取前调用 `startAccessingSecurityScopedResource()` 并在 `finally` 中按需 `stopAccessingSecurityScopedResource()`，使用 `NSData.dataWithContentsOfURL` 转 `ByteArray`，取消/失败回调 `null`，业务回调统一 `dispatch_async` 切回主线程。
+  - 导出：`saveFileBytes` 将字节写入 `NSTemporaryDirectory()` 下的临时文件（文件名经 `sanitizeExportFileName` 过滤路径分隔符、控制字符、`.`/`..` 等避免路径穿越），再用 `UIActivityViewController(activityItems = listOf(tempUrl))` 让用户“存储到文件”或分享；iPad 同样设置 popover 的 `sourceView/sourceRect`（缺少锚点视图时直接失败并清理临时文件），在 `completionWithItemsHandler` 中仅回调一次、清理临时文件并回传成功/取消结果。
+  - 说明：受限于当前 Windows 开发环境，以上 UIKit / Foundation Kotlin/Native 绑定（如 `UIDocumentPickerDelegateProtocol` 方法签名、`NSData.dataWithBytes`/`dataWithContentsOfURL`、`dispatch_async` 主队列切换）**尚未在 macOS/Xcode 实编译与真机验证**，需在 macOS 上执行 `:ui-shared` 链接与 Xcode 构建并实机验证选择/保存/取消/iPad popover 交互。
 - **手动 CI 工作流**：`.github/workflows/ios-shared-check.yml` 支持 `workflow_dispatch`，在 `macos-latest` 上使用 JDK 21 运行 `./gradlew :shared:linkDebugFrameworkIosSimulatorArm64 -Pnanxin.ios=true`，验证 `:shared` 的 iosMain 层可编译链接（可选校验 XcodeGen `project.yml` 生成，且不设为红门禁）。
 
 ## 安全桥接格式与失败语义（与 Android/JVM 互通）

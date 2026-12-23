@@ -105,9 +105,14 @@ cd iosApp && xcodegen generate
 
 ### iOS
 
-- **源码就绪（尚未在 macOS 实编验证）**：`ComposeUIViewController` 宿主入口、UIKit 平台能力桥接（链接 / 剪贴板 / 分享 / Toast / 触觉）、`Application Support` 存储目录、Ktor Darwin 引擎、CommonCrypto 摘要与口令派生、CryptoKit 安全桥接（AES-GCM / P-256 PKCS#8 / ECDSA DER 签名，启动时由 `iOSApp.init()` 注册）。
+- **源码就绪（尚未在 macOS 实编验证）**：`ComposeUIViewController` 宿主入口、UIKit 平台能力桥接（链接 / 剪贴板 / 分享 / Toast / 触觉 / 文档选择器与系统保存面板）、`Application Support` 存储目录、Ktor Darwin 引擎、CommonCrypto 摘要与口令派生、CryptoKit 安全桥接（AES-GCM / P-256 PKCS#8 / ECDSA DER 签名，启动时由 `iOSApp.init()` 注册），并支持共享门户账户页的加密密钥文件导入导出。
 - **已接入手动校验**：`.github/workflows/ios-shared-check.yml` 在 `macos-latest` 上编译链接 `:shared:linkDebugFrameworkIosSimulatorArm64 -Pnanxin.ios=true`。
 - **待解锁**：上游 `NexioUI 0.1.10` / `SoftGlass 0.1.8` 仅发布 android/jvm 变体，缺少 `iosArm64` / `iosSimulatorArm64` 制品，因此 `:ui-shared` iOS 框架与完整 Xcode 构建仍需等待上游制品或替换依赖；解锁后需在 macOS 实际运行 `:ui-shared:linkDebugFrameworkIosSimulatorArm64` 与 `xcodebuild` 验证。
+
+### 跨平台共享增强
+
+- **二维码生成**：`:shared` 提供纯 Kotlin QR Code Model 2 编码器（UTF-8 字节模式、版本 1–40、L/M/Q/H、自动掩码），`:ui-shared` 提供 Android `Bitmap` 与 Skiko `Image` 两种 `renderQrImageBitmap` 实现；桌面端与鸿蒙宿主已接入 `PlatformUiHost.generateQrBitmap`，iOS 复用 skikoMain actual。
+- **门户密钥文件导入导出**：`PlatformUiHost` 新增 `pickFileBytes` / `saveFileBytes` 与 `supportsKeyFileTransfer` 能力位；iOS 已通过 `UIDocumentPickerViewController` 导入、`UIActivityViewController` 存储/分享导出，共享根入口的门户账户页已接线导出/导入口令弹窗。
 
 ### HarmonyOS
 

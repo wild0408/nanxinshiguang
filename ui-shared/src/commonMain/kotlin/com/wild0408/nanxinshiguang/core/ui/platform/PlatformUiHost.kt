@@ -33,6 +33,8 @@ data class PlatformCapabilities(
     val supportsAlipayAppPay: Boolean = false,
     val supportsInAppApkUpdate: Boolean = false,
     val supportsSystemShare: Boolean = false,
+    /** 是否支持通过系统文件选择器/存储面板导入导出统一门户加密密钥文件（当前仅 iOS 开启）。 */
+    val supportsKeyFileTransfer: Boolean = false,
 )
 
 /**
@@ -48,6 +50,31 @@ interface PlatformUiHost {
     fun showToast(message: String) = Unit
     fun performHaptic(type: PlatformHaptic) = Unit
     fun generateQrBitmap(content: String, sizePx: Int): ImageBitmap? = null
+
+    /**
+     * 发起系统文件选择流程并读取用户选中文件的原始字节（仅用于导入加密密钥等小文件）。
+     *
+     * 回调约定：
+     * - 返回 `true` 表示已发起系统选择/打开流程，随后会在平台主线程恰好回调一次 [onResult]；
+     *   用户取消、无法读取或读取失败时传 `null`，成功时传完整文件字节。
+     * - 返回 `false` 表示当前平台/宿主不支持或当前无法发起（如尚未挂载到窗口），此时不会回调。
+     */
+    fun pickFileBytes(onResult: (ByteArray?) -> Unit): Boolean = false
+
+    /**
+     * 将字节保存为文件（例如调起系统“存储到文件”/分享面板）。
+     *
+     * @param suggestedFileName 建议文件名；平台实现必须过滤路径分隔符与相对路径片段，避免路径穿越。
+     * 回调约定：
+     * - 返回 `true` 表示已发起系统保存/分享流程，随后会在平台主线程恰好回调一次 [onResult]；
+     *   用户取消或保存失败传 `false`，成功传 `true`。
+     * - 返回 `false` 表示当前平台/宿主不支持或当前无法发起，此时不会回调。
+     */
+    fun saveFileBytes(
+        suggestedFileName: String,
+        bytes: ByteArray,
+        onResult: (Boolean) -> Unit,
+    ): Boolean = false
 }
 
 object NoOpPlatformUiHost : PlatformUiHost

@@ -1,5 +1,8 @@
 package com.wild0408.nanxinshiguang.core.ui.platform
 
+import androidx.compose.ui.graphics.ImageBitmap
+import com.wild0408.nanxinshiguang.core.ui.qr.renderQrImageBitmap
+
 /**
  * ArkTS 侧 `OhosPlatformBridge.ets` 通过 N-API 注入的回调契约。
  */
@@ -48,4 +51,7 @@ class OhosPlatformUiHost(
     override fun performHaptic(type: PlatformHaptic) {
         bridgeProvider()?.performHaptic(type.name)
     }
+
+    override fun generateQrBitmap(content: String, sizePx: Int): ImageBitmap? =
+        renderQrImageBitmap(content, sizePx)
 }

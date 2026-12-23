@@ -1,9 +1,13 @@
 package com.wild0408.nanxinshiguang.core.ui.platform
 
 import kotlinx.cinterop.ExperimentalForeignApi
+import androidx.compose.ui.graphics.ImageBitmap
+import com.wild0408.nanxinshiguang.core.ui.qr.renderQrImageBitmap
 import platform.Foundation.NSURL
 import platform.UIKit.UIActivityViewController
 import platform.UIKit.UIApplication
+import platform.UIKit.UIDocumentPickerMode
+import platform.UIKit.UIDocumentPickerViewController
 import platform.UIKit.UIImpactFeedbackGenerator
 import platform.UIKit.UIImpactFeedbackStyle
 import platform.UIKit.UINotificationFeedbackGenerator
@@ -20,6 +24,15 @@ class IosPlatformUiHost(
     private val onToast: (String) -> Unit = {},
 ) : PlatformUiHost {
 
+    /**
+     * UIDocumentPickerViewController.delegate 为弱引用，必须在宿主侧强引用委托直到回调触发；
+     * 同时非空也代表当前已有一次文件选择流程在进行中。
+     */
+    private var activeDocumentPickerDelegate: IosDocumentPickerDelegate? = null
+
+    /** 强引用正在展示的 UIActivityViewController 直到 completionWithItemsHandler 触发。 */
+    private var activeSaveActivityController: UIActivityViewController? = null
+
     override val capabilities: PlatformCapabilities = PlatformCapabilities(
         supportsSmsExpressSync = false,
         supportsNotificationExpressListener = false,
@@ -29,6 +42,7 @@ class IosPlatformUiHost(
         supportsAlipayAppPay = false,
         supportsInAppApkUpdate = false,
         supportsSystemShare = true,
+        supportsKeyFileTransfer = true,
     )
 
     override fun openUrl(url: String) {
@@ -46,6 +60,84 @@ class IosPlatformUiHost(
     }
 
     override fun readClipboardText(): String? = UIPasteboard.generalPasteboard.string
+
+    override fun generateQrBitmap(content: String, sizePx: Int): ImageBitmap? =
+        renderQrImageBitmap(content, sizePx)
+
+    @OptIn(ExperimentalForeignApi::class)
+    override fun pickFileBytes(onResult: (ByteArray?) -> Unit): Boolean {
+        // 已有选择器进行中或尚未挂载到窗口时不发起，返回 false 且不回调。
+        if (activeDocumentPickerDelegate != null) return false
+        val presenter = rootViewControllerProvider()?.topMostPresentedViewController() ?: return false
+
+        val delegate = IosDocumentPickerDelegate { url ->
+            // 文档选择器回调在主线程；先释放强引用，再读取文件并切回主线程回调业务。
+            activeDocumentPickerDelegate = null
+            val bytes = url?.let { readBytesFromPickedUrl(it) }
+            dispatchOnMain { onResult(bytes) }
+        }
+        activeDocumentPickerDelegate = delegate
+        // iOS 14 起 UIKit 推荐使用 forOpeningContentTypes + UTType，但构造器参数与
+        // platform.UniformTypeIdentifiers.UTTypeJSON/UTTypePlainText 的 Kotlin/Native 导出符号
+        // 需在 macOS 实编译确认；此处采用旧的 documentTypes 初始化器（iOS 16 仍完全可用，仅弃用警告）
+        // 配合 Import 模式：系统会把用户选中的文件复制到 App 沙箱临时目录后再回调。
+        // 注：当前在 Windows 开发，该 UIKit 调用未在本地编译/真机验证，需在 macOS/Xcode 复核。
+        val picker = UIDocumentPickerViewController(
+            documentTypes = listOf("public.json", "public.text", "public.data"),
+            inMode = UIDocumentPickerMode.UIDocumentPickerModeImport,
+        )
+        picker.delegate = delegate
+        presenter.presentViewController(picker, animated = true, completion = null)
+        return true
+    }
+
+    @OptIn(ExperimentalForeignApi::class)
+    override fun saveFileBytes(
+        suggestedFileName: String,
+        bytes: ByteArray,
+        onResult: (Boolean) -> Unit,
+    ): Boolean {
+        if (activeSaveActivityController != null) return false
+        val presenter = rootViewControllerProvider()?.topMostPresentedViewController() ?: return false
+
+        val safeFileName = sanitizeExportFileName(suggestedFileName)
+        val tempPath = writeTempExportFile(safeFileName, bytes) ?: return false
+        val tempUrl = NSURL.fileURLWithPath(tempPath)
+
+        // 复用与 shareText 相同的系统分享面板：用户可选择“存储到文件”或分享出去。
+        // 注：当前在 Windows 开发，该 UIKit 调用未在本地编译/真机验证，需在 macOS/Xcode 复核。
+        val activityController = UIActivityViewController(
+            activityItems = listOf(tempUrl),
+            applicationActivities = null,
+        )
+
+        // iPad 上 UIActivityViewController 以 popover 展示；缺少有效 sourceView/sourceRect
+        // 会触发 NSGenericException 崩溃，因此拿不到锚点视图时直接失败并清理临时文件。
+        val popover = activityController.popoverPresentationController
+        if (popover != null) {
+            val sourceView = presenter.view
+            if (sourceView == null) {
+                deleteTempFile(tempPath)
+                return false
+            }
+            popover.sourceView = sourceView
+            popover.sourceRect = sourceView.bounds
+        }
+
+        var finished = false
+        activityController.completionWithItemsHandler = { _, completed, _, error ->
+            if (!finished) {
+                finished = true
+                activeSaveActivityController = null
+                deleteTempFile(tempPath)
+                val ok = completed && error == null
+                dispatchOnMain { onResult(ok) }
+            }
+        }
+        activeSaveActivityController = activityController
+        presenter.presentViewController(activityController, animated = true, completion = null)
+        return true
+    }
 
     @OptIn(ExperimentalForeignApi::class)
     override fun shareText(text: String, title: String?) {

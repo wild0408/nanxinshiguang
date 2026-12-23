@@ -728,6 +728,8 @@ class ArchitectureBoundaryTest {
             "ui-shared/src/iosMain/kotlin/com/wild0408/nanxinshiguang/MainViewController.kt",
             "ui-shared/src/iosMain/kotlin/com/wild0408/nanxinshiguang/core/ui/platform/IosPlatformUiHost.kt",
             "shared/src/iosMain/kotlin/com/wild0408/nanxinshiguang/core/security/PlatformCrypto.ios.kt",
+            "shared/src/commonMain/kotlin/com/wild0408/nanxinshiguang/core/qr/QrCodeEncoder.kt",
+            "ui-shared/src/commonMain/kotlin/com/wild0408/nanxinshiguang/core/ui/qr/QrBitmapRenderer.kt",
             "iosApp/project.yml",
             "iosApp/iosApp/iOSApp.swift",
             "iosApp/iosApp/ContentView.swift",
@@ -749,6 +751,7 @@ class ArchitectureBoundaryTest {
             "ohos/src/ohosArm64Main/kotlin/com/wild0408/nanxinshiguang/core/ui/components/DesktopScrollBounce.ohos.kt",
             "ohos/src/ohosArm64Main/kotlin/com/wild0408/nanxinshiguang/core/ui/platform/OhosPlatformUiHost.kt",
             "ohos/src/ohosArm64Main/kotlin/com/wild0408/nanxinshiguang/core/ui/platform/PlatformUiHost.ohos.kt",
+            "ohos/src/ohosArm64Main/kotlin/com/wild0408/nanxinshiguang/core/ui/qr/QrBitmapRenderer.ohos.kt",
         )
         val missing = requiredPaths.filterNot { File(repoRoot, it).isFile }
         assertTrue(
