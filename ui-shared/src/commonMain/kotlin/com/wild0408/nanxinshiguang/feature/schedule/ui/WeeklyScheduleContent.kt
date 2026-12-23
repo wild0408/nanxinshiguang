@@ -61,6 +61,7 @@ import com.haooz.nexioui.overscroll.LocalOverScrollState
 import com.haooz.nexioui.overscroll.OverScrollState
 import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
+import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
@@ -293,6 +294,7 @@ fun WeeklyScheduleContent(
                         modifier = Modifier
                             .fillMaxSize()
                             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                            .scrollEdge(scrollState, scrollBehavior, overscroll = false)
                             .overScrollVertical()
                             .nestedScroll(scrollBehavior.nestedScrollConnection)
                             .verticalScroll(scrollState)

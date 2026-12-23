@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.material.NexioMaterial
@@ -31,6 +32,7 @@ import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.nexioui.topappbar.rememberSharedScrollBehavior
 import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
+import com.haooz.nexioui.topbarmaterial.TopBarMaterialThreshold
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.LayerBackdrop
@@ -88,7 +90,11 @@ fun MainTabScaffold(
     val totalTopInset = statusBarTop + measuredBarHeight
 
     CompositionLocalProvider(LocalOverScrollState provides pageOverScroll) {
-        val material = rememberTopBarMaterialState(scrollBehavior)
+        val materialThresholdPx = with(LocalDensity.current) { TopBarMaterialThreshold.toPx() }
+        val material = rememberTopBarMaterialState {
+            scrollBehavior.edge.isUnderEdge(materialThresholdPx) ||
+                (!effectiveCollapsedOnly && -scrollBehavior.state.heightOffset > materialThresholdPx)
+        }
         CompositionLocalProvider(LocalTopBarMaterial provides material) {
             Box(
                 modifier = modifier.fillMaxSize(),

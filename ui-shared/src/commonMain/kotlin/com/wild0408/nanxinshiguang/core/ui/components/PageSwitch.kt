@@ -23,9 +23,12 @@ import androidx.compose.ui.unit.Constraints
 import kotlin.math.roundToInt
 
 @Stable
-class PageSwitchState(initialPage: Int = 0) {
-    val position = Animatable(initialPage.toFloat())
-    var pageCount by mutableIntStateOf(1)
+class PageSwitchState(
+    initialPage: Int = 0,
+    initialPageCount: Int = (initialPage + 1).coerceAtLeast(1),
+) {
+    val position = Animatable(initialPage.coerceAtLeast(0).toFloat())
+    var pageCount by mutableIntStateOf(initialPageCount.coerceAtLeast(initialPage + 1).coerceAtLeast(1))
     var dragging by mutableStateOf(false)
 
     val lastPage: Int get() = (pageCount - 1).coerceAtLeast(0)
@@ -50,8 +53,11 @@ class PageSwitchState(initialPage: Int = 0) {
 }
 
 @Composable
-fun rememberPageSwitchState(initialPage: Int = 0): PageSwitchState =
-    remember { PageSwitchState(initialPage) }
+fun rememberPageSwitchState(
+    initialPage: Int = 0,
+    pageCount: Int = (initialPage + 1).coerceAtLeast(1),
+): PageSwitchState =
+    remember { PageSwitchState(initialPage = initialPage, initialPageCount = pageCount) }
 
 /**
  * 零重组主 Tab 切换容器：所有主 Tab 常驻（beyondPageCount = tabs.size），

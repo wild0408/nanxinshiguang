@@ -39,6 +39,7 @@ import com.haooz.nexioui.icon.extended.Add
 import com.haooz.nexioui.icon.extended.Ok
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overscroll.overScrollVertical
+import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
@@ -234,6 +235,7 @@ fun ServiceContent(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
+                            .scrollEdge(scrollState, scrollBehavior, overscroll = false)
                             .overScrollVertical()
                             .nestedScroll(scrollBehavior.nestedScrollConnection)
                             .verticalScroll(scrollState)

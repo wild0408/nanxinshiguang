@@ -114,6 +114,7 @@ fun RainRadarMapCard(
     animClock: State<Float>,
     onFetchTileBytes: suspend (String) -> ByteArray?,
     modifier: Modifier = Modifier,
+    loadTiles: Boolean = true,
 ) {
     val mercator = remember { latLngToTileFloat(NUIST_WEATHER_LAT, NUIST_WEATHER_LNG, RADAR_ZOOM) }
     val centerTileX = floor(mercator.first).toInt()
@@ -128,7 +129,8 @@ fun RainRadarMapCard(
     val baseBitmaps = remember { mutableStateMapOf<Pair<Int, Int>, ImageBitmap>() }
     val radarBitmaps = remember { mutableStateMapOf<String, ImageBitmap>() }
 
-    LaunchedEffect(tileCoords) {
+    LaunchedEffect(tileCoords, loadTiles) {
+        if (!loadTiles) return@LaunchedEffect
         tileCoords.forEach { (tx, ty) ->
             if (baseBitmaps[tx to ty] == null) {
                 launch {
@@ -145,7 +147,8 @@ fun RainRadarMapCard(
     var isPlaying by remember { mutableStateOf(true) }
     var frameIndex by remember(frames.size) { mutableIntStateOf((frames.size - 1).coerceAtLeast(0)) }
 
-    LaunchedEffect(radarSnapshot) {
+    LaunchedEffect(radarSnapshot, loadTiles) {
+        if (!loadTiles) return@LaunchedEffect
         val snap = radarSnapshot ?: return@LaunchedEffect
         snap.frames.forEach { frame ->
             tileCoords.forEach { (tx, ty) ->
@@ -162,8 +165,8 @@ fun RainRadarMapCard(
         }
     }
 
-    LaunchedEffect(isPlaying, frames.size) {
-        if (!isPlaying || frames.size <= 1) return@LaunchedEffect
+    LaunchedEffect(isPlaying, frames.size, loadTiles) {
+        if (!loadTiles || !isPlaying || frames.size <= 1) return@LaunchedEffect
         while (isPlaying) {
             delay(if (frameIndex == frames.lastIndex) 1_100L else 580L)
             frameIndex = (frameIndex + 1) % frames.size

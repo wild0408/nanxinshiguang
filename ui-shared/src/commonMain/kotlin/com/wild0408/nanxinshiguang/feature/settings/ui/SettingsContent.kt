@@ -31,6 +31,7 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.dropdown.DropdownEntry
 import com.haooz.nexioui.dropdown.DropdownItem
 import com.haooz.nexioui.overscroll.overScrollVertical
+import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
@@ -192,6 +193,7 @@ fun SettingsContent(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
+                    .scrollEdge(listState, scrollBehavior, overscroll = false)
                     .overScrollVertical()
                     .nestedScroll(scrollBehavior.nestedScrollConnection),
                 contentPadding = PaddingValues(

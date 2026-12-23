@@ -518,7 +518,7 @@ private fun DesktopMainTabShell(
     onNavigateSubRoute: (DesktopRoute) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val pageSwitchState = rememberPageSwitchState(initialPage = selectedTab)
+    val pageSwitchState = rememberPageSwitchState(initialPage = selectedTab, pageCount = 4)
     var todayReselect by remember { mutableIntStateOf(0) }
     var serviceReselect by remember { mutableIntStateOf(0) }
     var settingsReselect by remember { mutableIntStateOf(0) }

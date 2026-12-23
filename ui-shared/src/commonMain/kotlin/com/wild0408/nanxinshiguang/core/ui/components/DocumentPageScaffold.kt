@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -42,6 +43,7 @@ import com.haooz.nexioui.topappbar.CollapsibleTopAppBar
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
 import com.haooz.nexioui.topappbar.rememberSharedScrollBehavior
 import com.haooz.nexioui.topbarmaterial.LocalTopBarMaterial
+import com.haooz.nexioui.topbarmaterial.TopBarMaterialThreshold
 import com.haooz.nexioui.topbarmaterial.rememberTopBarMaterialState
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
@@ -105,7 +107,11 @@ fun DocumentPageScaffold(
         topBar = {},
     ) { paddingValues ->
         CompositionLocalProvider(LocalOverScrollState provides pageOverScroll) {
-            val material = rememberTopBarMaterialState(scrollBehavior)
+            val materialThresholdPx = with(LocalDensity.current) { TopBarMaterialThreshold.toPx() }
+            val material = rememberTopBarMaterialState {
+                scrollBehavior.edge.isUnderEdge(materialThresholdPx) ||
+                    (!effectiveCollapsedOnly && -scrollBehavior.state.heightOffset > materialThresholdPx)
+            }
             CompositionLocalProvider(
                 LocalTopBarMaterial provides material,
                 LocalOverlayDialogBackdrop provides if (NexioMaterial.isNone()) null else liquidGlassBackdrop,
@@ -209,6 +215,8 @@ fun rememberScrollRecordPredicate(
 ): () -> Boolean {
     val windowMetrics = rememberAdaptiveWindowMetrics()
     val currentHeightOffset = rememberUpdatedState(scrollBehavior.state.heightOffset)
+    val currentScrolledPx = rememberUpdatedState(scrollBehavior.edge.scrolledPx)
+    val currentEdgeOverScroll = rememberUpdatedState(scrollBehavior.edge.overScrollPx)
     val currentOverScroll = rememberUpdatedState(overScrollState.offset)
     val currentIsDark = rememberUpdatedState(NexioTheme.isDark)
     val currentSurface = rememberUpdatedState(NexioTheme.colorScheme.surface)
@@ -216,6 +224,8 @@ fun rememberScrollRecordPredicate(
     val currentHeightDp = rememberUpdatedState(windowMetrics.heightDp)
     return remember(scrollBehavior, overScrollState) {
         var lastHeight = Float.NaN
+        var lastScrolledPx = Float.NaN
+        var lastEdgeOverScroll = Float.NaN
         var lastOverScroll = Float.NaN
         var lastIsDark: Boolean? = null
         var lastSurface = Color.Unspecified
@@ -223,6 +233,8 @@ fun rememberScrollRecordPredicate(
         var lastHeightDp = -1
         {
             val h = currentHeightOffset.value
+            val sp = currentScrolledPx.value
+            val eo = currentEdgeOverScroll.value
             val o = currentOverScroll.value
             val dark = currentIsDark.value
             val surface = currentSurface.value
@@ -230,6 +242,8 @@ fun rememberScrollRecordPredicate(
             val vh = currentHeightDp.value
             (
                 h != lastHeight ||
+                    sp != lastScrolledPx ||
+                    eo != lastEdgeOverScroll ||
                     o != lastOverScroll ||
                     dark != lastIsDark ||
                     surface != lastSurface ||
@@ -237,6 +251,8 @@ fun rememberScrollRecordPredicate(
                     vh != lastHeightDp
                 ).also {
                 lastHeight = h
+                lastScrolledPx = sp
+                lastEdgeOverScroll = eo
                 lastOverScroll = o
                 lastIsDark = dark
                 lastSurface = surface

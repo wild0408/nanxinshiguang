@@ -55,6 +55,7 @@ import com.haooz.nexioui.overlaypopup.PopupAlignment
 import com.haooz.nexioui.overlaypopup.PopupColumn
 import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.progressindicator.CircularProgressIndicator
+import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.backdrops.LayerBackdrop
@@ -276,6 +277,7 @@ fun TodayScheduleContent(
                     state = listState,
                     modifier = Modifier
                         .fillMaxSize()
+                        .scrollEdge(listState, scrollBehavior, overscroll = false)
                         .overScrollVertical()
                         .nestedScroll(scrollBehavior.nestedScrollConnection),
                     contentPadding = PaddingValues(

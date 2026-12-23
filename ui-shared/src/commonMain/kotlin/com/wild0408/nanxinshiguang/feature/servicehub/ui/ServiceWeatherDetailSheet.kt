@@ -23,16 +23,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +57,7 @@ import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.icon.extended.Refresh
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overscroll.overScrollVertical
+import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
@@ -111,9 +115,15 @@ fun ServiceWeatherDetailSheet(
     onEnsureRadarLoaded: () -> Unit,
     onFetchRadarTileBytes: suspend (String) -> ByteArray?,
 ) {
+    var sheetSettled by remember { mutableStateOf(false) }
     LaunchedEffect(show) {
         if (show) {
+            sheetSettled = false
+            delay(260L)
+            sheetSettled = true
             onEnsureRadarLoaded()
+        } else {
+            sheetSettled = false
         }
     }
 
@@ -179,105 +189,120 @@ fun ServiceWeatherDetailSheet(
         if (!show) return@BlurBottomSheet
         val expanded = LocalBlurBottomSheetContentExpanded.current
         val snapshot = weatherState.snapshot
-        val detailClock = rememberWeatherAnimClock(label = "weatherDetailSheet")
+        val listState = rememberLazyListState()
+        val idleClock = remember { mutableFloatStateOf(0f) }
+        val detailClock = if (sheetSettled) {
+            rememberWeatherAnimClock(label = "weatherDetailSheet")
+        } else {
+            idleClock
+        }
 
-        Column(
+        LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (expanded) Modifier.fillMaxHeight() else Modifier)
-                .overScrollVertical()
-                .verticalScroll(rememberScrollState())
-                .padding(
-                    start = 16.dp,
-                    end = 16.dp,
-                    bottom = statusBarTop + navBarBottom + 36.dp,
-                ),
+                .scrollEdge(listState, overscroll = false)
+                .overScrollVertical(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 68.dp,
+                bottom = statusBarTop + navBarBottom + 36.dp,
+            ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Spacer(modifier = Modifier.height(68.dp))
-
             if (snapshot == null) {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        WeatherGlyph(
-                            condition = WeatherCondition.CLEAR_DAY,
-                            size = 44.dp,
-                            clockState = detailClock,
-                        )
-                        NexioText(
-                            text = if (weatherState.isRefreshing) {
-                                stringResource(Res.string.service_weather_loading)
-                            } else {
-                                weatherState.errorMessage ?: stringResource(Res.string.service_weather_tap_refresh)
-                            },
-                            fontSize = 13.5.sp,
-                            color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                        )
+                item(key = "weather_loading_state") {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            WeatherGlyph(
+                                condition = WeatherCondition.CLEAR_DAY,
+                                size = 44.dp,
+                                clockState = detailClock,
+                            )
+                            NexioText(
+                                text = if (weatherState.isRefreshing) {
+                                    stringResource(Res.string.service_weather_loading)
+                                } else {
+                                    weatherState.errorMessage ?: stringResource(Res.string.service_weather_tap_refresh)
+                                },
+                                fontSize = 13.5.sp,
+                                color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
                     }
                 }
             } else {
-                WeatherDetailHeroCard(
-                    snapshot = snapshot,
-                    isRefreshing = weatherState.isRefreshing,
-                    animClock = detailClock,
-                )
+                item(key = "weather_hero") {
+                    WeatherDetailHeroCard(
+                        snapshot = snapshot,
+                        isRefreshing = weatherState.isRefreshing,
+                        animClock = detailClock,
+                    )
+                }
 
-                RainRadarMapCard(
-                    radarSnapshot = weatherState.radarSnapshot,
-                    isLoading = weatherState.radarLoading,
-                    animClock = detailClock,
-                    onFetchTileBytes = onFetchRadarTileBytes,
-                )
+                item(key = "weather_radar") {
+                    RainRadarMapCard(
+                        radarSnapshot = weatherState.radarSnapshot,
+                        isLoading = weatherState.radarLoading,
+                        animClock = detailClock,
+                        onFetchTileBytes = onFetchRadarTileBytes,
+                        loadTiles = sheetSettled,
+                    )
+                }
 
                 if (snapshot.hourly.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SmallTitle(text = stringResource(Res.string.service_weather_section_hourly))
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                itemsIndexed(snapshot.hourly) { idx, point ->
-                                    val cond = WeatherCondition.fromWmoCode(point.weatherCode, point.isDay)
-                                    val accent = weatherAccentColor(cond)
-                                    Column(
-                                        modifier = Modifier.width(50.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        NexioText(
-                                            text = if (idx == 0) stringResource(Res.string.service_weather_now) else point.hourLabel,
-                                            style = TextStyle(fontFeatureSettings = TabularNumberFontFeature),
-                                            fontSize = 11.5.sp,
-                                            fontWeight = if (idx == 0) FontWeight.SemiBold else FontWeight.Normal,
-                                            color = if (idx == 0) accent else NexioTheme.colorScheme.onSurfaceVariantSummary,
-                                        )
-                                        WeatherGlyph(
-                                            condition = cond,
-                                            size = 24.dp,
-                                            clockState = if (idx == 0) detailClock else null,
-                                        )
-                                        NexioText(
-                                            text = formatTemp(point.temperatureC),
-                                            style = TextStyle(
-                                                fontSize = 14.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                fontFeatureSettings = TabularNumberFontFeature,
-                                            ),
-                                            color = NexioTheme.colorScheme.onSurface,
-                                        )
-                                        NexioText(
-                                            text = if (point.precipProb >= 15) "${point.precipProb}%" else " ",
-                                            style = TextStyle(fontFeatureSettings = TabularNumberFontFeature),
-                                            fontSize = 10.sp,
-                                            color = WeatherRainBlue,
-                                        )
+                    item(key = "weather_hourly") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SmallTitle(text = stringResource(Res.string.service_weather_section_hourly))
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                LazyRow(
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    itemsIndexed(snapshot.hourly) { idx, point ->
+                                        val cond = WeatherCondition.fromWmoCode(point.weatherCode, point.isDay)
+                                        val accent = weatherAccentColor(cond)
+                                        Column(
+                                            modifier = Modifier.width(50.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            NexioText(
+                                                text = if (idx == 0) stringResource(Res.string.service_weather_now) else point.hourLabel,
+                                                style = TextStyle(fontFeatureSettings = TabularNumberFontFeature),
+                                                fontSize = 11.5.sp,
+                                                fontWeight = if (idx == 0) FontWeight.SemiBold else FontWeight.Normal,
+                                                color = if (idx == 0) accent else NexioTheme.colorScheme.onSurfaceVariantSummary,
+                                            )
+                                            WeatherGlyph(
+                                                condition = cond,
+                                                size = 24.dp,
+                                                clockState = if (idx == 0) detailClock else null,
+                                            )
+                                            NexioText(
+                                                text = formatTemp(point.temperatureC),
+                                                style = TextStyle(
+                                                    fontSize = 14.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontFeatureSettings = TabularNumberFontFeature,
+                                                ),
+                                                color = NexioTheme.colorScheme.onSurface,
+                                            )
+                                            NexioText(
+                                                text = if (point.precipProb >= 15) "${point.precipProb}%" else " ",
+                                                style = TextStyle(fontFeatureSettings = TabularNumberFontFeature),
+                                                fontSize = 10.sp,
+                                                color = WeatherRainBlue,
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -286,116 +311,118 @@ fun ServiceWeatherDetailSheet(
                 }
 
                 if (snapshot.daily.isNotEmpty()) {
-                    val globalMin = snapshot.daily.minOf { it.minTempC }
-                    val globalMax = snapshot.daily.maxOf { it.maxTempC }
-                    val totalRange = (globalMax - globalMin).coerceAtLeast(1.0)
+                    item(key = "weather_daily") {
+                        val globalMin = snapshot.daily.minOf { it.minTempC }
+                        val globalMax = snapshot.daily.maxOf { it.maxTempC }
+                        val totalRange = (globalMax - globalMin).coerceAtLeast(1.0)
 
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SmallTitle(text = stringResource(Res.string.service_weather_section_daily))
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                            ) {
-                                snapshot.daily.forEachIndexed { idx, day ->
-                                    val cond = WeatherCondition.fromWmoCode(day.weatherCode, true)
-                                    val startFrac = ((day.minTempC - globalMin) / totalRange).toFloat().coerceIn(0f, 0.9f)
-                                    val endFrac = ((day.maxTempC - globalMin) / totalRange).toFloat().coerceIn(startFrac + 0.1f, 1f)
-                                    val dayLabel = formatForecastDayLabel(idx, day.dateIso)
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SmallTitle(text = stringResource(Res.string.service_weather_section_daily))
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                ) {
+                                    snapshot.daily.forEachIndexed { idx, day ->
+                                        val cond = WeatherCondition.fromWmoCode(day.weatherCode, true)
+                                        val startFrac = ((day.minTempC - globalMin) / totalRange).toFloat().coerceIn(0f, 0.9f)
+                                        val endFrac = ((day.maxTempC - globalMin) / totalRange).toFloat().coerceIn(startFrac + 0.1f, 1f)
+                                        val dayLabel = formatForecastDayLabel(idx, day.dateIso)
 
-                                    val barReveal = remember(day.dateIso) { Animatable(0f) }
-                                    LaunchedEffect(day.dateIso) {
-                                        delay(idx * 65L)
-                                        barReveal.animateTo(
-                                            targetValue = 1f,
-                                            animationSpec = spring(dampingRatio = 0.78f, stiffness = 280f),
-                                        )
-                                    }
-
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 9.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    ) {
-                                        NexioText(
-                                            text = dayLabel,
-                                            fontSize = 13.5.sp,
-                                            fontWeight = if (idx == 0) FontWeight.SemiBold else FontWeight.Medium,
-                                            color = NexioTheme.colorScheme.onSurface,
-                                            modifier = Modifier.width(54.dp),
-                                        )
-                                        WeatherGlyph(
-                                            condition = cond,
-                                            size = 22.dp,
-                                            clockState = if (idx == 0) detailClock else null,
-                                        )
-                                        NexioText(
-                                            text = weatherConditionLabel(cond),
-                                            fontSize = 12.sp,
-                                            color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.width(46.dp),
-                                        )
-                                        NexioText(
-                                            text = formatTemp(day.minTempC),
-                                            style = TextStyle(fontFeatureSettings = TabularNumberFontFeature),
-                                            fontSize = 12.5.sp,
-                                            color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                                            modifier = Modifier.width(30.dp),
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(6.dp)
-                                                .clip(RoundedCornerShape(999.dp))
-                                                .background(NexioTheme.colorScheme.secondaryContainer),
-                                        ) {
-                                            Row(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
-                                                if (startFrac > 0.001f) {
-                                                    Spacer(modifier = Modifier.weight(startFrac))
-                                                }
-                                                Box(
-                                                    modifier = Modifier
-                                                        .weight((endFrac - startFrac).coerceAtLeast(0.08f))
-                                                        .fillMaxHeight()
-                                                        .graphicsLayer {
-                                                            transformOrigin = TransformOrigin(0f, 0.5f)
-                                                            scaleX = barReveal.value
-                                                        }
-                                                        .clip(RoundedCornerShape(999.dp))
-                                                        .background(
-                                                            Brush.horizontalGradient(
-                                                                listOf(WeatherRainBlue, WeatherSunAmber),
-                                                            ),
-                                                        ),
-                                                )
-                                                if (1f - endFrac > 0.001f) {
-                                                    Spacer(modifier = Modifier.weight(1f - endFrac))
-                                                }
-                                            }
+                                        val barReveal = remember(day.dateIso) { Animatable(0f) }
+                                        LaunchedEffect(day.dateIso) {
+                                            delay(idx * 65L)
+                                            barReveal.animateTo(
+                                                targetValue = 1f,
+                                                animationSpec = spring(dampingRatio = 0.78f, stiffness = 280f),
+                                            )
                                         }
-                                        NexioText(
-                                            text = formatTemp(day.maxTempC),
-                                            style = TextStyle(
-                                                fontSize = 12.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                fontFeatureSettings = TabularNumberFontFeature,
-                                            ),
-                                            color = NexioTheme.colorScheme.onSurface,
-                                            modifier = Modifier.width(30.dp),
-                                        )
-                                    }
-                                    if (idx < snapshot.daily.lastIndex) {
-                                        Box(
+
+                                        Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .height(0.5.dp)
-                                                .background(NexioTheme.colorScheme.outline.copy(alpha = 0.16f)),
-                                        )
+                                                .padding(vertical = 9.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            NexioText(
+                                                text = dayLabel,
+                                                fontSize = 13.5.sp,
+                                                fontWeight = if (idx == 0) FontWeight.SemiBold else FontWeight.Medium,
+                                                color = NexioTheme.colorScheme.onSurface,
+                                                modifier = Modifier.width(54.dp),
+                                            )
+                                            WeatherGlyph(
+                                                condition = cond,
+                                                size = 22.dp,
+                                                clockState = if (idx == 0) detailClock else null,
+                                            )
+                                            NexioText(
+                                                text = weatherConditionLabel(cond),
+                                                fontSize = 12.sp,
+                                                color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.width(46.dp),
+                                            )
+                                            NexioText(
+                                                text = formatTemp(day.minTempC),
+                                                style = TextStyle(fontFeatureSettings = TabularNumberFontFeature),
+                                                fontSize = 12.5.sp,
+                                                color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                                                modifier = Modifier.width(30.dp),
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(6.dp)
+                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .background(NexioTheme.colorScheme.secondaryContainer),
+                                            ) {
+                                                Row(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
+                                                    if (startFrac > 0.001f) {
+                                                        Spacer(modifier = Modifier.weight(startFrac))
+                                                    }
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .weight((endFrac - startFrac).coerceAtLeast(0.08f))
+                                                            .fillMaxHeight()
+                                                            .graphicsLayer {
+                                                                transformOrigin = TransformOrigin(0f, 0.5f)
+                                                                scaleX = barReveal.value
+                                                            }
+                                                            .clip(RoundedCornerShape(999.dp))
+                                                            .background(
+                                                                Brush.horizontalGradient(
+                                                                    listOf(WeatherRainBlue, WeatherSunAmber),
+                                                                ),
+                                                            ),
+                                                    )
+                                                    if (1f - endFrac > 0.001f) {
+                                                        Spacer(modifier = Modifier.weight(1f - endFrac))
+                                                    }
+                                                }
+                                            }
+                                            NexioText(
+                                                text = formatTemp(day.maxTempC),
+                                                style = TextStyle(
+                                                    fontSize = 12.5.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontFeatureSettings = TabularNumberFontFeature,
+                                                ),
+                                                color = NexioTheme.colorScheme.onSurface,
+                                                modifier = Modifier.width(30.dp),
+                                            )
+                                        }
+                                        if (idx < snapshot.daily.lastIndex) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(0.5.dp)
+                                                    .background(NexioTheme.colorScheme.outline.copy(alpha = 0.16f)),
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -403,19 +430,25 @@ fun ServiceWeatherDetailSheet(
                     }
                 }
 
-                SunriseSunsetArcCard(snapshot = snapshot)
-
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SmallTitle(text = stringResource(Res.string.service_weather_section_pro))
-                    CampusMetStationGrid(snapshot = snapshot)
+                item(key = "weather_sun_arc") {
+                    SunriseSunsetArcCard(snapshot = snapshot)
                 }
 
-                NexioText(
-                    text = stringResource(Res.string.service_weather_data_source_hint),
-                    fontSize = 11.sp,
-                    color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
+                item(key = "weather_met_station") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SmallTitle(text = stringResource(Res.string.service_weather_section_pro))
+                        CampusMetStationGrid(snapshot = snapshot)
+                    }
+                }
+
+                item(key = "weather_data_source") {
+                    NexioText(
+                        text = stringResource(Res.string.service_weather_data_source_hint),
+                        fontSize = 11.sp,
+                        color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                }
             }
         }
     }

@@ -63,7 +63,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -835,11 +834,6 @@ private fun BentoGridItemContainer(
                 scaleY = totalScale
                 alpha = enterAlpha.value * (if (isDragging) 0.94f else 1f)
                 val strength = jiggleStrengthState.value
-                compositingStrategy = if (strength > 0.001f) {
-                    CompositingStrategy.Offscreen
-                } else {
-                    CompositingStrategy.Auto
-                }
                 rotationZ = if (strength > 0.001f) {
                     sin((jigglePhaseState.value + phaseOffset).toDouble()).toFloat() * jiggleMaxDeg * strength
                 } else {

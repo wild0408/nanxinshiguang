@@ -82,6 +82,7 @@ import com.haooz.nexioui.overscroll.OverScrollState
 import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scaffold.Scaffold
+import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
@@ -295,6 +296,7 @@ fun MoreOptionsContent(
                                     state = listState,
                                     modifier = Modifier
                                         .fillMaxSize()
+                                        .scrollEdge(listState, scrollBehavior, overscroll = false)
                                         .overScrollVertical()
                                         .nestedScroll(scrollBehavior.nestedScrollConnection),
                                     contentPadding = PaddingValues(
