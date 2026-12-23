@@ -68,9 +68,7 @@ jobs:
         run: |
           ls -la ui-shared/build/bin/iosSimulatorArm64/debugFramework/
 
-      - name: 可选：校验 XcodeGen project.yml 可生成工程
-        # 不作为红门禁：即使失败也仅提示宿主工程声明需在 macOS 本地复核。
-        continue-on-error: true
+      - name: 校验 XcodeGen project.yml 可生成工程
         run: |
           if ! command -v xcodegen >/dev/null 2>&1; then
             brew install xcodegen
@@ -78,9 +76,7 @@ jobs:
           cd iosApp
           xcodegen generate
 
-      - name: 可选：xcodebuild 模拟器构建（观察用，暂不设红门禁）
-        # 依赖上一步生成的 iosApp.xcodeproj；先在 CI 中观察真实 macOS 结果，稳定后再收紧为必过门禁。
-        continue-on-error: true
+      - name: xcodebuild 模拟器构建（Swift + Compose 框架链接校验）
         run: |
           cd iosApp
           xcodebuild \

@@ -105,14 +105,14 @@ cd iosApp && xcodegen generate
 
 ### iOS
 
-- **源码就绪（尚未在 macOS 实编验证）**：`ComposeUIViewController` 宿主入口、UIKit 平台能力桥接（链接 / 剪贴板 / 分享 / Toast / 触觉 / 文档选择器与系统保存面板）、`Application Support` 存储目录、Ktor Darwin 引擎、CommonCrypto 摘要与口令派生、CryptoKit 安全桥接（AES-GCM / P-256 PKCS#8 / ECDSA DER 签名，启动时由 `iOSApp.init()` 注册），并支持共享门户账户页的加密密钥文件导入导出。
-- **已接入手动校验**：`.github/workflows/ios-shared-check.yml` 在 `macos-latest` 上依次编译链接 `:shared:linkDebugFrameworkIosSimulatorArm64 -Pnanxin.ios=true` 与 `:ui-shared:linkDebugFrameworkIosSimulatorArm64 -Pnanxin.ios=true`；可选 XcodeGen 与 `xcodebuild` 模拟器构建步骤暂以 `continue-on-error` 观察，待真实 macOS CI 结果稳定后再收紧。
-- **iOS 依赖已解除阻塞（待 macOS 实跑验证）**：NexioUI `0.1.14` / SoftGlass `0.1.12` 已改由上游 `maven-repo` 分支提供 `android / jvm / iosArm64 / iosSimulatorArm64` 全变体（上游 maven-repo 无 `maven-metadata.xml`，必须使用固定版本）。`settings.gradle.kts` 在 `jitpack.io` 之前配置了 `https://raw.githubusercontent.com/HaoZai000/NexioUI/maven-repo`（主）与 `https://cdn.jsdelivr.net/gh/HaoZai000/NexioUI@maven-repo`（备用镜像；实测 jsDelivr 对部分 jar 制品返回 403，故 raw GitHub 置于首位），并按 group 精确过滤。制品由 Kotlin `2.5.0` / Compose Multiplatform `1.13.0` 编译，因此工程工具链升级为 Kotlin `2.5.0`、Compose Multiplatform `1.13.0`、AGP `9.5.3`、Gradle `9.9.3`、`compileSdk 37.1`（`compileSdk { version = release(37) { minorApiLevel = 1 } }`，`targetSdk 37`、`minSdk 26`）。Windows 本机已验证 Android/JVM 构建、测试与 lint，但 `:ui-shared` iOS 链接与完整 Xcode 构建尚未在 macOS 实际运行，仍需在 macOS 本机或 CI 实跑确认。
+- **已通过 macOS CI 编译链接验证**：`ComposeUIViewController` 宿主入口、UIKit 平台能力桥接（链接 / 剪贴板 / 分享 / Toast / 触觉 / 文档选择器与系统保存面板）、`Application Support` 存储目录、Ktor Darwin 引擎、CommonCrypto 摘要与口令派生、CryptoKit 安全桥接（AES-GCM / P-256 PKCS#8 / ECDSA DER 签名，启动时由 `iOSApp.init()` 注册），以及共享门户账户页的加密密钥文件导入导出。
+- **CI 门禁已收紧为必过**：`.github/workflows/ios-shared-check.yml` 在 `macos-latest` 上依次验证 `:shared:linkDebugFrameworkIosSimulatorArm64 -Pnanxin.ios=true`、`:ui-shared:linkDebugFrameworkIosSimulatorArm64 -Pnanxin.ios=true`、`xcodegen generate` 与 `xcodebuild` arm64 模拟器构建，均已实际通过。
+- **iOS 依赖已解除阻塞（已通过 macOS CI 验证）**：NexioUI `0.1.14` / SoftGlass `0.1.12` 已改由上游 `maven-repo` 分支提供 `android / jvm / iosArm64 / iosSimulatorArm64` 全变体（上游 maven-repo 无 `maven-metadata.xml`，必须使用固定版本）。`settings.gradle.kts` 在 `jitpack.io` 之前配置了 `https://raw.githubusercontent.com/HaoZai000/NexioUI/maven-repo`（主）与 `https://cdn.jsdelivr.net/gh/HaoZai000/NexioUI@maven-repo`（备用镜像；实测 jsDelivr 对部分 jar 制品返回 403，故 raw GitHub 置于首位），并按 group 精确过滤。制品由 Kotlin `2.5.0` / Compose Multiplatform `1.13.0` 编译，因此工程工具链升级为 Kotlin `2.5.0`、Compose Multiplatform `1.13.0`、AGP `9.5.3`、Gradle `9.9.3`、`compileSdk 37.1`（`compileSdk { version = release(37) { minorApiLevel = 1 } }`，`targetSdk 37`、`minSdk 26`）。Windows 本机验证 Android/JVM 构建、测试与 lint，macOS CI 验证 `:shared` / `:ui-shared` 链接与 Xcode 模拟器构建。CryptoKit 实际登录、文档选择器 / 存储面板与 SoftGlass 实时着色器的运行时交互仍需在模拟器/真机验收。
 
 ### 跨平台共享增强
 
 - **二维码生成**：`:shared` 提供纯 Kotlin QR Code Model 2 编码器（UTF-8 字节模式、版本 1–40、L/M/Q/H、自动掩码），`:ui-shared` 提供 Android `Bitmap` 与 Skiko `Image` 两种 `renderQrImageBitmap` 实现；桌面端与鸿蒙宿主已接入 `PlatformUiHost.generateQrBitmap`，iOS 复用 skikoMain actual。
-- **门户密钥文件导入导出**：`PlatformUiHost` 新增 `pickFileBytes` / `saveFileBytes` 与 `supportsKeyFileTransfer` 能力位；iOS 已通过 `UIDocumentPickerViewController` 导入、`UIActivityViewController` 存储/分享导出，共享根入口的门户账户页已接线导出/导入口令弹窗。
+- **门户密钥文件导入导出**：`PlatformUiHost` 新增 `pickFileBytes` / `saveFileBytes` 与 `supportsKeyFileTransfer` 能力位；iOS 通过 `UIDocumentPickerViewController` 导入、`UIActivityViewController` 存储/分享导出，共享根入口的门户账户页已接线导出/导入口令弹窗，并已通过 macOS CI 编译链接验证。
 
 ### HarmonyOS
 
