@@ -11,27 +11,53 @@ class BulletinPublicClient {
     suspend fun fetch(category: BulletinCategory = BulletinCategory.ALL): BulletinPage {
         val base = category.listUrl()
         val html = client.get(base).bodyAsText()
-        val row = Regex("""<a[^>]+href=[\"']([^\"']*(?:wbnewsid=\\d+|/info/\\d+/\\d+\\.htm)[^\"']*)[\"'][^>]*>([\\s\\S]*?)</a>""", RegexOption.IGNORE_CASE)
+        return parseHtml(html, base, category)
+    }
+
+    /** 解析公告列表，独立于网络以便各宿主和单元测试复用。 */
+    fun parseHtml(html: String, baseUrl: String, category: BulletinCategory = BulletinCategory.ALL): BulletinPage {
+        val row = Regex("""<li\b[^>]*\bclass\s*=\s*[\"'][^\"']*\bnews\b[^\"']*[\"'][^>]*>([\s\S]*?)</li>""", RegexOption.IGNORE_CASE)
+        val anchor = Regex("""<a\b([^>]*)>([\s\S]*?)</a>""", RegexOption.IGNORE_CASE)
         val seen = linkedSetOf<String>()
-        val items = row.findAll(html).mapNotNull { m ->
-            val href = m.groupValues[1]
-            val title = strip(m.groupValues[2])
+        val rows = row.findAll(html).map { it.groupValues[1] }.toList().ifEmpty { listOf(html) }
+        val items = rows.asSequence().mapNotNull { rowHtml ->
+            val match = anchor.findAll(rowHtml).firstOrNull { candidate ->
+                val candidateHref = attrs(candidate.groupValues[1])["href"].orEmpty()
+                candidateHref.contains("wbnewsid=", ignoreCase = true) ||
+                    Regex("/info/\\d+/\\d+\\.htm", RegexOption.IGNORE_CASE).containsMatchIn(candidateHref)
+            } ?: return@mapNotNull null
+            val anchorAttrs = attrs(match.groupValues[1])
+            val href = anchorAttrs["href"].orEmpty()
+            val title = strip(match.groupValues[2]).ifBlank { strip(anchorAttrs["title"].orEmpty()) }
             if (title.isBlank()) return@mapNotNull null
             val url = when {
                 href.startsWith("http://") || href.startsWith("https://") -> href
-                href.startsWith("/") -> BulletinCategory.BASE_URL.trimEnd('/') + href
-                else -> BulletinCategory.BASE_URL + href.trimStart('/')
+                href.startsWith("/") -> baseUrl.substringBefore("//") + "//" + baseUrl.substringAfter("//").substringBefore('/').trimEnd('/') + href
+                else -> baseUrl.substringBeforeLast('/') + "/" + href.trimStart('/')
             }
             if (!seen.add(url)) return@mapNotNull null
+            val categoryLabel = span(rowHtml, "wjj").removePrefix("[").removeSuffix("]").ifBlank { category.label }
+            val publisher = span(rowHtml, "news_org")
+            val publishDate = span(rowHtml, "news_date")
             BulletinItem(
                 id = Regex("(?:wbnewsid=|/info/\\d+/)(\\d+)").find(url)?.groupValues?.get(1) ?: url,
-                title = title, url = url, categoryLabel = category.label,
-                publisher = "", publishDate = "", categoryId = category.id,
+                title = title, url = url, categoryLabel = categoryLabel,
+                publisher = publisher, publishDate = publishDate, categoryId = category.id,
             )
         }.take(50).toList()
         return BulletinPage(category.id, items, items.size, null)
     }
 
     private fun strip(raw: String): String = raw.replace(Regex("<[^>]+>"), "")
-        .replace("&nbsp;", " ").replace(Regex("\\s+"), " ").trim()
+        .replace("&nbsp;", " ").replace("&amp;", "&").replace("&quot;", "\"")
+        .replace(Regex("&#(\\d+);")) { it.groupValues[1].toIntOrNull()?.toChar()?.toString() ?: it.value }
+        .replace(Regex("\\s+"), " ").trim()
+
+    private fun span(html: String, className: String): String =
+        Regex("""<span\b[^>]*\bclass\s*=\s*[\"'][^\"']*\b$className\b[^\"']*[\"'][^>]*>([\s\S]*?)</span>""", RegexOption.IGNORE_CASE)
+            .find(html)?.groupValues?.get(1)?.let(::strip).orEmpty()
+
+    private fun attrs(tag: String): Map<String, String> =
+        Regex("""([\w:-]+)\s*=\s*[\"']([^\"']*)[\"']""").findAll(tag)
+            .associate { it.groupValues[1].lowercase() to it.groupValues[2] }
 }
