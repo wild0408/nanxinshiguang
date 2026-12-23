@@ -71,15 +71,18 @@ open iosApp/iosApp.xcodeproj
 
 ## 真机反馈对齐与修复（第六轮）
 
-- **全屏显示 / 顶栏底栏**：保留 iOS 原有 Liquid Glass 顶栏与底栏效果，不做降级；`ContentView` 显式全屏并补充 `LaunchScreen.storyboard` 声明以引导系统按原生屏幕比例全屏布局。注意 iDroid 等模拟器用 iPhone 虚拟屏幕比例运行时，Xiaomi 15 的 20:9 屏幕上下可能额外出现模拟器自身的黑边，需与 Compose 布局区分；若出现页面内容/背景未铺满，请附带标注截图继续定位。
-- **新设备多因素登录**：`PortalCasHtmlParser` 扩展 CAS 挑战页参数解析，兼容无引号 JS 赋值、单引号、转义 JSON、隐藏 input 与 URL 查询参数等 `reAuthUserId` / `reAuthType` / `service` 输出格式，避免误落入“需要在新设备上完成安全校验”的提示。
+- **全屏显示 / 上下黑边**：`ContentView` 全屏挂载，`LaunchScreen.storyboard` 与 `UILaunchStoryboardName` 已正确打入包内，`CFBundlePackageType` 已修正为 `APPL`。若在 Xiaomi 15 的 iDroid 模拟器上仅第三方侧载 IPA 出现上下黑边、系统应用正常，根因是 iDroid 0.9–0.12.0 的 SpringBoard `classicMode=6` 第三方应用兼容画布回退（上游 issue #3413 / PR #4460）；请将 iDroid 升级到 2026-12-23 之后的版本（beta `0.12.0-89-g648bf35b` 或更新稳定版）并重启一次 iOS 客户机。App 端已满足 PR #4460 要求的 iPhone app + 启动屏 + iOS 11+ SDK 条件。
+- **新设备多因素登录**：导致 iOS 一直提示“需要在新设备上完成安全校验”的根因是 Ktor Darwin 引擎经 `NSHTTPURLResponse.allHeaderFields` 读取响应头时会把多个 `Set-Cookie` 合并为逗号分隔字符串，旧 CookieJar 只解析第一个 Cookie，导致登录后的 `JSESSIONID` / `CASTGC` / `route` 丢失、挑战页拿不到会话。现已在共享层新增逗号感知的 `Set-Cookie` 拆包（保留 `Expires` 日期逗号）、Darwin 会话关闭系统自动 Cookie/缓存、补全 MFA 日志与挑战页重试，并增加单测；`PortalCasHtmlParser` 继续兼容多种 `reAuthUserId` / `reAuthType` / `service` 输出格式。
 - **默认首屏跟随设置**：共享根加载完本地偏好后再决定首屏 Tab（`TODAY_SCHEDULE → 今日`、`COURSE_SCHEDULE → 课表`），不再固定落到服务页。
 - **欢迎引导**：新增共享 `SharedOnboardingHost`（欢迎页、启动主页选择、功能展示、收尾动画），首次启动展示，可在关于页重播。
 - **关于页面**：关于与更多页启用重播引导、系统诊断页与开源许可页；诊断页汇总版本/平台/数据目录与宿主能力状态，许可页内置跨平台依赖清单。
 - **信息公告详情页**：新增共享公告详情解析与页面（正文块、图片预览、附件列表、原网页打开/分享、错误重试与校内网受限提示），替换原先直接跳外部浏览器。
 - **扫码登录电脑端**：新增共享扫码登录弹窗与 iOS AVFoundation 扫码桥接，支持权限请求、取消、待确认信息展示与确认登录。
 - **校园公交**：`BusRepository` API 域名改为 `http://www.ns-res.cn:8080` 并在 Info.plist 添加仅限该域名的 ATS 例外；错误统一转换为简短中文提示并限制状态条行数，不再显示原始长异常文本。
-- **软件图标**：补齐 iOS AppIcon 1024×1024 不透明图标，修复真机桌面图标空白。
+- **软件图标**：补齐 iOS AppIcon 1024×1024 不透明图标；共享 `composeResources/drawable/app_icon.png` 同时用于欢迎引导、收尾动画与关于页图标，不再绘制假徽标/渐变占位。
+- **页面状态与滚动位置**：共享根改为路由栈并保持下层页面组合存活（隐藏层不绘制、不参与命中测试，返回时滚动位置与页面数据原样保留）；修复课表页“+”、更多菜单（课表转换 / 课表管理）、今日页菜单、设置页课表管理/课程管理/转换入口。
+- **扫码入口**：服务页与设置页顶栏在已绑定门户时显示扫码登录电脑端按钮；7MA 卡片“扫码用车”自动拉起相机并查询车辆；iOS 扫码页补充 presentation 失败兜底，避免扫码回调卡死。
+- **文案精简**：删除共享新增的多余二级解释文案（门户账号/绑定/扫码弹窗、公告详情、开源许可、引导展示页等），与 Android 端保持简洁一致。
 
 ## 真机未签名 IPA 构建与安装
 

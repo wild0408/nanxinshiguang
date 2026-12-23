@@ -14,12 +14,15 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.haooz.nexioui.bottombar.BottomBarItem
@@ -39,6 +42,7 @@ import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberCombinedBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.wild0408.nanxinshiguang.core.app.MultiplatformRuntime
+import com.wild0408.nanxinshiguang.core.platform.randomUuidV4
 import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
 import com.wild0408.nanxinshiguang.core.ui.components.AdaptiveNavigationBar
 import com.wild0408.nanxinshiguang.core.ui.components.HorizontalPageSwitch
@@ -61,10 +65,12 @@ import com.wild0408.nanxinshiguang.feature.portal.data.PortalUserProfile
 import com.wild0408.nanxinshiguang.feature.portal.ui.SharedPortalAccountContent
 import com.wild0408.nanxinshiguang.feature.portal.ui.SharedPortalBindSheet
 import com.wild0408.nanxinshiguang.feature.portal.ui.SharedPortalPassportCard
+import com.wild0408.nanxinshiguang.feature.portal.ui.SharedPortalQrScanSheet
 import com.wild0408.nanxinshiguang.feature.portal.ui.SharedVerifyBadgeState
 import com.wild0408.nanxinshiguang.feature.schedule.data.DEFAULT_SCHEDULE_COLOR_MAPS
 import com.wild0408.nanxinshiguang.feature.schedule.data.DailyQuote
 import com.wild0408.nanxinshiguang.feature.schedule.data.MultiplatformScheduleState
+import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleCourseItem
 import com.wild0408.nanxinshiguang.feature.schedule.data.mergeScheduleCourseItems
 import com.wild0408.nanxinshiguang.feature.schedule.ui.ScheduleGridStyleComposed
 import com.wild0408.nanxinshiguang.feature.schedule.ui.TodayCourseItem
@@ -81,6 +87,16 @@ import com.wild0408.nanxinshiguang.feature.servicehub.ui.ServiceContent
 import com.wild0408.nanxinshiguang.feature.servicehub.ui.ServiceHubActions
 import com.wild0408.nanxinshiguang.feature.servicehub.ui.ServiceHubTarget
 import com.wild0408.nanxinshiguang.feature.settings.data.MultiplatformAppPrefs
+import com.wild0408.nanxinshiguang.feature.settings.ui.AddEditCourseContentActions
+import com.wild0408.nanxinshiguang.feature.settings.ui.AddEditCourseContentState
+import com.wild0408.nanxinshiguang.feature.settings.ui.AddEditCourseSheetContent
+import com.wild0408.nanxinshiguang.feature.settings.ui.CourseInstanceListContent
+import com.wild0408.nanxinshiguang.feature.settings.ui.CourseInstanceSummaryItem
+import com.wild0408.nanxinshiguang.feature.settings.ui.CourseNameListContent
+import com.wild0408.nanxinshiguang.feature.settings.ui.CourseNameSummaryItem
+import com.wild0408.nanxinshiguang.feature.settings.ui.CourseTableConversionContent
+import com.wild0408.nanxinshiguang.feature.settings.ui.CourseTableSummaryItem
+import com.wild0408.nanxinshiguang.feature.settings.ui.ManageCourseTablesContent
 import com.wild0408.nanxinshiguang.feature.settings.ui.MoreOptionsContent
 import com.wild0408.nanxinshiguang.feature.settings.ui.MoreOptionsContentActions
 import com.wild0408.nanxinshiguang.feature.settings.ui.MoreOptionsContentState
@@ -89,6 +105,7 @@ import com.wild0408.nanxinshiguang.feature.settings.ui.SettingsContent
 import com.wild0408.nanxinshiguang.feature.settings.ui.SettingsContentActions
 import com.wild0408.nanxinshiguang.feature.settings.ui.SettingsContentUiState
 import com.wild0408.nanxinshiguang.feature.settings.ui.SharedStartScreen
+import com.wild0408.nanxinshiguang.feature.settings.ui.SharedCourseScheme
 import com.wild0408.nanxinshiguang.feature.settings.ui.SharedSystemDiagnostics
 import com.wild0408.nanxinshiguang.feature.settings.ui.SharedThemeMode
 import com.wild0408.nanxinshiguang.feature.settings.ui.StyleSettingsContent
@@ -102,6 +119,7 @@ import com.wild0408.nanxinshiguang.uishared.resources.nav_course_schedule
 import com.wild0408.nanxinshiguang.uishared.resources.nav_service
 import com.wild0408.nanxinshiguang.uishared.resources.nav_settings
 import com.wild0408.nanxinshiguang.uishared.resources.nav_today_schedule
+import com.wild0408.nanxinshiguang.uishared.resources.qr_code_scanner_24px
 import com.wild0408.nanxinshiguang.uishared.resources.wb_sunny_24px
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
@@ -124,18 +142,66 @@ data class MultiplatformHostInfo(
     val versionCode: Int = 35,
 )
 
-private enum class SharedHostRoute {
-    SHELL,
-    PORTAL_ACCOUNT,
-    EXAM, CLASSROOM, LIBRARY, ELECTRICITY, GRADE, POCKETUNI, BOOKING, CAMPUSCARD, SEVENMA, BUS, CAMPUSMAP,
-    EXPRESS,
-    BULLETIN,
-    BULLETIN_DETAIL,
-    THEME_SETTINGS,
-    STYLE_SETTINGS,
-    MORE_OPTIONS,
-    SYSTEM_DIAGNOSTICS,
-    OPEN_SOURCE_LICENSES,
+private sealed interface SharedRoute {
+    data object Shell : SharedRoute
+    data object PortalAccount : SharedRoute
+    data object Exam : SharedRoute
+    data object Classroom : SharedRoute
+    data object Library : SharedRoute
+    data object Electricity : SharedRoute
+    data object Grade : SharedRoute
+    data object PocketUni : SharedRoute
+    data object Booking : SharedRoute
+    data object CampusCard : SharedRoute
+    data class SevenMa(val autoOpenScan: Boolean = false) : SharedRoute
+    data object Bus : SharedRoute
+    data class CampusMap(val initialQuery: String = "") : SharedRoute
+    data object Express : SharedRoute
+    data object Bulletin : SharedRoute
+    data class BulletinDetail(val item: BulletinItem) : SharedRoute
+    data object ThemeSettings : SharedRoute
+    data object StyleSettings : SharedRoute
+    data object MoreOptions : SharedRoute
+    data object SystemDiagnostics : SharedRoute
+    data object OpenSourceLicenses : SharedRoute
+    data object ManageCourseTables : SharedRoute
+    data object CourseTableConversion : SharedRoute
+    data object CourseManagement : SharedRoute
+    data class CourseDetail(val courseName: String) : SharedRoute
+}
+
+private fun SharedRoute.routeKey(): String = when (this) {
+    SharedRoute.Shell -> "shell"
+    SharedRoute.PortalAccount -> "portal_account"
+    SharedRoute.Exam -> "exam"
+    SharedRoute.Classroom -> "classroom"
+    SharedRoute.Library -> "library"
+    SharedRoute.Electricity -> "electricity"
+    SharedRoute.Grade -> "grade"
+    SharedRoute.PocketUni -> "pocketuni"
+    SharedRoute.Booking -> "booking"
+    SharedRoute.CampusCard -> "campuscard"
+    is SharedRoute.SevenMa -> "sevenma:$autoOpenScan"
+    SharedRoute.Bus -> "bus"
+    is SharedRoute.CampusMap -> "campusmap:$initialQuery"
+    SharedRoute.Express -> "express"
+    SharedRoute.Bulletin -> "bulletin"
+    is SharedRoute.BulletinDetail -> "bulletin_detail:${item.id.ifBlank { item.url }}"
+    SharedRoute.ThemeSettings -> "theme_settings"
+    SharedRoute.StyleSettings -> "style_settings"
+    SharedRoute.MoreOptions -> "more_options"
+    SharedRoute.SystemDiagnostics -> "system_diagnostics"
+    SharedRoute.OpenSourceLicenses -> "open_source_licenses"
+    SharedRoute.ManageCourseTables -> "manage_course_tables"
+    SharedRoute.CourseTableConversion -> "course_table_conversion"
+    SharedRoute.CourseManagement -> "course_management"
+    is SharedRoute.CourseDetail -> "course_detail:$courseName"
+}
+
+/** 保持下层路由组合存活但停止绘制与命中测试，返回时滚动位置与页面数据原样保留。 */
+private fun Modifier.keepComposedHidden(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    layout(placeable.width, placeable.height) {}
 }
 
 private fun MultiplatformAppPrefs.toThemeMode(): SharedThemeMode =
@@ -199,9 +265,14 @@ fun NanxinMultiplatformRoot(
     var portalVerifyDetail by remember { mutableStateOf<String?>(null) }
     var pendingImportKeyBytes by remember { mutableStateOf<ByteArray?>(null) }
     var showImportKeyPwdDialog by remember { mutableStateOf(false) }
-    var bulletinDetailItem by remember { mutableStateOf<BulletinItem?>(null) }
-    var bulletinReturnRoute by remember { mutableStateOf(SharedHostRoute.BULLETIN) }
     var onboardingReplay by remember { mutableStateOf(false) }
+    var showQrScanSheet by remember { mutableStateOf(false) }
+
+    var showCourseSheet by remember { mutableStateOf(false) }
+    var courseSheetToken by remember { mutableIntStateOf(0) }
+    var editingOriginalCourseName by remember { mutableStateOf<String?>(null) }
+    var draftCourseName by remember { mutableStateOf("") }
+    var draftSchemes by remember { mutableStateOf(listOf<SharedCourseScheme>()) }
 
     val themeMode = prefs.toThemeMode()
     val materialLevel = prefs.toMaterialLevel()
@@ -215,7 +286,79 @@ fun NanxinMultiplatformRoot(
         SharedThemeMode.DARK -> true
     }
 
-    var route by remember { mutableStateOf(SharedHostRoute.SHELL) }
+    var routeStack by remember { mutableStateOf(listOf<SharedRoute>(SharedRoute.Shell)) }
+    val topRoute = routeStack.last()
+    fun push(route: SharedRoute) {
+        routeStack = routeStack + route
+    }
+    fun popRoute() {
+        if (routeStack.size > 1) routeStack = routeStack.dropLast(1)
+    }
+    fun openCourseEditor(courseId: String?) {
+        val totalWeeks = (scheduleState.activeTable?.totalWeeks ?: 20).coerceAtLeast(1)
+        val target = courseId?.let { id -> scheduleState.activeCourses.firstOrNull { it.id == id } }
+        if (target == null) {
+            editingOriginalCourseName = null
+            draftCourseName = ""
+            draftSchemes = listOf(
+                SharedCourseScheme(
+                    id = "scheme_${randomUuidV4().take(8)}",
+                    day = 1,
+                    startSection = 1,
+                    endSection = 2,
+                    weeks = (1..totalWeeks).toSet(),
+                ),
+            )
+        } else {
+            editingOriginalCourseName = target.name
+            draftCourseName = target.name
+            val matched = scheduleState.activeCourses.filter { it.name == target.name }
+            draftSchemes = matched.map { c ->
+                val start = c.startSection ?: 1
+                SharedCourseScheme(
+                    id = c.id,
+                    teacher = c.teacher,
+                    position = c.position,
+                    day = c.day,
+                    startSection = start,
+                    endSection = c.endSection ?: start,
+                    weeks = c.weeks.toSet().ifEmpty { (1..totalWeeks).toSet() },
+                    colorIndex = c.colorInt.coerceAtLeast(0),
+                )
+            }
+        }
+        courseSheetToken += 1
+        showCourseSheet = true
+    }
+
+    val portalBound = portalState is PortalBindingState.Bound
+    val supportsQrScan = platformHost.capabilities.supportsCameraQrScanner
+    fun syncPortalSchedule(openPortalOnMissing: Boolean = true) {
+        if (portalState !is PortalBindingState.Bound) {
+            ToastManager.show("请先绑定统一门户")
+            if (openPortalOnMissing) push(SharedRoute.PortalAccount)
+            return
+        }
+        if (portalSyncingSchedule) return
+        scope.launch {
+            portalSyncingSchedule = true
+            resolvedRuntime.portalSession.fetchCurrentCourseSchedule()
+                .onSuccess { synced ->
+                    resolvedRuntime.scheduleRepository.importPortalSchedule(
+                        semesterName = synced.semesterName,
+                        semesterStartDateIso = synced.semesterStartDateIso,
+                        totalWeeks = synced.totalWeeks,
+                        timeSlots = synced.timeSlots,
+                        courses = synced.courses,
+                    )
+                    ToastManager.show("已同步「${synced.semesterName}」共 ${synced.courses.size} 节课程")
+                }
+                .onFailure { err ->
+                    ToastManager.show(err.message ?: "同步教务课表失败")
+                }
+            portalSyncingSchedule = false
+        }
+    }
     // 首屏必须跟随“启动主页”设置：今日课表 = Tab 0，周课表 = Tab 1。
     // 等本地设置加载完成后再决定首屏，避免先闪一下默认服务页。
     var activeTab by remember { mutableIntStateOf(-1) }
@@ -227,9 +370,12 @@ fun NanxinMultiplatformRoot(
             }
         }
     }
-    val services = rememberCampusServices(resolvedRuntime, portalState, activeTab == 2 || activeTab == 0)
-    val bindPortal: () -> Unit = { route = SharedHostRoute.PORTAL_ACCOUNT }
-    val backToShell: () -> Unit = { route = SharedHostRoute.SHELL }
+    val services = rememberCampusServices(
+        resolvedRuntime,
+        portalState,
+        topRoute == SharedRoute.Shell && (activeTab == 2 || activeTab == 0),
+    )
+    val bindPortal: () -> Unit = { push(SharedRoute.PortalAccount) }
     var expressUiState by remember { mutableStateOf(ExpressContentUiState()) }
 
     val fallbackQuote = remember { DailyQuote("明德格物，立己达人。", "——《南信大校训》") }
@@ -245,10 +391,22 @@ fun NanxinMultiplatformRoot(
             trueProgressiveBlur = prefs.trueProgressiveBlur,
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                when (route) {
-                    SharedHostRoute.SHELL -> if (activeTab >= 0) SharedMainTabShell(
+                val saveableStateHolder = rememberSaveableStateHolder()
+                routeStack.forEachIndexed { layerIndex, entry ->
+                    val isTopLayer = layerIndex == routeStack.lastIndex
+                    val layerKey = "$layerIndex:${entry.routeKey()}"
+                    key(layerKey) {
+                        saveableStateHolder.SaveableStateProvider(layerKey) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .then(if (isTopLayer) Modifier else Modifier.keepComposedHidden()),
+                            ) {
+                                when (entry) {
+                    SharedRoute.Shell -> if (activeTab >= 0) SharedMainTabShell(
                         selectedTab = activeTab,
                         onSelectTab = { activeTab = it },
+                        isForeground = isTopLayer,
                         darkTheme = darkTheme,
                         themeMode = themeMode,
                         scheduleStyle = scheduleStyle,
@@ -265,7 +423,9 @@ fun NanxinMultiplatformRoot(
                         dailyQuote = dailyQuote,
                         services = services,
                         runtime = resolvedRuntime,
-                        onOpenPortalAccount = { route = SharedHostRoute.PORTAL_ACCOUNT },
+                        onOpenPortalAccount = { push(SharedRoute.PortalAccount) },
+                        onOpenQrScan = { showQrScanSheet = true },
+                        qrScanSheetOpen = showQrScanSheet,
                         onRefreshDailyQuote = {
                             scope.launch {
                                 resolvedRuntime.dailyQuoteRepository.refresh()?.let { dailyQuote = it }
@@ -289,19 +449,17 @@ fun NanxinMultiplatformRoot(
                         onStartScreenChanged = { s ->
                             scope.launch { resolvedRuntime.prefsRepository.update { it.copy(startScreenName = s.name) } }
                         },
-                        onNavigateSubRoute = { route = it },
-                        onOpenBulletinDetail = { item ->
-                            bulletinDetailItem = item
-                            bulletinReturnRoute = SharedHostRoute.SHELL
-                            route = SharedHostRoute.BULLETIN_DETAIL
-                        },
+                        onOpenAddCourse = { courseId -> openCourseEditor(courseId) },
+                        onOpenCampusMap = { query -> push(SharedRoute.CampusMap(query)) },
+                        onNavigateSubRoute = { push(it) },
+                        onOpenBulletinDetail = { item -> push(SharedRoute.BulletinDetail(item)) },
                     ) else Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(NexioTheme.colorScheme.surface),
                     )
 
-                    SharedHostRoute.PORTAL_ACCOUNT -> SharedPortalAccountContent(
+                    SharedRoute.PortalAccount -> SharedPortalAccountContent(
                         portalState = portalState,
                         profile = portalProfile,
                         verifying = portalVerifying,
@@ -377,26 +535,7 @@ fun NanxinMultiplatformRoot(
                                 ToastManager.show("当前平台暂不支持文件导入")
                             }
                         },
-                        onSyncScheduleFromPortal = {
-                            scope.launch {
-                                portalSyncingSchedule = true
-                                resolvedRuntime.portalSession.fetchCurrentCourseSchedule()
-                                    .onSuccess { synced ->
-                                        resolvedRuntime.scheduleRepository.importPortalSchedule(
-                                            semesterName = synced.semesterName,
-                                            semesterStartDateIso = synced.semesterStartDateIso,
-                                            totalWeeks = synced.totalWeeks,
-                                            timeSlots = synced.timeSlots,
-                                            courses = synced.courses,
-                                        )
-                                        ToastManager.show("已同步「${synced.semesterName}」共 ${synced.courses.size} 节课程")
-                                    }
-                                    .onFailure { err ->
-                                        ToastManager.show(err.message ?: "同步教务课表失败")
-                                    }
-                                portalSyncingSchedule = false
-                            }
-                        },
+                        onSyncScheduleFromPortal = { syncPortalSchedule(openPortalOnMissing = false) },
                         onUnbind = {
                             scope.launch {
                                 resolvedRuntime.portalSession.clear()
@@ -410,35 +549,35 @@ fun NanxinMultiplatformRoot(
                         onQrLoginConfirmed = {
                             ToastManager.show("已确认电脑端统一身份认证登录")
                         },
-                        onBack = { route = SharedHostRoute.SHELL },
+                        onBack = { popRoute() },
                     )
 
-                    SharedHostRoute.CAMPUSMAP -> LiveCampusMap(
+                    is SharedRoute.CampusMap -> LiveCampusMap(
                         runtime = resolvedRuntime,
-                        initialQuery = services.mapQuery,
-                        onOpenBus = { route = SharedHostRoute.BUS },
-                        onOpenClassroom = { route = SharedHostRoute.CLASSROOM },
-                        onOpenSevenMa = { route = SharedHostRoute.SEVENMA },
-                        onBack = { route = SharedHostRoute.SHELL },
+                        initialQuery = entry.initialQuery,
+                        onOpenBus = { push(SharedRoute.Bus) },
+                        onOpenClassroom = { push(SharedRoute.Classroom) },
+                        onOpenSevenMa = { push(SharedRoute.SevenMa()) },
+                        onBack = { popRoute() },
                     )
-                    SharedHostRoute.BUS -> LiveBusMap(
+                    SharedRoute.Bus -> LiveBusMap(
                         busRepo = resolvedRuntime.busRepository,
                         mapClient = resolvedRuntime.campusMapClient,
-                        onBack = { route = SharedHostRoute.SHELL },
+                        onBack = { popRoute() },
                     )
-                    SharedHostRoute.EXAM -> LiveExams(services, bindPortal, backToShell)
-                    SharedHostRoute.CLASSROOM -> LiveClassrooms(services, bindPortal, backToShell)
-                    SharedHostRoute.LIBRARY -> LiveLibrary(services, bindPortal, backToShell)
-                    SharedHostRoute.ELECTRICITY -> LiveDorm(services, bindPortal, backToShell)
-                    SharedHostRoute.GRADE -> LiveGrades(services, bindPortal, backToShell)
-                    SharedHostRoute.CAMPUSCARD -> LiveCard(services, bindPortal, backToShell)
-                    SharedHostRoute.POCKETUNI -> LivePocketUni(resolvedRuntime, backToShell)
-                    SharedHostRoute.BOOKING -> LiveBooking(resolvedRuntime, services.bound, bindPortal, backToShell)
-                    SharedHostRoute.EXPRESS -> ExpressContent(
+                    SharedRoute.Exam -> LiveExams(services, bindPortal, { popRoute() })
+                    SharedRoute.Classroom -> LiveClassrooms(services, bindPortal, { popRoute() })
+                    SharedRoute.Library -> LiveLibrary(services, bindPortal, { popRoute() })
+                    SharedRoute.Electricity -> LiveDorm(services, bindPortal, { popRoute() })
+                    SharedRoute.Grade -> LiveGrades(services, bindPortal, { popRoute() })
+                    SharedRoute.CampusCard -> LiveCard(services, bindPortal, { popRoute() })
+                    SharedRoute.PocketUni -> LivePocketUni(resolvedRuntime, { popRoute() })
+                    SharedRoute.Booking -> LiveBooking(resolvedRuntime, services.bound, bindPortal, { popRoute() })
+                    SharedRoute.Express -> ExpressContent(
                         expressState = expressState,
                         uiState = expressUiState,
                         actions = ExpressActions(
-                            onBack = { route = SharedHostRoute.SHELL },
+                            onBack = { popRoute() },
                             onSelectTab = { tab ->
                                 expressUiState = expressUiState.copy(selectedTab = tab, selectedStation = null)
                             },
@@ -480,36 +619,26 @@ fun NanxinMultiplatformRoot(
                             onClearPickedUp = {
                                 scope.launch { resolvedRuntime.expressRepository.clearPickedUp() }
                             },
-                            onOpenCampusMap = { services.mapQuery = it; route = SharedHostRoute.CAMPUSMAP },
+                            onOpenCampusMap = { push(SharedRoute.CampusMap(it)) },
                         ),
                     )
 
-                    SharedHostRoute.BULLETIN -> LiveBulletin(
+                    SharedRoute.Bulletin -> LiveBulletin(
                         services = services,
-                        back = backToShell,
-                        onOpenArticle = { item ->
-                            bulletinDetailItem = item
-                            bulletinReturnRoute = SharedHostRoute.BULLETIN
-                            route = SharedHostRoute.BULLETIN_DETAIL
-                        },
+                        back = { popRoute() },
+                        onOpenArticle = { item -> push(SharedRoute.BulletinDetail(item)) },
                     )
-                    SharedHostRoute.BULLETIN_DETAIL -> {
-                        val detailItem = bulletinDetailItem
-                        if (detailItem != null) {
-                            LiveBulletinDetail(
-                                services = services,
-                                item = detailItem,
-                                onBack = {
-                                    bulletinDetailItem = null
-                                    route = bulletinReturnRoute
-                                },
-                            )
-                        } else {
-                            LiveBulletin(services, back = backToShell)
-                        }
-                    }
-                    SharedHostRoute.SEVENMA -> LiveSevenMa(resolvedRuntime, backToShell)
-                    SharedHostRoute.THEME_SETTINGS -> ThemeSettingsContent(
+                    is SharedRoute.BulletinDetail -> LiveBulletinDetail(
+                        services = services,
+                        item = entry.item,
+                        onBack = { popRoute() },
+                    )
+                    is SharedRoute.SevenMa -> LiveSevenMa(
+                        runtime = resolvedRuntime,
+                        onBack = { popRoute() },
+                        autoOpenScan = entry.autoOpenScan,
+                    )
+                    SharedRoute.ThemeSettings -> ThemeSettingsContent(
                         uiState = ThemeSettingsUiState(
                             themeMode = themeMode,
                             materialLevel = materialLevel,
@@ -533,10 +662,10 @@ fun NanxinMultiplatformRoot(
                                 }
                             },
                         ),
-                        onBack = { route = SharedHostRoute.SHELL },
+                        onBack = { popRoute() },
                     )
 
-                    SharedHostRoute.STYLE_SETTINGS -> StyleSettingsContent(
+                    SharedRoute.StyleSettings -> StyleSettingsContent(
                         style = scheduleStyle,
                         savedWallpaperDim = 0f,
                         savedWallpaperBlur = 0f,
@@ -579,10 +708,10 @@ fun NanxinMultiplatformRoot(
                                 scope.launch { resolvedRuntime.prefsRepository.resetStyle() }
                             },
                         ),
-                        onBack = { route = SharedHostRoute.SHELL },
+                        onBack = { popRoute() },
                     )
 
-                    SharedHostRoute.MORE_OPTIONS -> MoreOptionsContent(
+                    SharedRoute.MoreOptions -> MoreOptionsContent(
                         state = MoreOptionsContentState(
                             versionName = hostInfo.versionName,
                             versionCode = hostInfo.versionCode,
@@ -595,13 +724,13 @@ fun NanxinMultiplatformRoot(
                         ),
                         actions = MoreOptionsContentActions(
                             onReplayOnboarding = { onboardingReplay = true },
-                            onOpenSystemDiagnostics = { route = SharedHostRoute.SYSTEM_DIAGNOSTICS },
-                            onOpenSourceLicenses = { route = SharedHostRoute.OPEN_SOURCE_LICENSES },
+                            onOpenSystemDiagnostics = { push(SharedRoute.SystemDiagnostics) },
+                            onOpenSourceLicenses = { push(SharedRoute.OpenSourceLicenses) },
                         ),
-                        onBack = { route = SharedHostRoute.SHELL },
+                        onBack = { popRoute() },
                     )
 
-                    SharedHostRoute.SYSTEM_DIAGNOSTICS -> SystemDiagnosticsContent(
+                    SharedRoute.SystemDiagnostics -> SystemDiagnosticsContent(
                         state = SharedSystemDiagnostics.createState(
                             versionName = hostInfo.versionName,
                             versionCode = hostInfo.versionCode,
@@ -610,12 +739,143 @@ fun NanxinMultiplatformRoot(
                             capabilities = platformHost.capabilities,
                             diagnosticsText = "南信拾光 · ${hostInfo.platformLabel} v${hostInfo.versionName} (${hostInfo.versionCode})\n数据目录：${resolvedRuntime.filesDir}",
                         ),
-                        onBack = { route = SharedHostRoute.MORE_OPTIONS },
+                        onBack = { popRoute() },
                     )
 
-                    SharedHostRoute.OPEN_SOURCE_LICENSES -> OpenSourceLicensesContent(
-                        onBack = { route = SharedHostRoute.MORE_OPTIONS },
+                    SharedRoute.OpenSourceLicenses -> OpenSourceLicensesContent(
+                        onBack = { popRoute() },
                     )
+
+                    SharedRoute.ManageCourseTables -> {
+                        val tables = remember(scheduleState.tables) {
+                            scheduleState.tables.map { CourseTableSummaryItem(it.id, it.name) }
+                        }
+                        ManageCourseTablesContent(
+                            courseTables = tables,
+                            currentActiveTableId = scheduleState.activeTableId,
+                            onSwitchCourseTable = { id ->
+                                scope.launch { resolvedRuntime.scheduleRepository.switchTable(id) }
+                            },
+                            onCreateNewCourseTable = { name ->
+                                scope.launch { resolvedRuntime.scheduleRepository.createTable(name) }
+                            },
+                            onRenameCourseTable = { id, name ->
+                                scope.launch { resolvedRuntime.scheduleRepository.renameTable(id, name) }
+                            },
+                            onDeleteCourseTable = { id ->
+                                scope.launch { resolvedRuntime.scheduleRepository.deleteTable(id) }
+                            },
+                            onBack = { popRoute() },
+                        )
+                    }
+
+                    SharedRoute.CourseTableConversion -> {
+                        val activeTable = scheduleState.activeTable
+                        CourseTableConversionContent(
+                            tableName = activeTable?.name ?: "当前学期课表",
+                            courseCount = scheduleState.activeCourses.size,
+                            portalBound = portalBound,
+                            syncing = portalSyncingSchedule,
+                            supportsFileTransfer = platformHost.capabilities.supportsKeyFileTransfer,
+                            onSyncFromPortal = { syncPortalSchedule(openPortalOnMissing = true) },
+                            onOpenPortalAccount = { push(SharedRoute.PortalAccount) },
+                            onExportJson = {
+                                scope.launch {
+                                    val json = resolvedRuntime.scheduleRepository.exportCurrentTableJson()
+                                    val fileName = "nanxinshiguang-schedule-${currentTimeMillis()}.json"
+                                    val started = platformHost.saveFileBytes(
+                                        suggestedFileName = fileName,
+                                        bytes = json.encodeToByteArray(),
+                                    ) { ok ->
+                                        ToastManager.show(if (ok) "课表已导出" else "导出已取消或失败")
+                                    }
+                                    if (!started) ToastManager.show("当前平台暂不支持文件导出")
+                                }
+                            },
+                            onImportJson = {
+                                val started = platformHost.pickFileBytes { bytes ->
+                                    if (bytes != null) {
+                                        val raw = bytes.decodeToString()
+                                        scope.launch {
+                                            resolvedRuntime.scheduleRepository
+                                                .importTableJson(raw, preferredName = "导入的课表")
+                                                .onSuccess { table -> ToastManager.show("已导入「${table.name}」") }
+                                                .onFailure { err -> ToastManager.show(err.message ?: "导入课表失败") }
+                                        }
+                                    }
+                                }
+                                if (!started) ToastManager.show("当前平台暂不支持文件导入")
+                            },
+                            onBack = { popRoute() },
+                        )
+                    }
+
+                    SharedRoute.CourseManagement -> {
+                        val courses = remember(scheduleState.activeCourses) {
+                            scheduleState.activeCourses
+                                .groupBy { it.name }
+                                .map { (name, list) -> CourseNameSummaryItem(name, list.size) }
+                                .sortedBy { it.name }
+                        }
+                        CourseNameListContent(
+                            courses = courses,
+                            onAddCourse = { openCourseEditor(null) },
+                            onOpenCourseDetail = { name -> push(SharedRoute.CourseDetail(name)) },
+                            onBack = { popRoute() },
+                        )
+                    }
+
+                    is SharedRoute.CourseDetail -> {
+                        val courseName = entry.courseName
+                        val instances = remember(courseName, scheduleState.activeCourses) {
+                            scheduleState.activeCourses
+                                .filter { it.name == courseName }
+                                .map { c ->
+                                    CourseInstanceSummaryItem(
+                                        id = c.id,
+                                        day = c.day,
+                                        startSection = c.startSection,
+                                        endSection = c.endSection,
+                                        isCustomTime = c.isCustomTime,
+                                        customStartTime = c.customStartTime,
+                                        customEndTime = c.customEndTime,
+                                        teacher = c.teacher,
+                                        position = c.position,
+                                        weeks = c.weeks,
+                                    )
+                                }
+                        }
+                        var selectionMode by remember(courseName) { mutableStateOf(false) }
+                        var selectedIds by remember(courseName) { mutableStateOf(emptySet<String>()) }
+                        CourseInstanceListContent(
+                            courseName = courseName,
+                            instances = instances,
+                            isSelectionMode = selectionMode,
+                            selectedCourseIds = selectedIds,
+                            onToggleSelectionMode = {
+                                selectionMode = !selectionMode
+                                selectedIds = emptySet()
+                            },
+                            onToggleCourseSelection = { id ->
+                                selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+                            },
+                            onDeleteSelected = {
+                                val ids = selectedIds
+                                scope.launch {
+                                    ids.forEach { resolvedRuntime.scheduleRepository.deleteCourseById(it) }
+                                    selectedIds = emptySet()
+                                    selectionMode = false
+                                    ToastManager.show("已删除选中时段")
+                                }
+                            },
+                            onEditCourse = { courseId -> openCourseEditor(courseId) },
+                            onBack = { popRoute() },
+                        )
+                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 SharedPortalBindSheet(
@@ -625,11 +885,91 @@ fun NanxinMultiplatformRoot(
                         scope.launch {
                             resolvedRuntime.portalCredentialRepository.save(bundle)
                             portalVerifyBadge = SharedVerifyBadgeState.VERIFIED
-                            portalVerifyDetail = "通行密钥已加密保存"
+                            portalVerifyDetail = null
                             resolvedRuntime.portalSession.fetchUserProfile(force = false)
                         }
                     },
                     onDismiss = { showPortalBindSheet = false },
+                )
+
+                AddEditCourseSheetContent(
+                    show = showCourseSheet,
+                    requestToken = courseSheetToken,
+                    state = AddEditCourseContentState(
+                        isEditing = !editingOriginalCourseName.isNullOrBlank(),
+                        name = draftCourseName,
+                        schemes = draftSchemes,
+                        courseColorMaps = DEFAULT_SCHEDULE_COLOR_MAPS,
+                        maxSlot = scheduleState.timeSlots.size.coerceAtLeast(12),
+                        semesterTotalWeeks = (scheduleState.activeTable?.totalWeeks ?: 20).coerceAtLeast(1),
+                    ),
+                    actions = AddEditCourseContentActions(
+                        onNameChange = { draftCourseName = it },
+                        onUpdateAllSchemesColor = { idx ->
+                            draftSchemes = draftSchemes.map { it.copy(colorIndex = idx) }
+                        },
+                        onUpdateScheme = { id, transform ->
+                            draftSchemes = draftSchemes.map { if (it.id == id) transform(it) else it }
+                        },
+                        onRemoveScheme = { id -> draftSchemes = draftSchemes.filterNot { it.id == id } },
+                        onAddScheme = {
+                            val totalWeeks = (scheduleState.activeTable?.totalWeeks ?: 20).coerceAtLeast(1)
+                            draftSchemes = draftSchemes + SharedCourseScheme(
+                                id = "scheme_${randomUuidV4().take(8)}",
+                                day = 1,
+                                startSection = 1,
+                                endSection = 2,
+                                weeks = (1..totalWeeks).toSet(),
+                                colorIndex = draftSchemes.firstOrNull()?.colorIndex ?: 0,
+                            )
+                        },
+                        onSave = {
+                            val cleanName = draftCourseName.trim()
+                            if (cleanName.isNotEmpty() && draftSchemes.isNotEmpty()) {
+                                val instances = draftSchemes.map { sc ->
+                                    ScheduleCourseItem(
+                                        id = sc.id.ifBlank { "course_${randomUuidV4().take(8)}" },
+                                        name = cleanName,
+                                        teacher = sc.teacher,
+                                        position = sc.position,
+                                        day = sc.day.coerceIn(1, 7),
+                                        startSection = sc.startSection,
+                                        endSection = sc.endSection,
+                                        colorInt = sc.colorIndex.coerceAtLeast(0),
+                                        weeks = sc.weeks.sorted(),
+                                    )
+                                }
+                                val originalName = editingOriginalCourseName
+                                scope.launch {
+                                    resolvedRuntime.scheduleRepository.saveCourseInstances(
+                                        originalCourseName = originalName,
+                                        newCourseName = cleanName,
+                                        instances = instances,
+                                    )
+                                }
+                                ToastManager.show("已保存课程「$cleanName」")
+                                showCourseSheet = false
+                            }
+                        },
+                        onDelete = {
+                            val target = editingOriginalCourseName ?: draftCourseName.trim()
+                            if (target.isNotEmpty()) {
+                                scope.launch { resolvedRuntime.scheduleRepository.deleteCoursesByName(target) }
+                                ToastManager.show("已删除课程「$target」")
+                            }
+                            showCourseSheet = false
+                        },
+                    ),
+                    onDismiss = { showCourseSheet = false },
+                )
+
+                SharedPortalQrScanSheet(
+                    show = showQrScanSheet,
+                    portalState = portalState,
+                    profile = portalProfile,
+                    createSession = { resolvedRuntime.portalSession },
+                    onDismiss = { showQrScanSheet = false },
+                    onConfirmed = { ToastManager.show("已确认电脑端统一身份认证登录") },
                 )
 
                 NexioInputDialog(
@@ -649,7 +989,7 @@ fun NanxinMultiplatformRoot(
                                             resolvedRuntime.portalCredentialRepository.saveProfile(it)
                                         }
                                         portalVerifyBadge = SharedVerifyBadgeState.IDLE
-                                        portalVerifyDetail = "已从加密文件恢复通行密钥"
+                                        portalVerifyDetail = null
                                         ToastManager.show("通行密钥导入成功")
                                     }
                                 }
@@ -698,6 +1038,7 @@ fun NanxinMultiplatformRoot(
 private fun SharedMainTabShell(
     selectedTab: Int,
     onSelectTab: (Int) -> Unit,
+    isForeground: Boolean,
     darkTheme: Boolean,
     themeMode: SharedThemeMode,
     scheduleStyle: ScheduleGridStyleComposed,
@@ -715,13 +1056,17 @@ private fun SharedMainTabShell(
     services: CampusServices,
     runtime: MultiplatformRuntime,
     onOpenPortalAccount: () -> Unit,
+    onOpenQrScan: () -> Unit,
+    qrScanSheetOpen: Boolean,
     onRefreshDailyQuote: () -> Unit,
     onToggleDark: (Boolean) -> Unit,
     onShowWeekendsChanged: (Boolean) -> Unit,
     onShowNonCurrentWeekChanged: (Boolean) -> Unit,
     onShowExamsInScheduleChanged: (Boolean) -> Unit,
     onStartScreenChanged: (SharedStartScreen) -> Unit,
-    onNavigateSubRoute: (SharedHostRoute) -> Unit,
+    onOpenAddCourse: (String?) -> Unit,
+    onOpenCampusMap: (String) -> Unit,
+    onNavigateSubRoute: (SharedRoute) -> Unit,
     onOpenBulletinDetail: (BulletinItem) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -803,6 +1148,8 @@ private fun SharedMainTabShell(
     var lastAddedCardEvent by remember { mutableStateOf<Pair<String, Long>?>(null) }
 
     val host = LocalPlatformUiHost.current
+    val portalBound = portalState is PortalBindingState.Bound
+    val supportsQrScan = host.capabilities.supportsCameraQrScanner
     val renderData = serviceDashboard(
         services, now, scheduleState, semesterStart, weatherState, expressState,
     )
@@ -863,8 +1210,13 @@ private fun SharedMainTabShell(
                             contentBackdrop = todayBackdrop,
                             tabReselectTrigger = todayReselect,
                             actions = TodayScheduleActions(
-                                onOpenStyleSettings = { onNavigateSubRoute(SharedHostRoute.STYLE_SETTINGS) },
-                                onOpenExamSchedule = { onNavigateSubRoute(SharedHostRoute.EXAM) },
+                                onOpenAddCourse = { onOpenAddCourse(null) },
+                                onOpenConversion = { onNavigateSubRoute(SharedRoute.CourseTableConversion) },
+                                onOpenStyleSettings = { onNavigateSubRoute(SharedRoute.StyleSettings) },
+                                onOpenManageTables = { onNavigateSubRoute(SharedRoute.ManageCourseTables) },
+                                onOpenSettings = { onSelectTab(3) },
+                                onOpenExamSchedule = { onNavigateSubRoute(SharedRoute.Exam) },
+                                onOpenCampusMap = onOpenCampusMap,
                                 onRefreshDailyQuote = onRefreshDailyQuote,
                             ),
                         )
@@ -887,8 +1239,12 @@ private fun SharedMainTabShell(
                             contentBackdrop = scheduleBackdrop,
                             actions = WeeklyScheduleActions(
                                 onUpdatePagerDate = { pagerMonday = it },
-                                onOpenStyleSettings = { onNavigateSubRoute(SharedHostRoute.STYLE_SETTINGS) },
-                                onOpenExamSchedule = { onNavigateSubRoute(SharedHostRoute.EXAM) },
+                                onOpenAddCourse = { onOpenAddCourse(it) },
+                                onOpenConversion = { onNavigateSubRoute(SharedRoute.CourseTableConversion) },
+                                onOpenStyleSettings = { onNavigateSubRoute(SharedRoute.StyleSettings) },
+                                onOpenManageTables = { onNavigateSubRoute(SharedRoute.ManageCourseTables) },
+                                onOpenCampusMap = onOpenCampusMap,
+                                onOpenExamSchedule = { onNavigateSubRoute(SharedRoute.Exam) },
                             ),
                         )
 
@@ -899,36 +1255,48 @@ private fun SharedMainTabShell(
                             contentBackdrop = serviceBackdrop,
                             isEditMode = serviceEditMode,
                             onEditModeChange = { serviceEditMode = it },
-                            isTabActive = selectedTab == 2,
+                            isTabActive = isForeground && selectedTab == 2,
                             reselectCounter = serviceReselect,
+                            extraSheetOpen = qrScanSheetOpen,
                             idleEndAction = { backdropAlpha, shadowAlpha, backdrop ->
-                                IconButton(
-                                    onClick = { onToggleDark(!darkTheme) },
-                                    backdrop = backdrop,
-                                    icon = vectorResource(Res.drawable.wb_sunny_24px),
-                                    contentDescription = "切换深浅色模式",
-                                    backdropAlpha = backdropAlpha,
-                                    shadowAlpha = shadowAlpha,
-                                )
+                                if (portalBound && supportsQrScan) {
+                                    IconButton(
+                                        onClick = onOpenQrScan,
+                                        backdrop = backdrop,
+                                        icon = vectorResource(Res.drawable.qr_code_scanner_24px),
+                                        contentDescription = "扫码登录电脑端",
+                                        backdropAlpha = backdropAlpha,
+                                        shadowAlpha = shadowAlpha,
+                                    )
+                                } else {
+                                    IconButton(
+                                        onClick = { onToggleDark(!darkTheme) },
+                                        backdrop = backdrop,
+                                        icon = vectorResource(Res.drawable.wb_sunny_24px),
+                                        contentDescription = "切换深浅色模式",
+                                        backdropAlpha = backdropAlpha,
+                                        shadowAlpha = shadowAlpha,
+                                    )
+                                }
                             },
                             actions = ServiceHubActions(
                                 onNavigate = { target ->
                                     when (target) {
-                                        ServiceHubTarget.CampusCard -> onNavigateSubRoute(SharedHostRoute.CAMPUSCARD)
-                                        ServiceHubTarget.ElectricityCenter -> onNavigateSubRoute(SharedHostRoute.ELECTRICITY)
-                                        ServiceHubTarget.GradeCenter -> onNavigateSubRoute(SharedHostRoute.GRADE)
-                                        ServiceHubTarget.ExamSchedule -> onNavigateSubRoute(SharedHostRoute.EXAM)
-                                        ServiceHubTarget.FreeClassroom -> onNavigateSubRoute(SharedHostRoute.CLASSROOM)
-                                        ServiceHubTarget.PocketUni -> onNavigateSubRoute(SharedHostRoute.POCKETUNI)
-                                        is ServiceHubTarget.SevenMa -> onNavigateSubRoute(SharedHostRoute.SEVENMA)
-                                        ServiceHubTarget.ExpressDelivery -> onNavigateSubRoute(SharedHostRoute.EXPRESS)
-                                        is ServiceHubTarget.CampusMap -> { services.mapQuery = target.initialQuery.orEmpty(); onNavigateSubRoute(SharedHostRoute.CAMPUSMAP) }
-                                        ServiceHubTarget.BusMap -> onNavigateSubRoute(SharedHostRoute.BUS)
-                                        ServiceHubTarget.CampusBooking -> onNavigateSubRoute(SharedHostRoute.BOOKING)
-                                        ServiceHubTarget.Library -> onNavigateSubRoute(SharedHostRoute.LIBRARY)
+                                        ServiceHubTarget.CampusCard -> onNavigateSubRoute(SharedRoute.CampusCard)
+                                        ServiceHubTarget.ElectricityCenter -> onNavigateSubRoute(SharedRoute.Electricity)
+                                        ServiceHubTarget.GradeCenter -> onNavigateSubRoute(SharedRoute.Grade)
+                                        ServiceHubTarget.ExamSchedule -> onNavigateSubRoute(SharedRoute.Exam)
+                                        ServiceHubTarget.FreeClassroom -> onNavigateSubRoute(SharedRoute.Classroom)
+                                        ServiceHubTarget.PocketUni -> onNavigateSubRoute(SharedRoute.PocketUni)
+                                        is ServiceHubTarget.SevenMa -> onNavigateSubRoute(SharedRoute.SevenMa(target.autoOpenScan))
+                                        ServiceHubTarget.ExpressDelivery -> onNavigateSubRoute(SharedRoute.Express)
+                                        is ServiceHubTarget.CampusMap -> onOpenCampusMap(target.initialQuery.orEmpty())
+                                        ServiceHubTarget.BusMap -> onNavigateSubRoute(SharedRoute.Bus)
+                                        ServiceHubTarget.CampusBooking -> onNavigateSubRoute(SharedRoute.Booking)
+                                        ServiceHubTarget.Library -> onNavigateSubRoute(SharedRoute.Library)
                                         ServiceHubTarget.TodaySchedule -> onSelectTab(0)
                                         ServiceHubTarget.ServiceHome -> onSelectTab(2)
-                                        is ServiceHubTarget.Bulletin -> { services.openSubscribed = target.initialSubscribedTab; onNavigateSubRoute(SharedHostRoute.BULLETIN) }
+                                        is ServiceHubTarget.Bulletin -> { services.openSubscribed = target.initialSubscribedTab; onNavigateSubRoute(SharedRoute.Bulletin) }
                                     }
                                 },
                                     onBulletinItemClick = { item -> onOpenBulletinDetail(item) },
@@ -996,13 +1364,31 @@ private fun SharedMainTabShell(
                                 showExamsInSchedule = showExamsInSchedule,
                                 themeMode = themeMode,
                                 startScreen = startScreen,
-                                showCourseTableConversionEntry = false,
+                                showCourseTableConversionEntry = true,
+                                showManageCourseTablesEntry = true,
+                                showCourseManagementEntry = true,
+                                showScheduleToolsEntry = false,
+                                showBackupEntry = false,
                                 showReminderEntry = false,
                                 showWidgetEntry = false,
                                 showLanguageSelector = false,
                             ),
                             contentBackdrop = settingsBackdrop,
                             reselectCounter = settingsReselect,
+                            endAction = if (portalBound && supportsQrScan) {
+                                { backdropAlpha, shadowAlpha, backdrop ->
+                                    IconButton(
+                                        onClick = onOpenQrScan,
+                                        backdrop = backdrop,
+                                        icon = vectorResource(Res.drawable.qr_code_scanner_24px),
+                                        contentDescription = "扫码登录电脑端",
+                                        backdropAlpha = backdropAlpha,
+                                        shadowAlpha = shadowAlpha,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                             headerCard = {
                                 SharedPortalPassportCard(
                                     portalState = portalState,
@@ -1011,13 +1397,16 @@ private fun SharedMainTabShell(
                                 )
                             },
                             actions = SettingsContentActions(
-                                onOpenStyleSettings = { onNavigateSubRoute(SharedHostRoute.STYLE_SETTINGS) },
+                                onOpenCourseTableConversion = { onNavigateSubRoute(SharedRoute.CourseTableConversion) },
+                                onOpenManageCourseTables = { onNavigateSubRoute(SharedRoute.ManageCourseTables) },
+                                onOpenCourseManagement = { onNavigateSubRoute(SharedRoute.CourseManagement) },
+                                onOpenStyleSettings = { onNavigateSubRoute(SharedRoute.StyleSettings) },
                                 onShowWeekendsChanged = onShowWeekendsChanged,
                                 onShowNonCurrentWeekChanged = onShowNonCurrentWeekChanged,
                                 onShowExamsInScheduleChanged = onShowExamsInScheduleChanged,
-                                onOpenThemeSettings = { onNavigateSubRoute(SharedHostRoute.THEME_SETTINGS) },
+                                onOpenThemeSettings = { onNavigateSubRoute(SharedRoute.ThemeSettings) },
                                 onStartScreenChanged = onStartScreenChanged,
-                                onOpenMoreOptions = { onNavigateSubRoute(SharedHostRoute.MORE_OPTIONS) },
+                                onOpenMoreOptions = { onNavigateSubRoute(SharedRoute.MoreOptions) },
                             ),
                         )
                     }

@@ -36,7 +36,11 @@ private fun SevenMaResult<*>.errorText() = when (this) {
 }
 
 @Composable
-fun LiveSevenMa(runtime: MultiplatformRuntime, onBack: () -> Unit) {
+fun LiveSevenMa(
+    runtime: MultiplatformRuntime,
+    onBack: () -> Unit,
+    autoOpenScan: Boolean = false,
+) {
     val session = runtime.sevenSession
     val host = LocalPlatformUiHost.current
     val scope = rememberCoroutineScope()
@@ -157,6 +161,39 @@ fun LiveSevenMa(runtime: MultiplatformRuntime, onBack: () -> Unit) {
         if (!overview.isLoading) scope.launch { session.refresh(force = true) }
     }
 
+    fun lookupCar(input: String, scan: Boolean) {
+        if (!ui.isLookingUpCar) {
+            nearbyJob?.cancel()
+            ui = ui.copy(isLookingUpCar = true, showSurroundingSheet = false, isLoadingSurrounding = false)
+            scope.launch {
+                val result = session.detail(input)
+                ui = ui.copy(
+                    isLookingUpCar = false, lookedUpCarIsScan = scan,
+                    lookedUpCar = (result as? SevenMaResult.Success)?.data,
+                )
+                result.errorText()?.let { ToastManager.show(it) }
+            }
+        }
+    }
+
+    fun scanQr() {
+        val started = host.scanQrCode { raw ->
+            if (raw.isNullOrBlank()) {
+                ToastManager.show("扫码已取消或相机不可用")
+            } else {
+                lookupCar(raw.trim(), scan = true)
+            }
+        }
+        if (!started) ToastManager.show("无法启动相机扫码")
+    }
+
+    LaunchedEffect(autoOpenScan, session) {
+        if (autoOpenScan) {
+            delay(300L)
+            scanQr()
+        }
+    }
+
     CompositionLocalProvider(LocalSevenMaReadOnly provides true) {
         SevenMaContent(
             authState = auth,
@@ -196,20 +233,8 @@ fun LiveSevenMa(runtime: MultiplatformRuntime, onBack: () -> Unit) {
                     nearbyJob?.cancel()
                     ui = ui.copy(showSurroundingSheet = false, isLoadingSurrounding = false)
                 },
-                onLookupCar = { input, scan ->
-                    if (!ui.isLookingUpCar) {
-                        nearbyJob?.cancel()
-                        ui = ui.copy(isLookingUpCar = true, showSurroundingSheet = false, isLoadingSurrounding = false)
-                        scope.launch {
-                            val result = session.detail(input)
-                            ui = ui.copy(
-                                isLookingUpCar = false, lookedUpCarIsScan = scan,
-                                lookedUpCar = (result as? SevenMaResult.Success)?.data,
-                            )
-                            result.errorText()?.let { ToastManager.show(it) }
-                        }
-                    }
-                },
+                onLookupCar = ::lookupCar,
+                onScanQr = { scanQr() },
                 onDismissCarDetail = { ui = ui.copy(lookedUpCar = null) },
                 onPayAlipay = { _, _ -> ToastManager.show("请在 7MA 手机端支付") },
             ),

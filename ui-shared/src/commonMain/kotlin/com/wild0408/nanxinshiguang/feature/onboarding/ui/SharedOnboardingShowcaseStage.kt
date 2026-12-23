@@ -231,19 +231,12 @@ private fun ShowcaseScheduleAndLivePage(
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    NexioText(
-                        text = "课表视图预览",
-                        style = NexioTheme.textStyles.footnote1,
-                        fontWeight = FontWeight.SemiBold,
-                        color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                    NexioText(
-                        text = "启动 App 时默认展示的页面",
-                        fontSize = 11.sp,
-                        color = NexioTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.78f),
-                    )
-                }
+                NexioText(
+                    text = "课表视图预览",
+                    style = NexioTheme.textStyles.footnote1,
+                    fontWeight = FontWeight.SemiBold,
+                    color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                )
 
                 // 交互选择默认首页：周课表 / 今日
                 NexioSegmentedControl(
@@ -371,7 +364,7 @@ private fun ShowcaseScheduleAndLivePage(
         )
         Spacer(modifier = Modifier.height(8.dp))
         NexioText(
-            text = "课前提醒、上课进度与每日课表一目了然；上方可随手设定偏好的默认首页，之后也能在设置中随时修改。",
+            text = "课前准时提醒，上课实时上岛显示进度，下课自动归位；上方可顺手设定你偏好的默认首页。",
             style = NexioTheme.textStyles.body2,
             color = NexioTheme.colorScheme.onSurfaceVariantSummary,
             textAlign = TextAlign.Center,
@@ -463,7 +456,7 @@ private fun ShowcaseCampusBentoPage(
         )
         Spacer(modifier = Modifier.height(8.dp))
         NexioText(
-            text = "一卡通、场馆、PU 二课、电费、公告与校内班车，都在同一处顺手完成。",
+            text = "一卡通充值、场馆直约、PU 二课、电费、公告与校内班车，都在同一处顺手完成。",
             style = NexioTheme.textStyles.body2,
             color = NexioTheme.colorScheme.onSurfaceVariantSummary,
             textAlign = TextAlign.Center,

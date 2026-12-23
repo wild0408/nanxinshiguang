@@ -116,7 +116,7 @@ cd iosApp && xcodegen generate
 - **欢迎引导与关于页对齐**：新增共享 `SharedOnboardingHost`（欢迎页、启动主页选择、功能展示、收尾动画）并持久化 `hasCompletedOnboarding`；关于与更多页启用重播引导、系统诊断页与开源许可页。
 - **信息公告详情页**：迁移公告详情解析到 `:shared`（标题/元信息/正文 blocks/图片/附件/校内网受限检测），新增共享 `BulletinDetailContent` + `LiveBulletinDetail`，支持图片预览、原网页打开与分享。
 - **扫码登录电脑端**：新增共享 `PortalQrHelper`/`KtorPortalSession.authorizePortalQr`/`confirmPortalQr` 与 `SharedPortalQrScanSheet`；iOS 通过 Swift AVFoundation 扫码桥接（`IosQrScannerBridgeRegistration.swift`）实现相机扫码，并补充 `NSCameraUsageDescription`。
-- **iOS 真机修复**：保留原有 Liquid Glass 顶栏/底栏效果；共享根首屏 Tab 跟随“启动主页”设置；CAS 多因素挑战页解析兼容多种 `reAuthUserId`/`reAuthType`/`service` 输出格式；校园公交改用 `www.ns-res.cn` 域名 + 限定域名 ATS 例外 + 友好短错误提示；补齐 1024×1024 iOS AppIcon 与 LaunchScreen 全屏声明。
+- **iOS 真机修复**：保留原有 Liquid Glass 顶栏/底栏效果；共享根首屏 Tab 跟随“启动主页”设置；修复 Ktor Darwin 多 `Set-Cookie` 合并头丢失导致的 MFA 新设备校验失败，并补齐 MFA 日志/重试；校园公交改用 `www.ns-res.cn` 域名 + 限定域名 ATS 例外 + 友好短错误提示；补齐 1024×1024 iOS AppIcon、共享真实应用图标与 LaunchScreen 声明，修正 `CFBundlePackageType=APPL`；共享根采用路由栈保活下层页面以保留滚动位置；补齐课表加号/更多菜单/课表转换/课表管理与服务页、设置页、7MA 扫码入口。iDroid `classicMode=6` 黑边需升级到含上游 PR #4460 的版本（beta `0.12.0-89+`），非 App 配置问题。
 
 ### HarmonyOS
 

@@ -107,6 +107,10 @@ data class SettingsContentUiState(
     val startScreen: SharedStartScreen = SharedStartScreen.COURSE_SCHEDULE,
     val selectedLanguageTag: String = "",
     val showCourseTableConversionEntry: Boolean = true,
+    val showManageCourseTablesEntry: Boolean = true,
+    val showCourseManagementEntry: Boolean = true,
+    val showScheduleToolsEntry: Boolean = true,
+    val showBackupEntry: Boolean = true,
     val showReminderEntry: Boolean = true,
     val showWidgetEntry: Boolean = true,
     val showLanguageSelector: Boolean = true,
@@ -221,19 +225,25 @@ fun SettingsContent(
                                 onClick = actions.onOpenCourseTableConversion,
                             )
                         }
-                        ArrowPreference(
-                            title = stringResource(Res.string.item_manage_course_tables),
-                            onClick = actions.onOpenManageCourseTables,
-                        )
-                        ArrowPreference(
-                            title = stringResource(Res.string.item_course_management),
-                            onClick = actions.onOpenCourseManagement,
-                        )
-                        ArrowPreference(
-                            title = stringResource(Res.string.item_schedule_tools),
-                            summary = stringResource(Res.string.item_schedule_tools_summary),
-                            onClick = actions.onOpenQuickActions,
-                        )
+                        if (uiState.showManageCourseTablesEntry) {
+                            ArrowPreference(
+                                title = stringResource(Res.string.item_manage_course_tables),
+                                onClick = actions.onOpenManageCourseTables,
+                            )
+                        }
+                        if (uiState.showCourseManagementEntry) {
+                            ArrowPreference(
+                                title = stringResource(Res.string.item_course_management),
+                                onClick = actions.onOpenCourseManagement,
+                            )
+                        }
+                        if (uiState.showScheduleToolsEntry) {
+                            ArrowPreference(
+                                title = stringResource(Res.string.item_schedule_tools),
+                                summary = stringResource(Res.string.item_schedule_tools_summary),
+                                onClick = actions.onOpenQuickActions,
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.height(12.dp))
                     SmallTitle(text = stringResource(Res.string.title_schedule_display_options))
@@ -322,10 +332,12 @@ fun SettingsContent(
                                 onClick = actions.onOpenWidgetGallery,
                             )
                         }
-                        ArrowPreference(
-                            title = stringResource(Res.string.item_backup_and_restore),
-                            onClick = actions.onOpenBackupAndRestore,
-                        )
+                        if (uiState.showBackupEntry) {
+                            ArrowPreference(
+                                title = stringResource(Res.string.item_backup_and_restore),
+                                onClick = actions.onOpenBackupAndRestore,
+                            )
+                        }
                     }
                 }
 

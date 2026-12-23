@@ -99,7 +99,13 @@ final class IosQrScannerHost: NSObject {
             self?.finish(text)
         }
         activeScanner = scanner
-        presenter.present(scanner, animated: true, completion: nil)
+        presenter.present(scanner, animated: true) { [weak self] in
+            guard let self = self else { return }
+            if presenter.presentedViewController !== scanner, self.activeScanner === scanner {
+                self.activeScanner = nil
+                self.deliver(nil)
+            }
+        }
         return true
     }
 

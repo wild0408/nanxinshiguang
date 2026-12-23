@@ -42,13 +42,17 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.iconbutton.IconButton
+import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.progressindicator.CircularProgressIndicator
+import com.haooz.nexioui.scrolledge.LocalScrollEdgeState
+import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.wild0408.nanxinshiguang.core.ui.components.AnimatedCheckmarkBadge
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
+import com.wild0408.nanxinshiguang.core.ui.components.desktopWheelScrollAndBounce
 import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
 import com.wild0408.nanxinshiguang.core.ui.platform.PlatformHaptic
 import com.wild0408.nanxinshiguang.feature.portal.data.KtorPortalQrConfirmResult
@@ -147,7 +151,7 @@ fun SharedPortalQrScanSheet(
             if (generation != scanGeneration) return@scanQrCode
             if (raw == null) {
                 stage = SharedQrScanStage.Error(
-                    "扫码已取消，或相机不可用/未授予权限。请检查相机权限后重试。",
+                    "扫码已取消或相机不可用",
                 )
                 return@scanQrCode
             }
@@ -162,7 +166,7 @@ fun SharedPortalQrScanSheet(
                 val resolvedSession = session
                     ?: runCatching { createSession() }.getOrNull()?.also { session = it }
                 if (resolvedSession == null) {
-                    stage = SharedQrScanStage.Error("统一门户会话不可用，请先绑定统一门户或重新打开后重试")
+                    stage = SharedQrScanStage.Error("统一门户会话不可用，请重试")
                     return@launch
                 }
                 val result = runCatching { resolvedSession.authorizePortalQr(raw) }.getOrElse { err ->
@@ -186,7 +190,7 @@ fun SharedPortalQrScanSheet(
         }
         if (!started) {
             stage = SharedQrScanStage.Error(
-                "无法启动相机扫码，请确认设备支持相机并已授权访问相机后重试。",
+                "无法启动相机扫码",
             )
         }
     }
@@ -200,7 +204,7 @@ fun SharedPortalQrScanSheet(
             val resolvedSession = session
                 ?: runCatching { createSession() }.getOrNull()?.also { session = it }
             if (resolvedSession == null) {
-                stage = SharedQrScanStage.Error("统一门户会话不可用，请重新扫码")
+                stage = SharedQrScanStage.Error("统一门户会话不可用，请重试")
                 return@launch
             }
             val spec = current.confirmSpec ?: KtorPortalQrHelper.buildQrConfirmSpec()
@@ -276,6 +280,9 @@ fun SharedPortalQrScanSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .desktopWheelScrollAndBounce()
+                .scrollEdge(scrollState, overscroll = false)
+                .overScrollVertical(edge = LocalScrollEdgeState.current)
                 .verticalScroll(scrollState)
                 .padding(
                     start = 16.dp + safePadding.calculateStartPadding(direction),
@@ -314,12 +321,6 @@ fun SharedPortalQrScanSheet(
                                 style = NexioTheme.textStyles.title4,
                                 fontWeight = FontWeight.SemiBold,
                                 color = NexioTheme.colorScheme.onSurface,
-                            )
-                            NexioText(
-                                text = "请将南信大统一身份认证电脑端登录页的二维码对准相机。",
-                                style = NexioTheme.textStyles.footnote1,
-                                color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                                textAlign = TextAlign.Center,
                             )
                             NexioTextButton(
                                 text = "取消",

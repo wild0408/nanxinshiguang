@@ -358,18 +358,6 @@ fun BulletinDetailContent(
                         }
                     }
 
-                    // 3. 正文底部来源说明
-                    item(key = "detail_footer") {
-                        NexioText(
-                            text = "内容来自南京信息工程大学信息公告网，如有出入请以官方原网页为准。",
-                            fontSize = 11.sp,
-                            lineHeight = 16.sp,
-                            color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp),
-                        )
-                    }
                 }
             }
         }
@@ -571,7 +559,7 @@ private fun BulletinAttachmentRow(
                 overflow = TextOverflow.Ellipsis,
             )
             NexioText(
-                text = "点击在浏览器中打开",
+                text = "点击查看",
                 fontSize = 11.sp,
                 color = NexioTheme.colorScheme.onSurfaceVariantSummary,
             )

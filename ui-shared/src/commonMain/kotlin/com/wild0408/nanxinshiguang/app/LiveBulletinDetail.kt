@@ -123,7 +123,7 @@ fun LiveBulletinDetail(
         }.onFailure { error ->
             state = state.copy(
                 isLoading = false,
-                errorMessage = error.message?.takeIf { it.isNotBlank() } ?: "公告详情加载失败，请检查校园网连接后重试",
+                errorMessage = error.message?.takeIf { it.isNotBlank() } ?: "公告详情加载失败",
             )
         }
     }

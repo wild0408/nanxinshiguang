@@ -34,7 +34,7 @@ fun LiveBulletin(
                 }
             }
             .onFailure { state = state.copy(isLoading = false, isLoadingMore = false,
-                errorMessage = "公告加载失败，请检查校园网连接后重试") }
+                errorMessage = "公告加载失败") }
     }
     val displayed = state.items.filter {
         val field = if (state.searchScope == BulletinSearchScope.TITLE) it.title else it.publisher

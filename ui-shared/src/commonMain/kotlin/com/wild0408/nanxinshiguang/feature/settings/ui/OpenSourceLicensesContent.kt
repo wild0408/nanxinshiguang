@@ -31,9 +31,6 @@ import com.wild0408.nanxinshiguang.uishared.resources.Res
 import com.wild0408.nanxinshiguang.uishared.resources.item_open_source_licenses
 import org.jetbrains.compose.resources.stringResource
 
-private const val DEFAULT_LICENSES_FOOTNOTE =
-    "以上为跨平台共享代码使用的第三方开源组件；Android 端还包括 AndroidX、CameraX、支付宝 SDK 等宿主专属依赖，请在 Android 端「查看开源许可证」中查看完整清单。"
-
 /**
  * 单条第三方开源许可信息，对应 Android 端 `aboutlibraries.json` 中 `libraries` 条目的精简字段。
  */
@@ -198,7 +195,7 @@ fun OpenSourceLicensesContent(
     libraries: List<OpenSourceLicenseItem> = SharedOpenSourceLicenses.defaultLibraries,
     title: String? = null,
     summary: String? = null,
-    footerNote: String = DEFAULT_LICENSES_FOOTNOTE,
+    footerNote: String = "",
 ) {
     val resolvedTitle = title ?: stringResource(Res.string.item_open_source_licenses)
     val resolvedSummary = summary ?: "共 ${libraries.size} 项第三方开源组件"

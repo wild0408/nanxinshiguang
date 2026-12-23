@@ -1,6 +1,7 @@
 package com.wild0408.nanxinshiguang.feature.booking.data
 
 import com.wild0408.nanxinshiguang.core.network.HttpClientFactory
+import com.wild0408.nanxinshiguang.core.network.splitCombinedSetCookieHeader
 import com.wild0408.nanxinshiguang.core.platform.platformIoDispatcher
 import com.wild0408.nanxinshiguang.feature.portal.data.resolveRelativeUrl
 import io.ktor.client.request.get
@@ -365,7 +366,7 @@ class CampusBookingClient(
         if (setCookies.isEmpty()) return
         cookies.update { previous ->
             val next = previous.toMutableMap()
-            setCookies.forEach { raw ->
+            setCookies.flatMap(::splitCombinedSetCookieHeader).forEach { raw ->
                 val pair = raw.substringBefore(';').split('=', limit = 2)
                 if (pair.size == 2) {
                     val key = pair[0].trim()

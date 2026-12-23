@@ -111,6 +111,7 @@ import com.wild0408.nanxinshiguang.uishared.resources.a11y_back
 import com.wild0408.nanxinshiguang.uishared.resources.about_easter_egg_tap_hint
 import com.wild0408.nanxinshiguang.uishared.resources.action_check_update
 import com.wild0408.nanxinshiguang.uishared.resources.app_name
+import com.wild0408.nanxinshiguang.uishared.resources.app_icon
 import com.wild0408.nanxinshiguang.uishared.resources.item_about_app
 import com.wild0408.nanxinshiguang.uishared.resources.item_auto_check_update
 import com.wild0408.nanxinshiguang.uishared.resources.item_open_source_licenses
@@ -120,6 +121,7 @@ import com.wild0408.nanxinshiguang.uishared.resources.item_update_source
 import com.wild0408.nanxinshiguang.uishared.resources.update_source_gitee
 import com.wild0408.nanxinshiguang.uishared.resources.update_source_github
 import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 private const val SHARED_REPO_URL = "https://github.com/wild0408/nanxinshiguang"
@@ -717,26 +719,12 @@ private fun AboutHeroStage(
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    primaryColor,
-                                    primaryColor.copy(alpha = 0.72f),
-                                ),
-                            ),
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    NexioText(
-                        text = "拾光",
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                    )
-                }
+                Image(
+                    painter = painterResource(Res.drawable.app_icon),
+                    contentDescription = stringResource(Res.string.app_name),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
         }
 

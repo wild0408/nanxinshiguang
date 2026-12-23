@@ -59,9 +59,9 @@ fun SharedPortalPassportCard(
         bound != null -> listOfNotNull(
             bound.bundle.studentId?.takeIf { it.isNotBlank() }?.let { "学号 $it" },
             profile?.departmentName?.takeIf { it.isNotBlank() },
-        ).joinToString(" · ").ifBlank { "通行密钥已加密保存在本机" }
-        portalState == PortalBindingState.Loading -> "正在读取本机加密凭据…"
-        else -> "点击绑定或导入通行密钥，免密同步课表与校园服务"
+        ).joinToString(" · ").ifBlank { "统一身份认证已绑定" }
+        portalState == PortalBindingState.Loading -> "正在读取认证状态…"
+        else -> "未绑定，点击登录南信大统一门户"
     }
     val avatarText = displayName.firstOrNull()?.uppercaseChar()?.toString() ?: "N"
 

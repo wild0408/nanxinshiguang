@@ -14,6 +14,8 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.minus
 import kotlinx.datetime.toLocalDateTime
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.Serializable
 import okio.Path
 import kotlin.concurrent.Volatile
@@ -269,6 +271,123 @@ class MultiplatformScheduleRepository(
             val next = cur.copy(
                 coursesByTable = cur.coursesByTable + (tableId to updated),
             )
+            _state.value = next
+            store.write(next)
+        }
+    }
+
+    suspend fun exportCurrentTableJson(): String {
+        ensureLoaded()
+        val cur = _state.value
+        val table = cur.activeTable
+            ?: MultiplatformCourseTable(id = "table_default", name = "当前学期课表")
+        val courses = cur.activeCourses.map { c ->
+            CourseImportExport.ExportCourseJsonModel(
+                id = c.id,
+                name = c.name,
+                teacher = c.teacher,
+                position = c.position,
+                day = c.day,
+                startSection = c.startSection,
+                endSection = c.endSection,
+                color = c.colorInt,
+                weeks = c.weeks,
+                isCustomTime = c.isCustomTime,
+                customStartTime = c.customStartTime,
+                customEndTime = c.customEndTime,
+                remark = c.remark,
+            )
+        }
+        val slots = cur.timeSlots.map { slot ->
+            CourseImportExport.TimeSlotJsonModel(
+                number = slot.number,
+                startTime = slot.startTime,
+                endTime = slot.endTime,
+            )
+        }
+        val model = CourseImportExport.CourseTableExportModel(
+            courses = courses,
+            timeSlots = slots,
+            config = CourseImportExport.CourseConfigJsonModel(
+                semesterStartDate = table.semesterStartDateIso.takeIf { it.isNotBlank() },
+                semesterTotalWeeks = table.totalWeeks.coerceAtLeast(1),
+                firstDayOfWeek = table.firstDayOfWeek.coerceIn(1, 7),
+            ),
+        )
+        return CourseImportExport.json.encodeToString(
+            CourseImportExport.CourseTableExportModel.serializer(),
+            model,
+        )
+    }
+
+    suspend fun importTableJson(
+        raw: String,
+        preferredName: String = "导入的课表",
+    ): Result<MultiplatformCourseTable> = runCatching {
+        val model = CourseImportExport.json.decodeFromString(
+            CourseImportExport.CourseTableImportModel.serializer(),
+            raw,
+        )
+        if (model.courses.isEmpty()) error("导入文件中没有课程")
+        ensureLoaded()
+        lateinit var created: MultiplatformCourseTable
+        mutex.withLock {
+            val cur = _state.value
+            val template = cur.activeTable
+            val baseName = preferredName.trim().ifBlank { "导入的课表" }
+            var candidate = baseName
+            var suffix = 2
+            while (cur.tables.any { it.name == candidate }) {
+                candidate = "$baseName ${suffix++}"
+            }
+            val config = model.config
+            created = MultiplatformCourseTable(
+                id = "import_${randomUuidV4().take(8)}",
+                name = candidate,
+                semesterStartDateIso = config?.semesterStartDate?.takeIf { it.isNotBlank() }
+                    ?: template?.semesterStartDateIso.orEmpty(),
+                totalWeeks = (config?.semesterTotalWeeks ?: template?.totalWeeks ?: 20).coerceAtLeast(1),
+                firstDayOfWeek = (config?.firstDayOfWeek ?: template?.firstDayOfWeek ?: 1).coerceIn(1, 7),
+            )
+            val courses = model.courses.mapIndexed { index, c ->
+                ScheduleCourseItem(
+                    id = c.id?.takeIf { it.isNotBlank() } ?: "course_${randomUuidV4().take(8)}",
+                    name = c.name,
+                    teacher = c.teacher,
+                    position = c.position,
+                    day = c.day.coerceIn(1, 7),
+                    startSection = c.startSection,
+                    endSection = c.endSection,
+                    isCustomTime = c.isCustomTime,
+                    customStartTime = c.customStartTime,
+                    customEndTime = c.customEndTime,
+                    colorInt = (c.color ?: index).let { if (it < 0) 0 else it },
+                    remark = c.remark,
+                    weeks = c.weeks.filter { it > 0 },
+                )
+            }
+            val importedSlots = model.timeSlots.orEmpty()
+                .map { ScheduleTimeSlotModel(it.number, it.startTime, it.endTime) }
+                .sortedBy { it.number }
+            val next = cur.copy(
+                tables = cur.tables + created,
+                activeTableId = created.id,
+                coursesByTable = cur.coursesByTable + (created.id to courses),
+                timeSlots = importedSlots.ifEmpty { cur.timeSlots },
+                isLoaded = true,
+            )
+            _state.value = next
+            store.write(next)
+        }
+        created
+    }
+
+    suspend fun updateTimeSlots(slots: List<ScheduleTimeSlotModel>) {
+        if (slots.isEmpty()) return
+        ensureLoaded()
+        mutex.withLock {
+            val cur = _state.value
+            val next = cur.copy(timeSlots = slots.sortedBy { it.number })
             _state.value = next
             store.write(next)
         }

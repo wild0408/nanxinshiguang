@@ -118,6 +118,46 @@ class MultiplatformRepositoriesTest {
     }
 
     @Test
+    fun scheduleRepositoryExportsAndImportsCourseTableJson() = withTempDir { dir ->
+        val repo = MultiplatformScheduleRepository(filesDir = dir)
+        repo.ensureLoaded()
+        repo.saveCourseInstances(
+            originalCourseName = null,
+            newCourseName = "数值天气预报",
+            instances = listOf(
+                ScheduleCourseItem(
+                    id = "c_nwp_1",
+                    name = "数值天气预报",
+                    teacher = "王教授",
+                    position = "学科一号楼",
+                    day = 2,
+                    startSection = 3,
+                    endSection = 4,
+                    colorInt = 3,
+                    weeks = listOf(1, 2, 3, 4),
+                    remark = "实验课",
+                ),
+            ),
+        )
+        val exported = repo.exportCurrentTableJson()
+        assertTrue(exported.contains("数值天气预报"))
+
+        val imported = repo.importTableJson(exported, preferredName = "导入课表").getOrThrow()
+        assertEquals("导入课表", imported.name)
+        assertEquals(imported.id, repo.state.value.activeTableId)
+        assertEquals(1, repo.state.value.activeCourses.size)
+        assertEquals("数值天气预报", repo.state.value.activeCourses.first().name)
+        assertEquals(3, repo.state.value.activeCourses.first().colorInt)
+
+        repo.updateTimeSlots(
+            repo.state.value.timeSlots.mapIndexed { index, slot ->
+                if (index == 0) slot.copy(startTime = "08:05") else slot
+            },
+        )
+        assertEquals("08:05", repo.state.value.timeSlots.first().startTime)
+    }
+
+    @Test
     fun serviceLayoutRepositoryPersistsEditsAndShareCodes() = withTempDir { dir ->
         val repo1 = ServiceLayoutRepository(filesDir = dir)
         repo1.ensureLoaded()

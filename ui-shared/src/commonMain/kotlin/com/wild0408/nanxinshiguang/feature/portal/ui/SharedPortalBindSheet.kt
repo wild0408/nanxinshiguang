@@ -164,9 +164,19 @@ fun SharedPortalBindSheet(
             }
             is NativeLoginOutcome.NeedsWebRecheck -> {
                 errorMsg = outcome.message
+                statusMsg = null
             }
             is NativeLoginOutcome.FallbackToWebView -> {
                 errorMsg = outcome.message
+                statusMsg = null
+                scope.launch {
+                    val prepared = binder?.prepare(username) ?: return@launch
+                    prepared.onSuccess { init ->
+                        needCaptcha = init.needCaptcha
+                        captchaBytes = init.captchaImageBytes
+                        captcha = ""
+                    }
+                }
             }
         }
     }
@@ -193,7 +203,7 @@ fun SharedPortalBindSheet(
                 .onSuccess { init ->
                     needCaptcha = init.needCaptcha
                     captchaBytes = init.captchaImageBytes
-                    statusMsg = "密码仅在内存加密提交，绝不落盘"
+                    statusMsg = null
                 }
                 .onFailure { err ->
                     errorMsg = err.message ?: "无法连接统一身份认证，请检查网络"
@@ -285,7 +295,7 @@ fun SharedPortalBindSheet(
                         scope.launch {
                             isSubmitting = true
                             errorMsg = null
-                            statusMsg = "正在加密认证并注册本机通行密钥…"
+                            statusMsg = "正在验证…"
                             val outcome = binder?.loginAndRegisterPasskey(username, password, captcha)
                                 ?: NativeLoginOutcome.Failed("会话未就绪，请关闭重试", null)
                             isSubmitting = false
@@ -400,7 +410,7 @@ fun SharedPortalBindSheet(
                         ) {
                             if (mfaMaskedMobile.isNotBlank()) {
                                 NexioText(
-                                    text = "短信验证码已发送至 $mfaMaskedMobile",
+                                    text = "已发送至 $mfaMaskedMobile",
                                     style = NexioTheme.textStyles.footnote1,
                                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                                 )
@@ -452,7 +462,7 @@ fun SharedPortalBindSheet(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 NexioText(
-                                    text = "信任此设备（后续免短信校验）",
+                                    text = "信任此设备",
                                     style = NexioTheme.textStyles.body2,
                                     color = NexioTheme.colorScheme.onSurface,
                                     modifier = Modifier.weight(1f),
@@ -626,7 +636,7 @@ fun SharedPortalBindSheet(
                         )
                         Spacer(modifier = Modifier.height(16.dp))
                         NexioText(
-                            text = "通行密钥绑定成功",
+                            text = "绑定成功",
                             style = NexioTheme.textStyles.title4,
                             fontWeight = FontWeight.SemiBold,
                             color = NexioTheme.colorScheme.onSurface,

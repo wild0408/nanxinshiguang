@@ -140,7 +140,7 @@ fun SharedPortalAccountContent(
                         when (val s = portalState) {
                             PortalBindingState.Loading -> {
                                 NexioText(
-                                    text = "正在加载本机加密凭据…",
+                                    text = "正在加载…",
                                     style = NexioTheme.textStyles.body1,
                                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                                 )
@@ -279,7 +279,7 @@ fun SharedPortalAccountContent(
                                         color = NexioTheme.colorScheme.onSurface,
                                     )
                                     NexioText(
-                                        text = "支持原生登录注册本机 ES256 通行密钥，或直接导入手机端导出的加密密钥文件（PBKDF2 + AES-GCM），不保存明文密码。",
+                                        text = "绑定后免密使用课表导入、成绩查询与宿舍电费服务。",
                                         style = NexioTheme.textStyles.body2,
                                         color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                                     )
@@ -314,7 +314,6 @@ fun SharedPortalAccountContent(
                     Card(modifier = Modifier.fillMaxWidth()) {
                         ArrowPreference(
                             title = if (syncingSchedule) "正在同步当前学期课表…" else "同步教务系统当前学期课表",
-                            summary = "使用本机通行密钥免密直连教务系统并持久化到本地课表",
                             enabled = !syncingSchedule,
                             onClick = onSyncScheduleFromPortal,
                         )
@@ -327,7 +326,6 @@ fun SharedPortalAccountContent(
                         Card(modifier = Modifier.fillMaxWidth()) {
                             ArrowPreference(
                                 title = "扫码登录电脑端",
-                                summary = "扫描南信大统一身份认证电脑端登录二维码并确认登录",
                                 onClick = { showQrScanSheet = true },
                             )
                         }
@@ -340,7 +338,7 @@ fun SharedPortalAccountContent(
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         NexioText(
-                            text = "通行密钥仅以 AES-256-GCM 加密保存在本机数据目录，绝不落盘明文密码；Android / 桌面端 / iOS / 鸿蒙导出文件格式完全互通。",
+                            text = "通行密钥仅加密存储在当前设备，不保存明文密码，亦不上传任何第三方服务器。",
                             style = NexioTheme.textStyles.footnote1,
                             color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -348,14 +346,14 @@ fun SharedPortalAccountContent(
                         if (supportsKeyFileTransfer && portalState is PortalBindingState.Bound && onExportKeyWithPassword != null) {
                             ArrowPreference(
                                 title = "导出加密密钥文件",
-                                summary = "使用 PBKDF2-HMAC-SHA256 + AES-256-GCM 口令加密导出",
+                                summary = "使用 PBKDF2 + AES-GCM 口令加密导出",
                                 onClick = { showExportPwdDialog = true },
                             )
                         }
                         if (supportsKeyFileTransfer && onImportKeyFile != null) {
                             ArrowPreference(
                                 title = "导入加密密钥文件",
-                                summary = "从手机或其他设备导入 .json 通行密钥文件",
+                                summary = "从其他设备导入已导出的通行密钥",
                                 onClick = onImportKeyFile,
                             )
                         }
@@ -389,7 +387,7 @@ fun SharedPortalAccountContent(
     NexioConfirmDialog(
         show = showUnbindDialog,
         title = "解绑统一门户",
-        summary = "解绑后将清除本机加密保存的通行密钥与 CAS 会话缓存。",
+        summary = "解绑后将清除本机保存的通行密钥与学业概览缓存。",
         onConfirm = {
             showUnbindDialog = false
             onUnbind()
@@ -400,7 +398,7 @@ fun SharedPortalAccountContent(
     if (onExportKeyWithPassword != null) {
         NexioInputDialog(
             show = showExportPwdDialog,
-            title = "设置导出口令（至少 $PORTAL_BACKUP_MIN_PASSWORD_LENGTH 位）",
+            title = "设置导出口令",
             label = "请输入加密口令",
             onConfirm = { pwd ->
                 if (pwd.length < PORTAL_BACKUP_MIN_PASSWORD_LENGTH) {

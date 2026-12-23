@@ -231,4 +231,61 @@ class PortalMultiplatformAuthTest {
         assertEquals("trusted_token", jar2.findValue("happyVoyage"))
         assertEquals("", jar2.findValue("JSESSIONID"))
     }
+
+    @Test
+    fun cookieJarSplitsDarwinCombinedSetCookieHeader() {
+        val jar = KtorPortalCookieJar()
+        val merged = "CASTGC=TGT-1; Path=/authserver; Secure; HttpOnly, " +
+            "JSESSIONID=SID-1; Path=/authserver; Secure; HttpOnly, " +
+            "route=node-a; Path=/"
+        jar.captureSetCookieHeaders(
+            listOf(merged),
+            requestUrl = "https://authserver.nuist.edu.cn/authserver/login",
+        )
+        val challengeHeader = jar.headerForUrl(
+            "https://authserver.nuist.edu.cn/authserver/reAuthCheck/reAuthLoginView.do",
+        ).orEmpty()
+        assertTrue(challengeHeader.contains("CASTGC=TGT-1"))
+        assertTrue(challengeHeader.contains("JSESSIONID=SID-1"))
+        assertTrue(challengeHeader.contains("route=node-a"))
+        assertEquals("TGT-1", jar.findValue("CASTGC"))
+        assertEquals("SID-1", jar.findValue("JSESSIONID"))
+    }
+
+    @Test
+    fun cookieJarDoesNotSplitExpiresDateComma() {
+        val jar = KtorPortalCookieJar()
+        val merged = "JSESSIONID=SID-2; Path=/authserver; Expires=Wed, 21 Oct 2026 07:28:00 GMT, " +
+            "CASTGC=TGT-2; Path=/authserver"
+        jar.captureSetCookieHeaders(
+            listOf(merged),
+            requestUrl = "https://authserver.nuist.edu.cn/authserver/login",
+        )
+        val header = jar.headerForUrl(
+            "https://authserver.nuist.edu.cn/authserver/reAuthCheck/reAuthLoginView.do",
+        ).orEmpty()
+        assertTrue(header.contains("JSESSIONID=SID-2"))
+        assertTrue(header.contains("CASTGC=TGT-2"))
+    }
+
+    @Test
+    fun relativeLocationResolutionHandlesDotSegmentsAndQueryOnlyReferences() {
+        val base = "https://authserver.nuist.edu.cn/authserver/reAuthCheck/reAuthLoginView.do?service=x"
+        assertEquals(
+            "https://authserver.nuist.edu.cn/authserver/login?service=y",
+            resolveRelativeUrl(base, "../login?service=y"),
+        )
+        assertEquals(
+            "https://authserver.nuist.edu.cn/authserver/reAuthCheck/other.do",
+            resolveRelativeUrl(base, "other.do"),
+        )
+        assertEquals(
+            "https://authserver.nuist.edu.cn/authserver/reAuthCheck/reAuthLoginView.do?reAuthType=3",
+            resolveRelativeUrl(base, "?reAuthType=3"),
+        )
+        assertEquals(
+            "https://authserver.nuist.edu.cn/authserver/reAuthCheck/reAuthLoginView.do",
+            resolveRelativeUrl(base, "//authserver.nuist.edu.cn/authserver/reAuthCheck/reAuthLoginView.do"),
+        )
+    }
 }

@@ -125,14 +125,38 @@ class KtorPortalNativeBinder(
             )
 
             val resp = followPostForm(PORTAL_IDS_LOGIN_URL, form, referer = PORTAL_IDS_LOGIN_URL)
+            AppLog.i(
+                KTOR_BINDER_TAG,
+                "login response status=${resp.status} url=${resp.url.substringBefore('?')} " +
+                    "location=${resp.location?.substringBefore('?')} cookies=[${cookieJar.cookieNamesSummary()}]",
+            )
             if (PortalCasHtmlParser.isMultiFactorUrl(resp.url)) {
                 val challengeUrl = resp.url
                 val page = runCatching { followGet(challengeUrl) }.getOrNull()
                 page?.let { captureMultiFactorContext(challengeUrl, it.body) }
+                AppLog.i(
+                    KTOR_BINDER_TAG,
+                    "mfa challenge status=${page?.status} url=${page?.url?.substringBefore('?')} " +
+                        "bodyLength=${page?.body?.length} cookies=[${cookieJar.cookieNamesSummary()}]",
+                )
                 if (mfaUserId == null) {
+                    val retry = runCatching {
+                        rawRequest(
+                            method = HttpMethod.Get,
+                            url = challengeUrl,
+                            referer = PORTAL_IDS_LOGIN_URL,
+                        )
+                    }.getOrNull()
+                    retry?.let { captureMultiFactorContext(challengeUrl, it.body) }
+                }
+                if (mfaUserId == null) {
+                    AppLog.w(
+                        KTOR_BINDER_TAG,
+                        "mfa context missing looksLikeLoginPage=${page?.body?.contains("pwdEncryptSalt") == true}",
+                    )
                     return@withContext NativeLoginOutcome.FallbackToWebView(
                         challengeUrl,
-                        "需要在新设备上完成安全校验，可在手机端导入密钥或稍后重试",
+                        "新设备安全校验未完成，请重试",
                     )
                 }
                 return@withContext NativeLoginOutcome.NeedsMultiFactor("新设备登录，需要短信验证")
@@ -227,6 +251,10 @@ class KtorPortalNativeBinder(
             val obj = runCatching { json.parseToJsonElement(resp.body).jsonObject }.getOrNull()
                 ?: return@withContext NativeMultiFactorSubmitResult.Rejected("校验返回异常，请重试")
             val resultCode = obj["code"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            AppLog.i(
+                KTOR_BINDER_TAG,
+                "sms submit status=${resp.status} code=$resultCode servicePresent=${mfaService.isNotBlank()}",
+            )
             if (resultCode != "reAuth_success") {
                 return@withContext NativeMultiFactorSubmitResult.Rejected(
                     obj["msg"]?.jsonPrimitive?.contentOrNull ?: "验证码错误，请重新输入",
@@ -245,6 +273,10 @@ class KtorPortalNativeBinder(
                 PORTAL_IDS_LOGIN_URL
             }
             var finalized = followGet(finalizeLoginUrl)
+            AppLog.i(
+                KTOR_BINDER_TAG,
+                "mfa finalize landed=${finalized.url.substringBefore('?')} status=${finalized.status} cookies=[${cookieJar.cookieNamesSummary()}]",
+            )
             val nextReAuthType = PortalCasHtmlParser.extractReAuthType(finalized.body)
             if (PortalCasHtmlParser.isMultiFactorUrl(finalized.url) && nextReAuthType == "19") {
                 if (submitTrustedDeviceNotice(trustDevice, savedService, finalized.url)) {

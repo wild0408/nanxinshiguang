@@ -2,6 +2,7 @@ package com.wild0408.nanxinshiguang.feature.portal.data
 
 import com.wild0408.nanxinshiguang.core.common.AppDispatchers
 import com.wild0408.nanxinshiguang.core.common.DefaultAppDispatchers
+import com.wild0408.nanxinshiguang.core.network.splitCombinedSetCookieHeader
 import com.wild0408.nanxinshiguang.core.storage.JsonFileStore
 import com.wild0408.nanxinshiguang.core.storage.SecureVault
 import io.ktor.client.HttpClient
@@ -88,15 +89,19 @@ internal class KtorPortalCookieJar(
         cookies.value.keys.any { it.first.equals(name, ignoreCase = true) }
 
     fun findValue(name: String, host: String = "authserver.nuist.edu.cn"): String =
-        cookies.value.values
-            .filter { it.host == host && it.name.equals(name, ignoreCase = true) }
-            .maxByOrNull { it.path.length }
-            ?.value
-            .orEmpty()
+        run {
+            val expectedHost = normalizeHost(host)
+            cookies.value.values
+                .filter { normalizeHost(it.host) == expectedHost && it.name.equals(name, ignoreCase = true) }
+                .maxByOrNull { it.path.length }
+                ?.value
+                .orEmpty()
+        }
 
     fun setCookie(name: String, value: String, path: String = "/") {
         val norm = normalizePath(path)
-        cookies.update { it + (Triple(name, norm, "authserver.nuist.edu.cn") to KtorStoredCookie(name = name, value = value, path = norm)) }
+        val host = normalizeHost("authserver.nuist.edu.cn")
+        cookies.update { it + (Triple(name, norm, host) to KtorStoredCookie(name = name, value = value, path = norm, host = host)) }
     }
 
     fun removeByName(name: String) {
@@ -106,7 +111,7 @@ internal class KtorPortalCookieJar(
     fun dropAuthServerJSessionIds() {
         cookies.update { jar ->
             jar.filterKeys { (name, path, host) ->
-                !(host == "authserver.nuist.edu.cn" && name.equals("JSESSIONID", ignoreCase = true) &&
+                !(normalizeHost(host) == DEFAULT_HOST && name.equals("JSESSIONID", ignoreCase = true) &&
                     (path == "/authserver" || path.startsWith("/authserver/")))
             }
         }
@@ -114,14 +119,15 @@ internal class KtorPortalCookieJar(
 
     fun persistentCookies(): List<KtorStoredCookie> =
         cookies.value.values
-            .filter { c -> c.host == "authserver.nuist.edu.cn" && volatileCookieNames.none { it.equals(c.name, ignoreCase = true) } }
+            .filter { c -> normalizeHost(c.host) == DEFAULT_HOST && volatileCookieNames.none { it.equals(c.name, ignoreCase = true) } }
             .toList()
 
     fun restorePersistentIfAbsent(list: List<KtorStoredCookie>) {
         cookies.update { jar ->
-            list.filter { it.host == "authserver.nuist.edu.cn" }.associate { c ->
+            list.filter { normalizeHost(it.host) == DEFAULT_HOST }.associate { c ->
                 val path = normalizePath(c.path)
-                Triple(c.name, path, c.host) to c.copy(path = path)
+                val host = normalizeHost(c.host)
+                Triple(c.name, path, host) to c.copy(path = path, host = host)
             } + jar
         }
     }
@@ -154,8 +160,9 @@ internal class KtorPortalCookieJar(
         val url = Url(requestUrl)
         if (url.protocol.name != "https") return null
         val reqPath = url.encodedPath.ifBlank { "/" }
+        val reqHost = normalizeHost(url.host)
         val matched = cookies.value.values
-            .filter { cookie -> cookie.host == url.host && pathMatches(reqPath, cookie.path) }
+            .filter { cookie -> normalizeHost(cookie.host) == reqHost && pathMatches(reqPath, cookie.path) }
             .sortedByDescending { it.path.length }
             .distinctBy { it.name }
         if (matched.isEmpty()) return null
@@ -163,9 +170,11 @@ internal class KtorPortalCookieJar(
     }
 
     fun captureSetCookieHeaders(setCookies: List<String>, requestUrl: String) {
-        val host = Url(requestUrl).host
+        val host = normalizeHost(Url(requestUrl).host)
         val defaultPath = defaultCookiePath(requestUrl)
-        setCookies.forEach { raw ->
+        setCookies
+            .flatMap(::splitCombinedSetCookieHeader)
+            .forEach { raw ->
             val segments = raw.split(';')
             val pair = segments.firstOrNull()?.split('=', limit = 2) ?: return@forEach
             if (pair.size != 2) return@forEach
@@ -196,6 +205,9 @@ internal class KtorPortalCookieJar(
         }
     }
 
+    fun cookieNamesSummary(): String =
+        cookies.value.values.map { "${it.name}@${it.path}" }.sorted().joinToString(",")
+
     fun snapshotFlat(): Map<String, String> =
         cookies.value.values.associate { it.name to it.value }
 
@@ -216,25 +228,64 @@ internal class KtorPortalCookieJar(
         if (requestPath == cookiePath) return true
         return requestPath.startsWith("$cookiePath/")
     }
+
+    private fun normalizeHost(raw: String): String = raw.trim().trimEnd('.').lowercase()
+
+    private companion object {
+        const val DEFAULT_HOST = "authserver.nuist.edu.cn"
+    }
 }
 
 internal fun resolveRelativeUrl(baseUrl: String, location: String): String {
     val trimmed = location.trim()
+    if (trimmed.isEmpty()) return baseUrl
     if (trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)) {
         return trimmed
     }
     val base = Url(baseUrl)
+    val origin = buildString {
+        append(base.protocol.name).append("://").append(base.host)
+        if (base.port != base.protocol.defaultPort) append(':').append(base.port)
+    }
+    if (trimmed.startsWith("#")) {
+        return baseUrl.substringBefore('#') + trimmed
+    }
+    if (trimmed.startsWith("?")) {
+        return baseUrl.substringBefore('#').substringBefore('?') + trimmed
+    }
+    if (trimmed.startsWith("//")) {
+        return "${base.protocol.name}:$trimmed"
+    }
+    val rawPath = if (trimmed.startsWith("/")) {
+        trimmed
+    } else {
+        val baseDir = base.encodedPath.substringBeforeLast('/', "")
+        "$baseDir/$trimmed"
+    }
+    val suffixIndex = rawPath.indexOfAny(charArrayOf('?', '#'))
+    val pathPart = if (suffixIndex >= 0) rawPath.substring(0, suffixIndex) else rawPath
+    val suffix = if (suffixIndex >= 0) rawPath.substring(suffixIndex) else ""
+    val normalizedPath = normalizeUrlPath(pathPart)
+    return origin + normalizedPath + suffix
+}
+
+internal fun normalizeUrlPath(path: String): String {
+    val leadingSlash = path.startsWith("/")
+    val output = ArrayList<String>()
+    for (segment in path.split('/')) {
+        when (segment) {
+            "", "." -> Unit
+            ".." -> if (output.isNotEmpty()) output.removeAt(output.lastIndex)
+            else -> output.add(segment)
+        }
+    }
+    val joined = output.joinToString("/")
+    val prefix = if (leadingSlash) "/" else ""
+    val result = prefix + joined
     return when {
-        trimmed.startsWith("//") -> "${base.protocol.name}:$trimmed"
-        trimmed.startsWith("/") -> {
-            val portPart = if (base.port == base.protocol.defaultPort) "" else ":${base.port}"
-            "${base.protocol.name}://${base.host}$portPart$trimmed"
-        }
-        else -> {
-            val baseDir = base.encodedPath.substringBeforeLast('/', "")
-            val portPart = if (base.port == base.protocol.defaultPort) "" else ":${base.port}"
-            "${base.protocol.name}://${base.host}$portPart$baseDir/$trimmed"
-        }
+        result.isEmpty() -> "/"
+        path.endsWith("/") && !result.endsWith("/") -> "$result/"
+        else -> result
     }
 }
 
