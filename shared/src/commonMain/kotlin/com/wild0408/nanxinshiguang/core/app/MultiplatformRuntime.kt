@@ -10,6 +10,12 @@ import com.wild0408.nanxinshiguang.feature.bus.data.BusRepository
 import com.wild0408.nanxinshiguang.feature.bus.data.createBusRepository
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinPublicClient
 import com.wild0408.nanxinshiguang.feature.library.data.LibraryPublicClient
+import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardApi
+import com.wild0408.nanxinshiguang.feature.campuscard.data.createCampusCardApi
+import com.wild0408.nanxinshiguang.feature.electricity.data.ElectricityApi
+import com.wild0408.nanxinshiguang.feature.electricity.data.createElectricityApi
+import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniClient
+import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaApiClient
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapClient
 import com.wild0408.nanxinshiguang.feature.express.data.ExpressRepository
 import com.wild0408.nanxinshiguang.feature.express.data.ExpressSmsReader
@@ -95,6 +101,10 @@ class MultiplatformRuntime(
     /** 公开校园公告客户端，桌面端和其他 KMP 宿主共用。 */
     val bulletinClient: BulletinPublicClient by lazy { BulletinPublicClient() }
     val libraryClient: LibraryPublicClient by lazy { LibraryPublicClient() }
+    val pocketUniClient: PocketUniClient by lazy { PocketUniClient() }
+    val sevenMaClient: SevenMaApiClient by lazy { SevenMaApiClient() }
+    val electricityApi: ElectricityApi by lazy { createElectricityApi() }
+    val campusCardApi: CampusCardApi by lazy { createCampusCardApi() }
 
     /** 创建单次统一门户原生登录绑定会话（使用完毕后由调用方 `close()` 释放）。 */
     fun createPortalNativeBinder(): KtorPortalNativeBinder =
