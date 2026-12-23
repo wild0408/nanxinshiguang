@@ -94,6 +94,7 @@ private fun writeBytesToFile(path: String, bytes: ByteArray): Boolean {
     } finally {
         fclose(file)
     }
+}
 
 private fun NSData.toByteArray(): ByteArray {
     val byteCount = length.toInt()
