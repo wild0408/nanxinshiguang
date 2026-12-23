@@ -38,4 +38,18 @@ class BulletinPublicClientTest {
         val page = BulletinPublicClient().parseHtml(html, BulletinCategory.BASE_URL)
         assertEquals(1, page.items.size)
     }
+
+    @Test
+    fun resolvesRelativeArticlesAndPaging() {
+        val html = """
+            <a href="info/1/2.htm">公告 A</a>
+            <a href="../info/1/3.htm">公告 B</a>
+            <a href="javascript:alert('wbnewsid=42')">忽略</a>
+            <a href="2.htm">下一页</a>
+        """
+        val base = BulletinCategory.BASE_URL
+        val page = BulletinPublicClient().parseHtml(html, base + "jxks/3.htm")
+        assertEquals(listOf(base + "jxks/info/1/2.htm", base + "info/1/3.htm"), page.items.map { it.url })
+        assertEquals(base + "jxks/2.htm", page.nextPageUrl)
+    }
 }

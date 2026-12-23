@@ -25,6 +25,21 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PortalMultiplatformAuthTest {
+    @Test
+    fun serviceCookiesStayOnTheirOwnHosts() {
+        val jar = KtorPortalCookieJar()
+        val library = "https://lib.nuist.edu.cn/"
+        val portal = "https://authserver.nuist.edu.cn/authserver/login"
+        jar.captureSetCookieHeaders(listOf("JSESSIONID=library; Path=/"), library)
+        jar.captureSetCookieHeaders(listOf("JSESSIONID=portal; Path=/"), portal)
+        assertEquals("JSESSIONID=library", jar.headerForUrl(library))
+        assertEquals("JSESSIONID=portal", jar.headerForUrl(portal))
+        assertEquals(null, jar.headerForUrl("https://meeting.nuist.edu.cn/"))
+        jar.captureSetCookieHeaders(listOf("JSESSIONID=; Max-Age=0; Path=/"), library)
+        assertEquals(null, jar.headerForUrl(library))
+        assertEquals("JSESSIONID=portal", jar.headerForUrl(portal))
+    }
+
 
     private val fs = FileSystem.SYSTEM
 

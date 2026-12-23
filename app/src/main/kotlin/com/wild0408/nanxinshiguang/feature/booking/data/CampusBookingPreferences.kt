@@ -20,13 +20,13 @@ import java.io.IOException
 @Single
 class CampusBookingPreferences(
     @Named("CampusBooking") private val dataStore: DataStore<Preferences>,
-) {
+) : BookingViewPreferences {
     private companion object {
         const val TAG = "CampusBookingPrefs"
         val KEY_VIEW_MODE = stringPreferencesKey("preferred_view_mode")
     }
 
-    fun observePreferredViewMode(): Flow<VenueViewMode> = dataStore.data
+    override fun observePreferredViewMode(): Flow<VenueViewMode> = dataStore.data
         .catch { err ->
             if (err is IOException) {
                 AppLog.w(TAG, "读取场馆视图偏好失败: ${err.message}", err)
@@ -42,7 +42,7 @@ class CampusBookingPreferences(
 
     suspend fun loadPreferredViewMode(): VenueViewMode = observePreferredViewMode().first()
 
-    suspend fun savePreferredViewMode(mode: VenueViewMode) {
+    override suspend fun savePreferredViewMode(mode: VenueViewMode) {
         dataStore.edit { prefs ->
             prefs[KEY_VIEW_MODE] = mode.name
         }

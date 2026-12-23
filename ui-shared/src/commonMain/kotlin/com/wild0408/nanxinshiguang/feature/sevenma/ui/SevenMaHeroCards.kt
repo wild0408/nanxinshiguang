@@ -193,7 +193,7 @@ internal fun SevenMaLoggedOutHeroStage(
                     textAlign = TextAlign.Center,
                 )
                 NexioText(
-                    text = stringResource(Res.string.sevenma_hero_subtitle),
+                    text = if (LocalSevenMaReadOnly.current) "查看校园车辆、账户与行程" else stringResource(Res.string.sevenma_hero_subtitle),
                     style = NexioTheme.textStyles.footnote1,
                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                     textAlign = TextAlign.Center,
@@ -203,15 +203,18 @@ internal fun SevenMaLoggedOutHeroStage(
 
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                listOf(
-                    Res.string.sevenma_feature_scan_and_control,
-                    Res.string.sevenma_feature_cards_and_orders,
-                    Res.string.sevenma_feature_balance_and_alipay,
-                ).forEach { res ->
+                val features = if (LocalSevenMaReadOnly.current) {
+                    listOf("按车号或地图查询车辆", "查看骑行卡、余额与订单", "开锁、还车和支付请使用手机端")
+                } else listOf(
+                    stringResource(Res.string.sevenma_feature_scan_and_control),
+                    stringResource(Res.string.sevenma_feature_cards_and_orders),
+                    stringResource(Res.string.sevenma_feature_balance_and_alipay),
+                )
+                features.forEach { label ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(SevenMaBlue))
                         NexioText(
-                            text = stringResource(res),
+                            text = label,
                             style = NexioTheme.textStyles.body2,
                             color = NexioTheme.colorScheme.onSurface,
                         )
@@ -270,6 +273,10 @@ internal fun SevenMaUnpaidOrderHeroCard(
                     style = NexioTheme.textStyles.footnote1.copy(fontFeatureSettings = TabularNumberFontFeature),
                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                 )
+            }
+            if (LocalSevenMaReadOnly.current) {
+                NexioText(text = "请在 7MA 手机端支付", style = NexioTheme.textStyles.footnote1)
+                return@Column
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 NexioTextButton(
@@ -371,6 +378,10 @@ internal fun SevenMaActiveRidingHeroCard(
                 )
             }
 
+            if (LocalSevenMaReadOnly.current) {
+                NexioText(text = "请在 7MA 手机端控车和还车", style = NexioTheme.textStyles.footnote1)
+                return@Column
+            }
             if (order.backCarMode == 2) {
                 Box(
                     modifier = Modifier
@@ -505,7 +516,7 @@ internal fun SevenMaIdleMobilityHeroCard(
     val profile = overviewState.profile
     val schoolLabel = profile?.schoolName?.ifBlank { auth.schoolName } ?: auth.schoolName
     val phoneLabel = auth.phoneMasked.ifBlank { stringResource(Res.string.sevenma_account_default_name) }
-    val balanceText = profile?.balance?.ifBlank { "0.00" } ?: "0.00"
+    val balanceText = profile?.balance?.takeIf { it.isNotBlank() } ?: "—"
     val creditScore = profile?.creditScore ?: 0
     val points = profile?.points ?: 0
     val activeCardCount = remember(overviewState.cards) { overviewState.cards.count { !isSevenMaCardExpired(it) } }
@@ -563,25 +574,38 @@ internal fun SevenMaIdleMobilityHeroCard(
             ) {
                 SevenMaStripMetric(
                     label = stringResource(Res.string.sevenma_stat_credit),
-                    value = stringResource(Res.string.sevenma_stat_credit_format, creditScore),
+                    value = if (profile == null) "—" else stringResource(Res.string.sevenma_stat_credit_format, creditScore),
                     modifier = Modifier.weight(1f),
                 )
                 Box(modifier = Modifier.width(0.5.dp).height(24.dp).background(NexioTheme.colorScheme.outline.copy(alpha = 0.16f)))
                 SevenMaStripMetric(
                     label = stringResource(Res.string.sevenma_stat_points),
-                    value = points.toString(),
+                    value = if (profile == null) "—" else points.toString(),
                     modifier = Modifier.weight(1f),
                 )
                 Box(modifier = Modifier.width(0.5.dp).height(24.dp).background(NexioTheme.colorScheme.outline.copy(alpha = 0.16f)))
                 SevenMaStripMetric(
                     label = stringResource(Res.string.sevenma_stat_active_cards),
-                    value = stringResource(Res.string.sevenma_stat_active_cards_format, activeCardCount),
+                    value = if (overviewState.lastUpdatedMs == 0L && activeCardCount == 0) "—" else stringResource(Res.string.sevenma_stat_active_cards_format, activeCardCount),
                     modifier = Modifier.weight(1f),
                 )
             }
 
+            if (LocalSevenMaReadOnly.current) {
+                val hint = when {
+                    overviewState.errorMessage != null -> overviewState.errorMessage.orEmpty()
+                    overviewState.isLoading -> "正在刷新 7MA 账户…"
+                    else -> "附近车辆默认以南信大校园中心为起点，可拖动地图更换查询区域。"
+                }
+                NexioText(
+                    text = hint,
+                    style = NexioTheme.textStyles.footnote1,
+                    color = if (overviewState.errorMessage != null) NexioTheme.colorScheme.error
+                        else NexioTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
+                if (!LocalSevenMaReadOnly.current) Row(
                     modifier = Modifier
                         .weight(1.45f)
                         .height(48.dp)

@@ -160,6 +160,11 @@ fun CampusBookingContent(
                                     onRetry = actions.onRefreshCurrentView,
                                 )
                             } else {
+                                uiState.catalogError?.let { message ->
+                                    item(key = "booking_catalog_error") {
+                                        ErrorRetryCard(message, actions.onRefreshCurrentView)
+                                    }
+                                }
                                 venueCatalogItems(
                                     uiState = uiState,
                                     onSelectVenue = actions.onOpenVenue,

@@ -167,6 +167,8 @@ data class ServiceBentoRenderData(
     val bulletinLoading: Boolean,
     val bulletinError: String?,
     val bulletinHasSubscription: Boolean,
+    val supportsRideScan: Boolean = true,
+    val examHint: String? = null,
 )
 
 @Immutable
@@ -318,7 +320,7 @@ internal fun resolveServiceCardMeta(
             title = stringResource(Res.string.service_exam_title),
             shortTitle = stringResource(Res.string.service_short_exam),
             subtitle = subtitle,
-            heroValue = badge ?: stringResource(Res.string.service_bento_no_upcoming),
+            heroValue = badge ?: data.examHint ?: stringResource(Res.string.service_bento_no_upcoming),
             isNumericHero = next != null,
             icon = Res.drawable.calendar_today_24px,
             accent = BentoExamViolet,
@@ -419,7 +421,7 @@ internal fun resolveServiceCardMeta(
                 badge = null
                 badgeColor = BentoBusBlue
                 subtitle = stringResource(Res.string.service_sevenma_default_subtitle)
-                hero = stringResource(Res.string.service_bento_sevenma_scan)
+                hero = if (data.supportsRideScan) stringResource(Res.string.service_bento_sevenma_scan) else "登录"
                 isNum = false
             }
         }

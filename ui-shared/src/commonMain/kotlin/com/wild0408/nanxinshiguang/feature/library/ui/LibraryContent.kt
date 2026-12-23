@@ -66,6 +66,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -96,6 +97,7 @@ import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.icon.extended.Refresh
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overscroll.overScrollVertical
+import com.haooz.nexioui.scrolledge.LocalScrollEdgeState
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.wild0408.nanxinshiguang.core.ui.components.desktopWheelScrollAndBounce
 import com.haooz.nexioui.smalltitle.SmallTitle
@@ -175,9 +177,12 @@ fun LibraryContent(
             },
             indicatorTopPadding = paddingValues.calculateTopPadding(),
         ) {
+            val listState = rememberLazyListState()
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
+                    .scrollEdge(listState, scrollBehavior, overscroll = false)
                     .overScrollVertical()
                     .nestedScroll(scrollBehavior.nestedScrollConnection),
                 contentPadding = PaddingValues(
@@ -698,7 +703,7 @@ private fun LibraryDetailBottomSheet(
                 )
                 .desktopWheelScrollAndBounce()
                 .scrollEdge(scrollState, overscroll = false)
-                .overScrollVertical()
+                .overScrollVertical(edge = LocalScrollEdgeState.current)
                 .verticalScroll(scrollState)
                 .padding(
                     start = 16.dp,

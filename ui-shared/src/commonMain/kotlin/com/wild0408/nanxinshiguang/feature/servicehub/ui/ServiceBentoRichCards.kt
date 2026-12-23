@@ -391,7 +391,7 @@ internal fun ExpressFourByTwoCard(
 internal fun SevenMaFourByTwoCard(
     meta: ServiceCardMeta,
     isEditMode: Boolean,
-    onOpenScan: () -> Unit,
+    onOpenScan: (() -> Unit)?,
     onOpenHome: () -> Unit,
 ) {
     val iconShape = remember { ContinuousRoundedRectangle(10.dp) }
@@ -451,7 +451,7 @@ internal fun SevenMaFourByTwoCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Box(
+                if (onOpenScan != null) Box(
                     modifier = Modifier
                         .weight(1f)
                         .clip(ContinuousRoundedRectangle(12.dp))
@@ -488,7 +488,7 @@ internal fun SevenMaFourByTwoCard(
                     contentAlignment = Alignment.Center,
                 ) {
                     NexioText(
-                        text = stringResource(Res.string.service_bento_sevenma_nearby),
+                        text = if (onOpenScan != null) stringResource(Res.string.service_bento_sevenma_nearby) else "查看 7MA",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         color = NexioTheme.colorScheme.onSurface,
@@ -670,7 +670,7 @@ internal fun ExamFourByTwoCard(
                     contentAlignment = Alignment.Center,
                 ) {
                     NexioText(
-                        text = stringResource(Res.string.service_exam_default_subtitle),
+                        text = meta.heroValue,
                         fontSize = 12.5.sp,
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                     )

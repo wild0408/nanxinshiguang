@@ -79,7 +79,7 @@ object SevenMaResponseParser {
             nickname = obj.str("nickname", "name"),
             schoolId = obj.int("school_id", "schoolId"),
             schoolName = obj.str("school_name", "schoolName"),
-            balance = obj.str("balance", "money").ifBlank { "0.00" },
+            balance = obj.str("balance", "money"),
             points = obj.int("points", "integral", "score"),
             creditScore = obj.int("credit_score", "creditScore"),
             cert1Status = obj.int("cert1_status", "cert1Status"),

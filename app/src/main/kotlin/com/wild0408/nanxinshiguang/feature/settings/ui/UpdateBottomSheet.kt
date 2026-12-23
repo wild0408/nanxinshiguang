@@ -56,6 +56,8 @@ import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.material.NexioMaterial
 import com.haooz.nexioui.overscroll.overScrollVertical
+import com.haooz.nexioui.scrolledge.LocalScrollEdgeState
+import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
@@ -129,6 +131,7 @@ internal fun UpdateFoundBottomSheet(
             val parsedChangelog = remember(update.changelog, update.versionName) {
                 parseChangelogBlocks(update.changelog, update.versionName)
             }
+            val scrollState = rememberScrollState()
 
             Box(
                 modifier = Modifier
@@ -140,8 +143,9 @@ internal fun UpdateFoundBottomSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .layerBackdrop(scrollBackdrop)
-                        .overScrollVertical()
-                        .verticalScroll(rememberScrollState())
+                        .overScrollVertical(edge = LocalScrollEdgeState.current)
+                        .scrollEdge(scrollState, overscroll = false)
+                        .verticalScroll(scrollState)
                         .padding(
                             start = 16.dp,
                             end = 16.dp,

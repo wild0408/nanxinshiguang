@@ -61,6 +61,7 @@ import com.haooz.nexioui.icon.extended.ExpandMore
 import com.haooz.nexioui.icon.extended.Ok
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overscroll.overScrollVertical
+import com.haooz.nexioui.scrolledge.LocalScrollEdgeState
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.wild0408.nanxinshiguang.core.ui.components.desktopWheelScrollAndBounce
 import com.haooz.nexioui.smalltitle.SmallTitle
@@ -206,7 +207,7 @@ fun AddEditCourseSheetContent(
                 )
                 .desktopWheelScrollAndBounce()
                 .scrollEdge(scrollState, overscroll = false)
-                .overScrollVertical()
+                .overScrollVertical(edge = LocalScrollEdgeState.current)
                 .verticalScroll(scrollState)
                 .padding(
                     start = 16.dp,

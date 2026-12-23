@@ -61,18 +61,10 @@ fun defaultNuistTimeSlots(): List<ScheduleTimeSlotModel> = listOf(
     ScheduleTimeSlotModel(12, "21:25", "22:10"),
 )
 
-private fun buildSeedScheduleState(): MultiplatformScheduleState {
-    val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
-    val monday = today.minus(today.dayOfWeek.isoDayNumber - 1, DateTimeUnit.DAY)
-    val semesterStart = monday.minus(49, DateTimeUnit.DAY).toString()
-    val defaultTable = MultiplatformCourseTable(
-        id = "table_default",
-        name = "当前学期课表",
-        semesterStartDateIso = semesterStart,
-        totalWeeks = 20,
-        firstDayOfWeek = 1,
-    )
-    val seedCourses = listOf(
+// Only remove exact, unedited examples from the default table created by earlier releases.
+internal fun List<ScheduleCourseItem>.withoutLegacyExamples(): List<ScheduleCourseItem> {
+    if (none { it.id.startsWith("seed_c") }) return this
+    val examples = setOf(
         ScheduleCourseItem("seed_c1", "大气物理学", "张教授", "气象楼 302", 1, 1, 2, colorInt = 0, weeks = (1..16).toList()),
         ScheduleCourseItem("seed_c2", "高等数学(下)", "李老师", "明德楼 N204", 1, 3, 4, colorInt = 1, weeks = (1..16).toList()),
         ScheduleCourseItem("seed_c3", "数值天气预报", "王教授", "学科一号楼 S308", 2, 1, 2, colorInt = 2, weeks = (1..16).toList()),
@@ -81,10 +73,24 @@ private fun buildSeedScheduleState(): MultiplatformScheduleState {
         ScheduleCourseItem("seed_c6", "大学物理实验", "孙老师", "尚贤楼 512", 4, 5, 7, colorInt = 5, weeks = (1..16).toList()),
         ScheduleCourseItem("seed_c7", "计算机网络", "陈老师", "文德楼 S201", 5, 1, 2, colorInt = 6, weeks = (1..16).toList()),
     )
+    return filterNot { it in examples }
+}
+
+private fun initialScheduleState(): MultiplatformScheduleState {
+    val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+    val monday = today.minus(today.dayOfWeek.isoDayNumber - 1, DateTimeUnit.DAY)
+    val semesterStart = monday.toString()
+    val defaultTable = MultiplatformCourseTable(
+        id = "table_default",
+        name = "当前学期课表",
+        semesterStartDateIso = semesterStart,
+        totalWeeks = 20,
+        firstDayOfWeek = 1,
+    )
     return MultiplatformScheduleState(
         tables = listOf(defaultTable),
         activeTableId = defaultTable.id,
-        coursesByTable = mapOf(defaultTable.id to seedCourses),
+        coursesByTable = mapOf(defaultTable.id to emptyList()),
         timeSlots = defaultNuistTimeSlots(),
         isLoaded = true,
     )
@@ -109,7 +115,7 @@ class MultiplatformScheduleRepository(
     @Volatile
     private var loaded = false
 
-    private val _state = MutableStateFlow(buildSeedScheduleState().copy(isLoaded = false))
+    private val _state = MutableStateFlow(initialScheduleState().copy(isLoaded = false))
     val state: StateFlow<MultiplatformScheduleState> = _state.asStateFlow()
 
     suspend fun ensureLoaded() {
@@ -123,11 +129,14 @@ class MultiplatformScheduleRepository(
                 } ?: persisted.tables.first().id
                 persisted.copy(
                     activeTableId = activeId,
+                    coursesByTable = persisted.coursesByTable.mapValues { (id, items) ->
+                        if (id == "table_default") items.withoutLegacyExamples() else items
+                    },
                     timeSlots = persisted.timeSlots.ifEmpty { defaultNuistTimeSlots() },
                     isLoaded = true,
                 )
             } else {
-                buildSeedScheduleState()
+                initialScheduleState()
             }
             _state.value = resolved
             loaded = true

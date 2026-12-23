@@ -152,7 +152,7 @@ internal fun ServiceBentoCardContent(
                 SevenMaFourByTwoCard(
                     meta = meta,
                     isEditMode = isEditMode,
-                    onOpenScan = { onNavigate(ServiceHubTarget.SevenMa(autoOpenScan = true)) },
+                    onOpenScan = if (data.supportsRideScan) ({ onNavigate(ServiceHubTarget.SevenMa(autoOpenScan = true)) }) else null,
                     onOpenHome = { onNavigate(ServiceHubTarget.SevenMa()) },
                 )
             }

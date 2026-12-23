@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -85,7 +86,8 @@ fun MainTabScaffold(
     }
     val pageOverScroll = remember { OverScrollState() }
     var desktopBounceOffset by remember { mutableFloatStateOf(0f) }
-    val bottomBarReserve = appBottomBarHeight() + 24.dp
+    val bottomBarReserve = adaptiveNavBottomReserve()
+    val navStartReserve = adaptiveNavContentStartReserve()
     // CollapsibleTopAppBar.contentPadding 上报的是不含状态栏高度的栏体高度，
     // 因此总顶部避让必须叠加 statusBarTop。
     var measuredBarHeight by remember { mutableStateOf(if (effectiveCollapsedOnly || windowMetrics.isExpandedWidth) 52.dp else 108.dp) }
@@ -140,6 +142,7 @@ fun MainTabScaffold(
                         modifier = Modifier
                             .fillMaxSize()
                             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                            .padding(start = navStartReserve)
                             .desktopWheelScrollAndBounce(
                                 scrollBehavior = scrollBehavior,
                                 onBounceOffsetChanged = { desktopBounceOffset = it },

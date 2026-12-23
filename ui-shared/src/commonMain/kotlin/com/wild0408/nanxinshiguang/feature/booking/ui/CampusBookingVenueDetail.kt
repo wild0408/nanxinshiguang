@@ -127,6 +127,7 @@ internal fun LazyListScope.venueDetailItems(
         }
     }
 
+    if (uiState.venueError != null) return
     if (uiState.venueDayLoading) {
         item(key = "venue_day_loading") {
             StatusInfoCard(

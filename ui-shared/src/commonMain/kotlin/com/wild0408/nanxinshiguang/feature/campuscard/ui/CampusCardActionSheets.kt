@@ -53,7 +53,9 @@ import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.icon.extended.Refresh
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overscroll.overScrollVertical
+import com.haooz.nexioui.scrolledge.LocalScrollEdgeState
 import com.wild0408.nanxinshiguang.core.ui.components.desktopWheelScrollAndBounce
+import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
@@ -152,13 +154,15 @@ internal fun SecureNumberKeyboardSheet(
             }
         },
     ) {
+        val scrollState = rememberScrollState()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (LocalBlurBottomSheetContentExpanded.current) Modifier.fillMaxHeight() else Modifier)
                 .desktopWheelScrollAndBounce()
-                .overScrollVertical()
-                .verticalScroll(rememberScrollState())
+                .scrollEdge(scrollState, overscroll = false)
+                .overScrollVertical(edge = LocalScrollEdgeState.current)
+                .verticalScroll(scrollState)
                 .padding(
                     start = 16.dp,
                     end = 16.dp,
@@ -342,13 +346,15 @@ internal fun PayLimitEditSheet(
         onDismissRequest = onDismiss,
         startAction = { CampusCardSheetCloseAction(onDismiss) },
     ) {
+        val scrollState = rememberScrollState()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (LocalBlurBottomSheetContentExpanded.current) Modifier.fillMaxHeight() else Modifier)
                 .desktopWheelScrollAndBounce()
-                .overScrollVertical()
-                .verticalScroll(rememberScrollState())
+                .scrollEdge(scrollState, overscroll = false)
+                .overScrollVertical(edge = LocalScrollEdgeState.current)
+                .verticalScroll(scrollState)
                 .padding(
                     start = 16.dp,
                     end = 16.dp,
@@ -464,13 +470,15 @@ internal fun BillDetailSheet(
         startAction = { CampusCardSheetCloseAction(onDismiss) },
     ) {
         if (item != null) {
+            val scrollState = rememberScrollState()
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(if (LocalBlurBottomSheetContentExpanded.current) Modifier.fillMaxHeight() else Modifier)
                     .desktopWheelScrollAndBounce()
-                    .overScrollVertical()
-                    .verticalScroll(rememberScrollState())
+                    .scrollEdge(scrollState, overscroll = false)
+                    .overScrollVertical(edge = LocalScrollEdgeState.current)
+                    .verticalScroll(scrollState)
                     .padding(
                         start = 16.dp,
                         end = 16.dp,

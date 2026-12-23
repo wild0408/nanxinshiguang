@@ -38,6 +38,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.overscroll.overScrollVertical
+import com.haooz.nexioui.scrolledge.LocalScrollEdgeState
+import com.haooz.nexioui.scrolledge.scrollEdge
 import com.wild0408.nanxinshiguang.core.ui.components.NexioSwitch
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
@@ -77,12 +79,14 @@ internal fun PortalNativeLoginStage(
         }
     }
 
+    val scrollState = rememberScrollState()
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (!isSheet || sheetExpanded) Modifier.fillMaxHeight() else Modifier)
-            .overScrollVertical()
-            .verticalScroll(rememberScrollState())
+            .scrollEdge(scrollState, overscroll = false)
+            .overScrollVertical(edge = LocalScrollEdgeState.current)
+            .verticalScroll(scrollState)
             .imePadding()
             .padding(
                 start = 16.dp,
@@ -226,12 +230,14 @@ internal fun PortalMultiFactorStage(
 ) {
     val haptic = LocalHapticFeedback.current
 
+    val scrollState = rememberScrollState()
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (!isSheet || sheetExpanded) Modifier.fillMaxHeight() else Modifier)
-            .overScrollVertical()
-            .verticalScroll(rememberScrollState())
+            .scrollEdge(scrollState, overscroll = false)
+            .overScrollVertical(edge = LocalScrollEdgeState.current)
+            .verticalScroll(scrollState)
             .imePadding()
             .padding(
                 start = 16.dp,
@@ -362,12 +368,14 @@ internal fun PortalRecheckStage(
         }
     }
 
+    val scrollState = rememberScrollState()
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (!isSheet || sheetExpanded) Modifier.fillMaxHeight() else Modifier)
-            .overScrollVertical()
-            .verticalScroll(rememberScrollState())
+            .scrollEdge(scrollState, overscroll = false)
+            .overScrollVertical(edge = LocalScrollEdgeState.current)
+            .verticalScroll(scrollState)
             .imePadding()
             .padding(
                 start = 16.dp,

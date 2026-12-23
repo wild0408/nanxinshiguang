@@ -36,6 +36,8 @@ import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.icon.extended.Share
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overscroll.overScrollVertical
+import com.haooz.nexioui.scrolledge.LocalScrollEdgeState
+import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
@@ -133,6 +135,7 @@ fun AttachmentPreviewSheet(
 
         val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val scrollState = rememberScrollState()
 
         Column(
             modifier = Modifier
@@ -145,8 +148,9 @@ fun AttachmentPreviewSheet(
                         Modifier
                     },
                 )
-                .overScrollVertical()
-                .verticalScroll(rememberScrollState())
+                .overScrollVertical(edge = LocalScrollEdgeState.current)
+                .scrollEdge(scrollState, overscroll = false)
+                .verticalScroll(scrollState)
                 .padding(
                     start = 16.dp,
                     end = 16.dp,

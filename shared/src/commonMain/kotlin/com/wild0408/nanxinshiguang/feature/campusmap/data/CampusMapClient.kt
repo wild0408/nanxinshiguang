@@ -11,6 +11,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.Url
 import io.ktor.http.isSuccess
+import io.ktor.http.encodeURLParameter
 import kotlinx.coroutines.withContext
 import okio.FileSystem
 import okio.IOException
@@ -83,6 +84,13 @@ class CampusMapClient {
             throw IOException("瓦片加载失败（HTTP ${response.status.value}）")
         }
         response.bodyAsBytes().takeIf { it.isNotEmpty() }
+    }
+
+    fun externalSearchUrl(poi: CampusPoi): String =
+        "https://uri.amap.com/search?city=南京&keyword=" + ("南京信息工程大学 " + poi.title).encodeURLParameter()
+
+    suspend fun photoBytes(url: String, cache: Path): ByteArray = withContext(platformIoDispatcher) {
+        FileSystem.SYSTEM.read(downloadPhoto(url, cache / "campus_photos")) { readByteArray() }
     }
 
     suspend fun downloadPhoto(photoUrl: String, cacheDir: Path): Path = withContext(platformIoDispatcher) {

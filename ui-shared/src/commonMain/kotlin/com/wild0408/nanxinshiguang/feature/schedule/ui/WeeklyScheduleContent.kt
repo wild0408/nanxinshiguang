@@ -73,7 +73,8 @@ import com.haooz.softglass.GlassEnvironment
 import com.haooz.softglass.backdrop.backdrops.LayerBackdrop
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
-import com.wild0408.nanxinshiguang.core.ui.components.appBottomBarHeight
+import com.wild0408.nanxinshiguang.core.ui.components.adaptiveNavBottomReserve
+import com.wild0408.nanxinshiguang.core.ui.components.adaptiveNavContentStartReserve
 import com.wild0408.nanxinshiguang.core.ui.components.desktopWheelScrollAndBounce
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 import com.wild0408.nanxinshiguang.core.ui.components.rememberScrollRecordPredicate
@@ -122,7 +123,8 @@ fun WeeklyScheduleContent(
     val isDark = NexioTheme.isDark
     val statusBarTop = rememberPlatformTopSystemBarInset()
     val windowMetrics = rememberPlatformWindowMetrics()
-    val bottomReserve = appBottomBarHeight() + 24.dp
+    val bottomReserve = adaptiveNavBottomReserve()
+    val navStartReserve = adaptiveNavContentStartReserve()
     var measuredBarHeight by remember { mutableStateOf(56.dp) }
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
@@ -301,6 +303,7 @@ fun WeeklyScheduleContent(
                         modifier = Modifier
                             .fillMaxSize()
                             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                            .padding(start = navStartReserve)
                             .desktopWheelScrollAndBounce(
                                 scrollBehavior = scrollBehavior,
                                 onBounceOffsetChanged = { desktopBounceOffset = it },

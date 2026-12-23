@@ -32,7 +32,9 @@ import com.haooz.nexioui.blurbottomsheet.BlurBottomSheet
 import com.haooz.nexioui.blurbottomsheet.LocalBlurBottomSheetContentExpanded
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.overscroll.overScrollVertical
+import com.haooz.nexioui.scrolledge.LocalScrollEdgeState
 import com.wild0408.nanxinshiguang.core.ui.components.desktopWheelScrollAndBounce
+import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
@@ -92,13 +94,15 @@ internal fun CampusCardRechargeSheet(
             null
         },
     ) {
+        val scrollState = rememberScrollState()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (LocalBlurBottomSheetContentExpanded.current) Modifier.fillMaxHeight() else Modifier)
                 .desktopWheelScrollAndBounce()
-                .overScrollVertical()
-                .verticalScroll(rememberScrollState())
+                .scrollEdge(scrollState, overscroll = false)
+                .overScrollVertical(edge = LocalScrollEdgeState.current)
+                .verticalScroll(scrollState)
                 .padding(
                     start = 16.dp,
                     end = 16.dp,

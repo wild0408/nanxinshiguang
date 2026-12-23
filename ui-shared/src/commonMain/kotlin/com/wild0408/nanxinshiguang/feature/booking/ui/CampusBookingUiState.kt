@@ -47,6 +47,7 @@ data class CampusBookingUiState(
     val activeTab: CampusBookingTab = CampusBookingTab.VENUES,
     val portalBound: Boolean = true,
     val loginUser: BookingUser? = null,
+    val catalogError: String? = null,
     val venuePreviews: Map<String, BookingVenueAvailabilityPreview> = emptyMap(),
     val secondaryCampusExpanded: Boolean = false,
     val selectedVenue: BookingVenuePreset? = null,

@@ -15,6 +15,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 
+@Serializable
 data class ElectricityLocation(val name: String, val value: String)
 
 fun extractIcardSsoTicket(landingUrl: String): String? = runCatching {

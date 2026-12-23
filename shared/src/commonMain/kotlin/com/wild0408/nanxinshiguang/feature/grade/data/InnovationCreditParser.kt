@@ -45,7 +45,7 @@ object InnovationCreditParser {
         )
     }
 
-    internal fun parseHtmlTableById(html: String, tableId: String): List<Map<String, String>>? {
+    fun parseHtmlTableById(html: String, tableId: String): List<Map<String, String>>? {
         val tableOpen = Regex(
             "<table\\b[^>]*\\bid\\s*=\\s*[\"']${Regex.escape(tableId)}[\"'][^>]*>",
             RegexOption.IGNORE_CASE,

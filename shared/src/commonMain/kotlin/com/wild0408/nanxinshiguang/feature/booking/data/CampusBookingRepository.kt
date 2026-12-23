@@ -5,27 +5,26 @@ import com.wild0408.nanxinshiguang.feature.portal.data.PortalCredentialRepositor
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
-import org.koin.core.annotation.Single
+
+interface BookingViewPreferences {
+    fun observePreferredViewMode(): Flow<VenueViewMode>
+    suspend fun savePreferredViewMode(mode: VenueViewMode)
+}
 
 /**
  * 校园场馆与空间预约仓库。
  */
-@Single
 class CampusBookingRepository(
     private val client: CampusBookingClient,
     private val credentialRepository: PortalCredentialRepository,
-    private val preferences: CampusBookingPreferences,
+    private val preferences: BookingViewPreferences,
 ) {
     fun isPortalBound(): Boolean =
         credentialRepository.state.value is PortalBindingState.Bound
 
-    fun clearSession() {
-        client.clearSession()
-    }
+    fun close() = client.close()
 
     fun observePreferredViewMode(): Flow<VenueViewMode> = preferences.observePreferredViewMode()
-
-    suspend fun loadPreferredViewMode(): VenueViewMode = preferences.loadPreferredViewMode()
 
     suspend fun savePreferredViewMode(mode: VenueViewMode) = preferences.savePreferredViewMode(mode)
 
@@ -73,15 +72,18 @@ class CampusBookingRepository(
                 }
             }
 
-            val primaryAvailable = (primaryDeferred.await() as? BookingResult.Success)?.data?.totalAvailableCount ?: 0
-            val secondaryAvailable = (secondaryDeferred?.await() as? BookingResult.Success)?.data?.totalAvailableCount ?: 0
+            val primaryAvailable = (primaryDeferred.await() as? BookingResult.Success)?.data?.totalAvailableCount
+            val secondaryAvailable = (secondaryDeferred?.await() as? BookingResult.Success)?.data?.totalAvailableCount
+            if (primaryAvailable == null || (primaryAvailable == 0 && secondaryDate != null && secondaryAvailable == null)) {
+                return@coroutineScope BookingVenueAvailabilityPreview(eventId = preset.eventId)
+            }
             BookingVenueAvailabilityPreview(
                 eventId = preset.eventId,
                 loading = false,
                 primaryDate = primaryDate,
                 primaryAvailable = primaryAvailable,
                 secondaryDate = secondaryDate.orEmpty(),
-                secondaryAvailable = secondaryAvailable,
+                secondaryAvailable = secondaryAvailable ?: 0,
                 isClosed = false,
             )
         }
@@ -113,18 +115,25 @@ class CampusBookingRepository(
 
             val openRules = (openRulesDeferred.await() as? BookingResult.Success)?.data.orEmpty()
             val limitRules = (limitRulesDeferred.await() as? BookingResult.Success)?.data.orEmpty()
-            val visibleDates = (datesDeferred.await() as? BookingResult.Success)?.data.orEmpty()
+            val visibleDates = when (val dates = datesDeferred.await()) {
+                is BookingResult.Success -> dates.data
+                is BookingResult.Error -> return@coroutineScope dates
+                is BookingResult.NetworkError -> return@coroutineScope dates
+                is BookingResult.NotLoggedIn -> return@coroutineScope dates
+            }
 
             val targetDate = when {
                 !preferredDate.isNullOrBlank() && visibleDates.contains(preferredDate) -> preferredDate
                 visibleDates.isNotEmpty() -> visibleDates.first()
-                else -> preferredDate
+                else -> null
             }
 
             val dayData = if (!targetDate.isNullOrBlank()) {
                 when (val dayResult = fetchVenueDay(preset.eventId, detail.bookWay, targetDate, preset.presetResourceId)) {
                     is BookingResult.Success -> dayResult.data
-                    else -> BookingDayData(date = targetDate, bookWay = detail.bookWay)
+                    is BookingResult.Error -> return@coroutineScope dayResult
+                    is BookingResult.NetworkError -> return@coroutineScope dayResult
+                    is BookingResult.NotLoggedIn -> return@coroutineScope dayResult
                 }
             } else {
                 null

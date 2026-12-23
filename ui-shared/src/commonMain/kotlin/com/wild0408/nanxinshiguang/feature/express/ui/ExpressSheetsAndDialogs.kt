@@ -47,7 +47,9 @@ import com.haooz.nexioui.icon.extended.Edit
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.overscroll.overScrollVertical
+import com.haooz.nexioui.scrolledge.LocalScrollEdgeState
 import com.wild0408.nanxinshiguang.core.ui.components.desktopWheelScrollAndBounce
+import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
@@ -156,6 +158,7 @@ internal fun ExpressAddOrPasteSheet(
             }
         },
     ) {
+        val scrollState = rememberScrollState()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -164,8 +167,9 @@ internal fun ExpressAddOrPasteSheet(
                     else Modifier,
                 )
                 .desktopWheelScrollAndBounce()
-                .overScrollVertical()
-                .verticalScroll(rememberScrollState())
+                .scrollEdge(scrollState, overscroll = false)
+                .overScrollVertical(edge = LocalScrollEdgeState.current)
+                .verticalScroll(scrollState)
                 .padding(
                     start = 16.dp,
                     end = 16.dp,

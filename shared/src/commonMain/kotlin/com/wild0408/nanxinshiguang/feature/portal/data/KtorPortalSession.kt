@@ -7,8 +7,8 @@ import com.wild0408.nanxinshiguang.core.network.HttpClientFactory
 import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
 import com.wild0408.nanxinshiguang.core.security.sha256
 import com.wild0408.nanxinshiguang.core.storage.SecureVault
-import com.wild0408.nanxinshiguang.feature.exam.data.ExamRecord
 import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleSnapshot
+import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleParser
 import com.wild0408.nanxinshiguang.feature.grade.data.AcademicSummary
 import com.wild0408.nanxinshiguang.feature.grade.data.GradeParseResult
 import com.wild0408.nanxinshiguang.feature.grade.data.GradeRecord
@@ -17,6 +17,11 @@ import com.wild0408.nanxinshiguang.feature.grade.data.parseEmapGradeRecordsResul
 import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleCourseItem
 import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleTimeSlotModel
 import com.wild0408.nanxinshiguang.feature.schedule.data.defaultNuistTimeSlots
+import com.wild0408.nanxinshiguang.feature.classroom.data.*
+import com.wild0408.nanxinshiguang.feature.grade.data.*
+import com.wild0408.nanxinshiguang.feature.library.data.LibraryParser
+import io.ktor.http.Url
+import io.ktor.http.decodeURLQueryComponent
 import io.ktor.client.HttpClient
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
@@ -51,6 +56,11 @@ private const val KTOR_EXAM_INDEX_URL = "$KTOR_JWXT_BASE/jwapp/sys/studentWdksap
 private const val KTOR_EXAM_QUERY_URL = "$KTOR_JWXT_BASE/jwapp/sys/studentWdksapApp/WdksapController/cxxsksap.do"
 
 enum class MultiplatformPortalService(val landingUrl: String) {
+    ICARD("https://icard.nuist.edu.cn/berserker-auth/cas/callback/wisedu?redirectUrl=https%3A%2F%2Ficard.nuist.edu.cn%2Fplat-pc%2F%3Fname%3DloginTransit"),
+    CXYJY("https://cxcyjy.nuist.edu.cn/pt/HomePage/UnifiedAuthenticationLogin"),
+    LABOR("https://Labor.nuist.edu.cn/UnifiedAuth/CASLogin"),
+    LIBRARY("https://elib.nuist.edu.cn:443/meta-local/opac/cas/rosetta"),
+    BOOKING("http://meeting.nuist.edu.cn/wechat/bookingPortal/portal.html"),
     AUTH_SERVER("https://authserver.nuist.edu.cn/authserver/index"),
     IPORTAL("https://i.nuist.edu.cn/login"),
     JWXT("https://jwxt.nuist.edu.cn/jwapp/sys/emaphome/portal/index.do"),
@@ -99,7 +109,10 @@ class KtorPortalSession(
     private val loginMutex = Mutex()
     private val cookieJar = KtorPortalCookieJar(filesDir = filesDir, secureVault = secureVault, dispatchers = dispatchers)
 
-    suspend fun clear() {
+    private var sessionOwner: String? = null
+
+    suspend fun clear() = loginMutex.withLock {
+        sessionOwner = null
         cookieJar.clear()
         castgcStore?.clearAll()
     }
@@ -111,6 +124,107 @@ class KtorPortalSession(
     suspend fun ensureLoggedIn(
         service: MultiplatformPortalService,
     ): KtorPortalLoginOutcome = login(service, force = false)
+
+    private suspend fun landing(service: MultiplatformPortalService): String {
+        val outcome = ensureLoggedIn(service)
+        if (outcome !is KtorPortalLoginOutcome.Success) error(outcome.messageText())
+        return outcome.landingUrl
+    }
+
+    suspend fun icardToken(): String {
+        val target = landing(MultiplatformPortalService.ICARD)
+        check(Url(target).host == "icard.nuist.edu.cn") { "一卡通认证跳转异常" }
+        return Url(target).parameters["synjones-auth"]?.takeIf { it.isNotBlank() }
+            ?: error("未获得一卡通登录票据")
+    }
+
+    suspend fun libraryLoans(page: Int) = runWithRetry(MultiplatformPortalService.LIBRARY) {
+        val csrf = cookieJar.findValue("CSRF-TOKEN", "elib.nuist.edu.cn")
+        val response = client.executePortalRequest(
+            cookieJar, HttpMethod.Get, "https://elib.nuist.edu.cn/meta-local/opac/users/loans?page=$page&pageSize=20",
+            KTOR_SESSION_UA, accept = "application/json", extraHeaders = buildMap {
+                put("X-Hw-Lang", "zh_CN")
+                put("X-Hw-explorer", "m")
+                if (csrf.isNotBlank()) put("X-CSRF-TOKEN", csrf.decodeURLQueryComponent())
+            },
+        )
+        if (isCasLoginResponse(response)) null
+        else LibraryParser.parseLoansPage(response.body) ?: error("图书馆未返回有效借阅信息")
+    }.getOrThrow()
+
+    private val roomsIndex = "$KTOR_JWXT_BASE/jwapp/sys/kxjas/*default/index.do?EMAP_LANG=zh"
+
+    private suspend fun roomQuery(name: String, form: Map<String, String>): JsonObject {
+        val response = postJwxtForm("$KTOR_JWXT_BASE/jwapp/sys/kxjas/modules/kxjas/$name.do", form, roomsIndex)
+        return (parseJsonObj(response.body)?.get("datas") as? JsonObject)?.get(name) as? JsonObject
+            ?: error("空教室查询失败，请检查教务登录状态")
+    }
+
+    suspend fun buildings() = runWithRetry(MultiplatformPortalService.JWXT) {
+        if (isCasLoginResponse(followGet(roomsIndex))) return@runWithRetry null
+        val section = roomQuery("jxlcx", mapOf("XXXQDM" to "01", "*order" to "+PX,+JXLDM"))
+        FreeClassroomParser.parseBuildings(section["rows"] as? JsonArray).ifEmpty { error("教务未返回教学楼") }
+    }.getOrThrow()
+
+    suspend fun freeRooms(date: String, building: CampusBuilding) = runWithRetry(MultiplatformPortalService.JWXT) {
+        if (isCasLoginResponse(followGet(roomsIndex))) return@runWithRetry null
+        val term = roomQuery("gjrqcxdyxnxq", mapOf("KSRQ" to date, "JSRQ" to date))["rows"]?.jsonArray?.firstOrNull()?.jsonObject?.portalRawText("XQ")
+            ?: error("该日期不在校历学期范围内")
+        val section = roomQuery("rqzhzcjc", mapOf(
+            "RQ" to date, "XN" to term.substringBeforeLast('-'), "XQ" to term.substringAfterLast('-'),
+        ))
+        val row = section["rows"]?.jsonArray?.firstOrNull()?.jsonObject ?: section
+        val week = row.portalRawText("ZC")?.toIntOrNull() ?: error("无周次信息")
+        val day = row.portalRawText("XQJ")?.toIntOrNull() ?: error("无星期信息")
+        val periods = FreeClassroomParser.parsePeriodGroups(
+            roomQuery("cxjcqk", mapOf("XNXQDM" to term))["rows"] as? JsonArray,
+        )
+        val filter = buildJsonObject {
+            put("name", "JXLDM")
+            put("caption", "教学楼代码")
+            put("builder", "equal")
+            put("linkOpt", "AND")
+            put("value", building.code)
+        }
+        val rooms = roomQuery("cxjsqk", mapOf(
+            "XNXQDM" to term, "ZC" to week.toString(), "XQ" to day.toString(), "RQ" to date,
+            "querySetting" to "[$filter]", "*order" to "+LC,+JASMC", "pageSize" to "1000", "pageNumber" to "1",
+        ))
+        FreeClassroomDayData(date, term, week, day, periods, building,
+            FreeClassroomParser.parseClassrooms(rooms["rows"]?.jsonArray ?: error("无教室数据"), periods.maxOfOrNull { it.end } ?: 11))
+    }.getOrThrow()
+
+    suspend fun laborScore() = runWithRetry(MultiplatformPortalService.LABOR) {
+        suspend fun page(path: String): String {
+            val response = followGet("https://labor.nuist.edu.cn/$path")
+            check(response.status == 200 && !response.url.contains("login", true)) { "劳动积分会话失效" }
+            return response.body
+        }
+        parseLaborScore(page("ResultManage/StudentResult"),
+            page("Activity/StudentJiFen/Index?pc=%E7%94%9F%E6%B4%BB"),
+            page("Activity/StudentJiFen/Index?pc=%E6%9C%8D%E5%8A%A1"),
+            page("ResultManage/ZYLDScoreHZ/Index4DefaultGrades"), currentTimeMillis())
+    }.getOrThrow()
+
+    suspend fun innovationCredits(): InnovationCreditSnapshot {
+        val base = "https://cxcyjy.nuist.edu.cn/pt"
+        val page = followGet(landing(MultiplatformPortalService.CXYJY))
+        val token = Regex("""name="__RequestVerificationToken"[^>]*value="([^"]+)"""").find(page.body)?.groupValues?.get(1)
+        if (!token.isNullOrBlank()) {
+            val response = client.executePortalRequest(cookieJar, HttpMethod.Post,
+                "$base/HomePage/UnifiedAuthenticationLogin", KTOR_SESSION_UA,
+                encodeUrlForm(mapOf("__RequestVerificationToken" to token)), ContentType.Application.FormUrlEncoded,
+                referer = page.url, origin = "https://cxcyjy.nuist.edu.cn", xhr = true)
+            val next = parseJsonObj(response.body)?.get("Data") as? JsonObject
+            next?.portalRawText("RedirectUrl")?.takeIf { it.isNotBlank() }?.let {
+                followGet(if (it.startsWith("https://")) it else "$base/${it.trimStart('/')}")
+            }
+        }
+        followGet("$base/System/Platform/AccessSubsystem/e8051115-0e26-47d1-963d-9a79992102ff")
+        val url = "https://cxxf.nuist.edu.cn/XueFen"
+        return InnovationCreditParser.parse(followGet("$url/SummaryQuery/Index").body,
+            followGet("$url/Summary/Index?PageSize=200").body, currentTimeMillis()) ?: error("未获得双创学分信息")
+    }
 
     suspend fun fetchUserProfile(force: Boolean = false): Result<PortalUserProfile> = withContext(dispatchers.io) {
         val loginRes = login(MultiplatformPortalService.IPORTAL, force = force)
@@ -295,23 +409,7 @@ class KtorPortalSession(
             val rows = parseJsonObj(examResp.body)?.portalSectionRows("cxxsksap")
                 ?: parseJsonObj(examResp.body)?.let { it["datas"] as? JsonObject }?.let { it["rows"] as? JsonArray }
                 ?: JsonArray(emptyList())
-            val records = rows.mapNotNull { elem ->
-                val row = elem as? JsonObject ?: return@mapNotNull null
-                val courseName = row.portalDisplayText("KCM") ?: return@mapNotNull null
-                val kssj = row.portalDisplayText("KSSJ").orEmpty()
-                val dateMatch = Regex("""(\d{4}-\d{2}-\d{2})""").find(kssj)?.groupValues?.getOrNull(1).orEmpty()
-                val timeMatch = Regex("""(\d{2}:\d{2})\s*[-~～至]\s*(\d{2}:\d{2})""").find(kssj)
-                ExamRecord(
-                    id = "${semesterCode}_${row.portalRawText("KCH").orEmpty()}_${courseName.hashCode()}",
-                    courseCode = row.portalRawText("KCH").orEmpty(),
-                    courseName = courseName,
-                    date = dateMatch,
-                    startTime = timeMatch?.groupValues?.getOrNull(1).orEmpty(),
-                    endTime = timeMatch?.groupValues?.getOrNull(2).orEmpty(),
-                    location = row.portalDisplayText("JASMC", "KSDD").orEmpty().ifBlank { "待定" },
-                    remark = row.portalRawText("ZWH")?.let { "座位号 $it" }.orEmpty(),
-                )
-            }
+            val records = ExamScheduleParser.parse(semesterCode, rows)
             ExamScheduleSnapshot(
                 semesterCode = semesterCode,
                 semesterName = semesterName,
@@ -358,6 +456,10 @@ class KtorPortalSession(
         val bundle = (repository.state.value as? PortalBindingState.Bound)?.bundle
             ?: return KtorPortalLoginOutcome.CredentialInvalid("尚未绑定统一门户")
         return try {
+            if (sessionOwner != bundle.userId) {
+                cookieJar.clear()
+                sessionOwner = bundle.userId
+            }
             if (force) {
                 cookieJar.clear()
                 castgcStore?.clearCastgc()
@@ -375,7 +477,7 @@ class KtorPortalSession(
             }
 
             val loginUrl = "$PORTAL_IDS_LOGIN_URL?service=${encodeCasServiceParam(service.landingUrl)}"
-            val loginPage = followGet(loginUrl)
+            val loginPage = followGet(loginUrl, service = service)
             if (loginPage.status >= 400) {
                 if (isCasRateLimitedResponse(loginPage.status, loginPage.body)) {
                     return recordRateLimitAndFail()
@@ -455,7 +557,7 @@ class KtorPortalSession(
                 persistCastgcIfPresent(bundle.userId)
                 return KtorPortalLoginOutcome.Success(redirectUrl)
             }
-            val landed = followGet(redirectUrl)
+            val landed = followGet(redirectUrl, service = service)
             if (PortalCasHtmlParser.isMultiFactorUrl(landed.url)) {
                 return KtorPortalLoginOutcome.MultiFactorRequired("新设备登录需要短信验证，请通过「重新绑定」完成一次设备信任")
             }
@@ -575,7 +677,17 @@ class KtorPortalSession(
     private suspend fun followGet(
         url: String,
         accept: String = "text/html,application/xhtml+xml,*/*",
+        service: MultiplatformPortalService? = null,
     ): KtorSimpleResponse {
+        fun stop(target: String): Boolean {
+            val parsed = Url(target)
+            if (service == MultiplatformPortalService.BOOKING && parsed.host == "meeting.nuist.edu.cn" &&
+                !parsed.parameters["ticket"].isNullOrBlank()) return true
+            require(parsed.protocol.name == "https" && parsed.host.endsWith(".nuist.edu.cn")) { "门户返回无效跳转" }
+            return service == MultiplatformPortalService.ICARD && parsed.host == "icard.nuist.edu.cn" &&
+                !parsed.parameters["synjones-auth"].isNullOrBlank()
+        }
+        if (stop(url)) return KtorSimpleResponse(status = 200, url = url, body = "", location = null)
         var resp = client.executePortalRequest(
             cookieJar = cookieJar,
             method = HttpMethod.Get,
@@ -587,7 +699,13 @@ class KtorPortalSession(
         repeat(10) {
             if (resp.status !in 300..399) return resp
             val loc = resp.location ?: return resp
-            val nextUrl = resolveRelativeUrl(resp.url, loc)
+            var nextUrl = resolveRelativeUrl(resp.url, loc)
+            if (service == MultiplatformPortalService.ICARD && Url(resp.url).host == "icard.nuist.edu.cn" &&
+                nextUrl.startsWith("http://") && listOf("172.", "10.", "192.168.").any { Url(nextUrl).host.startsWith(it) }) {
+                val path = "/" + nextUrl.removePrefix("http://").substringAfter('/')
+                nextUrl = "https://icard.nuist.edu.cn" + (if (path.startsWith("/cas/")) "/berserker-auth" else "") + path
+            }
+            if (stop(nextUrl)) return resp.copy(url = nextUrl)
             if (!visited.add(nextUrl)) return resp.copy(url = nextUrl)
             resp = client.executePortalRequest(
                 cookieJar = cookieJar,

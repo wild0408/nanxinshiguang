@@ -49,6 +49,7 @@ import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overscroll.overScrollVertical
+import com.haooz.nexioui.scrolledge.LocalScrollEdgeState
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.wild0408.nanxinshiguang.core.ui.components.desktopWheelScrollAndBounce
 import com.haooz.nexioui.progressindicator.CircularProgressIndicator
@@ -171,6 +172,7 @@ fun SevenMaCarDetailSheet(
         val batteryDisplay = currentCar.electricity.trim().let {
             if (it.isBlank()) "--" else if (it.endsWith("%")) it else "$it%"
         }
+        val scrollState = rememberScrollState()
 
         Column(
             modifier = Modifier
@@ -180,8 +182,9 @@ fun SevenMaCarDetailSheet(
                     else Modifier,
                 )
                 .desktopWheelScrollAndBounce()
-                .overScrollVertical()
-                .verticalScroll(rememberScrollState())
+                .scrollEdge(scrollState, overscroll = false)
+                .overScrollVertical(edge = LocalScrollEdgeState.current)
+                .verticalScroll(scrollState)
                 .padding(
                     start = 16.dp,
                     end = 16.dp,
@@ -349,6 +352,10 @@ fun SevenMaCarDetailSheet(
 
             Spacer(modifier = Modifier.height(2.dp))
 
+            if (LocalSevenMaReadOnly.current) {
+                NexioText(text = "请在 7MA 手机端扫码开锁", style = NexioTheme.textStyles.footnote1)
+                return@Column
+            }
             NexioTextButton(
                 text = when {
                     isLowPowerBlocked -> stringResource(Res.string.sevenma_action_low_power_blocked)
@@ -477,7 +484,7 @@ fun SevenMaSurroundingCarsSheet(
                 )
                 .desktopWheelScrollAndBounce()
                 .scrollEdge(scrollState, overscroll = false)
-                .overScrollVertical()
+                .overScrollVertical(edge = LocalScrollEdgeState.current)
                 .verticalScroll(scrollState)
                 .padding(
                     start = 16.dp,

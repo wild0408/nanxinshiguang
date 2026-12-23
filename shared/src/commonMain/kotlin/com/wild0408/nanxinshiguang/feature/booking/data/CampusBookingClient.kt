@@ -1,10 +1,8 @@
 package com.wild0408.nanxinshiguang.feature.booking.data
 
 import com.wild0408.nanxinshiguang.core.network.HttpClientFactory
-import com.wild0408.nanxinshiguang.feature.portal.data.PortalLoginResult
-import com.wild0408.nanxinshiguang.feature.portal.data.PortalService
-import com.wild0408.nanxinshiguang.feature.portal.data.PortalSession
-import com.wild0408.nanxinshiguang.core.common.AppLog
+import com.wild0408.nanxinshiguang.core.platform.platformIoDispatcher
+import com.wild0408.nanxinshiguang.feature.portal.data.resolveRelativeUrl
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -13,8 +11,13 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.Url
 import io.ktor.http.contentType
-import kotlinx.coroutines.Dispatchers
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -26,18 +29,15 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
-import org.koin.core.annotation.Single
-import java.io.IOException
-import java.net.URI
+import okio.IOException
 
-private const val LOG_TAG = "CampusBookingClient"
 private const val BOOKING_HOST = "meeting.nuist.edu.cn"
 private const val BOOKING_ORIGIN = "http://meeting.nuist.edu.cn"
 private const val MOBILE_UA =
     "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
 
 /**
- * 校园场馆预约 HTTP 客户端（基于 Ktor CIO）。
+ * 校园场馆预约 HTTP 客户端（基于 Ktor）。
  *
  * 关键约束：
  * 1. `meeting.nuist.edu.cn` 仅支持明文 HTTP；使用 Ktor CIO 原生 Socket 引擎通信，
@@ -45,9 +45,8 @@ private const val MOBILE_UA =
  * 2. 禁止访问站点根目录 `/`；CAS 换票严格固定入口 `/wechat/bookingPortal/portal.html`。
  * 3. 会话态由同源 Session Cookie 维持；遇到 302 跳回 CAS 或 401/403 时自动清 Cookie 重换票一次。
  */
-@Single
 class CampusBookingClient(
-    private val portalSession: PortalSession,
+    private val ticket: suspend (force: Boolean) -> BookingResult<String>,
 ) {
     private val http = HttpClientFactory.createDirectClient(
         connectTimeoutMs = 10_000L,
@@ -57,18 +56,15 @@ class CampusBookingClient(
     )
 
     private val authMutex = Mutex()
-    private val cookieLock = Any()
-    private val cookies = linkedMapOf<String, String>()
+    private var session: Session? = null
+    private var failedLogin: Pair<TimeMark, BookingResult<Nothing>>? = null
 
-    @Volatile
-    private var sessionReady: Boolean = false
-
-    fun clearSession() {
-        synchronized(cookieLock) {
-            cookies.clear()
-        }
-        sessionReady = false
+    // 每次换票使用独立的 Cookie 容器，旧请求不得修改新会话。
+    private class Session {
+        val cookies = MutableStateFlow(emptyMap<String, String>())
     }
+
+    fun close() = http.close()
 
     suspend fun getLoginUser(): BookingResult<BookingUser> =
         executeApi(method = "GET", path = "user/getLoginUser") { envelope ->
@@ -227,16 +223,19 @@ class CampusBookingClient(
         path: String,
         body: JsonObject? = null,
         parse: (CampusBookingParser.ApiEnvelope) -> BookingResult<T>,
-    ): BookingResult<T> = withContext(Dispatchers.IO) {
+    ): BookingResult<T> = withContext(platformIoDispatcher) {
         val url = "${CampusBookingCatalog.API_BASE_URL}/$path"
         var attempt = 0
         while (attempt < 2) {
-            val authFailure = ensureSession(force = attempt > 0)
-            if (authFailure != null) return@withContext authFailure
-
             try {
-                val response = sendRaw(method = method, url = url, body = body)
-                harvestCookies(response)
+                val active = when (val login = ensureSession()) {
+                    is BookingResult.Success -> login.data
+                    is BookingResult.Error -> return@withContext login
+                    is BookingResult.NotLoggedIn -> return@withContext login
+                    is BookingResult.NetworkError -> return@withContext login
+                }
+                val response = active.sendRaw(method, url, body)
+                active.harvestCookies(response)
                 val status = response.status.value
                 val location = response.headers[HttpHeaders.Location].orEmpty()
                 val text = response.bodyAsText()
@@ -246,8 +245,11 @@ class CampusBookingClient(
                     text.trimStart().startsWith("<")
 
                 if (isSessionExpired) {
-                    AppLog.d(LOG_TAG, "booking session expired on $path (status=$status), re-authenticating")
-                    clearSession()
+                    authMutex.withLock { if (session === active) session = null }
+                    // 预约与取消均不可安全重放。响应不确定时让用户先检查订单。
+                    if (path == "book/afterConfirm" || path == "mine/cancel") {
+                        return@withContext BookingResult.Error("会话已失效，请先刷新我的预约核对结果")
+                    }
                     attempt++
                     continue
                 }
@@ -265,126 +267,75 @@ class CampusBookingClient(
                 }
 
                 return@withContext parse(envelope)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: IOException) {
-                AppLog.w(LOG_TAG, "booking request io error on $path: ${e.message}")
                 return@withContext BookingResult.NetworkError("无法连接场馆预约服务，请检查网络后重试")
             } catch (e: Exception) {
-                AppLog.e(LOG_TAG, "booking request error on $path", e)
-                return@withContext BookingResult.Error(e.message ?: "场馆预约请求失败")
+                return@withContext BookingResult.Error("场馆预约请求失败")
             }
         }
         BookingResult.NotLoggedIn("统一门户会话已失效，请重新登录")
     }
 
-    private suspend fun ensureSession(force: Boolean): BookingResult<Nothing>? {
-        if (!force && sessionReady && hasCookies()) return null
-        return authMutex.withLock {
-            if (!force && sessionReady && hasCookies()) return@withLock null
-            if (force) clearSession()
-
-            val loginResult = if (force) {
-                portalSession.verifyCredential(PortalService.BOOKING)
-            } else {
-                portalSession.ensureLoggedIn(PortalService.BOOKING)
-            }
-            when (loginResult) {
-                is PortalLoginResult.CredentialInvalid ->
-                    return@withLock BookingResult.NotLoggedIn(loginResult.message)
-                is PortalLoginResult.MultiFactorRequired ->
-                    return@withLock BookingResult.NotLoggedIn("新设备登录需要短信验证，请先前往门户账号页验证")
-                is PortalLoginResult.NetworkError ->
-                    return@withLock BookingResult.NetworkError(loginResult.message)
-                is PortalLoginResult.LoginError ->
-                    return@withLock BookingResult.Error(loginResult.message)
-                is PortalLoginResult.Success -> {
-                    val ticketUrl = loginResult.landingUrl
-                    val redeemed = redeemTicket(ticketUrl)
-                    if (redeemed != null) {
-                        // 如果带缓存的 CASTGC 换票失败且尚未强制重登，强制刷新一次 CAS 会话再换票
-                        if (!force) {
-                            clearSession()
-                            val retryLogin = portalSession.verifyCredential(PortalService.BOOKING)
-                            if (retryLogin is PortalLoginResult.Success) {
-                                val retryRedeem = redeemTicket(retryLogin.landingUrl)
-                                if (retryRedeem == null) return@withLock null
-                                return@withLock retryRedeem
-                            }
-                        }
-                        return@withLock redeemed
-                    }
-                    null
-                }
-            }
+    private suspend fun ensureSession(): BookingResult<Session> = authMutex.withLock {
+        session?.let { return@withLock BookingResult.Success(it) }
+        // 首页并行查询多个场馆，避免故障时逐个触发门户认证。
+        failedLogin?.let { (whenFailed, error) ->
+            if (whenFailed.elapsedNow().inWholeSeconds < 3) return@withLock error
         }
-    }
-
-    /**
-     * 消费 CAS ticket 并建立 `meeting.nuist.edu.cn` 会话 Cookie。
-     * 严格禁止跳转到根目录 `/`。
-     */
-    private suspend fun redeemTicket(initialUrl: String): BookingResult<Nothing>? {
-        var currentUrl = initialUrl
-        if (!isAllowedBookingUrl(currentUrl)) {
-            AppLog.w(LOG_TAG, "unexpected ticket url host/path, aborting redeem")
-            return BookingResult.Error("门户认证返回了意外的预约地址")
-        }
-        try {
-            repeat(8) {
-                val response = sendRaw(method = "GET", url = currentUrl, body = null)
-                harvestCookies(response)
-                val status = response.status.value
-                if (status !in 300..399) {
-                    if (status in 200..299 && hasCookies()) {
-                        sessionReady = true
-                        return null
-                    }
-                    return BookingResult.Error("预约会话建立失败（HTTP $status）")
-                }
-                val location = response.headers[HttpHeaders.Location]
-                    ?: return BookingResult.Error("预约换票重定向缺少目标地址")
-                val nextUrl = URI(currentUrl).resolve(location).toString()
-                if (isAuthRedirect(nextUrl)) {
-                    AppLog.d(LOG_TAG, "ticket redeem redirected back to authserver")
-                    return BookingResult.NotLoggedIn("统一认证会话已过期")
-                }
-                if (isRootPath(nextUrl)) {
-                    // 严禁访问根目录：此时通常已完成 ticket 验签并下发 Cookie，直接结束跳转
-                    if (hasCookies()) {
-                        sessionReady = true
-                        return null
-                    }
-                    return BookingResult.Error("预约门户入口异常重定向")
-                }
-                if (!isAllowedBookingUrl(nextUrl)) {
-                    if (hasCookies()) {
-                        sessionReady = true
-                        return null
-                    }
-                    return BookingResult.Error("预约门户返回了未知重定向地址")
-                }
-                currentUrl = nextUrl
-            }
-            return if (hasCookies()) {
-                sessionReady = true
-                null
-            } else {
-                BookingResult.Error("预约会话跳转次数过多")
-            }
+        val active = Session()
+        val failure = try {
+            active.redeemTicket(force = false)
         } catch (e: IOException) {
-            AppLog.w(LOG_TAG, "redeem ticket io error: ${e.message}")
-            return BookingResult.NetworkError("无法连接场馆预约服务，请检查网络后重试")
-        } catch (e: Exception) {
-            AppLog.e(LOG_TAG, "redeem ticket error", e)
-            return BookingResult.Error(e.message ?: "预约登录换票失败")
+            BookingResult.NetworkError("无法连接场馆预约服务，请检查网络后重试")
         }
+        if (failure != null) {
+            failedLogin = TimeSource.Monotonic.markNow() to failure
+            return@withLock failure
+        }
+        failedLogin = null
+        session = active
+        BookingResult.Success(active)
     }
 
-    private suspend fun sendRaw(
+    private suspend fun Session.redeemTicket(force: Boolean): BookingResult<Nothing>? {
+        var url = when (val login = ticket(force)) {
+            is BookingResult.Success -> login.data
+            is BookingResult.Error -> return login
+            is BookingResult.NotLoggedIn -> return login
+            is BookingResult.NetworkError -> return login
+        }
+        if (!isBookingTicketUrl(url)) return BookingResult.Error("门户未返回有效的场馆预约票据")
+        repeat(8) {
+            val response = sendRaw("GET", url, null)
+            harvestCookies(response)
+            val status = response.status.value
+            val ready = cookies.value.isNotEmpty()
+            if (status in 200..299 && ready) return null
+            if (status !in 300..399) return BookingResult.Error("预约会话建立失败（HTTP $status）")
+            val location = response.headers[HttpHeaders.Location]
+                ?: return BookingResult.Error("预约换票重定向缺少目标地址")
+            url = resolveRelativeUrl(url, location)
+            if (isAuthRedirect(url)) {
+                if (force) return BookingResult.NotLoggedIn("统一认证会话已过期")
+                cookies.value = emptyMap()
+                return redeemTicket(force = true)
+            }
+            if (!isBookingOrigin(url)) return BookingResult.Error("预约门户返回了未知重定向地址")
+            if (Url(url).encodedPath.trim('/').isEmpty()) {
+                return if (ready) null else BookingResult.Error("预约门户入口异常重定向")
+            }
+        }
+        return BookingResult.Error("预约会话跳转次数过多")
+    }
+
+    private suspend fun Session.sendRaw(
         method: String,
         url: String,
         body: JsonObject?,
     ): HttpResponse {
-        val cookieHeader = buildCookieHeader()
+        val cookieHeader = cookies.value.entries.joinToString("; ") { it.key + "=" + it.value }
         return if (method == "POST") {
             http.post(url) {
                 header(HttpHeaders.UserAgent, MOBILE_UA)
@@ -409,10 +360,11 @@ class CampusBookingClient(
         }
     }
 
-    private fun harvestCookies(response: HttpResponse) {
+    private fun Session.harvestCookies(response: HttpResponse) {
         val setCookies = response.headers.getAll(HttpHeaders.SetCookie).orEmpty()
         if (setCookies.isEmpty()) return
-        synchronized(cookieLock) {
+        cookies.update { previous ->
+            val next = previous.toMutableMap()
             setCookies.forEach { raw ->
                 val pair = raw.substringBefore(';').split('=', limit = 2)
                 if (pair.size == 2) {
@@ -420,33 +372,30 @@ class CampusBookingClient(
                     val value = pair[1].trim()
                     if (key.isNotEmpty()) {
                         if (value.isEmpty() || value.equals("deleted", ignoreCase = true)) {
-                            cookies.remove(key)
+                            next.remove(key)
                         } else {
-                            cookies[key] = value
+                            next[key] = value
                         }
                     }
                 }
             }
+            next
         }
-    }
-
-    private fun hasCookies(): Boolean = synchronized(cookieLock) { cookies.isNotEmpty() }
-
-    private fun buildCookieHeader(): String = synchronized(cookieLock) {
-        cookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
     }
 
     private fun isAuthRedirect(url: String): Boolean =
         url.contains("authserver.nuist.edu.cn", ignoreCase = true) ||
             url.contains("/authserver/login", ignoreCase = true)
-
-    private fun isRootPath(url: String): Boolean = runCatching {
-        val path = URI(url).path.orEmpty()
-        path.isEmpty() || path == "/"
-    }.getOrDefault(false)
-
-    private fun isAllowedBookingUrl(url: String): Boolean = runCatching {
-        val uri = URI(url)
-        uri.host.equals(BOOKING_HOST, ignoreCase = true) && !isRootPath(url)
-    }.getOrDefault(false)
 }
+
+private fun isBookingOrigin(raw: String): Boolean = runCatching {
+    val url = Url(raw)
+    url.protocol.name == "http" && url.host == BOOKING_HOST && url.port == 80 &&
+        url.user == null && url.password == null &&
+        url.segments.none { it == "." || it == ".." || '/' in it || '\\' in it }
+}.getOrDefault(false)
+
+internal fun isBookingTicketUrl(raw: String): Boolean =
+    isBookingOrigin(raw) && Url(raw).run {
+        encodedPath == "/wechat/bookingPortal/portal.html" && !parameters["ticket"].isNullOrBlank()
+    }

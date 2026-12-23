@@ -44,6 +44,7 @@ import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overscroll.overScrollVertical
+import com.haooz.nexioui.scrolledge.LocalScrollEdgeState
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.wild0408.nanxinshiguang.core.ui.components.desktopWheelScrollAndBounce
 import com.haooz.nexioui.smalltitle.SmallTitle
@@ -215,7 +216,7 @@ fun BulletinSubscriptionSheet(
                 )
                 .desktopWheelScrollAndBounce()
                 .scrollEdge(scrollState, overscroll = false)
-                .overScrollVertical()
+                .overScrollVertical(edge = LocalScrollEdgeState.current)
                 .verticalScroll(scrollState)
                 .padding(
                     start = 16.dp,

@@ -78,7 +78,7 @@ class MultiplatformRepositoriesTest {
         val repo1 = MultiplatformScheduleRepository(filesDir = dir)
         repo1.ensureLoaded()
         assertTrue(repo1.state.value.tables.isNotEmpty())
-        assertTrue(repo1.state.value.activeCourses.isNotEmpty())
+        assertTrue(repo1.state.value.activeCourses.isEmpty())
 
         val created = repo1.createTable("2026 秋季课表")
         assertEquals(created.id, repo1.state.value.activeTableId)

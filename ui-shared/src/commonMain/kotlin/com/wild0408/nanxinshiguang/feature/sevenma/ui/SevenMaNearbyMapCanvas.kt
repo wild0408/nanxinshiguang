@@ -226,7 +226,7 @@ internal fun SevenMaNearbyMapSection(
             ProjectedCarPin(car = car, point = pt)
         }
     }
-    val userMapPoint = remember(userLng, userLat) {
+    val userMapPoint = if (LocalSevenMaReadOnly.current) null else remember(userLng, userLat) {
         SevenMaMapProjection.gcj02ToCampusMap(userLng, userLat)
     }
 
@@ -466,7 +466,7 @@ internal fun SevenMaNearbyMapSection(
             ) {
                 NexioIcon(
                     imageVector = vectorResource(Res.drawable.location_on_24px),
-                    contentDescription = stringResource(Res.string.sevenma_nearby_recenter_a11y),
+                    contentDescription = if (LocalSevenMaReadOnly.current) "回到校园中心" else stringResource(Res.string.sevenma_nearby_recenter_a11y),
                     tint = NearbyUserBlue,
                     modifier = Modifier.size(16.dp),
                 )

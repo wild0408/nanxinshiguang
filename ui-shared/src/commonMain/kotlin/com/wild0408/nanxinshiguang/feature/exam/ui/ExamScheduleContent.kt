@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -243,7 +244,7 @@ fun ExamScheduleContent(
                         item(key = "upcoming_title") {
                             SmallTitle(text = stringResource(Res.string.exam_section_upcoming, upcoming.size))
                         }
-                        items(upcoming, key = { "up_${it.first.id}" }) { (exam, daysLeft) ->
+                        itemsIndexed(upcoming, key = { index, item -> "up_${index}_${item.first.id}" }) { _, (exam, daysLeft) ->
                             ExamItemCard(exam = exam, daysLeft = daysLeft, finished = false)
                         }
                     }
@@ -252,7 +253,7 @@ fun ExamScheduleContent(
                         item(key = "finished_title") {
                             SmallTitle(text = stringResource(Res.string.exam_section_finished, finished.size))
                         }
-                        items(finished, key = { "done_${it.first.id}" }) { (exam, daysLeft) ->
+                        itemsIndexed(finished, key = { index, item -> "done_${index}_${item.first.id}" }) { _, (exam, daysLeft) ->
                             ExamItemCard(exam = exam, daysLeft = daysLeft, finished = true)
                         }
                     }

@@ -17,6 +17,8 @@ import io.ktor.http.URLBuilder
 import io.ktor.http.Url
 import io.ktor.http.contentType
 import io.ktor.http.encodeURLParameter
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -30,6 +32,7 @@ internal data class KtorStoredCookie(
     val name: String,
     val value: String,
     val path: String = "/",
+    val host: String = "authserver.nuist.edu.cn",
 )
 
 @Serializable
@@ -74,52 +77,52 @@ internal class KtorPortalCookieJar(
     }
 
     private val mutex = Mutex()
-    private val cookies = linkedMapOf<Pair<String, String>, KtorStoredCookie>()
+    private val cookies = MutableStateFlow<Map<Triple<String, String, String>, KtorStoredCookie>>(emptyMap())
     private val volatileCookieNames = setOf("JSESSIONID", "CASTGC", "MOD_AUTH_CAS", "route")
 
     fun clear() {
-        cookies.clear()
+        cookies.value = emptyMap()
     }
 
     fun hasCookie(name: String): Boolean =
-        cookies.keys.any { it.first.equals(name, ignoreCase = true) }
+        cookies.value.keys.any { it.first.equals(name, ignoreCase = true) }
 
-    fun findValue(name: String): String =
-        cookies.values
-            .filter { it.name.equals(name, ignoreCase = true) }
+    fun findValue(name: String, host: String = "authserver.nuist.edu.cn"): String =
+        cookies.value.values
+            .filter { it.host == host && it.name.equals(name, ignoreCase = true) }
             .maxByOrNull { it.path.length }
             ?.value
             .orEmpty()
 
     fun setCookie(name: String, value: String, path: String = "/") {
         val norm = normalizePath(path)
-        cookies[name to norm] = KtorStoredCookie(name = name, value = value, path = norm)
+        cookies.update { it + (Triple(name, norm, "authserver.nuist.edu.cn") to KtorStoredCookie(name = name, value = value, path = norm)) }
     }
 
     fun removeByName(name: String) {
-        cookies.keys.removeAll { it.first.equals(name, ignoreCase = true) }
+        cookies.update { jar -> jar.filterKeys { !it.first.equals(name, ignoreCase = true) } }
     }
 
     fun dropAuthServerJSessionIds() {
-        cookies.keys
-            .filter { (name, path) ->
-                name.equals("JSESSIONID", ignoreCase = true) &&
-                    (path == "/authserver" || path.startsWith("/authserver/"))
+        cookies.update { jar ->
+            jar.filterKeys { (name, path, host) ->
+                !(host == "authserver.nuist.edu.cn" && name.equals("JSESSIONID", ignoreCase = true) &&
+                    (path == "/authserver" || path.startsWith("/authserver/")))
             }
-            .toList()
-            .forEach { cookies.remove(it) }
+        }
     }
 
     fun persistentCookies(): List<KtorStoredCookie> =
-        cookies.values
-            .filter { c -> volatileCookieNames.none { it.equals(c.name, ignoreCase = true) } }
+        cookies.value.values
+            .filter { c -> c.host == "authserver.nuist.edu.cn" && volatileCookieNames.none { it.equals(c.name, ignoreCase = true) } }
             .toList()
 
     fun restorePersistentIfAbsent(list: List<KtorStoredCookie>) {
-        list.forEach { c ->
-            if (cookies.keys.none { it.first.equals(c.name, ignoreCase = true) }) {
-                cookies[c.name to normalizePath(c.path)] = c.copy(path = normalizePath(c.path))
-            }
+        cookies.update { jar ->
+            list.filter { it.host == "authserver.nuist.edu.cn" }.associate { c ->
+                val path = normalizePath(c.path)
+                Triple(c.name, path, c.host) to c.copy(path = path)
+            } + jar
         }
     }
 
@@ -148,9 +151,11 @@ internal class KtorPortalCookieJar(
     }
 
     fun headerForUrl(requestUrl: String): String? {
-        val reqPath = runCatching { Url(requestUrl).encodedPath }.getOrNull().orEmpty().ifBlank { "/" }
-        val matched = cookies.values
-            .filter { cookie -> pathMatches(reqPath, cookie.path) }
+        val url = Url(requestUrl)
+        if (url.protocol.name != "https") return null
+        val reqPath = url.encodedPath.ifBlank { "/" }
+        val matched = cookies.value.values
+            .filter { cookie -> cookie.host == url.host && pathMatches(reqPath, cookie.path) }
             .sortedByDescending { it.path.length }
             .distinctBy { it.name }
         if (matched.isEmpty()) return null
@@ -158,6 +163,7 @@ internal class KtorPortalCookieJar(
     }
 
     fun captureSetCookieHeaders(setCookies: List<String>, requestUrl: String) {
+        val host = Url(requestUrl).host
         val defaultPath = defaultCookiePath(requestUrl)
         setCookies.forEach { raw ->
             val segments = raw.split(';')
@@ -183,15 +189,15 @@ internal class KtorPortalCookieJar(
                         (trimmed.substringAfter('=').trim().toLongOrNull() ?: 1L) <= 0L)
             }
             if (isExpired || value.isEmpty()) {
-                cookies.remove(name to normalizedPath)
+                cookies.update { it - Triple(name, normalizedPath, host) }
             } else {
-                cookies[name to normalizedPath] = KtorStoredCookie(name = name, value = value, path = normalizedPath)
+                cookies.update { it + (Triple(name, normalizedPath, host) to KtorStoredCookie(name = name, value = value, path = normalizedPath, host = host)) }
             }
         }
     }
 
     fun snapshotFlat(): Map<String, String> =
-        cookies.values.associate { it.name to it.value }
+        cookies.value.values.associate { it.name to it.value }
 
     private fun normalizePath(raw: String): String {
         val trimmed = raw.trim().ifBlank { "/" }

@@ -99,6 +99,7 @@ fun CampusCardContent(
     actions: CampusCardActions,
     onOpenPortalBind: () -> Unit,
     onBack: () -> Unit,
+    onManageExternally: (() -> Unit)? = null,
 ) {
     var selectedBill by remember { mutableStateOf<CampusCardBillItem?>(null) }
     var showLostConfirm by remember { mutableStateOf(false) }
@@ -187,9 +188,10 @@ fun CampusCardContent(
                             onElectricityRecharge = actions.onOpenElectricityRechargeSheet,
                             onLostOrUnlost = {
                                 val card = state.card ?: return@CampusCardHeroSection
-                                if (card.isLost) actions.onOpenUnlostKeyboard() else showLostConfirm = true
+                                if (onManageExternally != null) onManageExternally()
+                                else if (card.isLost) actions.onOpenUnlostKeyboard() else showLostConfirm = true
                             },
-                            onEditLimit = { showLimitSheet = true },
+                            onEditLimit = onManageExternally ?: { showLimitSheet = true },
                         )
                     }
 

@@ -67,7 +67,7 @@ object FreeClassroomParser {
     }
 
     /** `JCx` 字段形如 `1_01,0_04`，仅当包含 `1_` 开头条目时表示该小节被占用。 */
-    internal fun isOccupiedCell(raw: String): Boolean {
+    fun isOccupiedCell(raw: String): Boolean {
         if (raw.isBlank()) return false
         return raw.split(',').any { token ->
             token.trim().startsWith("1_")

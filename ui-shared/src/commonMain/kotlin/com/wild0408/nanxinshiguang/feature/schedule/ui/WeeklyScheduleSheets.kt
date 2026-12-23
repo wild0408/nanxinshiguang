@@ -55,6 +55,7 @@ import com.haooz.nexioui.overlaypopup.OverlayPopup
 import com.haooz.nexioui.overlaypopup.PopupAlignment
 import com.haooz.nexioui.overlaypopup.PopupColumn
 import com.haooz.nexioui.overscroll.overScrollVertical
+import com.haooz.nexioui.scrolledge.LocalScrollEdgeState
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.wild0408.nanxinshiguang.core.ui.components.desktopWheelScrollAndBounce
 import com.haooz.nexioui.text.NexioText
@@ -302,7 +303,7 @@ internal fun WeeklyScheduleCourseDetailSheet(
                 )
                 .desktopWheelScrollAndBounce()
                 .scrollEdge(detailScroll, overscroll = false)
-                .overScrollVertical()
+                .overScrollVertical(edge = LocalScrollEdgeState.current)
                 .verticalScroll(detailScroll)
                 .padding(
                     start = 16.dp,

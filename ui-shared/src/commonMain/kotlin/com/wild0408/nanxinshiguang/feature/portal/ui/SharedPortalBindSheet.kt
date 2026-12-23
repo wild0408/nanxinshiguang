@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,6 +49,7 @@ import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overscroll.overScrollVertical
+import com.haooz.nexioui.scrolledge.LocalScrollEdgeState
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
@@ -246,21 +250,24 @@ fun SharedPortalBindSheet(
         },
     ) {
         val scrollState = rememberScrollState()
-        // BlurBottomSheet 的内容槽不会自动消费系统安全区。统一门户表单包含输入框和底部操作按钮，
-        // 需要显式避开状态栏、刘海、导航栏以及桌面端窗口边缘。
+        LaunchedEffect(stage, show) {
+            if (show) scrollState.scrollTo(0)
+        }
+        // The sheet title overlays the scrolling content, including on desktops with zero system insets.
         val safePadding = WindowInsets.safeDrawing.asPaddingValues()
+        val direction = LocalLayoutDirection.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .scrollEdge(scrollState)
+                .scrollEdge(scrollState, overscroll = false)
                 .desktopWheelScrollAndBounce()
-                .overScrollVertical()
+                .overScrollVertical(edge = LocalScrollEdgeState.current)
                 .verticalScroll(scrollState)
                 .padding(
-                    start = 16.dp + safePadding.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
-                    end = 16.dp + safePadding.calculateRightPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
-                    top = 12.dp + safePadding.calculateTopPadding(),
-                    bottom = 12.dp + safePadding.calculateBottomPadding(),
+                    start = 16.dp + safePadding.calculateStartPadding(direction),
+                    end = 16.dp + safePadding.calculateEndPadding(direction),
+                    top = 68.dp + safePadding.calculateTopPadding(),
+                    bottom = 36.dp + safePadding.calculateBottomPadding(),
                 ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

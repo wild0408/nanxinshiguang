@@ -29,6 +29,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,7 +50,7 @@ import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.feature.settings.data.StartScreen
 import com.wild0408.nanxinshiguang.feature.settings.data.UpdateDownloadState
-import com.wild0408.nanxinshiguang.core.ui.components.AppBottomBar
+import com.wild0408.nanxinshiguang.core.ui.components.AdaptiveNavigationBar
 import com.wild0408.nanxinshiguang.core.ui.components.HorizontalPageSwitch
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.core.ui.components.rememberPageSwitchState
@@ -415,47 +416,6 @@ private fun MainShell(
             modifier = Modifier.fillMaxSize(),
             containerColor = surfaceColor,
             popupHost = { NexioPopupHost() },
-            bottomBar = {
-                Box(
-                    modifier = Modifier
-                        .graphicsLayer {
-                            val p = bottomBarEntranceProgress()
-                            if (p < 0.999f) {
-                                translationY = 64.dp.toPx() * (1f - p)
-                                val s = 0.88f + 0.12f * p
-                                scaleX = s
-                                scaleY = s
-                                alpha = (p * 1.4f).coerceIn(0f, 1f)
-                            }
-                        }
-                        .then(
-                            if (NexioMaterial.isNone()) {
-                                Modifier
-                            } else {
-                                Modifier.layerBackdrop(
-                                    backdrop = bottomBarSampleBackdrop,
-                                    recordKey = Triple(selectedIndex, hasUpdateBadge, surfaceColor.value),
-                                )
-                            },
-                        ),
-                ) {
-                    AppBottomBar(
-                        items = navItems,
-                        selectedTab = selectedIndex,
-                        onTabSelected = { index ->
-                            val target = index.coerceIn(0, tabs.lastIndex)
-                            if (tabs[target] == router.activeTab && !router.hasOverlay) {
-                                tabReselectFlow.tryEmit(tabs[target])
-                            } else {
-                                router.selectTab(tabs[target])
-                                scope.launch { pageSwitchState.animateTo(target) }
-                            }
-                        },
-                        liquidGlassBackdrop = mainContentBackdrop,
-                        badgeIndices = if (hasUpdateBadge) setOf(3) else emptySet(),
-                    )
-                }
-            },
         ) { _ ->
             Box(modifier = Modifier.fillMaxSize()) {
                 // 不透明纯色垫底层（background 在 layerBackdrop 之后，保证 coverage 恒为 1）
@@ -513,6 +473,39 @@ private fun MainShell(
                             viewModel = settingsViewModel,
                         )
                     }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .zIndex(2f)
+                        .then(
+                            if (NexioMaterial.isNone()) {
+                                Modifier
+                            } else {
+                                Modifier.layerBackdrop(
+                                    backdrop = bottomBarSampleBackdrop,
+                                    recordKey = Triple(selectedIndex, hasUpdateBadge, surfaceColor.value),
+                                )
+                            },
+                        ),
+                ) {
+                    AdaptiveNavigationBar(
+                        items = navItems,
+                        selectedTab = selectedIndex,
+                        onTabSelected = { index ->
+                            val target = index.coerceIn(0, tabs.lastIndex)
+                            if (tabs[target] == router.activeTab && !router.hasOverlay) {
+                                tabReselectFlow.tryEmit(tabs[target])
+                            } else {
+                                router.selectTab(tabs[target])
+                                scope.launch { pageSwitchState.animateTo(target) }
+                            }
+                        },
+                        liquidGlassBackdrop = mainContentBackdrop,
+                        badgeIndices = if (hasUpdateBadge) setOf(3) else emptySet(),
+                        entranceProgress = bottomBarEntranceProgress,
+                    )
                 }
             }
         }

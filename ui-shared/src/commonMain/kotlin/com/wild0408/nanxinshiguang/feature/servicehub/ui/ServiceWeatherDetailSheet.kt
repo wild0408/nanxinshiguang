@@ -57,6 +57,7 @@ import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.icon.extended.Refresh
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overscroll.overScrollVertical
+import com.haooz.nexioui.scrolledge.LocalScrollEdgeState
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
@@ -207,7 +208,7 @@ fun ServiceWeatherDetailSheet(
                 .then(if (expanded) Modifier.fillMaxHeight() else Modifier)
                 .desktopWheelScrollAndBounce()
                 .scrollEdge(listState, overscroll = false)
-                .overScrollVertical(),
+                .overScrollVertical(edge = LocalScrollEdgeState.current),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,

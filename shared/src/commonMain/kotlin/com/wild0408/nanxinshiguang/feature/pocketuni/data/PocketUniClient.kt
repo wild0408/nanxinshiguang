@@ -171,7 +171,7 @@ class PocketUniClient {
             sid = sid,
         )
         ensureOk(root)
-        PocketUniParser.parseCreditSummary(root.obj("data"))
+        PocketUniParser.parseCreditSummary(root.obj("data") ?: throw PocketUniApiException(-1, "学分数据为空"))
     }
 
     suspend fun fetchCreditActivityCategories(

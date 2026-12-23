@@ -66,7 +66,9 @@ import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overscroll.overScrollVertical
+import com.haooz.nexioui.scrolledge.LocalScrollEdgeState
 import com.wild0408.nanxinshiguang.core.ui.components.desktopWheelScrollAndBounce
+import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
@@ -144,6 +146,7 @@ fun SevenMaLoginSheet(
             }
         },
     ) {
+        val scrollState = rememberScrollState()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -152,8 +155,9 @@ fun SevenMaLoginSheet(
                     else Modifier,
                 )
                 .desktopWheelScrollAndBounce()
-                .overScrollVertical()
-                .verticalScroll(rememberScrollState())
+                .scrollEdge(scrollState, overscroll = false)
+                .overScrollVertical(edge = LocalScrollEdgeState.current)
+                .verticalScroll(scrollState)
                 .padding(
                     start = 16.dp,
                     end = 16.dp,

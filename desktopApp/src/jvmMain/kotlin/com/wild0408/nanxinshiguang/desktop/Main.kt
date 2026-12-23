@@ -1,5 +1,9 @@
 package com.wild0408.nanxinshiguang.desktop
 
+import com.wild0408.nanxinshiguang.app.*
+import com.wild0408.nanxinshiguang.feature.booking.ui.LiveBooking
+import com.wild0408.nanxinshiguang.feature.pocketuni.ui.LivePocketUni
+import com.wild0408.nanxinshiguang.feature.sevenma.ui.LiveSevenMa
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -21,9 +25,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
@@ -50,7 +54,7 @@ import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.wild0408.nanxinshiguang.core.app.MultiplatformRuntime
 import com.wild0408.nanxinshiguang.core.common.AppLog
 import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
-import com.wild0408.nanxinshiguang.core.ui.components.AppBottomBar
+import com.wild0408.nanxinshiguang.core.ui.components.AdaptiveNavigationBar
 import com.wild0408.nanxinshiguang.core.ui.components.HorizontalPageSwitch
 import com.wild0408.nanxinshiguang.core.ui.components.NexioInputDialog
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
@@ -58,79 +62,13 @@ import com.wild0408.nanxinshiguang.core.ui.components.rememberPageSwitchState
 import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
 import com.wild0408.nanxinshiguang.core.ui.platform.decodeImageBitmap
 import com.wild0408.nanxinshiguang.core.ui.theme.NanxinBaseTheme
-import com.wild0408.nanxinshiguang.feature.booking.data.BookingVenueAvailabilityPreview
-import com.wild0408.nanxinshiguang.feature.booking.ui.CampusBookingActions
-import com.wild0408.nanxinshiguang.feature.booking.ui.CampusBookingContent
-import com.wild0408.nanxinshiguang.feature.booking.ui.CampusBookingUiState
-import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinCategory
-import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinItem
-import com.wild0408.nanxinshiguang.feature.bulletin.ui.BULLETIN_TAB_SUBSCRIBED
-import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinActions
-import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinContent
-import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinListUiState
-import com.wild0408.nanxinshiguang.feature.bus.data.BusRepository
-import com.wild0408.nanxinshiguang.feature.bus.ui.BusMapContent
-import com.wild0408.nanxinshiguang.feature.bus.ui.BusMapUiState
-import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardAccount
-import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardBillItem
-import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardCategoryStat
-import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardSummaryCache
-import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardTrendPoint
-import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardTurnoverCount
-import com.wild0408.nanxinshiguang.feature.campuscard.ui.CampusCardActions
-import com.wild0408.nanxinshiguang.feature.campuscard.ui.CampusCardContent
-import com.wild0408.nanxinshiguang.feature.campuscard.ui.CampusCardUiState
-import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapClient
-import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapProjection
-import com.wild0408.nanxinshiguang.feature.campusmap.data.TileCoord
-import com.wild0408.nanxinshiguang.feature.campusmap.ui.CampusMapActions
-import com.wild0408.nanxinshiguang.feature.campusmap.ui.CampusMapContent
-import com.wild0408.nanxinshiguang.feature.campusmap.ui.CampusMapUiState
-import com.wild0408.nanxinshiguang.feature.classroom.data.CampusBuilding
-import com.wild0408.nanxinshiguang.feature.classroom.data.ClassroomOccupancy
-import com.wild0408.nanxinshiguang.feature.classroom.ui.FreeClassroomContent
-import com.wild0408.nanxinshiguang.feature.classroom.ui.FreeClassroomUiState
-import com.wild0408.nanxinshiguang.feature.electricity.data.ElectricityLocation
-import com.wild0408.nanxinshiguang.feature.electricity.ui.ElectricityCenterContent
-import com.wild0408.nanxinshiguang.feature.electricity.ui.ElectricityUiState
-import com.wild0408.nanxinshiguang.feature.exam.data.ExamRecord
-import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleSnapshot
-import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleState
-import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleStatus
-import com.wild0408.nanxinshiguang.feature.exam.ui.ExamScheduleContent
 import com.wild0408.nanxinshiguang.feature.express.data.ExpressRepository
 import com.wild0408.nanxinshiguang.feature.express.data.ExpressState
 import com.wild0408.nanxinshiguang.feature.express.ui.ExpressActions
 import com.wild0408.nanxinshiguang.feature.express.ui.ExpressContent
 import com.wild0408.nanxinshiguang.feature.express.ui.ExpressContentUiState
-import com.wild0408.nanxinshiguang.feature.grade.data.AcademicSummary
-import com.wild0408.nanxinshiguang.feature.grade.data.GradeRecord
-import com.wild0408.nanxinshiguang.feature.grade.data.InnovationCreditItem
-import com.wild0408.nanxinshiguang.feature.grade.data.InnovationCreditSnapshot
-import com.wild0408.nanxinshiguang.feature.grade.data.InnovationCreditState
-import com.wild0408.nanxinshiguang.feature.grade.data.InnovationCreditStatus
-import com.wild0408.nanxinshiguang.feature.grade.data.LaborOfficialResult
-import com.wild0408.nanxinshiguang.feature.grade.data.LaborScore
-import com.wild0408.nanxinshiguang.feature.grade.data.LaborScoreState
-import com.wild0408.nanxinshiguang.feature.grade.data.LaborScoreStatus
 import com.wild0408.nanxinshiguang.feature.grade.data.summarizeGradeRecords
-import com.wild0408.nanxinshiguang.feature.grade.ui.AcademicSummaryUiState
-import com.wild0408.nanxinshiguang.feature.grade.ui.GradeCenterContent
-import com.wild0408.nanxinshiguang.feature.grade.ui.GradeCenterUiState
-import com.wild0408.nanxinshiguang.feature.grade.ui.GradeSyncUiState
-import com.wild0408.nanxinshiguang.feature.library.data.LibraryBookSummary
-import com.wild0408.nanxinshiguang.feature.library.ui.LibraryContent
-import com.wild0408.nanxinshiguang.feature.library.ui.LibraryUiState
-import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniActivityItem
-import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniAuthState
-import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniConstants
-import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniCreditSummary
-import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniUserProfile
-import com.wild0408.nanxinshiguang.feature.pocketuni.ui.PocketUniActions
-import com.wild0408.nanxinshiguang.feature.pocketuni.ui.PocketUniContent
-import com.wild0408.nanxinshiguang.feature.pocketuni.ui.PocketUniUiState
 import com.wild0408.nanxinshiguang.feature.portal.data.KtorPortalLoginOutcome
-import com.wild0408.nanxinshiguang.feature.portal.data.KtorPortalSession
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalCredentialImportResult
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalUserProfile
@@ -155,15 +93,10 @@ import com.wild0408.nanxinshiguang.feature.schedule.ui.WeeklyScheduleActions
 import com.wild0408.nanxinshiguang.feature.schedule.ui.WeeklyScheduleContent
 import com.wild0408.nanxinshiguang.feature.schedule.ui.WeeklyScheduleContentState
 import com.wild0408.nanxinshiguang.feature.servicehub.data.CampusWeatherState
-import com.wild0408.nanxinshiguang.feature.servicehub.data.NowBriefInput
-import com.wild0408.nanxinshiguang.feature.servicehub.data.NowCourseSlot
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceLayoutItem
-import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceNowBriefEngine
-import com.wild0408.nanxinshiguang.feature.servicehub.ui.ServiceBentoRenderData
 import com.wild0408.nanxinshiguang.feature.servicehub.ui.ServiceContent
 import com.wild0408.nanxinshiguang.feature.servicehub.ui.ServiceHubActions
 import com.wild0408.nanxinshiguang.feature.servicehub.ui.ServiceHubTarget
-import com.wild0408.nanxinshiguang.feature.servicehub.ui.UpcomingExamBrief
 import com.wild0408.nanxinshiguang.feature.settings.data.MultiplatformAppPrefs
 import com.wild0408.nanxinshiguang.feature.settings.data.WebDavClient
 import com.wild0408.nanxinshiguang.feature.settings.data.WebDavConfig
@@ -210,17 +143,6 @@ import com.wild0408.nanxinshiguang.feature.settings.ui.TimeScheduleOptionItem
 import com.wild0408.nanxinshiguang.feature.settings.ui.TweakScheduleContent
 import com.wild0408.nanxinshiguang.feature.settings.ui.TweakScheduleContentActions
 import com.wild0408.nanxinshiguang.feature.settings.ui.TweakScheduleContentState
-import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaAuthState
-import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaOrderRecord
-import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaOverviewState
-import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaRidingCard
-import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaSurroundingCar
-import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaUserProfile
-import com.wild0408.nanxinshiguang.feature.sevenma.ui.NUIST_CENTER_GCJ_LAT
-import com.wild0408.nanxinshiguang.feature.sevenma.ui.NUIST_CENTER_GCJ_LNG
-import com.wild0408.nanxinshiguang.feature.sevenma.ui.SevenMaActions
-import com.wild0408.nanxinshiguang.feature.sevenma.ui.SevenMaContent
-import com.wild0408.nanxinshiguang.feature.sevenma.ui.SevenMaUiState
 import com.wild0408.nanxinshiguang.uishared.resources.Res
 import com.wild0408.nanxinshiguang.uishared.resources.nav_course_schedule
 import com.wild0408.nanxinshiguang.uishared.resources.nav_service
@@ -243,7 +165,6 @@ import org.jetbrains.compose.resources.vectorResource
 import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Clock
 
 private var desktopBlurSheetPrewarmed = false
@@ -270,14 +191,6 @@ private fun MultiplatformAppPrefs.toScheduleStyle(): ScheduleGridStyleComposed =
         hideTeacher = hideTeacher,
         textAlignCenterHorizontal = textAlignCenterHorizontal,
     )
-
-private fun parseDesktopMinutesOfDay(hhmm: String?, fallbackMinutes: Int): Int {
-    val parts = hhmm?.trim()?.split(":") ?: return fallbackMinutes
-    if (parts.size != 2) return fallbackMinutes
-    val h = parts[0].toIntOrNull() ?: return fallbackMinutes
-    val m = parts[1].toIntOrNull() ?: return fallbackMinutes
-    return h * 60 + m
-}
 
 private enum class DesktopRoute {
     SHELL,
@@ -394,6 +307,9 @@ fun main() = application {
         }
 
         var activeTab by remember { mutableIntStateOf(2) }
+        val services = rememberCampusServices(runtime, portalState, activeTab == 2 || activeTab == 0)
+        val bindPortal: () -> Unit = { route = DesktopRoute.PORTAL_ACCOUNT }
+        val backToShell: () -> Unit = { route = DesktopRoute.SHELL }
         var selectedCourseName by remember { mutableStateOf("大气物理学") }
         var showAddCourseSheet by remember { mutableStateOf(false) }
         var addCourseToken by remember { mutableIntStateOf(0) }
@@ -483,6 +399,7 @@ fun main() = application {
                             weatherState = weatherState,
                             expressState = expressState,
                             portalState = portalState,
+                            services = services,
                             portalProfile = portalProfile,
                             dailyQuote = dailyQuote,
                             runtime = runtime,
@@ -605,65 +522,35 @@ fun main() = application {
                             },
                             onBack = { route = DesktopRoute.SHELL },
                         )
-                        DesktopRoute.CAMPUSMAP -> DesktopLiveCampusMap(
-                            mapClient = runtime.campusMapClient,
+                        DesktopRoute.CAMPUSMAP -> LiveCampusMap(
+                            runtime = runtime,
+                            initialQuery = services.mapQuery,
                             onOpenBus = { route = DesktopRoute.BUS },
                             onOpenClassroom = { route = DesktopRoute.CLASSROOM },
                             onOpenSevenMa = { route = DesktopRoute.SEVENMA },
                             onBack = { route = DesktopRoute.SHELL },
                         )
-                        DesktopRoute.BUS -> DesktopLiveBusMap(
+                        DesktopRoute.BUS -> LiveBusMap(
                             busRepo = runtime.busRepository,
                             mapClient = runtime.campusMapClient,
                             onBack = { route = DesktopRoute.SHELL },
                         )
-                        DesktopRoute.EXAM -> DesktopExamDemo(
-                            portalBound = portalState is PortalBindingState.Bound,
-                            portalSession = runtime.portalSession,
-                            onOpenPortalAccount = { route = DesktopRoute.PORTAL_ACCOUNT },
-                            onBack = { route = DesktopRoute.SHELL },
-                        )
-                        DesktopRoute.CLASSROOM -> DesktopClassroomDemo(onBack = { route = DesktopRoute.SHELL })
-                        DesktopRoute.LIBRARY -> DesktopLibraryDemo(
-                            client = runtime.libraryClient,
-                            onBack = { route = DesktopRoute.SHELL },
-                        )
-                        DesktopRoute.ELECTRICITY -> DesktopElectricityDemo(
-                            portalBound = portalState is PortalBindingState.Bound,
-                            onOpenPortalAccount = { route = DesktopRoute.PORTAL_ACCOUNT },
-                            onBack = { route = DesktopRoute.SHELL },
-                        )
-                        DesktopRoute.GRADE -> DesktopGradeDemo(
-                            portalBound = portalState is PortalBindingState.Bound,
-                            portalSession = runtime.portalSession,
-                            onOpenPortalAccount = { route = DesktopRoute.PORTAL_ACCOUNT },
-                            onBack = { route = DesktopRoute.SHELL },
-                        )
-                        DesktopRoute.POCKETUNI -> DesktopPocketUniDemo(onBack = { route = DesktopRoute.SHELL })
-                        DesktopRoute.BOOKING -> DesktopBookingDemo(
-                            portalBound = portalState is PortalBindingState.Bound,
-                            onOpenPortalBind = { route = DesktopRoute.PORTAL_ACCOUNT },
-                            onBack = { route = DesktopRoute.SHELL },
-                        )
-                        DesktopRoute.CAMPUSCARD -> DesktopCampusCardDemo(
-                            portalBound = portalState is PortalBindingState.Bound,
-                            onOpenPortalBind = { route = DesktopRoute.PORTAL_ACCOUNT },
-                            onBack = { route = DesktopRoute.SHELL },
-                        )
+                        DesktopRoute.EXAM -> LiveExams(services, bindPortal, backToShell)
+                        DesktopRoute.CLASSROOM -> LiveClassrooms(services, bindPortal, backToShell)
+                        DesktopRoute.LIBRARY -> LiveLibrary(services, bindPortal, backToShell)
+                        DesktopRoute.ELECTRICITY -> LiveDorm(services, bindPortal, backToShell)
+                        DesktopRoute.GRADE -> LiveGrades(services, bindPortal, backToShell)
+                        DesktopRoute.CAMPUSCARD -> LiveCard(services, bindPortal, backToShell)
+                        DesktopRoute.POCKETUNI -> LivePocketUni(runtime, backToShell)
+                        DesktopRoute.BOOKING -> LiveBooking(runtime, services.bound, bindPortal, backToShell)
                         DesktopRoute.EXPRESS -> DesktopExpressScreen(
                             expressState = expressState,
                             expressRepository = runtime.expressRepository,
-                            onOpenMap = { route = DesktopRoute.CAMPUSMAP },
+                            onOpenMap = { services.mapQuery = it; route = DesktopRoute.CAMPUSMAP },
                             onBack = { route = DesktopRoute.SHELL },
                         )
-                        DesktopRoute.BULLETIN -> DesktopBulletinDemo(
-                            client = runtime.bulletinClient,
-                            onBack = { route = DesktopRoute.SHELL },
-                        )
-                        DesktopRoute.SEVENMA -> DesktopSevenMaDemo(
-                            mapClient = runtime.campusMapClient,
-                            onBack = { route = DesktopRoute.SHELL },
-                        )
+                        DesktopRoute.BULLETIN -> LiveBulletin(services, backToShell)
+                        DesktopRoute.SEVENMA -> LiveSevenMa(runtime, backToShell)
                         DesktopRoute.THEME_SETTINGS -> ThemeSettingsContent(
                             uiState = ThemeSettingsUiState(
                                 themeMode = themeMode,
@@ -945,6 +832,7 @@ private fun DesktopMainTabShell(
     portalProfile: PortalUserProfile?,
     dailyQuote: DailyQuote,
     runtime: MultiplatformRuntime,
+    services: CampusServices,
     onOpenPortalAccount: () -> Unit,
     onSyncPortalSchedule: () -> Unit,
     onRefreshDailyQuote: () -> Unit,
@@ -993,7 +881,8 @@ private fun DesktopMainTabShell(
     val overlayGlassBackdrop = rememberCombinedBackdrop(mainContentBackdrop, bottomBarSampleBackdrop)
 
     // ── 真实磁盘持久化课表 + 实时 Open-Meteo 天气与 RainViewer 雷达 ──
-    val todayDate = remember { Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date }
+    val now = rememberCampusTime()
+    val todayDate = now.date
     val mondayDate = remember(todayDate) {
         todayDate.minus(todayDate.dayOfWeek.isoDayNumber - 1, DateTimeUnit.DAY)
     }
@@ -1003,7 +892,7 @@ private fun DesktopMainTabShell(
     val totalWeeks = (activeTable?.totalWeeks ?: 20).coerceAtLeast(1)
     val semesterStart = remember(activeTable?.semesterStartDateIso, mondayDate) {
         runCatching { LocalDate.parse(activeTable?.semesterStartDateIso.orEmpty()) }.getOrNull()
-            ?: mondayDate.minus(49, DateTimeUnit.DAY)
+            ?: mondayDate
     }
     val currentWeekNumber = remember(todayDate, semesterStart, totalWeeks) {
         ((((todayDate.toEpochDays() - semesterStart.toEpochDays()) / 7L).toInt()) + 1).coerceIn(1, totalWeeks)
@@ -1037,122 +926,9 @@ private fun DesktopMainTabShell(
     }
 
     var lastAddedCardEvent by remember { mutableStateOf<Pair<String, Long>?>(null) }
-    val pendingParcels = remember(expressState.parcels) { expressState.parcels.filter { !it.isPickedUp } }
-
-    val upcomingExams = remember(todayDate) {
-        val d1 = todayDate.plus(2, DateTimeUnit.DAY).toString()
-        val d2 = todayDate.plus(6, DateTimeUnit.DAY).toString()
-        listOf(
-            UpcomingExamBrief(
-                record = ExamRecord("大气物理学", d1, "09:00", "11:00", "气象楼 302", "18号", "期中"),
-                daysUntil = 2,
-            ),
-            UpcomingExamBrief(
-                record = ExamRecord("数值天气预报", d2, "14:00", "16:00", "明德楼 N204", "07号", "期末"),
-                daysUntil = 6,
-            ),
-        )
-    }
-
-    val nowBrief = remember(todayCourses, weatherState.snapshot, pendingParcels) {
-        val nowLocal = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
-        ServiceNowBriefEngine.compute(
-            NowBriefInput(
-                nowMinuteOfDay = nowLocal.hour * 60 + nowLocal.minute,
-                todayCourses = todayCourses.map { tc ->
-                    val sText = tc.startTime ?: "08:00"
-                    val eText = tc.endTime ?: "09:40"
-                    NowCourseSlot(
-                        name = tc.course.name,
-                        location = tc.course.position,
-                        startMinuteOfDay = parseDesktopMinutesOfDay(sText, 8 * 60),
-                        endMinuteOfDay = parseDesktopMinutesOfDay(eText, 9 * 60 + 40),
-                        startTimeText = sText,
-                        endTimeText = eText,
-                    )
-                },
-                tomorrowCourses = emptyList(),
-                weather = weatherState.snapshot,
-                pendingParcels = pendingParcels,
-                sevenMaRiding = false,
-                sevenMaRidingCar = null,
-                sevenMaUnpaidAmount = null,
-                electricityBalance = 26.8,
-            ),
-        )
-    }
-
-    val renderData = ServiceBentoRenderData(
-        portalBound = portalState is PortalBindingState.Bound,
-        cardSummary = CampusCardSummaryCache(
-            studentId = "20231234567",
-            account = "10086",
-            cardName = "校园卡",
-            totalCardBalanceYuan = 128.50,
-            elecBalanceYuan = 128.50,
-            isLost = false,
-            isFrozen = false,
-            maskedBankAcc = "6222 **** 8899",
-            updatedAt = currentTimeMillis(),
-        ),
-        electricityConfigured = true,
-        electricityBalance = 26.8,
-        electricityRoomLabel = "东苑 5 栋 408",
-        academicSummary = AcademicSummary(
-            studentId = "202483290001",
-            requiredCredits = "160",
-            earnedCredits = "98.5",
-            averageGradePoint = "3.86",
-            gpa = "3.86",
-            averageScore = "90.4",
-            weightedAverageScore = "91.0",
-            classRank = "3/36",
-            majorRank = "12/210",
-            passRate = "1.0",
-            creditProgress = "61.6%",
-            fetchedAt = currentTimeMillis(),
-        ),
-        upcomingExams = upcomingExams,
-        puAuthState = PocketUniAuthState.LoggedIn(
-            username = "202483290001",
-            sid = PocketUniConstants.NUIST_SID,
-            hasPassword = true,
-        ),
-        puCreditSummary = PocketUniCreditSummary(totalCredit = 12.5, activityCredit = 9.5, applyCredit = 3.0),
-        sevenMaAuthState = SevenMaAuthState.LoggedIn(
-            userId = 1001L,
-            phoneMasked = "138****0408",
-            nickname = "林拾光",
-            schoolName = "南京信息工程大学",
-        ),
-        sevenMaOverviewState = SevenMaOverviewState(
-            profile = SevenMaUserProfile(nickname = "南信同学", balance = "12.50"),
-        ),
-        pendingExpressParcels = pendingParcels,
-        weatherState = weatherState,
-        nowBrief = nowBrief,
-        bulletinItems = listOf(
-            BulletinItem(
-                id = "b1",
-                title = "关于 2026-2027 学年秋季学期期末考试安排的通知",
-                url = "https://jwc.nuist.edu.cn/",
-                publisher = "教务处",
-                publishDate = todayDate.toString(),
-                categoryLabel = BulletinCategory.TEACHING_EXAM.label,
-            ),
-            BulletinItem(
-                id = "b2",
-                title = "气象谷智慧校园总线寒假班次调整公告",
-                url = "https://www.nuist.edu.cn/",
-                publisher = "后勤保障处",
-                publishDate = todayDate.toString(),
-                categoryLabel = BulletinCategory.OFFICIAL_DOCUMENT.label,
-            ),
-        ),
-        bulletinReadIds = emptySet(),
-        bulletinLoading = false,
-        bulletinError = null,
-        bulletinHasSubscription = true,
+    val host = LocalPlatformUiHost.current
+    val renderData = serviceDashboard(
+        services, now, scheduleState, semesterStart, weatherState, expressState,
     )
 
     fun handleServiceTarget(target: ServiceHubTarget) {
@@ -1165,13 +941,13 @@ private fun DesktopMainTabShell(
             ServiceHubTarget.PocketUni -> onNavigateSubRoute(DesktopRoute.POCKETUNI)
             is ServiceHubTarget.SevenMa -> onNavigateSubRoute(DesktopRoute.SEVENMA)
             ServiceHubTarget.ExpressDelivery -> onNavigateSubRoute(DesktopRoute.EXPRESS)
-            is ServiceHubTarget.CampusMap -> onNavigateSubRoute(DesktopRoute.CAMPUSMAP)
+            is ServiceHubTarget.CampusMap -> { services.mapQuery = target.initialQuery.orEmpty(); onNavigateSubRoute(DesktopRoute.CAMPUSMAP) }
             ServiceHubTarget.BusMap -> onNavigateSubRoute(DesktopRoute.BUS)
             ServiceHubTarget.CampusBooking -> onNavigateSubRoute(DesktopRoute.BOOKING)
             ServiceHubTarget.Library -> onNavigateSubRoute(DesktopRoute.LIBRARY)
             ServiceHubTarget.TodaySchedule -> onSelectTab(0)
             ServiceHubTarget.ServiceHome -> onSelectTab(2)
-            is ServiceHubTarget.Bulletin -> onNavigateSubRoute(DesktopRoute.BULLETIN)
+            is ServiceHubTarget.Bulletin -> { services.openSubscribed = target.initialSubscribedTab; onNavigateSubRoute(DesktopRoute.BULLETIN) }
         }
     }
 
@@ -1202,35 +978,6 @@ private fun DesktopMainTabShell(
                     },
                 ) {
                     NexioPopupHost()
-                }
-            },
-            bottomBar = {
-                Box(
-                    modifier = if (NexioMaterial.isNone()) {
-                        Modifier
-                    } else {
-                        Modifier.layerBackdrop(
-                            backdrop = bottomBarSampleBackdrop,
-                            recordKey = Pair(selectedTab, surfaceColor.value),
-                        )
-                    },
-                ) {
-                    AppBottomBar(
-                        items = navItems,
-                        selectedTab = selectedTab,
-                        onTabSelected = { index ->
-                            if (index == selectedTab) {
-                                if (index == 0) todayReselect++
-                                if (index == 2) serviceReselect++
-                                if (index == 3) settingsReselect++
-                            } else {
-                                serviceEditMode = false
-                                onSelectTab(index)
-                                scope.launch { pageSwitchState.animateTo(index) }
-                            }
-                        },
-                        liquidGlassBackdrop = mainContentBackdrop,
-                    )
                 }
             },
         ) { _ ->
@@ -1298,14 +1045,16 @@ private fun DesktopMainTabShell(
                             ),
                             courseColorMaps = DEFAULT_SCHEDULE_COLOR_MAPS,
                             dailyQuote = dailyQuote,
-                            nextSoonExam = UpcomingExamBanner(
-                                courseName = "大气物理学",
-                                date = upcomingExams.first().record.date,
-                                startTime = "09:00",
-                                endTime = "11:00",
-                                location = "气象楼 302",
-                                daysLeft = 2,
-                            ),
+                            nextSoonExam = renderData.upcomingExams.firstOrNull()?.let { exam ->
+                                UpcomingExamBanner(
+                                    courseName = exam.record.courseName,
+                                    date = exam.record.date,
+                                    startTime = exam.record.startTime,
+                                    endTime = exam.record.endTime,
+                                    location = exam.record.location,
+                                    daysLeft = exam.daysUntil,
+                                )
+                            },
                             contentBackdrop = todayBackdrop,
                             tabReselectTrigger = todayReselect,
                             actions = TodayScheduleActions(
@@ -1314,7 +1063,7 @@ private fun DesktopMainTabShell(
                                 onOpenStyleSettings = { onNavigateSubRoute(DesktopRoute.STYLE_SETTINGS) },
                                 onOpenManageTables = { onNavigateSubRoute(DesktopRoute.MANAGE_TABLES) },
                                 onOpenExamSchedule = { onNavigateSubRoute(DesktopRoute.EXAM) },
-                                onOpenCampusMap = { onNavigateSubRoute(DesktopRoute.CAMPUSMAP) },
+                                onOpenCampusMap = { services.mapQuery = ""; onNavigateSubRoute(DesktopRoute.CAMPUSMAP) },
                                 onRefreshDailyQuote = onRefreshDailyQuote,
                             ),
                         )
@@ -1341,7 +1090,7 @@ private fun DesktopMainTabShell(
                                 onOpenConversion = onSyncPortalSchedule,
                                 onOpenStyleSettings = { onNavigateSubRoute(DesktopRoute.STYLE_SETTINGS) },
                                 onOpenManageTables = { onNavigateSubRoute(DesktopRoute.MANAGE_TABLES) },
-                                onOpenCampusMap = { onNavigateSubRoute(DesktopRoute.CAMPUSMAP) },
+                                onOpenCampusMap = { services.mapQuery = ""; onNavigateSubRoute(DesktopRoute.CAMPUSMAP) },
                                 onOpenExamSchedule = { onNavigateSubRoute(DesktopRoute.EXAM) },
                             ),
                         )
@@ -1370,8 +1119,8 @@ private fun DesktopMainTabShell(
                             },
                             actions = ServiceHubActions(
                                 onNavigate = ::handleServiceTarget,
-                                onBulletinItemClick = { onNavigateSubRoute(DesktopRoute.BULLETIN) },
-                                onBulletinRetry = { ToastManager.show("已刷新公告") },
+                                onBulletinItemClick = { services.markRead(it.id); host.openUrl(it.url) },
+                                onBulletinRetry = { scope.launch { services.loadBulletin() } },
                                 onMarkExpressPickedUp = { id ->
                                     scope.launch { runtime.expressRepository.markParcelPickedUp(id) }
                                 },
@@ -1465,6 +1214,39 @@ private fun DesktopMainTabShell(
                             ),
                         )
                     }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .zIndex(2f)
+                        .then(
+                            if (NexioMaterial.isNone()) {
+                                Modifier
+                            } else {
+                                Modifier.layerBackdrop(
+                                    backdrop = bottomBarSampleBackdrop,
+                                    recordKey = Pair(selectedTab, surfaceColor.value),
+                                )
+                            },
+                        ),
+                ) {
+                    AdaptiveNavigationBar(
+                        items = navItems,
+                        selectedTab = selectedTab,
+                        onTabSelected = { index ->
+                            if (index == selectedTab) {
+                                if (index == 0) todayReselect++
+                                if (index == 2) serviceReselect++
+                                if (index == 3) settingsReselect++
+                            } else {
+                                serviceEditMode = false
+                                onSelectTab(index)
+                                scope.launch { pageSwitchState.animateTo(index) }
+                            }
+                        },
+                        liquidGlassBackdrop = mainContentBackdrop,
+                    )
                 }
             }
         }
@@ -1734,541 +1516,10 @@ private fun DesktopBackupDemo(onBack: () -> Unit) {
 }
 
 @Composable
-private fun DesktopLiveBusMap(
-    busRepo: BusRepository,
-    mapClient: CampusMapClient,
-    onBack: () -> Unit,
-) {
-    val scope = rememberCoroutineScope()
-    val tileCache = remember { ConcurrentHashMap<String, ImageBitmap>() }
-    val missingTiles = remember { ConcurrentHashMap.newKeySet<String>() }
-    var tileRevision by remember { mutableIntStateOf(0) }
-    var mapState by remember { mutableStateOf(BusMapUiState(loading = true)) }
-
-    fun requestTiles(coords: List<TileCoord>) {
-        coords.forEach { coord ->
-            val key = coord.cacheKey
-            if (tileCache.containsKey(key) || key in missingTiles) return@forEach
-            scope.launch {
-                val bytes = runCatching { mapClient.fetchTileBytes(coord) }.getOrNull()
-                if (bytes == null) {
-                    missingTiles.add(key)
-                } else {
-                    decodeImageBitmap(bytes)?.let { img ->
-                        tileCache[key] = img
-                        tileRevision++
-                    }
-                }
-            }
-        }
-    }
-
-    suspend fun refreshBus() {
-        mapState = mapState.copy(loading = true)
-        runCatching { busRepo.fetchSnapshot() }
-            .onSuccess { snap -> mapState = BusMapUiState(snapshot = snap, loading = false) }
-            .onFailure { err -> mapState = mapState.copy(loading = false, error = err.message ?: "刷新失败") }
-    }
-
-    LaunchedEffect(Unit) {
-        val overview = buildList {
-            for (tx in 2..9) for (ty in 7..11) add(TileCoord(CampusMapProjection.MIN_ZOOM, tx, ty))
-        }
-        requestTiles(overview)
-        while (isActive) {
-            refreshBus()
-            delay(5_000L)
-        }
-    }
-
-    BusMapContent(
-        mapState = mapState,
-        tileRevision = tileRevision,
-        peekTileImage = { coord -> tileCache[coord.cacheKey] },
-        onRequestTiles = ::requestTiles,
-        onRefresh = { scope.launch { refreshBus() } },
-        onBack = onBack,
-    )
-}
-
-@Composable
-private fun DesktopExamDemo(
-    portalBound: Boolean,
-    portalSession: KtorPortalSession,
-    onOpenPortalAccount: () -> Unit,
-    onBack: () -> Unit,
-) {
-    val scope = rememberCoroutineScope()
-    var state by remember {
-        mutableStateOf(
-            ExamScheduleState(
-                snapshot = ExamScheduleSnapshot(
-                    semesterName = "2026-2027 第一学期",
-                    exams = listOf(
-                        ExamRecord("1", "MATH101", "高等数学（上）", "2027-01-08", "09:00", "11:00", "明德楼 N201", "座位号 18"),
-                        ExamRecord("2", "CS204", "数据结构与算法", "2027-01-11", "14:00", "16:00", "学科1号楼 S305", "闭卷"),
-                    ),
-                ),
-                status = ExamScheduleStatus.Success,
-            ),
-        )
-    }
-    fun refreshReal() {
-        if (!portalBound) {
-            ToastManager.show("未绑定统一门户，当前显示预览数据")
-            return
-        }
-        scope.launch {
-            state = state.copy(loading = true, error = null, status = ExamScheduleStatus.Loading)
-            portalSession.fetchExamSchedule()
-                .onSuccess { snap ->
-                    state = ExamScheduleState(
-                        snapshot = snap,
-                        loading = false,
-                        status = if (snap.exams.isEmpty()) ExamScheduleStatus.Empty else ExamScheduleStatus.Success,
-                    )
-                    ToastManager.show("已同步 ${snap.exams.size} 场考试安排")
-                }
-                .onFailure { err ->
-                    state = state.copy(loading = false, error = err.message ?: "刷新失败", status = ExamScheduleStatus.Error)
-                    ToastManager.show(err.message ?: "考试安排同步失败")
-                }
-        }
-    }
-    LaunchedEffect(portalBound) {
-        if (portalBound) refreshReal()
-    }
-    ExamScheduleContent(
-        state = state,
-        onRefresh = ::refreshReal,
-        onOpenPortalAccount = onOpenPortalAccount,
-        onBack = onBack,
-    )
-}
-
-@Composable
-private fun DesktopClassroomDemo(onBack: () -> Unit) {
-    val buildings = remember {
-        listOf(CampusBuilding("MD", "明德楼"), CampusBuilding("WD", "文德楼"), CampusBuilding("SX", "尚贤楼"))
-    }
-    var uiState by remember {
-        mutableStateOf(
-            FreeClassroomUiState(
-                buildings = buildings,
-                selectedBuilding = buildings.first(),
-                classrooms = listOf(
-                    ClassroomOccupancy(name = "明德N101", floor = 1, seats = 120, roomType = "多媒体", occupiedPeriods = setOf(3, 4, 7, 8)),
-                    ClassroomOccupancy(name = "明德N204", floor = 2, seats = 80, roomType = "普通教室", occupiedPeriods = setOf(1, 2, 5, 6)),
-                    ClassroomOccupancy(name = "明德S302", floor = 3, seats = 60, roomType = "智慧教室", occupiedPeriods = emptySet()),
-                ),
-                week = 16,
-            ),
-        )
-    }
-    FreeClassroomContent(
-        state = uiState,
-        onSelectDate = { uiState = uiState.copy(date = it) },
-        onSelectBuilding = { uiState = uiState.copy(selectedBuilding = it) },
-        onTogglePeriodGroup = { idx ->
-            val next = if (idx in uiState.selectedPeriodGroupIndices) {
-                uiState.selectedPeriodGroupIndices - idx
-            } else {
-                uiState.selectedPeriodGroupIndices + idx
-            }
-            uiState = uiState.copy(selectedPeriodGroupIndices = next)
-        },
-        onSelectFloor = { uiState = uiState.copy(selectedFloor = it) },
-        onRefresh = { ToastManager.show("空教室预览已刷新") },
-        onOpenPortalAccount = {},
-        onBack = onBack,
-    )
-}
-
-@Composable
-private fun DesktopLibraryDemo(
-    client: com.wild0408.nanxinshiguang.feature.library.data.LibraryPublicClient,
-    onBack: () -> Unit,
-) {
-    val scope = rememberCoroutineScope()
-    var uiState by remember {
-        mutableStateOf(
-            LibraryUiState(
-                query = "Kotlin",
-                hasSearched = true,
-                searchTotal = 2,
-                searchResults = listOf(
-                    LibraryBookSummary(
-                        bibId = "b1",
-                        title = "Kotlin 实战（第 2 版）",
-                        author = "Dmitry Jemerov",
-                        publisher = "人民邮电出版社",
-                        pubYear = "2024",
-                        callNumber = "TP312.8/K87",
-                        totalCopies = 4,
-                        availableCopies = 2,
-                    ),
-                    LibraryBookSummary(
-                        bibId = "b2",
-                        title = "现代操作系统",
-                        author = "Andrew S. Tanenbaum",
-                        publisher = "机械工业出版社",
-                        pubYear = "2023",
-                        callNumber = "TP316/T16",
-                        totalCopies = 6,
-                        availableCopies = 3,
-                    ),
-                ),
-            ),
-        )
-    }
-    LibraryContent(
-        uiState = uiState,
-        isTunnelConnecting = false,
-        onSelectTab = { uiState = uiState.copy(activeTab = it) },
-        onUpdateQuery = { uiState = uiState.copy(query = it) },
-        onSelectField = { uiState = uiState.copy(field = it) },
-        onSubmitSearch = {
-            scope.launch {
-                client.search(uiState.query, uiState.field).onSuccess { page ->
-                    uiState = uiState.copy(
-                        hasSearched = true,
-                        searchResults = page.items,
-                        searchTotal = page.total,
-                    )
-                    ToastManager.show("找到 ${page.total} 条馆藏记录")
-                }.onFailure { ToastManager.show(it.message ?: "图书馆检索失败") }
-            }
-        },
-        onLoadMoreSearch = {},
-        onRefreshLoans = {},
-        onLoadMoreLoans = {},
-        onOpenBookDetail = { _, title -> ToastManager.show("预览详情：$title") },
-        onDismissBookDetail = { uiState = uiState.copy(detailSheet = null) },
-        onOpenPortalBind = {},
-        onBack = onBack,
-    )
-}
-
-@Composable
-private fun DesktopElectricityDemo(
-    portalBound: Boolean,
-    onOpenPortalAccount: () -> Unit,
-    onBack: () -> Unit,
-) {
-    val now = remember { currentTimeMillis() }
-    val dayMs = 24L * 3600_000L
-    val state = remember {
-        ElectricityUiState(
-            isInitializing = false,
-            isConfigured = false,
-            isLoggedIn = portalBound,
-            selectedCampus = ElectricityLocation("校本部", "1"),
-            selectedBuilding = ElectricityLocation("沁园 12 栋", "12"),
-            selectedRoom = ElectricityLocation("408 室", "408"),
-            balance = null,
-            lastUpdated = now,
-            history = listOf(
-                now - 6 * dayMs to 68.4,
-                now - 5 * dayMs to 63.1,
-                now - 4 * dayMs to 58.6,
-                now - 3 * dayMs to 54.0,
-                now - 2 * dayMs to 49.8,
-                now - 1 * dayMs to 45.9,
-                now to 42.65,
-            ),
-        )
-    }
-    ElectricityCenterContent(
-        state = state,
-        onBack = onBack,
-        onEditConfiguration = { ToastManager.show("请先配置校区、楼栋和房间") },
-        onRefresh = { ToastManager.show("请先完成电费配置") },
-        onLoginAndLoadCampuses = onOpenPortalAccount,
-        onSelectCampus = {},
-        onSelectBuilding = {},
-        onSelectRoom = {},
-        onSaveAndQuery = { ToastManager.show("电费查询需要统一门户票据") },
-    )
-}
-
-@Composable
-private fun DesktopGradeDemo(
-    portalBound: Boolean,
-    portalSession: KtorPortalSession,
-    onOpenPortalAccount: () -> Unit,
-    onBack: () -> Unit,
-) {
-    val scope = rememberCoroutineScope()
-    val now = remember { currentTimeMillis() }
-    var detailsMode by remember { mutableStateOf(false) }
-    var records by remember {
-        mutableStateOf(
-            listOf(
-                GradeRecord("1", "数据结构与算法", "专业必修", "4.0", "94", "4.4", "2026-2027-1", teacher = "张教授"),
-                GradeRecord("2", "高等数学（上）", "公共必修", "5.5", "91", "4.1", "2026-2027-1", teacher = "李教授"),
-                GradeRecord("3", "大学英语（三）", "公共必修", "3.0", "88", "3.8", "2026-2027-1", teacher = "王老师"),
-            ),
-        )
-    }
-    val gradeState = remember(records) {
-        val semesters = records.map { it.semester }.distinct().sortedDescending().ifEmpty { listOf("2026-2027-1") }
-        val sem = semesters.first()
-        val summaries = semesters.associateWith { s -> summarizeGradeRecords(records.filter { it.semester == s }, s) }
-        GradeCenterUiState(
-            semesters = semesters,
-            selectedSemester = sem,
-            summary = summaries[sem] ?: summarizeGradeRecords(records, sem),
-            records = records,
-            semesterSummaries = summaries,
-        )
-    }
-    var academicState by remember(now) {
-        mutableStateOf(
-            AcademicSummaryUiState(
-                portalBound = true,
-                loading = false,
-                summary = AcademicSummary(
-                    studentId = "202483290001",
-                    requiredCredits = "160",
-                    earnedCredits = "98.5",
-                    averageGradePoint = "4.12",
-                    gpa = "4.18",
-                    averageScore = "91.2",
-                    weightedAverageScore = "91.6",
-                    classRank = "3/36",
-                    majorRank = "12/210",
-                    passRate = "1.0",
-                    creditProgress = "61.6%",
-                    fetchedAt = now,
-                ),
-            ),
-        )
-    }
-    var syncState by remember { mutableStateOf(GradeSyncUiState()) }
-    fun refreshRealGrades() {
-        if (!portalBound) {
-            ToastManager.show("未绑定统一门户，当前显示预览数据")
-            return
-        }
-        scope.launch {
-            syncState = syncState.copy(loading = true, errorMessage = null)
-            portalSession.fetchAcademicSummary().onSuccess { sum ->
-                academicState = AcademicSummaryUiState(portalBound = true, loading = false, summary = sum)
-            }
-            portalSession.fetchGrades()
-                .onSuccess { list ->
-                    if (list.isNotEmpty()) records = list
-                    ToastManager.show("已同步 ${list.size} 条真实成绩记录")
-                }
-                .onFailure { err -> ToastManager.show(err.message ?: "成绩同步失败") }
-            syncState = syncState.copy(loading = false)
-        }
-    }
-    LaunchedEffect(portalBound) {
-        if (portalBound) refreshRealGrades()
-    }
-    val laborState = remember(now) {
-        LaborScoreState(
-            status = LaborScoreStatus.Success,
-            score = LaborScore(
-                official = LaborOfficialResult("18", "20", "15", "22", "12", "10", "85.0", "是", "2026-12-10", "是", "2026-12-12"),
-                liveLife = "20",
-                liveService = "15",
-                liveMajor = null,
-                fetchedAt = now,
-            ),
-        )
-    }
-    val innovationState = remember(now) {
-        InnovationCreditState(
-            status = InnovationCreditStatus.Success,
-            snapshot = InnovationCreditSnapshot(
-                totalScore = "4.5",
-                gradeText = "合格",
-                items = listOf(
-                    InnovationCreditItem("全国大学生计算机设计大赛省一等奖", "2026-08", "学科竞赛", "省级", "一等奖", "2.5", "2.5", "2026秋", "已通过"),
-                    InnovationCreditItem("校级大学生创新创业训练项目结题", "2026-06", "科研创新", "校级", "优秀", "2.0", "2.0", "2026春", "已通过"),
-                ),
-                fetchedAtMillis = now,
-            ),
-        )
-    }
-    GradeCenterContent(
-        details = detailsMode,
-        effectiveUiState = gradeState,
-        syncState = syncState,
-        academicState = academicState,
-        laborState = laborState,
-        innovationState = innovationState,
-        onRefreshAll = ::refreshRealGrades,
-        onRefreshGrades = ::refreshRealGrades,
-        onRefreshLabor = { ToastManager.show("劳动积分直连将于后续阶段开放") },
-        onOpenPortalAccount = onOpenPortalAccount,
-        onOpenGradeDetails = { detailsMode = true },
-        onOpenLaborDetails = { ToastManager.show("可在移动端查看劳动积分详情") },
-        onOpenInnovationDetails = { ToastManager.show("可在移动端查看双创学分详情") },
-        onBack = { if (detailsMode) detailsMode = false else onBack() },
-    )
-}
-
-@Composable
-private fun DesktopPocketUniDemo(onBack: () -> Unit) {
-    var uiState by remember {
-        mutableStateOf(
-            PocketUniUiState(
-                activitiesTotal = 0,
-                activities = emptyList(),
-            ),
-        )
-    }
-    PocketUniContent(
-        authState = PocketUniAuthState.LoggedOut,
-        profile = null,
-        creditSummary = null,
-        uiState = uiState,
-        actions = PocketUniActions(
-            onSelectTab = { uiState = uiState.copy(activeTab = it) },
-            onSelectCreditSubTab = { uiState = uiState.copy(creditSubTab = it) },
-            onUpdateActivityQuery = { uiState = uiState.copy(activityQuery = it) },
-            onSelectActivitySort = { uiState = uiState.copy(activitySort = it) },
-            onSelectMyActivityType = { uiState = uiState.copy(myActivityType = it) },
-            onRefreshCurrentTab = { ToastManager.show("请先登录 PocketUni 后刷新") },
-            onOpenActivityDetail = { _, title -> ToastManager.show("活动：$title") },
-        ),
-        onBack = onBack,
-    )
-}
-
-@Composable
-private fun DesktopBookingDemo(
-    portalBound: Boolean,
-    onOpenPortalBind: () -> Unit,
-    onBack: () -> Unit,
-) {
-    var uiState by remember {
-        mutableStateOf(
-            CampusBookingUiState(
-                portalBound = portalBound,
-                venuePreviews = emptyMap(),
-            ),
-        )
-    }
-    CampusBookingContent(
-        uiState = uiState,
-        actions = CampusBookingActions(
-            onSelectTab = { uiState = uiState.copy(activeTab = it) },
-            onToggleSecondaryCampus = { uiState = uiState.copy(secondaryCampusExpanded = !uiState.secondaryCampusExpanded) },
-            onSelectMyBookingFilter = { uiState = uiState.copy(myBookingFilter = it) },
-            onOpenVenue = { ToastManager.show("场馆：${it.name}，请先绑定统一门户") },
-            onRefreshCurrentView = { ToastManager.show("请先绑定统一门户后查询实时场次") },
-        ),
-        onOpenPortalBind = onOpenPortalBind,
-        onBack = onBack,
-    )
-}
-
-@Composable
-private fun DesktopCampusCardDemo(
-    portalBound: Boolean,
-    onOpenPortalBind: () -> Unit,
-    onBack: () -> Unit,
-) {
-    var state by remember {
-        mutableStateOf(
-            CampusCardUiState(
-                initialized = portalBound,
-                card = null,
-            ),
-        )
-    }
-    CampusCardContent(
-        state = state,
-        actions = CampusCardActions(
-            onConsumeToast = { state = state.copy(toastMessage = null) },
-            onRefreshAll = { ToastManager.show(if (portalBound) "正在刷新一卡通数据" else "请先绑定统一门户") },
-            onSwitchTab = { state = state.copy(activeTab = it) },
-            onUpdateSearchQuery = { state = state.copy(searchQuery = it) },
-            onClearSearch = { state = state.copy(searchQuery = "") },
-            onToggleFilterByMonth = { state = state.copy(filterByMonth = it) },
-            onSetStatsYearly = { state = state.copy(statsYearly = it) },
-        ),
-        onOpenPortalBind = onOpenPortalBind,
-        onBack = onBack,
-    )
-}
-
-@Composable
-private fun DesktopLiveCampusMap(
-    mapClient: CampusMapClient,
-    onOpenBus: () -> Unit,
-    onOpenClassroom: () -> Unit,
-    onOpenSevenMa: () -> Unit,
-    onBack: () -> Unit,
-) {
-    val scope = rememberCoroutineScope()
-    val tileCache = remember { ConcurrentHashMap<String, ImageBitmap>() }
-    val missingTiles = remember { ConcurrentHashMap.newKeySet<String>() }
-    var tileRevision by remember { mutableIntStateOf(0) }
-    var uiState by remember { mutableStateOf(CampusMapUiState(isLoadingPois = true)) }
-
-    fun requestTiles(coords: List<TileCoord>) {
-        coords.forEach { coord ->
-            val key = coord.cacheKey
-            if (tileCache.containsKey(key) || key in missingTiles) return@forEach
-            scope.launch {
-                val bytes = runCatching { mapClient.fetchTileBytes(coord) }.getOrNull()
-                if (bytes == null) {
-                    missingTiles.add(key)
-                } else {
-                    decodeImageBitmap(bytes)?.let { img ->
-                        tileCache[key] = img
-                        tileRevision++
-                    }
-                }
-            }
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        val overview = buildList {
-            for (tx in 2..9) for (ty in 7..11) add(TileCoord(CampusMapProjection.MIN_ZOOM, tx, ty))
-        }
-        requestTiles(overview)
-        val pois = runCatching { mapClient.fetchMainCampusPois() }.getOrDefault(emptyList())
-        uiState = uiState.copy(allPois = pois, isLoadingPois = false)
-    }
-
-    CampusMapContent(
-        uiState = uiState,
-        tileRevision = tileRevision,
-        peekTileImage = { coord -> tileCache[coord.cacheKey] },
-        actions = CampusMapActions(
-            onRequestTiles = ::requestTiles,
-            onSelectPoi = { poi -> uiState = uiState.copy(selectedPoi = poi, selectedPoiPhotoBytes = null) },
-            onUpdateSearchQuery = { q -> uiState = uiState.copy(searchQuery = q) },
-            onClearSearch = { uiState = uiState.copy(searchQuery = "") },
-            onSelectGroup = { g -> uiState = uiState.copy(selectedGroup = g) },
-            onSetFollowingLocation = { f -> uiState = uiState.copy(isFollowingLocation = f) },
-            onSetShowPoiMarkers = { s -> uiState = uiState.copy(showPoiMarkers = s) },
-            onToggleBusLayer = { uiState = uiState.copy(showBusLayer = !uiState.showBusLayer) },
-            onToggleSevenMaLayer = { uiState = uiState.copy(showSevenMaLayer = !uiState.showSevenMaLayer) },
-            onToggleExpressLayer = { uiState = uiState.copy(showExpressLayer = !uiState.showExpressLayer) },
-            onLocateMe = { ToastManager.show("桌面端暂不支持 GPS 硬件定位") },
-            onConsumeToast = { uiState = uiState.copy(toastMessage = null) },
-            onOpenBusMap = onOpenBus,
-            onOpenFreeClassroom = onOpenClassroom,
-            onOpenSevenMa = onOpenSevenMa,
-            onOpenExternalNav = { poi -> ToastManager.show("外部导航：${poi.title}") },
-        ),
-        onBack = onBack,
-    )
-}
-
-@Composable
 private fun DesktopExpressScreen(
     expressState: ExpressState,
     expressRepository: ExpressRepository,
-    onOpenMap: () -> Unit,
+    onOpenMap: (String) -> Unit,
     onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -2324,240 +1575,7 @@ private fun DesktopExpressScreen(
             onClearPickedUp = {
                 scope.launch { expressRepository.clearPickedUp() }
             },
-            onOpenCampusMap = { onOpenMap() },
-        ),
-    )
-}
-
-@Composable
-private fun DesktopBulletinDemo(
-    client: com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinPublicClient,
-    onBack: () -> Unit,
-) {
-    val scope = rememberCoroutineScope()
-    val allItems = remember {
-        listOf(
-            BulletinItem("b1", "关于开展 2026-2027 学年第一学期期末考试安排与考风考纪教育工作的通知", "https://bulletin.nuist.edu.cn/1", "教务处", "2026-12-22", BulletinCategory.TEACHING_EXAM.label),
-            BulletinItem("b2", "2027 年寒假放假及学生离校安全温馨提示", "https://bulletin.nuist.edu.cn/2", "党委校长办公室", "2026-12-20", BulletinCategory.OFFICIAL_DOCUMENT.label),
-            BulletinItem("b3", "关于 2026 年秋季学期本科生奖学金评审结果公示", "https://bulletin.nuist.edu.cn/3", "学生工作处", "2026-12-18", BulletinCategory.CAMPUS_ACTIVITY.label),
-            BulletinItem("b4", "图书馆期末复习周延长开放时间及自习座位预约说明", "https://bulletin.nuist.edu.cn/4", "图书馆", "2026-12-16", BulletinCategory.ACADEMIC_REPORT.label),
-        )
-    }
-    var uiState by remember {
-        mutableStateOf(
-            BulletinListUiState(
-                items = allItems,
-                totalCount = allItems.size,
-            ),
-        )
-    }
-    fun refresh(category: BulletinCategory = BulletinCategory.ALL) {
-        scope.launch {
-            runCatching { client.fetch(category) }
-                .onSuccess { page ->
-                    if (page.items.isNotEmpty()) {
-                        uiState = uiState.copy(items = page.items, totalCount = page.totalCount ?: page.items.size)
-                        ToastManager.show("已刷新校园公告")
-                    } else ToastManager.show("公告列表为空")
-                }
-                .onFailure { ToastManager.show("公告刷新失败，请检查网络") }
-        }
-    }
-    LaunchedEffect(client) { refresh() }
-    BulletinContent(
-        uiState = uiState,
-        isVpnConnecting = false,
-        supportsBackgroundNotify = false,
-        actions = BulletinActions(
-            onBack = onBack,
-            onRefreshCurrentTab = { refresh(BulletinCategory.fromId(uiState.selectedTabId)) },
-            onUpdateSearchQuery = { q -> uiState = uiState.copy(searchQuery = q) },
-            onSetSearchScope = { s -> uiState = uiState.copy(searchScope = s) },
-            onSubmitSearch = {
-                val q = uiState.searchQuery.trim()
-                val source = uiState.items
-                val filtered = if (q.isEmpty()) source else source.filter {
-                    it.title.contains(q, ignoreCase = true) || it.publisher.contains(q, ignoreCase = true)
-                }
-                uiState = uiState.copy(activeSearchQuery = q, items = filtered, totalCount = filtered.size)
-            },
-            onClearSearch = {
-                uiState = uiState.copy(searchQuery = "", activeSearchQuery = "", totalCount = uiState.items.size)
-            },
-            onSelectTab = { tab ->
-                val filtered = when (tab) {
-                    BulletinCategory.ALL.id -> uiState.items
-                    BULLETIN_TAB_SUBSCRIBED -> uiState.items.filter { item ->
-                        uiState.subscription.keywords.any { kw -> item.title.contains(kw, true) }
-                    }
-                    else -> {
-                        val cat = BulletinCategory.fromId(tab)
-                        uiState.items.filter { it.categoryLabel == cat.label }
-                    }
-                }
-                uiState = uiState.copy(selectedTabId = tab, items = filtered, totalCount = filtered.size)
-                if (tab != BULLETIN_TAB_SUBSCRIBED) refresh(BulletinCategory.fromId(tab))
-            },
-            onOpenArticle = { item ->
-                uiState = uiState.copy(readIds = uiState.readIds + item.id)
-                ToastManager.show("已读：${item.title}")
-            },
-            onSetSubscriptionSheetVisible = { v -> uiState = uiState.copy(subscriptionSheetVisible = v) },
-            onToggleCategory = { catId ->
-                val sub = uiState.subscription
-                val next = if (catId in sub.categoryIds) sub.categoryIds - catId else sub.categoryIds + catId
-                uiState = uiState.copy(subscription = sub.copy(categoryIds = next))
-            },
-            onAddKeyword = { kw ->
-                val clean = kw.trim()
-                if (clean.isNotEmpty()) {
-                    val sub = uiState.subscription
-                    uiState = uiState.copy(subscription = sub.copy(keywords = (sub.keywords + clean).distinct()))
-                }
-            },
-            onRemoveKeyword = { kw ->
-                val sub = uiState.subscription
-                uiState = uiState.copy(subscription = sub.copy(keywords = sub.keywords - kw))
-            },
-        ),
-    )
-}
-
-@Composable
-private fun DesktopSevenMaDemo(
-    mapClient: CampusMapClient,
-    onBack: () -> Unit,
-) {
-    val scope = rememberCoroutineScope()
-    val tileCache = remember { ConcurrentHashMap<String, ImageBitmap>() }
-    val missingTiles = remember { ConcurrentHashMap.newKeySet<String>() }
-    var tileRevision by remember { mutableIntStateOf(0) }
-
-    fun requestTiles(coords: List<TileCoord>) {
-        coords.forEach { coord ->
-            val key = coord.cacheKey
-            if (tileCache.containsKey(key) || key in missingTiles) return@forEach
-            scope.launch {
-                val bytes = runCatching { mapClient.fetchTileBytes(coord) }.getOrNull()
-                if (bytes == null) {
-                    missingTiles.add(key)
-                } else {
-                    decodeImageBitmap(bytes)?.let { img ->
-                        tileCache[key] = img
-                        tileRevision++
-                    }
-                }
-            }
-        }
-    }
-
-    var overview by remember {
-        mutableStateOf(
-            SevenMaOverviewState(
-                profile = SevenMaUserProfile(
-                    userId = 1001L,
-                    nickname = "林拾光",
-                    phone = "138****0408",
-                    schoolName = "南京信息工程大学",
-                    balance = "28.50",
-                    creditScore = 100,
-                    points = 420,
-                ),
-                cards = listOf(
-                    SevenMaRidingCard(
-                        id = 1L,
-                        title = "南信大校园助力车月卡（30次）",
-                        carmodelId = 2,
-                        remainTimes = "剩余 18 次",
-                        expireTime = "2027-01-15",
-                        statusText = "有效",
-                    ),
-                    SevenMaRidingCard(
-                        id = 2L,
-                        title = "11月校园骑行次卡",
-                        carmodelId = 2,
-                        remainTimes = "剩余 0 次",
-                        expireTime = "2026-11-30",
-                        statusText = "已过期",
-                    ),
-                ),
-                orders = listOf(
-                    SevenMaOrderRecord(
-                        orderId = 1L,
-                        orderSn = "7M2026122201",
-                        orderType = 1,
-                        carNumber = "882104",
-                        orderAmount = "1.50",
-                        orderState = 20,
-                        paymentName = "次卡抵扣",
-                        createdAt = "2026-12-22 08:12",
-                        carStartTime = "2026-12-22 08:05",
-                    ),
-                    SevenMaOrderRecord(
-                        orderId = 2L,
-                        orderSn = "7M2026122109",
-                        orderType = 1,
-                        carNumber = "883422",
-                        orderAmount = "2.00",
-                        orderState = 20,
-                        paymentName = "余额支付",
-                        createdAt = "2026-12-21 17:45",
-                        carStartTime = "2026-12-21 17:36",
-                    ),
-                ),
-            ),
-        )
-    }
-    val sampleCars = remember {
-        listOf(
-            SevenMaSurroundingCar(
-                id = 1L,
-                number = "882104",
-                longitude = NUIST_CENTER_GCJ_LNG + 0.0006,
-                latitude = NUIST_CENTER_GCJ_LAT + 0.0004,
-                carmodelId = 2,
-                electricity = "86%",
-                mileage = "28km",
-            ),
-            SevenMaSurroundingCar(
-                id = 2L,
-                number = "883422",
-                longitude = NUIST_CENTER_GCJ_LNG - 0.0009,
-                latitude = NUIST_CENTER_GCJ_LAT + 0.0003,
-                carmodelId = 2,
-                electricity = "18%",
-                mileage = "5km",
-            ),
-            SevenMaSurroundingCar(
-                id = 3L,
-                number = "661098",
-                longitude = NUIST_CENTER_GCJ_LNG + 0.0002,
-                latitude = NUIST_CENTER_GCJ_LAT - 0.0007,
-                carmodelId = 1,
-            ),
-        )
-    }
-    var uiState by remember {
-        mutableStateOf(
-            SevenMaUiState(surroundingCars = sampleCars),
-        )
-    }
-
-    SevenMaContent(
-        authState = SevenMaAuthState.LoggedOut,
-        overviewState = overview,
-        uiState = uiState,
-        mapTileRevision = tileRevision,
-        peekTileImage = { coord -> tileCache[coord.cacheKey] },
-        actions = SevenMaActions(
-            onBack = onBack,
-            onRefreshOverview = { ToastManager.show("请先登录 7MA 后刷新") },
-            onScanQr = { ToastManager.show("桌面端无摄像头，可使用「输车号」或「附近车辆」") },
-            onOpenNearby = { uiState = uiState.copy(showSurroundingSheet = true) },
-            onDismissSurroundingCars = { uiState = uiState.copy(showSurroundingSheet = false) },
-            onRequestMapTiles = ::requestTiles,
-            onSelectOrderType = { type -> overview = overview.copy(selectedOrderType = type) },
-            onLookupCar = { num, _ -> ToastManager.show("查询车辆：$num") },
+            onOpenCampusMap = onOpenMap,
         ),
     )
 }
