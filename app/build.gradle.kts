@@ -196,6 +196,11 @@ dependencies {
 }
 
 aboutLibraries {
+    offlineMode = true
+    collect {
+        fetchRemoteLicense = false
+        fetchRemoteFunding = false
+    }
     export {
         outputPath = file("src/main/assets/aboutlibraries.json")
         prettyPrint = false
