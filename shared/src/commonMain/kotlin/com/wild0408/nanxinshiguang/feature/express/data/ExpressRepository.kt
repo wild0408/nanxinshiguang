@@ -1,6 +1,9 @@
 package com.wild0408.nanxinshiguang.feature.express.data
 
 import com.wild0408.nanxinshiguang.core.common.AppDispatchers
+import com.wild0408.nanxinshiguang.core.common.DefaultAppDispatchers
+import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
+import com.wild0408.nanxinshiguang.core.platform.randomUuidV4
 import com.wild0408.nanxinshiguang.core.storage.JsonFileStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -9,9 +12,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import okio.Path
-import org.koin.core.annotation.Named
-import org.koin.core.annotation.Single
-import java.util.UUID
+import kotlin.concurrent.Volatile
 import kotlin.math.abs
 
 private const val EXPRESS_TAG = "ExpressRepository"
@@ -41,11 +42,13 @@ data class ExpressImportResult(
     val duplicateCount: Int,
 )
 
-@Single
+/**
+ * 跨平台快递取件码仓库（Android / Desktop / iOS / 鸿蒙共享，基于 Okio [JsonFileStore] 落盘）。
+ */
 class ExpressRepository(
-    private val smsReader: ExpressSmsReader,
-    @Named("FilesDir") filesDir: Path,
-    dispatchers: AppDispatchers,
+    private val smsReader: ExpressSmsReader = NoOpExpressSmsReader,
+    filesDir: Path,
+    dispatchers: AppDispatchers = DefaultAppDispatchers,
 ) {
     private val store = JsonFileStore.fromPath(
         path = filesDir / EXPRESS_STORE_FILE,
@@ -54,7 +57,7 @@ class ExpressRepository(
         logTag = EXPRESS_TAG,
     )
 
-    internal var clockMillis: () -> Long = System::currentTimeMillis
+    var clockMillis: () -> Long = ::currentTimeMillis
 
     private val mutex = Mutex()
 
@@ -197,7 +200,7 @@ class ExpressRepository(
                     continue
                 }
                 val newParcel = ExpressParcel(
-                    id = "paste:${UUID.randomUUID()}",
+                    id = "paste:${randomUuidV4()}",
                     pickupCode = parsed.pickupCode,
                     station = parsed.station,
                     carrier = parsed.carrier,
@@ -242,7 +245,7 @@ class ExpressRepository(
         val now = clockMillis()
 
         val parcel = ExpressParcel(
-            id = "manual:${UUID.randomUUID()}",
+            id = "manual:${randomUuidV4()}",
             pickupCode = cleanCode,
             station = cleanStation,
             carrier = cleanCarrier,
@@ -322,7 +325,7 @@ class ExpressRepository(
                 }
                 if (duplicated) continue
                 val newParcel = ExpressParcel(
-                    id = "notif:${UUID.randomUUID()}",
+                    id = "notif:${randomUuidV4()}",
                     pickupCode = parsed.pickupCode,
                     station = parsed.station,
                     carrier = parsed.carrier,

@@ -1,6 +1,7 @@
 package com.wild0408.nanxinshiguang.core.di
 
 import android.content.Context
+import com.wild0408.nanxinshiguang.core.common.AppDispatchers
 import com.wild0408.nanxinshiguang.feature.bus.data.BusRepository
 import com.wild0408.nanxinshiguang.feature.bus.data.createBusRepository
 import com.wild0408.nanxinshiguang.feature.electricity.data.ElectricityApi
@@ -8,11 +9,15 @@ import com.wild0408.nanxinshiguang.feature.electricity.data.createElectricityApi
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardApi
 import com.wild0408.nanxinshiguang.feature.campuscard.data.createCampusCardApi
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapClient
+import com.wild0408.nanxinshiguang.feature.express.data.ExpressRepository
+import com.wild0408.nanxinshiguang.feature.express.data.ExpressSmsReader
 import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniClient
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaApiClient
 import com.wild0408.nanxinshiguang.feature.schedule.data.DailyQuoteApi
 import com.wild0408.nanxinshiguang.feature.schedule.data.createDailyQuoteApi
 import com.wild0408.nanxinshiguang.feature.servicehub.data.CampusWeatherApi
+import com.wild0408.nanxinshiguang.feature.servicehub.data.CampusWeatherRepository
+import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceLayoutRepository
 import com.wild0408.nanxinshiguang.feature.servicehub.data.createCampusWeatherApi
 import com.wild0408.nanxinshiguang.core.network.AndroidCampusNetworkDetector
 import com.wild0408.nanxinshiguang.core.network.CampusNetworkDetector
@@ -58,6 +63,40 @@ class SharedModule {
     /** 南信大校园天气接口（Open-Meteo 校本部坐标，直连免密钥） */
     @Single
     fun provideCampusWeatherApi(): CampusWeatherApi = createCampusWeatherApi()
+
+    /** 跨平台服务页 Bento 布局持久化仓库（来自 :shared） */
+    @Single
+    fun provideServiceLayoutRepository(
+        @Named("FilesDir") filesDir: Path,
+        dispatchers: AppDispatchers,
+    ): ServiceLayoutRepository = ServiceLayoutRepository(
+        filesDir = filesDir,
+        dispatchers = dispatchers,
+    )
+
+    /** 跨平台校园天气与降水雷达仓库（来自 :shared） */
+    @Single
+    fun provideCampusWeatherRepository(
+        api: CampusWeatherApi,
+        @Named("FilesDir") filesDir: Path,
+        dispatchers: AppDispatchers,
+    ): CampusWeatherRepository = CampusWeatherRepository(
+        api = api,
+        filesDir = filesDir,
+        dispatchers = dispatchers,
+    )
+
+    /** 跨平台快递取件码仓库（来自 :shared，Android 注入短信读取实现） */
+    @Single
+    fun provideExpressRepository(
+        smsReader: ExpressSmsReader,
+        @Named("FilesDir") filesDir: Path,
+        dispatchers: AppDispatchers,
+    ): ExpressRepository = ExpressRepository(
+        smsReader = smsReader,
+        filesDir = filesDir,
+        dispatchers = dispatchers,
+    )
 
     /** 7MA（七马校园出行）跨平台 HTTPS 客户端 */
     @Single

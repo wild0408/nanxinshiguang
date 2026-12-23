@@ -1,6 +1,7 @@
 package com.wild0408.nanxinshiguang.desktop
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +47,7 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberCombinedBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
+import com.wild0408.nanxinshiguang.core.app.MultiplatformRuntime
 import com.wild0408.nanxinshiguang.core.common.AppLog
 import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
 import com.wild0408.nanxinshiguang.core.ui.components.AppBottomBar
@@ -64,7 +67,7 @@ import com.wild0408.nanxinshiguang.feature.bulletin.ui.BULLETIN_TAB_SUBSCRIBED
 import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinActions
 import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinContent
 import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinListUiState
-import com.wild0408.nanxinshiguang.feature.bus.data.createBusRepository
+import com.wild0408.nanxinshiguang.feature.bus.data.BusRepository
 import com.wild0408.nanxinshiguang.feature.bus.ui.BusMapContent
 import com.wild0408.nanxinshiguang.feature.bus.ui.BusMapUiState
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardAccount
@@ -94,9 +97,7 @@ import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleSnapshot
 import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleState
 import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleStatus
 import com.wild0408.nanxinshiguang.feature.exam.ui.ExamScheduleContent
-import com.wild0408.nanxinshiguang.feature.express.data.ExpressParcel
-import com.wild0408.nanxinshiguang.feature.express.data.ExpressParcelSource
-import com.wild0408.nanxinshiguang.feature.express.data.ExpressSmsParser
+import com.wild0408.nanxinshiguang.feature.express.data.ExpressRepository
 import com.wild0408.nanxinshiguang.feature.express.data.ExpressState
 import com.wild0408.nanxinshiguang.feature.express.ui.ExpressActions
 import com.wild0408.nanxinshiguang.feature.express.ui.ExpressContent
@@ -129,6 +130,7 @@ import com.wild0408.nanxinshiguang.feature.pocketuni.ui.PocketUniContent
 import com.wild0408.nanxinshiguang.feature.pocketuni.ui.PocketUniUiState
 import com.wild0408.nanxinshiguang.feature.schedule.data.DEFAULT_SCHEDULE_COLOR_MAPS
 import com.wild0408.nanxinshiguang.feature.schedule.data.DailyQuote
+import com.wild0408.nanxinshiguang.feature.schedule.data.MultiplatformScheduleState
 import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleCourseItem
 import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleTimeSlotModel
 import com.wild0408.nanxinshiguang.feature.schedule.data.mergeScheduleCourseItems
@@ -145,18 +147,14 @@ import com.wild0408.nanxinshiguang.feature.schedule.ui.WeeklyScheduleContentStat
 import com.wild0408.nanxinshiguang.feature.servicehub.data.CampusWeatherState
 import com.wild0408.nanxinshiguang.feature.servicehub.data.NowBriefInput
 import com.wild0408.nanxinshiguang.feature.servicehub.data.NowCourseSlot
-import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceCardSpan
-import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceCardType
-import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceLayoutCodec
-import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceLayoutConfig
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceLayoutItem
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceNowBriefEngine
-import com.wild0408.nanxinshiguang.feature.servicehub.data.createCampusWeatherApi
 import com.wild0408.nanxinshiguang.feature.servicehub.ui.ServiceBentoRenderData
 import com.wild0408.nanxinshiguang.feature.servicehub.ui.ServiceContent
 import com.wild0408.nanxinshiguang.feature.servicehub.ui.ServiceHubActions
 import com.wild0408.nanxinshiguang.feature.servicehub.ui.ServiceHubTarget
 import com.wild0408.nanxinshiguang.feature.servicehub.ui.UpcomingExamBrief
+import com.wild0408.nanxinshiguang.feature.settings.data.MultiplatformAppPrefs
 import com.wild0408.nanxinshiguang.feature.settings.ui.AddEditCourseContentActions
 import com.wild0408.nanxinshiguang.feature.settings.ui.AddEditCourseContentState
 import com.wild0408.nanxinshiguang.feature.settings.ui.AddEditCourseSheetContent
@@ -235,6 +233,37 @@ import kotlin.time.Clock
 
 private var desktopBlurSheetPrewarmed = false
 
+private fun MultiplatformAppPrefs.toThemeMode(): SharedThemeMode =
+    SharedThemeMode.entries.firstOrNull { it.name == themeModeName } ?: SharedThemeMode.LIGHT
+
+private fun MultiplatformAppPrefs.toMaterialLevel(): NexioMaterialLevel =
+    NexioMaterialLevel.entries.firstOrNull { it.name == materialLevelName } ?: NexioMaterialLevel.Soft
+
+private fun MultiplatformAppPrefs.toStartScreen(): SharedStartScreen =
+    SharedStartScreen.entries.firstOrNull { it.name == startScreenName } ?: SharedStartScreen.COURSE_SCHEDULE
+
+private fun MultiplatformAppPrefs.toScheduleStyle(): ScheduleGridStyleComposed =
+    ScheduleGridStyleComposed.DEFAULT.copy(
+        sectionHeight = sectionHeightDp.dp,
+        courseBlockCornerRadius = courseCornerRadiusDp.dp,
+        courseBlockAlpha = courseBlockAlpha,
+        fontScale = fontScale,
+        hideGridLines = hideGridLines,
+        hideSectionTime = hideSectionTime,
+        hideDateUnderDay = hideDateUnderDay,
+        hideLocation = hideLocation,
+        hideTeacher = hideTeacher,
+        textAlignCenterHorizontal = textAlignCenterHorizontal,
+    )
+
+private fun parseDesktopMinutesOfDay(hhmm: String?, fallbackMinutes: Int): Int {
+    val parts = hhmm?.trim()?.split(":") ?: return fallbackMinutes
+    if (parts.size != 2) return fallbackMinutes
+    val h = parts[0].toIntOrNull() ?: return fallbackMinutes
+    val m = parts[1].toIntOrNull() ?: return fallbackMinutes
+    return h * 60 + m
+}
+
 private enum class DesktopRoute {
     SHELL,
     CAMPUSMAP,
@@ -282,19 +311,41 @@ fun main() = application {
         title = "南信拾光 · Compose Multiplatform 桌面端（4 主 Tab · 30 共享页面）",
         state = rememberWindowState(width = 440.dp, height = 880.dp),
     ) {
-        var themeMode by remember { mutableStateOf(SharedThemeMode.LIGHT) }
-        var materialLevel by remember { mutableStateOf(NexioMaterialLevel.Soft) }
-        var trueProgressiveBlur by remember { mutableStateOf(true) }
-        var scheduleStyle by remember { mutableStateOf(ScheduleGridStyleComposed.DEFAULT) }
-        var showWeekends by remember { mutableStateOf(false) }
-        var showNonCurrentWeek by remember { mutableStateOf(false) }
-        var showExamsInSchedule by remember { mutableStateOf(true) }
-        var startScreen by remember { mutableStateOf(SharedStartScreen.COURSE_SCHEDULE) }
+        val runtime = remember { MultiplatformRuntime() }
+        val scope = rememberCoroutineScope()
+        LaunchedEffect(runtime) {
+            runtime.warmLoad()
+        }
+
+        val prefs by runtime.prefsRepository.state.collectAsState()
+        val scheduleState by runtime.scheduleRepository.state.collectAsState()
+        val layoutItems by runtime.serviceLayoutRepository.items.collectAsState()
+        val weatherState by runtime.weatherRepository.state.collectAsState()
+        val expressState by runtime.expressRepository.state.collectAsState()
+
+        val themeMode = prefs.toThemeMode()
+        val materialLevel = prefs.toMaterialLevel()
+        val startScreen = prefs.toStartScreen()
+        val scheduleStyle = prefs.toScheduleStyle()
+        val systemDark = isSystemInDarkTheme()
+        val darkTheme = when (themeMode) {
+            SharedThemeMode.FOLLOW_SYSTEM -> systemDark
+            SharedThemeMode.LIGHT -> false
+            SharedThemeMode.DARK -> true
+        }
+
+        val fallbackQuote = remember { DailyQuote("明德格物，立己达人。", "——《南信大校训》") }
+        var dailyQuote by remember { mutableStateOf(fallbackQuote) }
+        LaunchedEffect(runtime) {
+            runtime.dailyQuoteRepository.current()?.let { dailyQuote = it }
+        }
+
         var route by remember { mutableStateOf(DesktopRoute.SHELL) }
         var activeTab by remember { mutableIntStateOf(2) }
         var selectedCourseName by remember { mutableStateOf("大气物理学") }
         var showAddCourseSheet by remember { mutableStateOf(false) }
         var addCourseToken by remember { mutableIntStateOf(0) }
+        var editingOriginalCourseName by remember { mutableStateOf<String?>(null) }
         var draftCourseName by remember { mutableStateOf("") }
         var draftSchemes by remember {
             mutableStateOf(
@@ -311,13 +362,57 @@ fun main() = application {
                 ),
             )
         }
-        val darkTheme = themeMode == SharedThemeMode.DARK
+
+        fun openCourseEditor(existingName: String?) {
+            editingOriginalCourseName = existingName
+            if (existingName.isNullOrBlank()) {
+                draftCourseName = ""
+                draftSchemes = listOf(
+                    SharedCourseScheme(
+                        id = "s_${currentTimeMillis()}",
+                        day = 1,
+                        startSection = 1,
+                        endSection = 2,
+                        weeks = (1..16).toSet(),
+                    ),
+                )
+            } else {
+                draftCourseName = existingName
+                val matched = scheduleState.activeCourses.filter { it.name == existingName }
+                draftSchemes = if (matched.isNotEmpty()) {
+                    matched.map { c ->
+                        SharedCourseScheme(
+                            id = c.id,
+                            teacher = c.teacher,
+                            position = c.position,
+                            day = c.day,
+                            startSection = c.startSection ?: 1,
+                            endSection = c.endSection ?: 2,
+                            weeks = c.weeks.toSet().ifEmpty { (1..16).toSet() },
+                            colorIndex = c.colorInt,
+                        )
+                    }
+                } else {
+                    listOf(
+                        SharedCourseScheme(
+                            id = "s_${currentTimeMillis()}",
+                            day = 1,
+                            startSection = 1,
+                            endSection = 2,
+                            weeks = (1..16).toSet(),
+                        ),
+                    )
+                }
+            }
+            addCourseToken += 1
+            showAddCourseSheet = true
+        }
 
         CompositionLocalProvider(LocalPlatformUiHost provides desktopHost) {
             NanxinBaseTheme(
                 darkTheme = darkTheme,
                 materialLevel = materialLevel,
-                trueProgressiveBlur = trueProgressiveBlur,
+                trueProgressiveBlur = prefs.trueProgressiveBlur,
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     when (route) {
@@ -327,31 +422,52 @@ fun main() = application {
                             darkTheme = darkTheme,
                             themeMode = themeMode,
                             scheduleStyle = scheduleStyle,
-                            showWeekends = showWeekends,
-                            showNonCurrentWeek = showNonCurrentWeek,
-                            showExamsInSchedule = showExamsInSchedule,
+                            showWeekends = prefs.showWeekends,
+                            showNonCurrentWeek = prefs.showNonCurrentWeek,
+                            showExamsInSchedule = prefs.showExamsInSchedule,
                             startScreen = startScreen,
-                            onShowWeekendsChanged = { showWeekends = it },
-                            onShowNonCurrentWeekChanged = { showNonCurrentWeek = it },
-                            onShowExamsInScheduleChanged = { showExamsInSchedule = it },
-                            onStartScreenChanged = { startScreen = it },
+                            scheduleState = scheduleState,
+                            layoutItems = layoutItems,
+                            weatherState = weatherState,
+                            expressState = expressState,
+                            dailyQuote = dailyQuote,
+                            runtime = runtime,
+                            onRefreshDailyQuote = {
+                                scope.launch {
+                                    runtime.dailyQuoteRepository.refresh()?.let { dailyQuote = it }
+                                }
+                            },
+                            onShowWeekendsChanged = { v ->
+                                scope.launch { runtime.prefsRepository.update { it.copy(showWeekends = v) } }
+                            },
+                            onShowNonCurrentWeekChanged = { v ->
+                                scope.launch { runtime.prefsRepository.update { it.copy(showNonCurrentWeek = v) } }
+                            },
+                            onShowExamsInScheduleChanged = { v ->
+                                scope.launch { runtime.prefsRepository.update { it.copy(showExamsInSchedule = v) } }
+                            },
+                            onStartScreenChanged = { s ->
+                                scope.launch { runtime.prefsRepository.update { it.copy(startScreenName = s.name) } }
+                            },
                             onToggleDark = { dark ->
-                                themeMode = if (dark) SharedThemeMode.DARK else SharedThemeMode.LIGHT
+                                val next = if (dark) SharedThemeMode.DARK else SharedThemeMode.LIGHT
+                                scope.launch { runtime.prefsRepository.update { it.copy(themeModeName = next.name) } }
                             },
-                            onOpenAddCourse = {
-                                draftCourseName = ""
-                                addCourseToken += 1
-                                showAddCourseSheet = true
-                            },
+                            onOpenAddCourse = { openCourseEditor(null) },
                             onNavigateSubRoute = { route = it },
                         )
                         DesktopRoute.CAMPUSMAP -> DesktopLiveCampusMap(
+                            mapClient = runtime.campusMapClient,
                             onOpenBus = { route = DesktopRoute.BUS },
                             onOpenClassroom = { route = DesktopRoute.CLASSROOM },
                             onOpenSevenMa = { route = DesktopRoute.SEVENMA },
                             onBack = { route = DesktopRoute.SHELL },
                         )
-                        DesktopRoute.BUS -> DesktopLiveBusMap(onBack = { route = DesktopRoute.SHELL })
+                        DesktopRoute.BUS -> DesktopLiveBusMap(
+                            busRepo = runtime.busRepository,
+                            mapClient = runtime.campusMapClient,
+                            onBack = { route = DesktopRoute.SHELL },
+                        )
                         DesktopRoute.EXAM -> DesktopExamDemo(onBack = { route = DesktopRoute.SHELL })
                         DesktopRoute.CLASSROOM -> DesktopClassroomDemo(onBack = { route = DesktopRoute.SHELL })
                         DesktopRoute.LIBRARY -> DesktopLibraryDemo(onBack = { route = DesktopRoute.SHELL })
@@ -360,23 +476,34 @@ fun main() = application {
                         DesktopRoute.POCKETUNI -> DesktopPocketUniDemo(onBack = { route = DesktopRoute.SHELL })
                         DesktopRoute.BOOKING -> DesktopBookingDemo(onBack = { route = DesktopRoute.SHELL })
                         DesktopRoute.CAMPUSCARD -> DesktopCampusCardDemo(onBack = { route = DesktopRoute.SHELL })
-                        DesktopRoute.EXPRESS -> DesktopExpressDemo(
+                        DesktopRoute.EXPRESS -> DesktopExpressScreen(
+                            expressState = expressState,
+                            expressRepository = runtime.expressRepository,
                             onOpenMap = { route = DesktopRoute.CAMPUSMAP },
                             onBack = { route = DesktopRoute.SHELL },
                         )
                         DesktopRoute.BULLETIN -> DesktopBulletinDemo(onBack = { route = DesktopRoute.SHELL })
-                        DesktopRoute.SEVENMA -> DesktopSevenMaDemo(onBack = { route = DesktopRoute.SHELL })
+                        DesktopRoute.SEVENMA -> DesktopSevenMaDemo(
+                            mapClient = runtime.campusMapClient,
+                            onBack = { route = DesktopRoute.SHELL },
+                        )
                         DesktopRoute.THEME_SETTINGS -> ThemeSettingsContent(
                             uiState = ThemeSettingsUiState(
                                 themeMode = themeMode,
                                 materialLevel = materialLevel,
-                                trueProgressiveBlur = trueProgressiveBlur,
+                                trueProgressiveBlur = prefs.trueProgressiveBlur,
                                 showInteractionSection = false,
                             ),
                             actions = ThemeSettingsActions(
-                                onThemeModeChanged = { themeMode = it },
-                                onMaterialLevelChanged = { materialLevel = it },
-                                onTrueProgressiveBlurChanged = { trueProgressiveBlur = it },
+                                onThemeModeChanged = { mode ->
+                                    scope.launch { runtime.prefsRepository.update { it.copy(themeModeName = mode.name) } }
+                                },
+                                onMaterialLevelChanged = { level ->
+                                    scope.launch { runtime.prefsRepository.update { it.copy(materialLevelName = level.name) } }
+                                },
+                                onTrueProgressiveBlurChanged = { enabled ->
+                                    scope.launch { runtime.prefsRepository.update { it.copy(trueProgressiveBlur = enabled) } }
+                                },
                             ),
                             onBack = { route = DesktopRoute.SHELL },
                         )
@@ -387,40 +514,72 @@ fun main() = application {
                             wallpaperBitmap = null,
                             showWallpaperSection = false,
                             actions = StyleSettingsContentActions(
-                                onUpdateSectionHeight = { scheduleStyle = scheduleStyle.copy(sectionHeight = it.dp) },
-                                onUpdateCornerRadius = { scheduleStyle = scheduleStyle.copy(courseBlockCornerRadius = it.dp) },
-                                onUpdateAlpha = { scheduleStyle = scheduleStyle.copy(courseBlockAlpha = it) },
-                                onUpdateFontScale = { scheduleStyle = scheduleStyle.copy(fontScale = it) },
-                                onUpdateHideGridLines = { scheduleStyle = scheduleStyle.copy(hideGridLines = it) },
-                                onUpdateHideSectionTime = { scheduleStyle = scheduleStyle.copy(hideSectionTime = it) },
-                                onUpdateHideDateUnderDay = { scheduleStyle = scheduleStyle.copy(hideDateUnderDay = it) },
-                                onUpdateHideLocation = { scheduleStyle = scheduleStyle.copy(hideLocation = it) },
-                                onUpdateHideTeacher = { scheduleStyle = scheduleStyle.copy(hideTeacher = it) },
-                                onUpdateTextAlignCenterHorizontal = { scheduleStyle = scheduleStyle.copy(textAlignCenterHorizontal = it) },
-                                onResetStyleSettings = { scheduleStyle = ScheduleGridStyleComposed.DEFAULT },
+                                onUpdateSectionHeight = { v ->
+                                    scope.launch { runtime.prefsRepository.update { it.copy(sectionHeightDp = v) } }
+                                },
+                                onUpdateCornerRadius = { v ->
+                                    scope.launch { runtime.prefsRepository.update { it.copy(courseCornerRadiusDp = v) } }
+                                },
+                                onUpdateAlpha = { v ->
+                                    scope.launch { runtime.prefsRepository.update { it.copy(courseBlockAlpha = v) } }
+                                },
+                                onUpdateFontScale = { v ->
+                                    scope.launch { runtime.prefsRepository.update { it.copy(fontScale = v) } }
+                                },
+                                onUpdateHideGridLines = { v ->
+                                    scope.launch { runtime.prefsRepository.update { it.copy(hideGridLines = v) } }
+                                },
+                                onUpdateHideSectionTime = { v ->
+                                    scope.launch { runtime.prefsRepository.update { it.copy(hideSectionTime = v) } }
+                                },
+                                onUpdateHideDateUnderDay = { v ->
+                                    scope.launch { runtime.prefsRepository.update { it.copy(hideDateUnderDay = v) } }
+                                },
+                                onUpdateHideLocation = { v ->
+                                    scope.launch { runtime.prefsRepository.update { it.copy(hideLocation = v) } }
+                                },
+                                onUpdateHideTeacher = { v ->
+                                    scope.launch { runtime.prefsRepository.update { it.copy(hideTeacher = v) } }
+                                },
+                                onUpdateTextAlignCenterHorizontal = { v ->
+                                    scope.launch {
+                                        runtime.prefsRepository.update { it.copy(textAlignCenterHorizontal = v) }
+                                    }
+                                },
+                                onResetStyleSettings = {
+                                    scope.launch { runtime.prefsRepository.resetStyle() }
+                                },
                             ),
                             onBack = { route = DesktopRoute.SHELL },
                         )
-                        DesktopRoute.MANAGE_TABLES -> DesktopManageTablesDemo(onBack = { route = DesktopRoute.SHELL })
-                        DesktopRoute.COURSE_MANAGEMENT -> DesktopCourseManagementDemo(
-                            onAddCourse = {
-                                draftCourseName = ""
-                                addCourseToken += 1
-                                showAddCourseSheet = true
+                        DesktopRoute.MANAGE_TABLES -> DesktopManageTablesScreen(
+                            scheduleState = scheduleState,
+                            onSwitchTable = { id -> scope.launch { runtime.scheduleRepository.switchTable(id) } },
+                            onCreateTable = { name -> scope.launch { runtime.scheduleRepository.createTable(name) } },
+                            onRenameTable = { id, newName ->
+                                scope.launch { runtime.scheduleRepository.renameTable(id, newName) }
                             },
+                            onDeleteTable = { id -> scope.launch { runtime.scheduleRepository.deleteTable(id) } },
+                            onBack = { route = DesktopRoute.SHELL },
+                        )
+                        DesktopRoute.COURSE_MANAGEMENT -> DesktopCourseManagementScreen(
+                            scheduleState = scheduleState,
+                            onAddCourse = { openCourseEditor(null) },
                             onOpenDetail = { name ->
                                 selectedCourseName = name
                                 route = DesktopRoute.COURSE_DETAIL
                             },
                             onBack = { route = DesktopRoute.SHELL },
                         )
-                        DesktopRoute.COURSE_DETAIL -> DesktopCourseDetailDemo(
+                        DesktopRoute.COURSE_DETAIL -> DesktopCourseDetailScreen(
                             courseName = selectedCourseName,
-                            onEditCourse = {
-                                draftCourseName = selectedCourseName
-                                addCourseToken += 1
-                                showAddCourseSheet = true
+                            scheduleState = scheduleState,
+                            onDeleteInstanceIds = { ids ->
+                                scope.launch {
+                                    ids.forEach { id -> runtime.scheduleRepository.deleteCourseById(id) }
+                                }
                             },
+                            onEditCourse = { name -> openCourseEditor(name) },
                             onBack = { route = DesktopRoute.COURSE_MANAGEMENT },
                         )
                         DesktopRoute.QUICK_ACTIONS -> QuickActionsContent(
@@ -449,10 +608,10 @@ fun main() = application {
                         DesktopRoute.BACKUP -> DesktopBackupDemo(onBack = { route = DesktopRoute.SHELL })
                         DesktopRoute.MORE_OPTIONS -> MoreOptionsContent(
                             state = MoreOptionsContentState(
-                                versionName = "2.15.0",
-                                versionCode = 33,
+                                versionName = "2.17.0",
+                                versionCode = 35,
                                 platformFooterLabel = "Desktop JVM · Compose Multiplatform",
-                                diagnosticsText = "应用：南信拾光 Desktop JVM\n共享模块：:shared + :ui-shared（30 共享页面）",
+                                diagnosticsText = "应用：南信拾光 Desktop JVM\n共享模块：:shared + :ui-shared（30 共享页面）\n持久化目录：${runtime.filesDir}",
                                 showUpdateSection = false,
                                 showReplayOnboarding = false,
                                 showSystemDiagnostics = false,
@@ -467,12 +626,12 @@ fun main() = application {
                         show = showAddCourseSheet,
                         requestToken = addCourseToken,
                         state = AddEditCourseContentState(
-                            isEditing = draftCourseName.isNotBlank(),
+                            isEditing = !editingOriginalCourseName.isNullOrBlank(),
                             name = draftCourseName,
                             schemes = draftSchemes,
                             courseColorMaps = DEFAULT_SCHEDULE_COLOR_MAPS,
-                            maxSlot = 12,
-                            semesterTotalWeeks = 20,
+                            maxSlot = scheduleState.timeSlots.size.coerceAtLeast(12),
+                            semesterTotalWeeks = scheduleState.activeTable?.totalWeeks ?: 20,
                         ),
                         actions = AddEditCourseContentActions(
                             onNameChange = { draftCourseName = it },
@@ -495,11 +654,44 @@ fun main() = application {
                                 )
                             },
                             onSave = {
-                                ToastManager.show("已保存课程「$draftCourseName」")
-                                showAddCourseSheet = false
+                                val cleanName = draftCourseName.trim()
+                                if (cleanName.isNotEmpty()) {
+                                    val instances = draftSchemes.map { sc ->
+                                        ScheduleCourseItem(
+                                            id = sc.id,
+                                            name = cleanName,
+                                            teacher = sc.teacher,
+                                            position = sc.position,
+                                            day = sc.day,
+                                            startSection = sc.startSection,
+                                            endSection = sc.endSection,
+                                            colorInt = sc.colorIndex,
+                                            weeks = sc.weeks.sorted(),
+                                        )
+                                    }
+                                    val originalName = editingOriginalCourseName
+                                    scope.launch {
+                                        runtime.scheduleRepository.saveCourseInstances(
+                                            originalCourseName = originalName,
+                                            newCourseName = cleanName,
+                                            instances = instances,
+                                        )
+                                    }
+                                    if (originalName != null && selectedCourseName == originalName) {
+                                        selectedCourseName = cleanName
+                                    }
+                                    ToastManager.show("已保存课程「$cleanName」")
+                                    showAddCourseSheet = false
+                                }
                             },
                             onDelete = {
-                                ToastManager.show("已删除课程「$draftCourseName」")
+                                val target = editingOriginalCourseName ?: draftCourseName.trim()
+                                if (target.isNotEmpty()) {
+                                    scope.launch {
+                                        runtime.scheduleRepository.deleteCoursesByName(target)
+                                    }
+                                    ToastManager.show("已删除课程「$target」")
+                                }
                                 showAddCourseSheet = false
                             },
                         ),
@@ -522,6 +714,13 @@ private fun DesktopMainTabShell(
     showNonCurrentWeek: Boolean,
     showExamsInSchedule: Boolean,
     startScreen: SharedStartScreen,
+    scheduleState: MultiplatformScheduleState,
+    layoutItems: List<ServiceLayoutItem>,
+    weatherState: CampusWeatherState,
+    expressState: ExpressState,
+    dailyQuote: DailyQuote,
+    runtime: MultiplatformRuntime,
+    onRefreshDailyQuote: () -> Unit,
     onShowWeekendsChanged: (Boolean) -> Unit,
     onShowNonCurrentWeekChanged: (Boolean) -> Unit,
     onShowExamsInScheduleChanged: (Boolean) -> Unit,
@@ -566,103 +765,52 @@ private fun DesktopMainTabShell(
     )
     val overlayGlassBackdrop = rememberCombinedBackdrop(mainContentBackdrop, bottomBarSampleBackdrop)
 
-    // ── 共享演示数据 + 实时 Open-Meteo 天气与 RainViewer 雷达 ──
+    // ── 真实磁盘持久化课表 + 实时 Open-Meteo 天气与 RainViewer 雷达 ──
     val todayDate = remember { Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date }
     val mondayDate = remember(todayDate) {
         todayDate.minus(todayDate.dayOfWeek.isoDayNumber - 1, DateTimeUnit.DAY)
     }
     var pagerMonday by remember { mutableStateOf(mondayDate) }
-    val semesterStart = remember(mondayDate) { mondayDate.minus(49, DateTimeUnit.DAY) }
 
-    val timeSlots = remember {
-        listOf(
-            ScheduleTimeSlotModel(1, "08:00", "08:45"),
-            ScheduleTimeSlotModel(2, "08:55", "09:40"),
-            ScheduleTimeSlotModel(3, "10:10", "10:55"),
-            ScheduleTimeSlotModel(4, "11:05", "11:50"),
-            ScheduleTimeSlotModel(5, "13:45", "14:30"),
-            ScheduleTimeSlotModel(6, "14:40", "15:25"),
-            ScheduleTimeSlotModel(7, "15:55", "16:40"),
-            ScheduleTimeSlotModel(8, "16:50", "17:35"),
-            ScheduleTimeSlotModel(9, "18:45", "19:30"),
-            ScheduleTimeSlotModel(10, "19:40", "20:25"),
-        )
+    val activeTable = scheduleState.activeTable
+    val totalWeeks = (activeTable?.totalWeeks ?: 20).coerceAtLeast(1)
+    val semesterStart = remember(activeTable?.semesterStartDateIso, mondayDate) {
+        runCatching { LocalDate.parse(activeTable?.semesterStartDateIso.orEmpty()) }.getOrNull()
+            ?: mondayDate.minus(49, DateTimeUnit.DAY)
+    }
+    val currentWeekNumber = remember(todayDate, semesterStart, totalWeeks) {
+        ((((todayDate.toEpochDays() - semesterStart.toEpochDays()) / 7L).toInt()) + 1).coerceIn(1, totalWeeks)
+    }
+    val pagerWeekNumber = remember(pagerMonday, semesterStart, totalWeeks) {
+        ((((pagerMonday.toEpochDays() - semesterStart.toEpochDays()) / 7L).toInt()) + 1).coerceIn(1, totalWeeks)
     }
 
-    val sampleCourses = remember {
-        listOf(
-            ScheduleCourseItem("c1", "大气物理学", "张教授", "气象楼 302", 1, 1, 2, colorInt = 0, weeks = (1..16).toList()),
-            ScheduleCourseItem("c2", "高等数学(下)", "李老师", "明德楼 N204", 1, 3, 4, colorInt = 1, weeks = (1..16).toList()),
-            ScheduleCourseItem("c3", "数值天气预报", "王教授", "学科一号楼 S308", 2, 1, 2, colorInt = 2, weeks = (1..16).toList()),
-            ScheduleCourseItem("c4", "数据结构与算法", "周老师", "文德楼 C305", 2, 5, 6, colorInt = 3, weeks = (1..16).toList()),
-            ScheduleCourseItem("c5", "气象卫星遥感", "赵老师", "气象楼 410", 3, 3, 4, colorInt = 4, weeks = (1..16).toList()),
-            ScheduleCourseItem("c6", "大学物理实验", "孙老师", "尚贤楼 512", 4, 5, 7, colorInt = 5, weeks = (1..16).toList()),
-            ScheduleCourseItem("c7", "计算机网络", "陈老师", "文德楼 S201", 5, 1, 2, colorInt = 6, weeks = (1..16).toList()),
-        )
-    }
-    val mergedWeek = remember(sampleCourses, timeSlots) {
+    val timeSlots = scheduleState.timeSlots
+    val activeCourses = scheduleState.activeCourses
+    val mergedWeek = remember(activeCourses, timeSlots, pagerWeekNumber, showNonCurrentWeek) {
+        val visible = if (showNonCurrentWeek) activeCourses else activeCourses.filter { pagerWeekNumber in it.weeks }
         mergeScheduleCourseItems(
-            courses = sampleCourses,
+            courses = visible,
             timeSlots = timeSlots,
-            currentWeek = 8,
+            currentWeek = pagerWeekNumber,
         )
     }
-    val todayCourses = remember(sampleCourses, todayDate, timeSlots) {
+    val todayCourses = remember(activeCourses, todayDate, currentWeekNumber, timeSlots) {
         val day = todayDate.dayOfWeek.isoDayNumber
-        val matched = sampleCourses.filter { it.day == day }.ifEmpty { sampleCourses.take(3) }
-        matched.map { c ->
-            TodayCourseItem(
-                course = c,
-                startTime = timeSlots.firstOrNull { it.number == c.startSection }?.startTime,
-                endTime = timeSlots.firstOrNull { it.number == c.endSection }?.endTime,
-            )
-        }
+        activeCourses
+            .filter { it.day == day && (it.weeks.isEmpty() || currentWeekNumber in it.weeks) }
+            .sortedBy { it.startSection ?: 0 }
+            .map { c ->
+                TodayCourseItem(
+                    course = c,
+                    startTime = timeSlots.firstOrNull { it.number == c.startSection }?.startTime,
+                    endTime = timeSlots.firstOrNull { it.number == c.endSection }?.endTime,
+                )
+            }
     }
 
-    val quotes = remember {
-        listOf(
-            DailyQuote("明德格物，立己达人。", "——《南信大校训》"),
-            DailyQuote("风起气象谷，心向星辰海。", "——南信拾光 · Compose Multiplatform"),
-            DailyQuote("代码一次编写，四端原生共鸣。", "——KMP 架构演进笔记"),
-        )
-    }
-    var quoteIndex by remember { mutableIntStateOf(0) }
-
-    // 实时天气 & 雷达
-    val weatherApi = remember { createCampusWeatherApi() }
-    var weatherState by remember { mutableStateOf(CampusWeatherState(isRefreshing = true)) }
-    fun refreshWeather() {
-        scope.launch {
-            weatherState = weatherState.copy(isRefreshing = true, errorMessage = null)
-            val snap = runCatching { weatherApi.fetchNuistWeather() }.getOrNull()
-            weatherState = weatherState.copy(
-                snapshot = snap ?: weatherState.snapshot,
-                isRefreshing = false,
-                errorMessage = if (snap == null) "天气请求失败" else null,
-            )
-        }
-    }
-    LaunchedEffect(Unit) { refreshWeather() }
-
-    // 可交互 Bento 网格状态
-    var layoutItems by remember { mutableStateOf(ServiceLayoutConfig.defaultItems()) }
     var lastAddedCardEvent by remember { mutableStateOf<Pair<String, Long>?>(null) }
-    var expressParcels by remember {
-        mutableStateOf(
-            listOf(
-                ExpressParcel(
-                    id = "exp_1",
-                    pickupCode = "213-1-7599",
-                    station = "南信大气象谷驿站",
-                    carrier = "圆通快递",
-                    trackingTail = "3861",
-                    rawSms = "【圆通快递】尾号3861包裹已到南信大气象谷驿站，凭213-1-7599取件",
-                    source = ExpressParcelSource.SMS,
-                    receivedAtMillis = currentTimeMillis() - 18 * 60_000L,
-                ),
-            ),
-        )
-    }
+    val pendingParcels = remember(expressState.parcels) { expressState.parcels.filter { !it.isPickedUp } }
 
     val upcomingExams = remember(todayDate) {
         val d1 = todayDate.plus(2, DateTimeUnit.DAY).toString()
@@ -679,24 +827,26 @@ private fun DesktopMainTabShell(
         )
     }
 
-    val nowBrief = remember(todayCourses, weatherState.snapshot, expressParcels) {
+    val nowBrief = remember(todayCourses, weatherState.snapshot, pendingParcels) {
         val nowLocal = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
         ServiceNowBriefEngine.compute(
             NowBriefInput(
                 nowMinuteOfDay = nowLocal.hour * 60 + nowLocal.minute,
                 todayCourses = todayCourses.map { tc ->
+                    val sText = tc.startTime ?: "08:00"
+                    val eText = tc.endTime ?: "09:40"
                     NowCourseSlot(
                         name = tc.course.name,
                         location = tc.course.position,
-                        startMinuteOfDay = 8 * 60,
-                        endMinuteOfDay = 9 * 60 + 40,
-                        startTimeText = tc.startTime ?: "08:00",
-                        endTimeText = tc.endTime ?: "09:40",
+                        startMinuteOfDay = parseDesktopMinutesOfDay(sText, 8 * 60),
+                        endMinuteOfDay = parseDesktopMinutesOfDay(eText, 9 * 60 + 40),
+                        startTimeText = sText,
+                        endTimeText = eText,
                     )
                 },
                 tomorrowCourses = emptyList(),
                 weather = weatherState.snapshot,
-                pendingParcels = expressParcels.filter { !it.isPickedUp },
+                pendingParcels = pendingParcels,
                 sevenMaRiding = false,
                 sevenMaRidingCar = null,
                 sevenMaUnpaidAmount = null,
@@ -751,7 +901,7 @@ private fun DesktopMainTabShell(
         sevenMaOverviewState = SevenMaOverviewState(
             profile = SevenMaUserProfile(nickname = "南信同学", balance = "12.50"),
         ),
-        pendingExpressParcels = expressParcels.filter { !it.isPickedUp },
+        pendingExpressParcels = pendingParcels,
         weatherState = weatherState,
         nowBrief = nowBrief,
         bulletinItems = listOf(
@@ -912,15 +1062,15 @@ private fun DesktopMainTabShell(
                         0 -> TodayScheduleContent(
                             uiState = TodayScheduleUiState.Success(
                                 courses = todayCourses,
-                                weekIndex = 8,
+                                weekIndex = currentWeekNumber,
                                 today = todayDate,
                                 status = TodayStatus.Normal,
                                 startDate = semesterStart,
-                                totalWeeks = 20,
-                                firstDayOfWeek = DayOfWeek.MONDAY.isoDayNumber,
+                                totalWeeks = totalWeeks,
+                                firstDayOfWeek = activeTable?.firstDayOfWeek ?: DayOfWeek.MONDAY.isoDayNumber,
                             ),
                             courseColorMaps = DEFAULT_SCHEDULE_COLOR_MAPS,
-                            dailyQuote = quotes[quoteIndex],
+                            dailyQuote = dailyQuote,
                             nextSoonExam = UpcomingExamBanner(
                                 courseName = "大气物理学",
                                 date = upcomingExams.first().record.date,
@@ -938,7 +1088,7 @@ private fun DesktopMainTabShell(
                                 onOpenManageTables = { onNavigateSubRoute(DesktopRoute.MANAGE_TABLES) },
                                 onOpenExamSchedule = { onNavigateSubRoute(DesktopRoute.EXAM) },
                                 onOpenCampusMap = { onNavigateSubRoute(DesktopRoute.CAMPUSMAP) },
-                                onRefreshDailyQuote = { quoteIndex = (quoteIndex + 1) % quotes.size },
+                                onRefreshDailyQuote = onRefreshDailyQuote,
                             ),
                         )
 
@@ -946,14 +1096,14 @@ private fun DesktopMainTabShell(
                             uiState = WeeklyScheduleContentState(
                                 style = scheduleStyle,
                                 showWeekends = showWeekends,
-                                totalWeeks = 20,
+                                totalWeeks = totalWeeks,
                                 timeSlots = timeSlots,
                                 courseCache = mapOf(pagerMonday.toString() to mergedWeek),
                                 currentMergedCourses = mergedWeek,
                                 isSemesterSet = true,
                                 semesterStartDate = semesterStart,
-                                firstDayOfWeek = DayOfWeek.MONDAY.isoDayNumber,
-                                currentWeekNumber = 8,
+                                firstDayOfWeek = activeTable?.firstDayOfWeek ?: DayOfWeek.MONDAY.isoDayNumber,
+                                currentWeekNumber = currentWeekNumber,
                                 pagerMondayDate = pagerMonday,
                                 currentSectionIndex = 2,
                             ),
@@ -996,73 +1146,56 @@ private fun DesktopMainTabShell(
                                 onBulletinItemClick = { onNavigateSubRoute(DesktopRoute.BULLETIN) },
                                 onBulletinRetry = { ToastManager.show("已刷新公告") },
                                 onMarkExpressPickedUp = { id ->
-                                    expressParcels = expressParcels.map {
-                                        if (it.id == id) it.copy(isPickedUp = true) else it
-                                    }
+                                    scope.launch { runtime.expressRepository.markParcelPickedUp(id) }
                                 },
-                                onRefreshWeather = ::refreshWeather,
+                                onRefreshWeather = {
+                                    scope.launch { runtime.weatherRepository.refresh(force = true) }
+                                },
                                 onEnsureWeatherRadarLoaded = {
-                                    if (weatherState.radarSnapshot == null && !weatherState.radarLoading) {
-                                        scope.launch {
-                                            weatherState = weatherState.copy(radarLoading = true)
-                                            val radar = runCatching { weatherApi.fetchRainRadar() }.getOrNull()
-                                            weatherState = weatherState.copy(
-                                                radarSnapshot = radar,
-                                                radarLoading = false,
-                                            )
+                                    scope.launch { runtime.weatherRepository.ensureRadarLoaded() }
+                                },
+                                onFetchRadarTileBytes = { url ->
+                                    runtime.weatherRepository.fetchCachedTileBytes(url)
+                                },
+                                onConsumeLastAddedCardEvent = { lastAddedCardEvent = null },
+                                onSaveLayoutOrder = { items ->
+                                    scope.launch { runtime.serviceLayoutRepository.saveOrder(items) }
+                                },
+                                onResizeLayoutItem = { id, span ->
+                                    scope.launch { runtime.serviceLayoutRepository.resizeItem(id, span) }
+                                },
+                                onRemoveLayoutItem = { id ->
+                                    scope.launch { runtime.serviceLayoutRepository.removeItem(id) }
+                                },
+                                onAddFunctionalCard = { type, span ->
+                                    scope.launch {
+                                        val created = runtime.serviceLayoutRepository.addFunctionalCard(type, span)
+                                        if (created != null) {
+                                            lastAddedCardEvent = created.id to currentTimeMillis()
                                         }
                                     }
                                 },
-                                onFetchRadarTileBytes = { url ->
-                                    runCatching { weatherApi.fetchTileBytes(url) }.getOrNull()
-                                },
-                                onConsumeLastAddedCardEvent = { lastAddedCardEvent = null },
-                                onSaveLayoutOrder = { layoutItems = it },
-                                onResizeLayoutItem = { id, span ->
-                                    layoutItems = layoutItems.map {
-                                        if (it.id == id) it.copy(span = it.type.normalizeSpan(span)) else it
-                                    }
-                                },
-                                onRemoveLayoutItem = { id ->
-                                    layoutItems = layoutItems.filterNot { it.id == id }
-                                },
-                                onAddFunctionalCard = { type, span ->
-                                    val newItem = ServiceLayoutItem(type.name, type, type.normalizeSpan(span))
-                                    layoutItems = layoutItems.filterNot { it.type == type } + newItem
-                                    lastAddedCardEvent = newItem.id to currentTimeMillis()
-                                },
                                 onAddSectionHeader = { presetKey, customTitle ->
-                                    val id = "section_${presetKey ?: currentTimeMillis()}"
-                                    val newItem = ServiceLayoutItem(
-                                        id = id,
-                                        type = ServiceCardType.SECTION_HEADER,
-                                        span = ServiceCardSpan.FOUR_BY_ONE,
-                                        sectionPresetKey = presetKey,
-                                        customTitle = customTitle,
-                                    )
-                                    layoutItems = layoutItems + newItem
-                                    lastAddedCardEvent = newItem.id to currentTimeMillis()
+                                    scope.launch {
+                                        val created = runtime.serviceLayoutRepository.addSectionHeader(presetKey, customTitle)
+                                        lastAddedCardEvent = created.id to currentTimeMillis()
+                                    }
                                 },
                                 onRenameSectionHeader = { id, newTitle ->
-                                    layoutItems = layoutItems.map {
-                                        if (it.id == id) it.copy(customTitle = newTitle) else it
-                                    }
+                                    scope.launch { runtime.serviceLayoutRepository.renameSectionHeader(id, newTitle) }
                                 },
                                 onApplyLayoutPreset = { preset ->
-                                    layoutItems = ServiceLayoutConfig.presetItems(preset)
+                                    scope.launch { runtime.serviceLayoutRepository.applyPreset(preset) }
                                 },
-                                onExportLayoutShareCode = { ServiceLayoutCodec.encode(layoutItems) },
+                                onExportLayoutShareCode = { runtime.serviceLayoutRepository.exportShareCode() },
                                 onImportLayoutShareCode = { raw, cb ->
-                                    val decoded = ServiceLayoutCodec.decode(raw)
-                                    if (decoded != null) {
-                                        layoutItems = decoded
-                                        cb(true)
-                                    } else {
-                                        cb(false)
+                                    scope.launch {
+                                        val ok = runtime.serviceLayoutRepository.importShareCode(raw)
+                                        cb(ok)
                                     }
                                 },
                                 onResetLayoutToDefault = {
-                                    layoutItems = ServiceLayoutConfig.defaultItems()
+                                    scope.launch { runtime.serviceLayoutRepository.resetToDefault() }
                                 },
                             ),
                         )
@@ -1104,48 +1237,40 @@ private fun DesktopMainTabShell(
 }
 
 @Composable
-private fun DesktopManageTablesDemo(onBack: () -> Unit) {
-    var tables by remember {
-        mutableStateOf(
-            listOf(
-                CourseTableSummaryItem("t1", "2026-2027 第一学期"),
-                CourseTableSummaryItem("t2", "2025-2026 第二学期"),
-            ),
-        )
+private fun DesktopManageTablesScreen(
+    scheduleState: MultiplatformScheduleState,
+    onSwitchTable: (String) -> Unit,
+    onCreateTable: (String) -> Unit,
+    onRenameTable: (String, String) -> Unit,
+    onDeleteTable: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    val tables = remember(scheduleState.tables) {
+        scheduleState.tables.map { CourseTableSummaryItem(it.id, it.name) }
     }
-    var activeId by remember { mutableStateOf("t1") }
     ManageCourseTablesContent(
         courseTables = tables,
-        currentActiveTableId = activeId,
-        onSwitchCourseTable = { activeId = it },
-        onCreateNewCourseTable = { name ->
-            val id = "t_${currentTimeMillis()}"
-            tables = tables + CourseTableSummaryItem(id, name)
-        },
-        onRenameCourseTable = { id, newName ->
-            tables = tables.map { if (it.id == id) it.copy(name = newName) else it }
-        },
-        onDeleteCourseTable = { id ->
-            tables = tables.filterNot { it.id == id }
-            if (activeId == id) activeId = tables.firstOrNull()?.id.orEmpty()
-        },
+        currentActiveTableId = scheduleState.activeTableId,
+        onSwitchCourseTable = onSwitchTable,
+        onCreateNewCourseTable = onCreateTable,
+        onRenameCourseTable = onRenameTable,
+        onDeleteCourseTable = onDeleteTable,
         onBack = onBack,
     )
 }
 
 @Composable
-private fun DesktopCourseManagementDemo(
+private fun DesktopCourseManagementScreen(
+    scheduleState: MultiplatformScheduleState,
     onAddCourse: () -> Unit,
     onOpenDetail: (String) -> Unit,
     onBack: () -> Unit,
 ) {
-    val courses = remember {
-        listOf(
-            CourseNameSummaryItem("大气物理学", 2),
-            CourseNameSummaryItem("高等数学(下)", 3),
-            CourseNameSummaryItem("数值天气预报", 2),
-            CourseNameSummaryItem("数据结构与算法", 2),
-        )
+    val courses = remember(scheduleState.activeCourses) {
+        scheduleState.activeCourses
+            .groupBy { it.name }
+            .map { (name, list) -> CourseNameSummaryItem(name, list.size) }
+            .sortedBy { it.name }
     }
     CourseNameListContent(
         courses = courses,
@@ -1156,18 +1281,30 @@ private fun DesktopCourseManagementDemo(
 }
 
 @Composable
-private fun DesktopCourseDetailDemo(
+private fun DesktopCourseDetailScreen(
     courseName: String,
+    scheduleState: MultiplatformScheduleState,
+    onDeleteInstanceIds: (Set<String>) -> Unit,
     onEditCourse: (String) -> Unit,
     onBack: () -> Unit,
 ) {
-    var instances by remember(courseName) {
-        mutableStateOf(
-            listOf(
-                CourseInstanceSummaryItem("i1", 1, 1, 2, false, null, null, "张教授", "气象楼 302", (1..16).toList()),
-                CourseInstanceSummaryItem("i2", 3, 3, 4, false, null, null, "张教授", "气象楼 410", (1..16 step 2).toList()),
-            ),
-        )
+    val instances = remember(courseName, scheduleState.activeCourses) {
+        scheduleState.activeCourses
+            .filter { it.name == courseName }
+            .map { c ->
+                CourseInstanceSummaryItem(
+                    id = c.id,
+                    day = c.day,
+                    startSection = c.startSection,
+                    endSection = c.endSection,
+                    isCustomTime = c.isCustomTime,
+                    customStartTime = c.customStartTime,
+                    customEndTime = c.customEndTime,
+                    teacher = c.teacher,
+                    position = c.position,
+                    weeks = c.weeks,
+                )
+            }
     }
     var selectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(emptySet<String>()) }
@@ -1184,7 +1321,9 @@ private fun DesktopCourseDetailDemo(
             selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
         },
         onDeleteSelected = {
-            instances = instances.filterNot { it.id in selectedIds }
+            if (selectedIds.isNotEmpty()) {
+                onDeleteInstanceIds(selectedIds)
+            }
             selectedIds = emptySet()
             selectionMode = false
         },
@@ -1354,10 +1493,12 @@ private fun DesktopBackupDemo(onBack: () -> Unit) {
 }
 
 @Composable
-private fun DesktopLiveBusMap(onBack: () -> Unit) {
+private fun DesktopLiveBusMap(
+    busRepo: BusRepository,
+    mapClient: CampusMapClient,
+    onBack: () -> Unit,
+) {
     val scope = rememberCoroutineScope()
-    val busRepo = remember { createBusRepository() }
-    val mapClient = remember { CampusMapClient() }
     val tileCache = remember { ConcurrentHashMap<String, ImageBitmap>() }
     val missingTiles = remember { ConcurrentHashMap.newKeySet<String>() }
     var tileRevision by remember { mutableIntStateOf(0) }
@@ -1771,13 +1912,13 @@ private fun DesktopCampusCardDemo(onBack: () -> Unit) {
 
 @Composable
 private fun DesktopLiveCampusMap(
+    mapClient: CampusMapClient,
     onOpenBus: () -> Unit,
     onOpenClassroom: () -> Unit,
     onOpenSevenMa: () -> Unit,
     onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val mapClient = remember { CampusMapClient() }
     val tileCache = remember { ConcurrentHashMap<String, ImageBitmap>() }
     val missingTiles = remember { ConcurrentHashMap.newKeySet<String>() }
     var tileRevision by remember { mutableIntStateOf(0) }
@@ -1837,115 +1978,65 @@ private fun DesktopLiveCampusMap(
 }
 
 @Composable
-private fun DesktopExpressDemo(
+private fun DesktopExpressScreen(
+    expressState: ExpressState,
+    expressRepository: ExpressRepository,
     onOpenMap: () -> Unit,
     onBack: () -> Unit,
 ) {
-    val now = remember { currentTimeMillis() }
-    var parcels by remember {
-        mutableStateOf(
-            listOf(
-                ExpressParcel(
-                    id = "p1",
-                    pickupCode = "213-1-7599",
-                    station = "南信大气象谷驿站",
-                    carrier = "圆通快递",
-                    trackingTail = "3861",
-                    rawSms = "【圆通快递】尾号3861包裹已到南信大气象谷驿站，凭213-1-7599取件",
-                    receivedAtMillis = now - 25 * 60_000L,
-                    source = ExpressParcelSource.CLIPBOARD_PASTE,
-                ),
-                ExpressParcel(
-                    id = "p2",
-                    pickupCode = "626377",
-                    station = "南信大气象谷驿站",
-                    carrier = "韵达快递",
-                    platform = "妈妈驿站",
-                    rawSms = "【妈妈驿站】凭取件码626377至南信大气象谷驿站4号柜取件",
-                    receivedAtMillis = now - 90 * 60_000L,
-                    source = ExpressParcelSource.CLIPBOARD_PASTE,
-                ),
-                ExpressParcel(
-                    id = "p3",
-                    pickupCode = "53-5-8238",
-                    station = "南信大东苑文德楼驿站",
-                    carrier = "中通快递",
-                    platform = "驿小哥",
-                    trackingTail = "3120",
-                    receivedAtMillis = now - 3 * 3600_000L,
-                    source = ExpressParcelSource.MANUAL,
-                ),
-            ),
-        )
-    }
+    val scope = rememberCoroutineScope()
     var uiState by remember { mutableStateOf(ExpressContentUiState()) }
 
     ExpressContent(
-        expressState = ExpressState(parcels = parcels, lastSyncMillis = now, isLoaded = true),
+        expressState = expressState,
         uiState = uiState,
         actions = ExpressActions(
             onBack = onBack,
             onSelectTab = { tab -> uiState = uiState.copy(selectedTab = tab, selectedStation = null) },
             onSelectStation = { st -> uiState = uiState.copy(selectedStation = st) },
             onImportSmsText = { raw, onDone ->
-                val parsed = ExpressSmsParser.parseBatch(raw)
-                if (parsed.isEmpty()) {
-                    ToastManager.show("未识别到取件码")
-                    onDone(false)
-                } else {
-                    val t = currentTimeMillis()
-                    val added = parsed.mapIndexed { idx, item ->
-                        ExpressParcel(
-                            id = "desk_${t}_$idx",
-                            pickupCode = item.pickupCode,
-                            station = item.station,
-                            carrier = item.carrier,
-                            platform = item.platform,
-                            trackingTail = item.trackingTail,
-                            rawSms = item.rawSms,
-                            receivedAtMillis = t,
-                            source = ExpressParcelSource.CLIPBOARD_PASTE,
-                        )
+                scope.launch {
+                    val result = expressRepository.importFromSmsText(raw)
+                    if (result.matchedCount == 0) {
+                        ToastManager.show("未识别到取件码")
+                        onDone(false)
+                    } else {
+                        ToastManager.show("已解析导入 ${result.addedCount} 件（重复 ${result.duplicateCount} 件）")
+                        onDone(true)
                     }
-                    parcels = added + parcels
-                    ToastManager.show("已解析导入 ${added.size} 件快递")
-                    onDone(true)
                 }
             },
             onAddManualParcel = { code, station, carrier, onDone ->
-                val t = currentTimeMillis()
-                parcels = listOf(
-                    ExpressParcel(
-                        id = "manual_$t",
-                        pickupCode = code.trim(),
-                        station = station.trim(),
-                        carrier = carrier.trim().ifBlank { "快递包裹" },
-                        receivedAtMillis = t,
-                        source = ExpressParcelSource.MANUAL,
-                    ),
-                ) + parcels
-                ToastManager.show("已添加取件码 $code")
-                onDone(true)
+                scope.launch {
+                    val added = expressRepository.addManualParcel(code, station, carrier)
+                    if (added != null) {
+                        ToastManager.show("已添加取件码 ${added.pickupCode}")
+                        onDone(true)
+                    } else {
+                        onDone(false)
+                    }
+                }
             },
             onUpdateParcel = { id, code, station, carrier ->
-                parcels = parcels.map {
-                    if (it.id == id) it.copy(pickupCode = code, station = station, carrier = carrier.ifBlank { it.carrier })
-                    else it
-                }
+                scope.launch { expressRepository.updateParcel(id, code, station, carrier) }
             },
             onTogglePickedUp = { target ->
-                parcels = parcels.map {
-                    if (it.id == target.id) it.copy(isPickedUp = !it.isPickedUp) else it
-                }
+                scope.launch { expressRepository.togglePickedUp(target.id) }
             },
             onMarkStationPickedUp = { station ->
-                parcels = parcels.map {
-                    if (!it.isPickedUp && it.station == station) it.copy(isPickedUp = true) else it
+                scope.launch {
+                    val count = expressRepository.markStationPickedUp(station)
+                    if (count > 0) {
+                        ToastManager.show("已核销「$station」共 $count 件包裹")
+                    }
                 }
-                ToastManager.show("已核销「$station」全部包裹")
             },
-            onDeleteParcel = { id -> parcels = parcels.filterNot { it.id == id } },
-            onClearPickedUp = { parcels = parcels.filterNot { it.isPickedUp } },
+            onDeleteParcel = { id ->
+                scope.launch { expressRepository.deleteParcel(id) }
+            },
+            onClearPickedUp = {
+                scope.launch { expressRepository.clearPickedUp() }
+            },
             onOpenCampusMap = { onOpenMap() },
         ),
     )
@@ -2027,9 +2118,11 @@ private fun DesktopBulletinDemo(onBack: () -> Unit) {
 }
 
 @Composable
-private fun DesktopSevenMaDemo(onBack: () -> Unit) {
+private fun DesktopSevenMaDemo(
+    mapClient: CampusMapClient,
+    onBack: () -> Unit,
+) {
     val scope = rememberCoroutineScope()
-    val mapClient = remember { CampusMapClient() }
     val tileCache = remember { ConcurrentHashMap<String, ImageBitmap>() }
     val missingTiles = remember { ConcurrentHashMap.newKeySet<String>() }
     var tileRevision by remember { mutableIntStateOf(0) }

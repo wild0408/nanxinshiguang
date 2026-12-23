@@ -5,6 +5,7 @@ import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.isoDayNumber
+import kotlinx.serialization.Serializable
 
 /**
  * 浅色和深色模式下的 ARGB 颜色对（纯 Kotlin 跨平台模型）。
@@ -41,6 +42,7 @@ enum class ScheduleGridMode {
 }
 
 /** 跨平台课表节次时间段模型（与 Room TimeSlot 解耦）。 */
+@Serializable
 data class ScheduleTimeSlotModel(
     val number: Int,
     val startTime: String,
@@ -48,6 +50,7 @@ data class ScheduleTimeSlotModel(
 )
 
 /** 跨平台课表课程条目模型（与 Room Course/CourseWithWeeks 解耦）。 */
+@Serializable
 data class ScheduleCourseItem(
     val id: String,
     val name: String,

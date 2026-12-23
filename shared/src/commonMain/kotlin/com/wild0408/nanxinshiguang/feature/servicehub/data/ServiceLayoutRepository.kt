@@ -1,6 +1,8 @@
 package com.wild0408.nanxinshiguang.feature.servicehub.data
 
 import com.wild0408.nanxinshiguang.core.common.AppDispatchers
+import com.wild0408.nanxinshiguang.core.common.DefaultAppDispatchers
+import com.wild0408.nanxinshiguang.core.platform.randomUuidV4
 import com.wild0408.nanxinshiguang.core.storage.JsonFileStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -8,17 +10,17 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okio.Path
-import org.koin.core.annotation.Named
-import org.koin.core.annotation.Single
-import java.util.UUID
+import kotlin.concurrent.Volatile
 
 private const val LAYOUT_TAG = "ServiceLayoutRepository"
 private const val LAYOUT_STORE_FILE = "service_hub_bento_layout_v1.json"
 
-@Single
+/**
+ * 跨平台服务页 Bento 布局仓库（Android / Desktop / iOS / 鸿蒙共享，基于 Okio [JsonFileStore] 落盘）。
+ */
 class ServiceLayoutRepository(
-    @Named("FilesDir") filesDir: Path,
-    dispatchers: AppDispatchers,
+    filesDir: Path,
+    dispatchers: AppDispatchers = DefaultAppDispatchers,
 ) {
     private val store = JsonFileStore.fromPath(
         path = filesDir / LAYOUT_STORE_FILE,
@@ -137,7 +139,7 @@ class ServiceLayoutRepository(
             val id = if (presetKey != null && currentConfig.items.none { it.id == "section_$presetKey" }) {
                 "section_$presetKey"
             } else {
-                "section_${UUID.randomUUID().toString().take(8)}"
+                "section_${randomUuidV4().take(8)}"
             }
             created = ServiceLayoutItem(
                 id = id,

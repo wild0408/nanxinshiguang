@@ -1,0 +1,100 @@
+package com.wild0408.nanxinshiguang.feature.settings.data
+
+import com.wild0408.nanxinshiguang.core.common.AppDispatchers
+import com.wild0408.nanxinshiguang.core.common.DefaultAppDispatchers
+import com.wild0408.nanxinshiguang.core.storage.JsonFileStore
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
+import okio.Path
+import kotlin.concurrent.Volatile
+
+private const val PREFS_TAG = "MultiplatformAppPrefs"
+private const val PREFS_FILE = "app_prefs_kmp_v1.json"
+
+/**
+ * 跨平台外观、课表显示与网格样式偏好快照（供 Desktop / iOS / HarmonyOS 持久化）。
+ */
+@Serializable
+data class MultiplatformAppPrefs(
+    val themeModeName: String = "LIGHT",
+    val materialLevelName: String = "Soft",
+    val trueProgressiveBlur: Boolean = true,
+    val showWeekends: Boolean = false,
+    val showNonCurrentWeek: Boolean = false,
+    val showExamsInSchedule: Boolean = true,
+    val startScreenName: String = "COURSE_SCHEDULE",
+    val sectionHeightDp: Float = 66f,
+    val courseCornerRadiusDp: Float = 10f,
+    val courseBlockAlpha: Float = 0.94f,
+    val fontScale: Float = 1f,
+    val hideGridLines: Boolean = false,
+    val hideSectionTime: Boolean = false,
+    val hideDateUnderDay: Boolean = false,
+    val hideLocation: Boolean = false,
+    val hideTeacher: Boolean = false,
+    val textAlignCenterHorizontal: Boolean = false,
+)
+
+class MultiplatformAppPrefsRepository(
+    filesDir: Path,
+    dispatchers: AppDispatchers = DefaultAppDispatchers,
+) {
+    private val store = JsonFileStore.fromPath(
+        path = filesDir / PREFS_FILE,
+        serializer = MultiplatformAppPrefs.serializer(),
+        dispatchers = dispatchers,
+        logTag = PREFS_TAG,
+    )
+
+    private val mutex = Mutex()
+
+    @Volatile
+    private var loaded = false
+
+    private val _state = MutableStateFlow(MultiplatformAppPrefs())
+    val state: StateFlow<MultiplatformAppPrefs> = _state.asStateFlow()
+
+    suspend fun ensureLoaded() {
+        if (loaded) return
+        mutex.withLock {
+            if (loaded) return
+            val persisted = store.readOrNull()
+            if (persisted != null) {
+                _state.value = persisted
+            }
+            loaded = true
+        }
+    }
+
+    suspend fun update(transform: (MultiplatformAppPrefs) -> MultiplatformAppPrefs) {
+        ensureLoaded()
+        mutex.withLock {
+            val next = transform(_state.value)
+            if (next == _state.value) return
+            _state.value = next
+            store.write(next)
+        }
+    }
+
+    suspend fun resetStyle() {
+        update { cur ->
+            val defaults = MultiplatformAppPrefs()
+            cur.copy(
+                sectionHeightDp = defaults.sectionHeightDp,
+                courseCornerRadiusDp = defaults.courseCornerRadiusDp,
+                courseBlockAlpha = defaults.courseBlockAlpha,
+                fontScale = defaults.fontScale,
+                hideGridLines = defaults.hideGridLines,
+                hideSectionTime = defaults.hideSectionTime,
+                hideDateUnderDay = defaults.hideDateUnderDay,
+                hideLocation = defaults.hideLocation,
+                hideTeacher = defaults.hideTeacher,
+                textAlignCenterHorizontal = defaults.textAlignCenterHorizontal,
+            )
+        }
+    }
+}

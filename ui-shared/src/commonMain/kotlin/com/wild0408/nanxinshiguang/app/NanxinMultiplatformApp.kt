@@ -1,12 +1,14 @@
 package com.wild0408.nanxinshiguang.app
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +33,7 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberCombinedBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
+import com.wild0408.nanxinshiguang.core.app.MultiplatformRuntime
 import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
 import com.wild0408.nanxinshiguang.core.ui.components.AppBottomBar
 import com.wild0408.nanxinshiguang.core.ui.components.HorizontalPageSwitch
@@ -49,9 +52,6 @@ import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleSnapshot
 import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleState
 import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleStatus
 import com.wild0408.nanxinshiguang.feature.exam.ui.ExamScheduleContent
-import com.wild0408.nanxinshiguang.feature.express.data.ExpressParcel
-import com.wild0408.nanxinshiguang.feature.express.data.ExpressParcelSource
-import com.wild0408.nanxinshiguang.feature.express.data.ExpressSmsParser
 import com.wild0408.nanxinshiguang.feature.express.data.ExpressState
 import com.wild0408.nanxinshiguang.feature.express.ui.ExpressActions
 import com.wild0408.nanxinshiguang.feature.express.ui.ExpressContent
@@ -59,8 +59,7 @@ import com.wild0408.nanxinshiguang.feature.express.ui.ExpressContentUiState
 import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniAuthState
 import com.wild0408.nanxinshiguang.feature.schedule.data.DEFAULT_SCHEDULE_COLOR_MAPS
 import com.wild0408.nanxinshiguang.feature.schedule.data.DailyQuote
-import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleCourseItem
-import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleTimeSlotModel
+import com.wild0408.nanxinshiguang.feature.schedule.data.MultiplatformScheduleState
 import com.wild0408.nanxinshiguang.feature.schedule.data.mergeScheduleCourseItems
 import com.wild0408.nanxinshiguang.feature.schedule.ui.ScheduleGridStyleComposed
 import com.wild0408.nanxinshiguang.feature.schedule.ui.TodayCourseItem
@@ -74,18 +73,14 @@ import com.wild0408.nanxinshiguang.feature.schedule.ui.WeeklyScheduleContentStat
 import com.wild0408.nanxinshiguang.feature.servicehub.data.CampusWeatherState
 import com.wild0408.nanxinshiguang.feature.servicehub.data.NowBriefInput
 import com.wild0408.nanxinshiguang.feature.servicehub.data.NowCourseSlot
-import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceCardSpan
-import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceCardType
-import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceLayoutCodec
-import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceLayoutConfig
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceLayoutItem
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceNowBriefEngine
-import com.wild0408.nanxinshiguang.feature.servicehub.data.createCampusWeatherApi
 import com.wild0408.nanxinshiguang.feature.servicehub.ui.ServiceBentoRenderData
 import com.wild0408.nanxinshiguang.feature.servicehub.ui.ServiceContent
 import com.wild0408.nanxinshiguang.feature.servicehub.ui.ServiceHubActions
 import com.wild0408.nanxinshiguang.feature.servicehub.ui.ServiceHubTarget
 import com.wild0408.nanxinshiguang.feature.servicehub.ui.UpcomingExamBrief
+import com.wild0408.nanxinshiguang.feature.settings.data.MultiplatformAppPrefs
 import com.wild0408.nanxinshiguang.feature.settings.ui.MoreOptionsContent
 import com.wild0408.nanxinshiguang.feature.settings.ui.MoreOptionsContentActions
 import com.wild0408.nanxinshiguang.feature.settings.ui.MoreOptionsContentState
@@ -110,6 +105,7 @@ import com.wild0408.nanxinshiguang.uishared.resources.wb_sunny_24px
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.minus
@@ -139,68 +135,86 @@ private enum class SharedHostRoute {
     MORE_OPTIONS,
 }
 
+private fun MultiplatformAppPrefs.toThemeMode(): SharedThemeMode =
+    SharedThemeMode.entries.firstOrNull { it.name == themeModeName } ?: SharedThemeMode.LIGHT
+
+private fun MultiplatformAppPrefs.toMaterialLevel(): NexioMaterialLevel =
+    NexioMaterialLevel.entries.firstOrNull { it.name == materialLevelName } ?: NexioMaterialLevel.Soft
+
+private fun MultiplatformAppPrefs.toStartScreen(): SharedStartScreen =
+    SharedStartScreen.entries.firstOrNull { it.name == startScreenName } ?: SharedStartScreen.COURSE_SCHEDULE
+
+private fun MultiplatformAppPrefs.toScheduleStyle(): ScheduleGridStyleComposed =
+    ScheduleGridStyleComposed.DEFAULT.copy(
+        sectionHeight = sectionHeightDp.dp,
+        courseBlockCornerRadius = courseCornerRadiusDp.dp,
+        courseBlockAlpha = courseBlockAlpha,
+        fontScale = fontScale,
+        hideGridLines = hideGridLines,
+        hideSectionTime = hideSectionTime,
+        hideDateUnderDay = hideDateUnderDay,
+        hideLocation = hideLocation,
+        hideTeacher = hideTeacher,
+        textAlignCenterHorizontal = textAlignCenterHorizontal,
+    )
+
+private fun parseMinutesOfDay(hhmm: String?, fallbackMinutes: Int): Int {
+    val parts = hhmm?.trim()?.split(":") ?: return fallbackMinutes
+    if (parts.size != 2) return fallbackMinutes
+    val h = parts[0].toIntOrNull() ?: return fallbackMinutes
+    val m = parts[1].toIntOrNull() ?: return fallbackMinutes
+    return h * 60 + m
+}
+
 /**
  * 跨平台统一根 Composable（供 iOS `MainViewController`、鸿蒙 `OhosMain` 及精简宿主直接挂载）：
  * - 注入 [PlatformUiHost] 与 [ToastManager]；
- * - 完整承载 4 主 Tab（今日 / 课表 / 服务 / 设置）与核心共享二级页；
- * - 天气与雷达实时对接 `:shared` 纯 Ktor 网络客户端。
+ * - 通过 [MultiplatformRuntime] 接入真实跨平台磁盘持久化（外观设置、课表、Bento 布局、天气缓存、快递包裹、每日一言）；
+ * - 完整承载 4 主 Tab（今日 / 课表 / 服务 / 设置）与核心共享二级页。
  */
 @Composable
 fun NanxinMultiplatformRoot(
     platformHost: PlatformUiHost,
     hostInfo: MultiplatformHostInfo,
     initialTab: Int = 2,
+    runtime: MultiplatformRuntime? = null,
 ) {
+    val resolvedRuntime = runtime ?: remember { MultiplatformRuntime() }
+    val scope = rememberCoroutineScope()
+
     LaunchedEffect(platformHost) {
         ToastManager.install { message -> platformHost.showToast(message) }
     }
+    LaunchedEffect(resolvedRuntime) {
+        resolvedRuntime.warmLoad()
+    }
 
-    var themeMode by remember { mutableStateOf(SharedThemeMode.LIGHT) }
-    var materialLevel by remember { mutableStateOf(NexioMaterialLevel.Soft) }
-    var trueProgressiveBlur by remember { mutableStateOf(true) }
-    var scheduleStyle by remember { mutableStateOf(ScheduleGridStyleComposed.DEFAULT) }
-    var showWeekends by remember { mutableStateOf(false) }
-    var showNonCurrentWeek by remember { mutableStateOf(false) }
-    var showExamsInSchedule by remember { mutableStateOf(true) }
-    var startScreen by remember { mutableStateOf(SharedStartScreen.COURSE_SCHEDULE) }
+    val prefs by resolvedRuntime.prefsRepository.state.collectAsState()
+    val scheduleState by resolvedRuntime.scheduleRepository.state.collectAsState()
+    val layoutItems by resolvedRuntime.serviceLayoutRepository.items.collectAsState()
+    val weatherState by resolvedRuntime.weatherRepository.state.collectAsState()
+    val expressState by resolvedRuntime.expressRepository.state.collectAsState()
+
+    val themeMode = prefs.toThemeMode()
+    val materialLevel = prefs.toMaterialLevel()
+    val startScreen = prefs.toStartScreen()
+    val scheduleStyle = prefs.toScheduleStyle()
+    val systemDark = isSystemInDarkTheme()
+    val darkTheme = when (themeMode) {
+        SharedThemeMode.FOLLOW_SYSTEM -> systemDark
+        SharedThemeMode.LIGHT -> false
+        SharedThemeMode.DARK -> true
+    }
+
     var route by remember { mutableStateOf(SharedHostRoute.SHELL) }
     var activeTab by remember { mutableIntStateOf(initialTab.coerceIn(0, 3)) }
-
-    val darkTheme = themeMode == SharedThemeMode.DARK
-
-    val scope = rememberCoroutineScope()
-    val weatherApi = remember { createCampusWeatherApi() }
-    var weatherState by remember { mutableStateOf(CampusWeatherState(isRefreshing = true)) }
-    fun refreshWeather() {
-        scope.launch {
-            weatherState = weatherState.copy(isRefreshing = true, errorMessage = null)
-            val snap = runCatching { weatherApi.fetchNuistWeather() }.getOrNull()
-            weatherState = weatherState.copy(
-                snapshot = snap ?: weatherState.snapshot,
-                isRefreshing = false,
-                errorMessage = if (snap == null) "天气请求失败" else null,
-            )
-        }
-    }
-    LaunchedEffect(Unit) { refreshWeather() }
-
-    var expressParcels by remember {
-        mutableStateOf(
-            listOf(
-                ExpressParcel(
-                    id = "exp_seed_1",
-                    pickupCode = "213-1-7599",
-                    station = "南信大气象谷驿站",
-                    carrier = "圆通快递",
-                    trackingTail = "3861",
-                    rawSms = "【圆通快递】尾号3861包裹已到南信大气象谷驿站，凭213-1-7599取件",
-                    source = ExpressParcelSource.MANUAL,
-                    receivedAtMillis = currentTimeMillis(),
-                ),
-            ),
-        )
-    }
     var expressUiState by remember { mutableStateOf(ExpressContentUiState()) }
+
+    val fallbackQuote = remember { DailyQuote("明德格物，立己达人。", "——《南信大校训》") }
+    var dailyQuote by remember { mutableStateOf(fallbackQuote) }
+    LaunchedEffect(resolvedRuntime) {
+        resolvedRuntime.dailyQuoteRepository.current()?.let { dailyQuote = it }
+    }
 
     val todayDate = remember { Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date }
     val upcomingExams = remember(todayDate) {
@@ -246,7 +260,7 @@ fun NanxinMultiplatformRoot(
         NanxinBaseTheme(
             darkTheme = darkTheme,
             materialLevel = materialLevel,
-            trueProgressiveBlur = trueProgressiveBlur,
+            trueProgressiveBlur = prefs.trueProgressiveBlur,
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 when (route) {
@@ -256,38 +270,40 @@ fun NanxinMultiplatformRoot(
                         darkTheme = darkTheme,
                         themeMode = themeMode,
                         scheduleStyle = scheduleStyle,
-                        showWeekends = showWeekends,
-                        showNonCurrentWeek = showNonCurrentWeek,
-                        showExamsInSchedule = showExamsInSchedule,
+                        showWeekends = prefs.showWeekends,
+                        showNonCurrentWeek = prefs.showNonCurrentWeek,
+                        showExamsInSchedule = prefs.showExamsInSchedule,
                         startScreen = startScreen,
+                        scheduleState = scheduleState,
+                        layoutItems = layoutItems,
                         weatherState = weatherState,
-                        expressParcels = expressParcels,
+                        expressState = expressState,
+                        dailyQuote = dailyQuote,
                         upcomingExams = upcomingExams,
-                        onRefreshWeather = ::refreshWeather,
-                        onEnsureRadarLoaded = {
-                            if (weatherState.radarSnapshot == null && !weatherState.radarLoading) {
-                                scope.launch {
-                                    weatherState = weatherState.copy(radarLoading = true)
-                                    val radar = runCatching { weatherApi.fetchRainRadar() }.getOrNull()
-                                    weatherState = weatherState.copy(radarSnapshot = radar, radarLoading = false)
-                                }
-                            }
-                        },
-                        onFetchRadarTileBytes = { url ->
-                            runCatching { weatherApi.fetchTileBytes(url) }.getOrNull()
-                        },
-                        onMarkExpressPickedUp = { id ->
-                            expressParcels = expressParcels.map {
-                                if (it.id == id) it.copy(isPickedUp = true) else it
+                        runtime = resolvedRuntime,
+                        onRefreshDailyQuote = {
+                            scope.launch {
+                                resolvedRuntime.dailyQuoteRepository.refresh()?.let { dailyQuote = it }
                             }
                         },
                         onToggleDark = { isDark ->
-                            themeMode = if (isDark) SharedThemeMode.DARK else SharedThemeMode.LIGHT
+                            val next = if (isDark) SharedThemeMode.DARK else SharedThemeMode.LIGHT
+                            scope.launch {
+                                resolvedRuntime.prefsRepository.update { it.copy(themeModeName = next.name) }
+                            }
                         },
-                        onShowWeekendsChanged = { showWeekends = it },
-                        onShowNonCurrentWeekChanged = { showNonCurrentWeek = it },
-                        onShowExamsInScheduleChanged = { showExamsInSchedule = it },
-                        onStartScreenChanged = { startScreen = it },
+                        onShowWeekendsChanged = { v ->
+                            scope.launch { resolvedRuntime.prefsRepository.update { it.copy(showWeekends = v) } }
+                        },
+                        onShowNonCurrentWeekChanged = { v ->
+                            scope.launch { resolvedRuntime.prefsRepository.update { it.copy(showNonCurrentWeek = v) } }
+                        },
+                        onShowExamsInScheduleChanged = { v ->
+                            scope.launch { resolvedRuntime.prefsRepository.update { it.copy(showExamsInSchedule = v) } }
+                        },
+                        onStartScreenChanged = { s ->
+                            scope.launch { resolvedRuntime.prefsRepository.update { it.copy(startScreenName = s.name) } }
+                        },
                         onNavigateSubRoute = { route = it },
                     )
 
@@ -305,11 +321,7 @@ fun NanxinMultiplatformRoot(
                     )
 
                     SharedHostRoute.EXPRESS -> ExpressContent(
-                        expressState = ExpressState(
-                            parcels = expressParcels,
-                            lastSyncMillis = currentTimeMillis(),
-                            isLoaded = true,
-                        ),
+                        expressState = expressState,
                         uiState = expressUiState,
                         actions = ExpressActions(
                             onBack = { route = SharedHostRoute.SHELL },
@@ -320,71 +332,39 @@ fun NanxinMultiplatformRoot(
                                 expressUiState = expressUiState.copy(selectedStation = station)
                             },
                             onImportSmsText = { raw, onDone ->
-                                val parsed = ExpressSmsParser.parseBatch(raw)
-                                if (parsed.isEmpty()) {
-                                    ToastManager.show("未识别到取件码")
-                                    onDone(false)
-                                } else {
-                                    val now = currentTimeMillis()
-                                    val added = parsed.mapIndexed { idx, item ->
-                                        ExpressParcel(
-                                            id = "kmp_${now}_$idx",
-                                            pickupCode = item.pickupCode,
-                                            station = item.station,
-                                            carrier = item.carrier,
-                                            platform = item.platform,
-                                            trackingTail = item.trackingTail,
-                                            rawSms = item.rawSms,
-                                            receivedAtMillis = now,
-                                            source = ExpressParcelSource.CLIPBOARD_PASTE,
-                                        )
+                                scope.launch {
+                                    val result = resolvedRuntime.expressRepository.importFromSmsText(raw)
+                                    if (result.matchedCount == 0) {
+                                        ToastManager.show("未识别到取件码")
+                                        onDone(false)
+                                    } else {
+                                        ToastManager.show("已导入 ${result.addedCount} 件（重复 ${result.duplicateCount} 件）")
+                                        onDone(true)
                                     }
-                                    expressParcels = added + expressParcels
-                                    onDone(true)
                                 }
                             },
                             onAddManualParcel = { code, station, carrier, onDone ->
-                                val now = currentTimeMillis()
-                                expressParcels = listOf(
-                                    ExpressParcel(
-                                        id = "manual_$now",
-                                        pickupCode = code.trim(),
-                                        station = station.trim(),
-                                        carrier = carrier.trim().ifBlank { "快递包裹" },
-                                        receivedAtMillis = now,
-                                        source = ExpressParcelSource.MANUAL,
-                                    ),
-                                ) + expressParcels
-                                onDone(true)
+                                scope.launch {
+                                    val added = resolvedRuntime.expressRepository.addManualParcel(code, station, carrier)
+                                    onDone(added != null)
+                                }
                             },
                             onUpdateParcel = { id, code, station, carrier ->
-                                expressParcels = expressParcels.map {
-                                    if (it.id == id) {
-                                        it.copy(
-                                            pickupCode = code,
-                                            station = station,
-                                            carrier = carrier.ifBlank { it.carrier },
-                                        )
-                                    } else {
-                                        it
-                                    }
+                                scope.launch {
+                                    resolvedRuntime.expressRepository.updateParcel(id, code, station, carrier)
                                 }
                             },
                             onTogglePickedUp = { target ->
-                                expressParcels = expressParcels.map {
-                                    if (it.id == target.id) it.copy(isPickedUp = !it.isPickedUp) else it
-                                }
+                                scope.launch { resolvedRuntime.expressRepository.togglePickedUp(target.id) }
                             },
                             onMarkStationPickedUp = { station ->
-                                expressParcels = expressParcels.map {
-                                    if (!it.isPickedUp && it.station == station) it.copy(isPickedUp = true) else it
-                                }
+                                scope.launch { resolvedRuntime.expressRepository.markStationPickedUp(station) }
                             },
                             onDeleteParcel = { id ->
-                                expressParcels = expressParcels.filterNot { it.id == id }
+                                scope.launch { resolvedRuntime.expressRepository.deleteParcel(id) }
                             },
                             onClearPickedUp = {
-                                expressParcels = expressParcels.filterNot { it.isPickedUp }
+                                scope.launch { resolvedRuntime.expressRepository.clearPickedUp() }
                             },
                             onOpenCampusMap = { ToastManager.show("地图定位请在宿主接入校园地图后使用") },
                         ),
@@ -426,13 +406,25 @@ fun NanxinMultiplatformRoot(
                         uiState = ThemeSettingsUiState(
                             themeMode = themeMode,
                             materialLevel = materialLevel,
-                            trueProgressiveBlur = trueProgressiveBlur,
+                            trueProgressiveBlur = prefs.trueProgressiveBlur,
                             showInteractionSection = false,
                         ),
                         actions = ThemeSettingsActions(
-                            onThemeModeChanged = { themeMode = it },
-                            onMaterialLevelChanged = { materialLevel = it },
-                            onTrueProgressiveBlurChanged = { trueProgressiveBlur = it },
+                            onThemeModeChanged = { mode ->
+                                scope.launch {
+                                    resolvedRuntime.prefsRepository.update { it.copy(themeModeName = mode.name) }
+                                }
+                            },
+                            onMaterialLevelChanged = { level ->
+                                scope.launch {
+                                    resolvedRuntime.prefsRepository.update { it.copy(materialLevelName = level.name) }
+                                }
+                            },
+                            onTrueProgressiveBlurChanged = { enabled ->
+                                scope.launch {
+                                    resolvedRuntime.prefsRepository.update { it.copy(trueProgressiveBlur = enabled) }
+                                }
+                            },
                         ),
                         onBack = { route = SharedHostRoute.SHELL },
                     )
@@ -444,19 +436,41 @@ fun NanxinMultiplatformRoot(
                         wallpaperBitmap = null,
                         showWallpaperSection = false,
                         actions = StyleSettingsContentActions(
-                            onUpdateSectionHeight = { scheduleStyle = scheduleStyle.copy(sectionHeight = it.dp) },
-                            onUpdateCornerRadius = { scheduleStyle = scheduleStyle.copy(courseBlockCornerRadius = it.dp) },
-                            onUpdateAlpha = { scheduleStyle = scheduleStyle.copy(courseBlockAlpha = it) },
-                            onUpdateFontScale = { scheduleStyle = scheduleStyle.copy(fontScale = it) },
-                            onUpdateHideGridLines = { scheduleStyle = scheduleStyle.copy(hideGridLines = it) },
-                            onUpdateHideSectionTime = { scheduleStyle = scheduleStyle.copy(hideSectionTime = it) },
-                            onUpdateHideDateUnderDay = { scheduleStyle = scheduleStyle.copy(hideDateUnderDay = it) },
-                            onUpdateHideLocation = { scheduleStyle = scheduleStyle.copy(hideLocation = it) },
-                            onUpdateHideTeacher = { scheduleStyle = scheduleStyle.copy(hideTeacher = it) },
-                            onUpdateTextAlignCenterHorizontal = {
-                                scheduleStyle = scheduleStyle.copy(textAlignCenterHorizontal = it)
+                            onUpdateSectionHeight = { v ->
+                                scope.launch { resolvedRuntime.prefsRepository.update { it.copy(sectionHeightDp = v) } }
                             },
-                            onResetStyleSettings = { scheduleStyle = ScheduleGridStyleComposed.DEFAULT },
+                            onUpdateCornerRadius = { v ->
+                                scope.launch { resolvedRuntime.prefsRepository.update { it.copy(courseCornerRadiusDp = v) } }
+                            },
+                            onUpdateAlpha = { v ->
+                                scope.launch { resolvedRuntime.prefsRepository.update { it.copy(courseBlockAlpha = v) } }
+                            },
+                            onUpdateFontScale = { v ->
+                                scope.launch { resolvedRuntime.prefsRepository.update { it.copy(fontScale = v) } }
+                            },
+                            onUpdateHideGridLines = { v ->
+                                scope.launch { resolvedRuntime.prefsRepository.update { it.copy(hideGridLines = v) } }
+                            },
+                            onUpdateHideSectionTime = { v ->
+                                scope.launch { resolvedRuntime.prefsRepository.update { it.copy(hideSectionTime = v) } }
+                            },
+                            onUpdateHideDateUnderDay = { v ->
+                                scope.launch { resolvedRuntime.prefsRepository.update { it.copy(hideDateUnderDay = v) } }
+                            },
+                            onUpdateHideLocation = { v ->
+                                scope.launch { resolvedRuntime.prefsRepository.update { it.copy(hideLocation = v) } }
+                            },
+                            onUpdateHideTeacher = { v ->
+                                scope.launch { resolvedRuntime.prefsRepository.update { it.copy(hideTeacher = v) } }
+                            },
+                            onUpdateTextAlignCenterHorizontal = { v ->
+                                scope.launch {
+                                    resolvedRuntime.prefsRepository.update { it.copy(textAlignCenterHorizontal = v) }
+                                }
+                            },
+                            onResetStyleSettings = {
+                                scope.launch { resolvedRuntime.prefsRepository.resetStyle() }
+                            },
                         ),
                         onBack = { route = SharedHostRoute.SHELL },
                     )
@@ -466,7 +480,7 @@ fun NanxinMultiplatformRoot(
                             versionName = hostInfo.versionName,
                             versionCode = hostInfo.versionCode,
                             platformFooterLabel = hostInfo.platformLabel,
-                            diagnosticsText = "南信拾光 · ${hostInfo.platformLabel} v${hostInfo.versionName} (${hostInfo.versionCode})",
+                            diagnosticsText = "南信拾光 · ${hostInfo.platformLabel} v${hostInfo.versionName} (${hostInfo.versionCode})\n数据目录：${resolvedRuntime.filesDir}",
                             showUpdateSection = false,
                             showReplayOnboarding = false,
                             showSystemDiagnostics = false,
@@ -492,13 +506,14 @@ private fun SharedMainTabShell(
     showNonCurrentWeek: Boolean,
     showExamsInSchedule: Boolean,
     startScreen: SharedStartScreen,
+    scheduleState: MultiplatformScheduleState,
+    layoutItems: List<ServiceLayoutItem>,
     weatherState: CampusWeatherState,
-    expressParcels: List<ExpressParcel>,
+    expressState: ExpressState,
+    dailyQuote: DailyQuote,
     upcomingExams: List<UpcomingExamBrief>,
-    onRefreshWeather: () -> Unit,
-    onEnsureRadarLoaded: () -> Unit,
-    onFetchRadarTileBytes: suspend (String) -> ByteArray?,
-    onMarkExpressPickedUp: (String) -> Unit,
+    runtime: MultiplatformRuntime,
+    onRefreshDailyQuote: () -> Unit,
     onToggleDark: (Boolean) -> Unit,
     onShowWeekendsChanged: (Boolean) -> Unit,
     onShowNonCurrentWeekChanged: (Boolean) -> Unit,
@@ -547,63 +562,63 @@ private fun SharedMainTabShell(
         todayDate.minus(todayDate.dayOfWeek.isoDayNumber - 1, DateTimeUnit.DAY)
     }
     var pagerMonday by remember { mutableStateOf(mondayDate) }
-    val semesterStart = remember(mondayDate) { mondayDate.minus(49, DateTimeUnit.DAY) }
 
-    val timeSlots = remember {
-        listOf(
-            ScheduleTimeSlotModel(1, "08:00", "08:45"),
-            ScheduleTimeSlotModel(2, "08:55", "09:40"),
-            ScheduleTimeSlotModel(3, "10:10", "10:55"),
-            ScheduleTimeSlotModel(4, "11:05", "11:50"),
-            ScheduleTimeSlotModel(5, "13:45", "14:30"),
-            ScheduleTimeSlotModel(6, "14:40", "15:25"),
-            ScheduleTimeSlotModel(7, "15:55", "16:40"),
-            ScheduleTimeSlotModel(8, "16:50", "17:35"),
-        )
+    val activeTable = scheduleState.activeTable
+    val totalWeeks = (activeTable?.totalWeeks ?: 20).coerceAtLeast(1)
+    val semesterStart = remember(activeTable?.semesterStartDateIso, mondayDate) {
+        runCatching { LocalDate.parse(activeTable?.semesterStartDateIso.orEmpty()) }.getOrNull()
+            ?: mondayDate.minus(49, DateTimeUnit.DAY)
     }
-    val sampleCourses = remember {
-        listOf(
-            ScheduleCourseItem("c1", "大气物理学", "张教授", "气象楼 302", 1, 1, 2, colorInt = 0, weeks = (1..16).toList()),
-            ScheduleCourseItem("c2", "数值天气预报", "王教授", "学科一号楼 S308", 2, 1, 2, colorInt = 2, weeks = (1..16).toList()),
-            ScheduleCourseItem("c3", "气象卫星遥感", "赵老师", "气象楼 410", 3, 3, 4, colorInt = 4, weeks = (1..16).toList()),
-        )
+    val currentWeekNumber = remember(todayDate, semesterStart, totalWeeks) {
+        ((((todayDate.toEpochDays() - semesterStart.toEpochDays()) / 7L).toInt()) + 1).coerceIn(1, totalWeeks)
     }
-    val mergedWeek = remember(sampleCourses, timeSlots) {
-        mergeScheduleCourseItems(courses = sampleCourses, timeSlots = timeSlots, currentWeek = 8)
+    val pagerWeekNumber = remember(pagerMonday, semesterStart, totalWeeks) {
+        ((((pagerMonday.toEpochDays() - semesterStart.toEpochDays()) / 7L).toInt()) + 1).coerceIn(1, totalWeeks)
     }
-    val todayCourses = remember(sampleCourses, todayDate, timeSlots) {
+
+    val timeSlots = scheduleState.timeSlots
+    val activeCourses = scheduleState.activeCourses
+    val mergedWeek = remember(activeCourses, timeSlots, pagerWeekNumber, showNonCurrentWeek) {
+        val visible = if (showNonCurrentWeek) activeCourses else activeCourses.filter { pagerWeekNumber in it.weeks }
+        mergeScheduleCourseItems(courses = visible, timeSlots = timeSlots, currentWeek = pagerWeekNumber)
+    }
+    val todayCourses = remember(activeCourses, todayDate, currentWeekNumber, timeSlots) {
         val day = todayDate.dayOfWeek.isoDayNumber
-        val matched = sampleCourses.filter { it.day == day }.ifEmpty { sampleCourses.take(2) }
-        matched.map { c ->
-            TodayCourseItem(
-                course = c,
-                startTime = timeSlots.firstOrNull { it.number == c.startSection }?.startTime,
-                endTime = timeSlots.firstOrNull { it.number == c.endSection }?.endTime,
-            )
-        }
+        activeCourses
+            .filter { it.day == day && (it.weeks.isEmpty() || currentWeekNumber in it.weeks) }
+            .sortedBy { it.startSection ?: 0 }
+            .map { c ->
+                TodayCourseItem(
+                    course = c,
+                    startTime = timeSlots.firstOrNull { it.number == c.startSection }?.startTime,
+                    endTime = timeSlots.firstOrNull { it.number == c.endSection }?.endTime,
+                )
+            }
     }
 
-    var layoutItems by remember { mutableStateOf(ServiceLayoutConfig.defaultItems()) }
     var lastAddedCardEvent by remember { mutableStateOf<Pair<String, Long>?>(null) }
 
-    val nowBrief = remember(todayCourses, weatherState.snapshot, expressParcels) {
+    val pendingParcels = remember(expressState.parcels) { expressState.parcels.filter { !it.isPickedUp } }
+    val nowBrief = remember(todayCourses, weatherState.snapshot, pendingParcels) {
         val nowLocal = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
         ServiceNowBriefEngine.compute(
             NowBriefInput(
                 nowMinuteOfDay = nowLocal.hour * 60 + nowLocal.minute,
                 todayCourses = todayCourses.map { tc ->
+                    val sText = tc.startTime ?: "08:00"
+                    val eText = tc.endTime ?: "09:40"
                     NowCourseSlot(
                         name = tc.course.name,
                         location = tc.course.position,
-                        startMinuteOfDay = 8 * 60,
-                        endMinuteOfDay = 9 * 60 + 40,
-                        startTimeText = tc.startTime ?: "08:00",
-                        endTimeText = tc.endTime ?: "09:40",
+                        startMinuteOfDay = parseMinutesOfDay(sText, 8 * 60),
+                        endMinuteOfDay = parseMinutesOfDay(eText, 9 * 60 + 40),
+                        startTimeText = sText,
+                        endTimeText = eText,
                     )
                 },
                 tomorrowCourses = emptyList(),
                 weather = weatherState.snapshot,
-                pendingParcels = expressParcels.filter { !it.isPickedUp },
+                pendingParcels = pendingParcels,
                 sevenMaRiding = false,
                 sevenMaRidingCar = null,
                 sevenMaUnpaidAmount = null,
@@ -624,7 +639,7 @@ private fun SharedMainTabShell(
         puCreditSummary = null,
         sevenMaAuthState = SevenMaAuthState.LoggedOut,
         sevenMaOverviewState = SevenMaOverviewState(),
-        pendingExpressParcels = expressParcels.filter { !it.isPickedUp },
+        pendingExpressParcels = pendingParcels,
         weatherState = weatherState,
         nowBrief = nowBrief,
         bulletinItems = emptyList(),
@@ -697,21 +712,22 @@ private fun SharedMainTabShell(
                         0 -> TodayScheduleContent(
                             uiState = TodayScheduleUiState.Success(
                                 courses = todayCourses,
-                                weekIndex = 8,
+                                weekIndex = currentWeekNumber,
                                 today = todayDate,
                                 status = TodayStatus.Normal,
                                 startDate = semesterStart,
-                                totalWeeks = 20,
-                                firstDayOfWeek = DayOfWeek.MONDAY.isoDayNumber,
+                                totalWeeks = totalWeeks,
+                                firstDayOfWeek = activeTable?.firstDayOfWeek ?: DayOfWeek.MONDAY.isoDayNumber,
                             ),
                             courseColorMaps = DEFAULT_SCHEDULE_COLOR_MAPS,
-                            dailyQuote = DailyQuote("明德格物，立己达人。", "——《南信大校训》"),
+                            dailyQuote = dailyQuote,
                             nextSoonExam = null,
                             contentBackdrop = todayBackdrop,
                             tabReselectTrigger = todayReselect,
                             actions = TodayScheduleActions(
                                 onOpenStyleSettings = { onNavigateSubRoute(SharedHostRoute.STYLE_SETTINGS) },
                                 onOpenExamSchedule = { onNavigateSubRoute(SharedHostRoute.EXAM) },
+                                onRefreshDailyQuote = onRefreshDailyQuote,
                             ),
                         )
 
@@ -719,14 +735,14 @@ private fun SharedMainTabShell(
                             uiState = WeeklyScheduleContentState(
                                 style = scheduleStyle,
                                 showWeekends = showWeekends,
-                                totalWeeks = 20,
+                                totalWeeks = totalWeeks,
                                 timeSlots = timeSlots,
                                 courseCache = mapOf(pagerMonday.toString() to mergedWeek),
                                 currentMergedCourses = mergedWeek,
                                 isSemesterSet = true,
                                 semesterStartDate = semesterStart,
-                                firstDayOfWeek = DayOfWeek.MONDAY.isoDayNumber,
-                                currentWeekNumber = 8,
+                                firstDayOfWeek = activeTable?.firstDayOfWeek ?: DayOfWeek.MONDAY.isoDayNumber,
+                                currentWeekNumber = currentWeekNumber,
                                 pagerMondayDate = pagerMonday,
                                 currentSectionIndex = 1,
                             ),
@@ -770,56 +786,57 @@ private fun SharedMainTabShell(
                                 },
                                 onBulletinItemClick = { onNavigateSubRoute(SharedHostRoute.BULLETIN) },
                                 onBulletinRetry = { ToastManager.show("已刷新校园公告") },
-                                onMarkExpressPickedUp = onMarkExpressPickedUp,
-                                onRefreshWeather = onRefreshWeather,
-                                onEnsureWeatherRadarLoaded = onEnsureRadarLoaded,
-                                onFetchRadarTileBytes = onFetchRadarTileBytes,
+                                onMarkExpressPickedUp = { id ->
+                                    scope.launch { runtime.expressRepository.markParcelPickedUp(id) }
+                                },
+                                onRefreshWeather = {
+                                    scope.launch { runtime.weatherRepository.refresh(force = true) }
+                                },
+                                onEnsureWeatherRadarLoaded = {
+                                    scope.launch { runtime.weatherRepository.ensureRadarLoaded() }
+                                },
+                                onFetchRadarTileBytes = { url ->
+                                    runtime.weatherRepository.fetchCachedTileBytes(url)
+                                },
                                 onConsumeLastAddedCardEvent = { lastAddedCardEvent = null },
-                                onSaveLayoutOrder = { layoutItems = it },
+                                onSaveLayoutOrder = { items ->
+                                    scope.launch { runtime.serviceLayoutRepository.saveOrder(items) }
+                                },
                                 onResizeLayoutItem = { id, span ->
-                                    layoutItems = layoutItems.map {
-                                        if (it.id == id) it.copy(span = it.type.normalizeSpan(span)) else it
-                                    }
+                                    scope.launch { runtime.serviceLayoutRepository.resizeItem(id, span) }
                                 },
                                 onRemoveLayoutItem = { id ->
-                                    layoutItems = layoutItems.filterNot { it.id == id }
+                                    scope.launch { runtime.serviceLayoutRepository.removeItem(id) }
                                 },
                                 onAddFunctionalCard = { type, span ->
-                                    val newItem = ServiceLayoutItem(type.name, type, type.normalizeSpan(span))
-                                    layoutItems = layoutItems.filterNot { it.type == type } + newItem
-                                    lastAddedCardEvent = newItem.id to currentTimeMillis()
-                                },
-                                onAddSectionHeader = { presetKey, customTitle ->
-                                    val newItem = ServiceLayoutItem(
-                                        id = "section_${presetKey ?: currentTimeMillis()}",
-                                        type = ServiceCardType.SECTION_HEADER,
-                                        span = ServiceCardSpan.FOUR_BY_ONE,
-                                        sectionPresetKey = presetKey,
-                                        customTitle = customTitle,
-                                    )
-                                    layoutItems = layoutItems + newItem
-                                    lastAddedCardEvent = newItem.id to currentTimeMillis()
-                                },
-                                onRenameSectionHeader = { id, newTitle ->
-                                    layoutItems = layoutItems.map {
-                                        if (it.id == id) it.copy(customTitle = newTitle) else it
+                                    scope.launch {
+                                        val created = runtime.serviceLayoutRepository.addFunctionalCard(type, span)
+                                        if (created != null) {
+                                            lastAddedCardEvent = created.id to currentTimeMillis()
+                                        }
                                     }
                                 },
-                                onApplyLayoutPreset = { preset ->
-                                    layoutItems = ServiceLayoutConfig.presetItems(preset)
+                                onAddSectionHeader = { presetKey, customTitle ->
+                                    scope.launch {
+                                        val created = runtime.serviceLayoutRepository.addSectionHeader(presetKey, customTitle)
+                                        lastAddedCardEvent = created.id to currentTimeMillis()
+                                    }
                                 },
-                                onExportLayoutShareCode = { ServiceLayoutCodec.encode(layoutItems) },
+                                onRenameSectionHeader = { id, newTitle ->
+                                    scope.launch { runtime.serviceLayoutRepository.renameSectionHeader(id, newTitle) }
+                                },
+                                onApplyLayoutPreset = { preset ->
+                                    scope.launch { runtime.serviceLayoutRepository.applyPreset(preset) }
+                                },
+                                onExportLayoutShareCode = { runtime.serviceLayoutRepository.exportShareCode() },
                                 onImportLayoutShareCode = { raw, cb ->
-                                    val decoded = ServiceLayoutCodec.decode(raw)
-                                    if (decoded != null) {
-                                        layoutItems = decoded
-                                        cb(true)
-                                    } else {
-                                        cb(false)
+                                    scope.launch {
+                                        val ok = runtime.serviceLayoutRepository.importShareCode(raw)
+                                        cb(ok)
                                     }
                                 },
                                 onResetLayoutToDefault = {
-                                    layoutItems = ServiceLayoutConfig.defaultItems()
+                                    scope.launch { runtime.serviceLayoutRepository.resetToDefault() }
                                 },
                             ),
                         )

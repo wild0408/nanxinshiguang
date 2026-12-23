@@ -10,17 +10,6 @@ import com.wild0408.nanxinshiguang.core.common.AppLog
 import kotlinx.coroutines.withContext
 import org.koin.core.annotation.Single
 
-sealed interface ExpressSmsReadResult {
-    data class Success(val messages: List<RawSmsMessage>) : ExpressSmsReadResult
-    data object PermissionDenied : ExpressSmsReadResult
-    data class Failure(val message: String) : ExpressSmsReadResult
-}
-
-interface ExpressSmsReader {
-    fun hasReadPermission(): Boolean
-    suspend fun readInboxSince(sinceMillis: Long, maxCount: Int = 1000): ExpressSmsReadResult
-}
-
 private const val SMS_READER_TAG = "ExpressSmsReader"
 
 @Single(binds = [ExpressSmsReader::class])

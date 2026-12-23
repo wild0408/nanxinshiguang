@@ -2,6 +2,8 @@ package com.wild0408.nanxinshiguang.feature.servicehub.data
 
 import com.wild0408.nanxinshiguang.core.common.AppDispatchers
 import com.wild0408.nanxinshiguang.core.common.AppLog
+import com.wild0408.nanxinshiguang.core.common.DefaultAppDispatchers
+import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
 import com.wild0408.nanxinshiguang.core.storage.JsonFileStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,20 +13,21 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okio.Path
-import org.koin.core.annotation.Named
-import org.koin.core.annotation.Single
+import kotlin.concurrent.Volatile
 
 private const val WEATHER_TAG = "CampusWeatherRepository"
 private const val WEATHER_CACHE_FILE = "campus_weather_v1.json"
-internal const val WEATHER_CACHE_TTL_MS = 20L * 60L * 1000L
+const val WEATHER_CACHE_TTL_MS = 20L * 60L * 1000L
 private const val RADAR_CACHE_TTL_MS = 10L * 60L * 1000L
 private const val MAX_TILE_CACHE_ENTRIES = 64
 
-@Single
+/**
+ * 跨平台校园天气与降水雷达仓库（Android / Desktop / iOS / 鸿蒙共享，本地 JSON 缓存 + 内存 LRU 瓦片缓存）。
+ */
 class CampusWeatherRepository(
     private val api: CampusWeatherApi,
-    @Named("FilesDir") filesDir: Path,
-    dispatchers: AppDispatchers,
+    filesDir: Path,
+    dispatchers: AppDispatchers = DefaultAppDispatchers,
 ) {
     private val store = JsonFileStore.fromPath(
         path = filesDir / WEATHER_CACHE_FILE,
@@ -33,13 +36,13 @@ class CampusWeatherRepository(
         logTag = WEATHER_TAG,
     )
 
-    internal var clockMillis: () -> Long = System::currentTimeMillis
+    var clockMillis: () -> Long = ::currentTimeMillis
 
     private val loadMutex = Mutex()
     private val refreshMutex = Mutex()
     private val radarMutex = Mutex()
     private val tileCacheMutex = Mutex()
-    private val tileByteCache = LinkedHashMap<String, ByteArray>(32, 0.75f, true)
+    private val tileByteCache = LinkedHashMap<String, ByteArray>()
 
     @Volatile
     private var loaded = false
@@ -96,13 +99,17 @@ class CampusWeatherRepository(
 
     suspend fun fetchCachedTileBytes(url: String): ByteArray? {
         tileCacheMutex.withLock {
-            tileByteCache[url]?.let { return it }
+            tileByteCache.remove(url)?.let { hit ->
+                tileByteCache[url] = hit
+                return hit
+            }
         }
         val fetched = runCatching { api.fetchTileBytes(url) }.getOrNull() ?: return null
         tileCacheMutex.withLock {
+            tileByteCache.remove(url)
             tileByteCache[url] = fetched
             while (tileByteCache.size > MAX_TILE_CACHE_ENTRIES) {
-                val eldest = tileByteCache.entries.firstOrNull()?.key ?: break
+                val eldest = tileByteCache.keys.firstOrNull() ?: break
                 tileByteCache.remove(eldest)
             }
         }

@@ -1,0 +1,267 @@
+package com.wild0408.nanxinshiguang.feature.schedule.data
+
+import com.wild0408.nanxinshiguang.core.common.AppDispatchers
+import com.wild0408.nanxinshiguang.core.common.DefaultAppDispatchers
+import com.wild0408.nanxinshiguang.core.platform.randomUuidV4
+import com.wild0408.nanxinshiguang.core.storage.JsonFileStore
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.isoDayNumber
+import kotlinx.datetime.minus
+import kotlinx.datetime.toLocalDateTime
+import kotlinx.serialization.Serializable
+import okio.Path
+import kotlin.concurrent.Volatile
+import kotlin.time.Clock
+
+private const val SCHEDULE_TAG = "MultiplatformScheduleRepo"
+private const val SCHEDULE_FILE = "schedule_kmp_v1.json"
+
+@Serializable
+data class MultiplatformCourseTable(
+    val id: String,
+    val name: String,
+    val semesterStartDateIso: String = "",
+    val totalWeeks: Int = 20,
+    val firstDayOfWeek: Int = 1,
+)
+
+@Serializable
+data class MultiplatformScheduleState(
+    val tables: List<MultiplatformCourseTable> = emptyList(),
+    val activeTableId: String = "",
+    val coursesByTable: Map<String, List<ScheduleCourseItem>> = emptyMap(),
+    val timeSlots: List<ScheduleTimeSlotModel> = defaultNuistTimeSlots(),
+    val isLoaded: Boolean = false,
+) {
+    val activeTable: MultiplatformCourseTable?
+        get() = tables.firstOrNull { it.id == activeTableId } ?: tables.firstOrNull()
+
+    val activeCourses: List<ScheduleCourseItem>
+        get() = activeTable?.let { coursesByTable[it.id] }.orEmpty()
+}
+
+fun defaultNuistTimeSlots(): List<ScheduleTimeSlotModel> = listOf(
+    ScheduleTimeSlotModel(1, "08:00", "08:45"),
+    ScheduleTimeSlotModel(2, "08:55", "09:40"),
+    ScheduleTimeSlotModel(3, "10:10", "10:55"),
+    ScheduleTimeSlotModel(4, "11:05", "11:50"),
+    ScheduleTimeSlotModel(5, "13:45", "14:30"),
+    ScheduleTimeSlotModel(6, "14:40", "15:25"),
+    ScheduleTimeSlotModel(7, "15:55", "16:40"),
+    ScheduleTimeSlotModel(8, "16:50", "17:35"),
+    ScheduleTimeSlotModel(9, "18:45", "19:30"),
+    ScheduleTimeSlotModel(10, "19:40", "20:25"),
+    ScheduleTimeSlotModel(11, "20:35", "21:20"),
+    ScheduleTimeSlotModel(12, "21:25", "22:10"),
+)
+
+private fun buildSeedScheduleState(): MultiplatformScheduleState {
+    val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+    val monday = today.minus(today.dayOfWeek.isoDayNumber - 1, DateTimeUnit.DAY)
+    val semesterStart = monday.minus(49, DateTimeUnit.DAY).toString()
+    val defaultTable = MultiplatformCourseTable(
+        id = "table_default",
+        name = "当前学期课表",
+        semesterStartDateIso = semesterStart,
+        totalWeeks = 20,
+        firstDayOfWeek = 1,
+    )
+    val seedCourses = listOf(
+        ScheduleCourseItem("seed_c1", "大气物理学", "张教授", "气象楼 302", 1, 1, 2, colorInt = 0, weeks = (1..16).toList()),
+        ScheduleCourseItem("seed_c2", "高等数学(下)", "李老师", "明德楼 N204", 1, 3, 4, colorInt = 1, weeks = (1..16).toList()),
+        ScheduleCourseItem("seed_c3", "数值天气预报", "王教授", "学科一号楼 S308", 2, 1, 2, colorInt = 2, weeks = (1..16).toList()),
+        ScheduleCourseItem("seed_c4", "数据结构与算法", "周老师", "文德楼 C305", 2, 5, 6, colorInt = 3, weeks = (1..16).toList()),
+        ScheduleCourseItem("seed_c5", "气象卫星遥感", "赵老师", "气象楼 410", 3, 3, 4, colorInt = 4, weeks = (1..16).toList()),
+        ScheduleCourseItem("seed_c6", "大学物理实验", "孙老师", "尚贤楼 512", 4, 5, 7, colorInt = 5, weeks = (1..16).toList()),
+        ScheduleCourseItem("seed_c7", "计算机网络", "陈老师", "文德楼 S201", 5, 1, 2, colorInt = 6, weeks = (1..16).toList()),
+    )
+    return MultiplatformScheduleState(
+        tables = listOf(defaultTable),
+        activeTableId = defaultTable.id,
+        coursesByTable = mapOf(defaultTable.id to seedCourses),
+        timeSlots = defaultNuistTimeSlots(),
+        isLoaded = true,
+    )
+}
+
+/**
+ * 跨平台课表与课程持久化仓库（Desktop / iOS / HarmonyOS 共用，基于 Okio [JsonFileStore] 落盘）。
+ */
+class MultiplatformScheduleRepository(
+    filesDir: Path,
+    dispatchers: AppDispatchers = DefaultAppDispatchers,
+) {
+    private val store = JsonFileStore.fromPath(
+        path = filesDir / SCHEDULE_FILE,
+        serializer = MultiplatformScheduleState.serializer(),
+        dispatchers = dispatchers,
+        logTag = SCHEDULE_TAG,
+    )
+
+    private val mutex = Mutex()
+
+    @Volatile
+    private var loaded = false
+
+    private val _state = MutableStateFlow(buildSeedScheduleState().copy(isLoaded = false))
+    val state: StateFlow<MultiplatformScheduleState> = _state.asStateFlow()
+
+    suspend fun ensureLoaded() {
+        if (loaded) return
+        mutex.withLock {
+            if (loaded) return
+            val persisted = store.readOrNull()
+            val resolved = if (persisted != null && persisted.tables.isNotEmpty()) {
+                val activeId = persisted.activeTableId.takeIf { id ->
+                    persisted.tables.any { it.id == id }
+                } ?: persisted.tables.first().id
+                persisted.copy(
+                    activeTableId = activeId,
+                    timeSlots = persisted.timeSlots.ifEmpty { defaultNuistTimeSlots() },
+                    isLoaded = true,
+                )
+            } else {
+                buildSeedScheduleState()
+            }
+            _state.value = resolved
+            loaded = true
+        }
+    }
+
+    suspend fun switchTable(tableId: String) {
+        ensureLoaded()
+        mutex.withLock {
+            val cur = _state.value
+            if (cur.activeTableId == tableId || cur.tables.none { it.id == tableId }) return
+            val next = cur.copy(activeTableId = tableId)
+            _state.value = next
+            store.write(next)
+        }
+    }
+
+    suspend fun createTable(name: String): MultiplatformCourseTable {
+        ensureLoaded()
+        val cleanName = name.trim().ifBlank { "新课表" }
+        lateinit var created: MultiplatformCourseTable
+        mutex.withLock {
+            val cur = _state.value
+            val template = cur.activeTable
+            created = MultiplatformCourseTable(
+                id = "table_${randomUuidV4().take(8)}",
+                name = cleanName,
+                semesterStartDateIso = template?.semesterStartDateIso.orEmpty(),
+                totalWeeks = template?.totalWeeks ?: 20,
+                firstDayOfWeek = template?.firstDayOfWeek ?: 1,
+            )
+            val next = cur.copy(
+                tables = cur.tables + created,
+                activeTableId = created.id,
+                coursesByTable = cur.coursesByTable + (created.id to emptyList()),
+            )
+            _state.value = next
+            store.write(next)
+        }
+        return created
+    }
+
+    suspend fun renameTable(tableId: String, newName: String) {
+        val cleanName = newName.trim()
+        if (cleanName.isEmpty()) return
+        ensureLoaded()
+        mutex.withLock {
+            val cur = _state.value
+            val next = cur.copy(
+                tables = cur.tables.map { if (it.id == tableId) it.copy(name = cleanName) else it },
+            )
+            if (next == cur) return
+            _state.value = next
+            store.write(next)
+        }
+    }
+
+    suspend fun deleteTable(tableId: String) {
+        ensureLoaded()
+        mutex.withLock {
+            val cur = _state.value
+            if (cur.tables.size <= 1) return
+            val remaining = cur.tables.filterNot { it.id == tableId }
+            val nextActive = if (cur.activeTableId == tableId) remaining.first().id else cur.activeTableId
+            val next = cur.copy(
+                tables = remaining,
+                activeTableId = nextActive,
+                coursesByTable = cur.coursesByTable - tableId,
+            )
+            _state.value = next
+            store.write(next)
+        }
+    }
+
+    suspend fun saveCourseInstances(
+        originalCourseName: String?,
+        newCourseName: String,
+        instances: List<ScheduleCourseItem>,
+    ) {
+        val cleanName = newCourseName.trim()
+        if (cleanName.isEmpty()) return
+        ensureLoaded()
+        mutex.withLock {
+            val cur = _state.value
+            val tableId = cur.activeTable?.id ?: return
+            val existing = cur.coursesByTable[tableId].orEmpty()
+            val filtered = if (!originalCourseName.isNullOrBlank()) {
+                existing.filterNot { it.name == originalCourseName }
+            } else {
+                existing
+            }
+            val normalized = instances.map { item ->
+                item.copy(
+                    id = item.id.ifBlank { "course_${randomUuidV4().take(8)}" },
+                    name = cleanName,
+                )
+            }
+            val next = cur.copy(
+                coursesByTable = cur.coursesByTable + (tableId to (filtered + normalized)),
+            )
+            _state.value = next
+            store.write(next)
+        }
+    }
+
+    suspend fun deleteCoursesByName(courseName: String) {
+        ensureLoaded()
+        mutex.withLock {
+            val cur = _state.value
+            val tableId = cur.activeTable?.id ?: return
+            val existing = cur.coursesByTable[tableId].orEmpty()
+            val updated = existing.filterNot { it.name == courseName }
+            if (updated.size == existing.size) return
+            val next = cur.copy(
+                coursesByTable = cur.coursesByTable + (tableId to updated),
+            )
+            _state.value = next
+            store.write(next)
+        }
+    }
+
+    suspend fun deleteCourseById(courseId: String) {
+        ensureLoaded()
+        mutex.withLock {
+            val cur = _state.value
+            val tableId = cur.activeTable?.id ?: return
+            val existing = cur.coursesByTable[tableId].orEmpty()
+            val updated = existing.filterNot { it.id == courseId }
+            if (updated.size == existing.size) return
+            val next = cur.copy(
+                coursesByTable = cur.coursesByTable + (tableId to updated),
+            )
+            _state.value = next
+            store.write(next)
+        }
+    }
+}
