@@ -6,6 +6,7 @@ import com.wild0408.nanxinshiguang.core.ui.qr.renderQrImageBitmap
 import platform.Foundation.NSURL
 import platform.UIKit.UIActivityViewController
 import platform.UIKit.UIApplication
+import platform.UIKit.popoverPresentationController
 import platform.UIKit.UIDocumentPickerMode
 import platform.UIKit.UIDocumentPickerViewController
 import platform.UIKit.UIImpactFeedbackGenerator

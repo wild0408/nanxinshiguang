@@ -65,7 +65,8 @@ internal fun deleteTempFile(path: String) {
 internal fun readBytesFromPickedUrl(url: NSURL): ByteArray? {
     val scopedAccess = url.startAccessingSecurityScopedResource()
     return try {
-        NSData.dataWithContentsOfURL(url)?.toByteArray()
+        val path = url.path ?: return null
+        NSFileManager.defaultManager.contentsAtPath(path)?.toByteArray()
     } catch (_: Throwable) {
         null
     } finally {
@@ -77,10 +78,10 @@ internal fun readBytesFromPickedUrl(url: NSURL): ByteArray? {
 
 private fun ByteArray.toNSData(): NSData =
     if (isEmpty()) {
-        NSData.dataWithBytes(null, 0uL)
+        NSData.create(bytes = null, length = 0uL)
     } else {
         usePinned { pinned ->
-            NSData.dataWithBytes(pinned.addressOf(0), size.toULong())
+            NSData.create(bytes = pinned.addressOf(0), length = size.toULong())
         }
     }
 
