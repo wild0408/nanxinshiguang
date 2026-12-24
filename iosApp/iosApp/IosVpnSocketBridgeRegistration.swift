@@ -16,10 +16,10 @@ enum IosVpnSocketBridgeRegistration {
                 bridge.connectTls(host: host, port: Int(port), timeoutMs: Int(timeoutMs))
             },
             tlsRead: { handle, maxBytes in
-                KotlinByteArray.from(data: bridge.tlsRead(handle: handle, maxBytes: Int(maxBytes)) ?? Data())
+                KotlinByteArray.vpnFrom(data: bridge.tlsRead(handle: handle, maxBytes: Int(maxBytes)) ?? Data())
             },
             tlsWrite: { handle, data in
-                bridge.tlsWrite(handle: handle, data: data.toData())
+                bridge.tlsWrite(handle: handle, data: data.vpnToData())
             },
             tlsClose: { handle in
                 bridge.tlsClose(handle: handle)
@@ -37,10 +37,10 @@ enum IosVpnSocketBridgeRegistration {
                 bridge.listenerClose(handle: handle)
             },
             clientRead: { handle, maxBytes in
-                KotlinByteArray.from(data: bridge.clientRead(handle: handle, maxBytes: Int(maxBytes)) ?? Data())
+                KotlinByteArray.vpnFrom(data: bridge.clientRead(handle: handle, maxBytes: Int(maxBytes)) ?? Data())
             },
             clientWrite: { handle, data in
-                bridge.clientWrite(handle: handle, data: data.toData())
+                bridge.clientWrite(handle: handle, data: data.vpnToData())
             },
             clientClose: { handle in
                 bridge.clientClose(handle: handle)
@@ -53,7 +53,7 @@ enum IosVpnSocketBridgeRegistration {
 }
 
 private extension KotlinByteArray {
-    static func from(data: Data) -> KotlinByteArray {
+    static func vpnFrom(data: Data) -> KotlinByteArray {
         let result = KotlinByteArray(size: Int32(data.count))
         guard !data.isEmpty else { return result }
         data.withUnsafeBytes { rawBuffer in
@@ -64,7 +64,7 @@ private extension KotlinByteArray {
         return result
     }
 
-    func toData() -> Data {
+    func vpnToData() -> Data {
         let count = Int(size)
         guard count > 0 else { return Data() }
         var bytes = [UInt8](repeating: 0, count: count)

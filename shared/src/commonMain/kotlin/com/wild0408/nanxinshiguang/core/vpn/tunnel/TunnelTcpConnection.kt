@@ -55,7 +55,13 @@ internal class TunnelTcpConnection(
         state = State.SYN_SENT
         mux.register(this)
 
-        sendSegment(flags = FLAG_SYN, payload = ByteArray(0))
+        try {
+            sendSegment(flags = FLAG_SYN, payload = ByteArray(0))
+        } catch (t: Throwable) {
+            mux.unregister(this)
+            closeSilently()
+            throw t
+        }
         AppLog.i(TAG, "SYN -> $dstIp:$dstPort localPort=$localPort seq=$sendSeq")
 
         val deadline = currentTimeMillis() + connectTimeoutMs
