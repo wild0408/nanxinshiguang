@@ -92,17 +92,17 @@ fun deliverIosQrScanResult(result: String?) {
  * 向共享端校园 VPN 隧道注入 TLS 流与本地回环代理底层网络桥接。
  */
 fun installIosVpnSocketBridge(
-    connectTls: (host: String, port: Int, timeoutMs: Int) -> Long,
-    tlsRead: (handle: Long, maxBytes: Int) -> ByteArray,
-    tlsWrite: (handle: Long, data: ByteArray) -> Boolean,
-    tlsClose: (handle: Long) -> Unit,
-    openListener: () -> Long,
-    listenerPort: (handle: Long) -> Int,
-    accept: (handle: Long) -> Long,
-    listenerClose: (handle: Long) -> Unit,
-    clientRead: (handle: Long, maxBytes: Int) -> ByteArray,
-    clientWrite: (handle: Long, data: ByteArray) -> Boolean,
-    clientClose: (handle: Long) -> Unit,
+    connectTls: (host: String, port: String, timeoutMs: String) -> String,
+    tlsRead: (handle: String, maxBytes: String) -> ByteArray,
+    tlsWrite: (handle: String, data: ByteArray) -> String,
+    tlsClose: (handle: String) -> Unit,
+    openListener: () -> String,
+    listenerPort: (handle: String) -> String,
+    accept: (handle: String) -> String,
+    listenerClose: (handle: String) -> Unit,
+    clientRead: (handle: String, maxBytes: String) -> ByteArray,
+    clientWrite: (handle: String, data: ByteArray) -> String,
+    clientClose: (handle: String) -> Unit,
     resolveIpv4: (host: String) -> String,
 ) {
     IosVpnSocketBridge.connectTlsDelegate = connectTls

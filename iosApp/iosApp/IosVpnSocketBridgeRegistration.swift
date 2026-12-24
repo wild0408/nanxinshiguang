@@ -13,37 +13,47 @@ enum IosVpnSocketBridgeRegistration {
         let bridge = IosVpnSocketTransport.shared
         MainViewControllerKt.installIosVpnSocketBridge(
             connectTls: { host, port, timeoutMs in
-                bridge.connectTls(host: host, port: Int(port), timeoutMs: Int(timeoutMs))
+                String(bridge.connectTls(
+                    host: host,
+                    port: Int(port) ?? 443,
+                    timeoutMs: Int(timeoutMs) ?? 15_000
+                ))
             },
             tlsRead: { handle, maxBytes in
-                KotlinByteArray.vpnFrom(data: bridge.tlsRead(handle: handle, maxBytes: Int(maxBytes)) ?? Data())
+                KotlinByteArray.vpnFrom(data: bridge.tlsRead(
+                    handle: Int64(handle) ?? 0,
+                    maxBytes: Int(maxBytes) ?? 16_384
+                ) ?? Data())
             },
             tlsWrite: { handle, data in
-                bridge.tlsWrite(handle: handle, data: data.vpnToData())
+                bridge.tlsWrite(handle: Int64(handle) ?? 0, data: data.vpnToData()) ? "1" : "0"
             },
             tlsClose: { handle in
-                bridge.tlsClose(handle: handle)
+                bridge.tlsClose(handle: Int64(handle) ?? 0)
             },
             openListener: {
-                bridge.openListener()
+                String(bridge.openListener())
             },
             listenerPort: { handle in
-                Int32(bridge.listenerPort(handle: handle))
+                String(bridge.listenerPort(handle: Int64(handle) ?? 0))
             },
             accept: { handle in
-                bridge.accept(handle: handle)
+                String(bridge.accept(handle: Int64(handle) ?? 0))
             },
             listenerClose: { handle in
-                bridge.listenerClose(handle: handle)
+                bridge.listenerClose(handle: Int64(handle) ?? 0)
             },
             clientRead: { handle, maxBytes in
-                KotlinByteArray.vpnFrom(data: bridge.clientRead(handle: handle, maxBytes: Int(maxBytes)) ?? Data())
+                KotlinByteArray.vpnFrom(data: bridge.clientRead(
+                    handle: Int64(handle) ?? 0,
+                    maxBytes: Int(maxBytes) ?? 4096
+                ) ?? Data())
             },
             clientWrite: { handle, data in
-                bridge.clientWrite(handle: handle, data: data.vpnToData())
+                bridge.clientWrite(handle: Int64(handle) ?? 0, data: data.vpnToData()) ? "1" : "0"
             },
             clientClose: { handle in
-                bridge.clientClose(handle: handle)
+                bridge.clientClose(handle: Int64(handle) ?? 0)
             },
             resolveIpv4: { host in
                 bridge.resolveIpv4(host: host) ?? ""
@@ -303,7 +313,7 @@ final class IosVpnSocketTransport {
             }
         }
         guard result == 0 else { return 0 }
-        return Int(ntohs(address.sin_port))
+        return Int(UInt16(bigEndian: address.sin_port))
     }
 
     func accept(handle: Int64) -> Int64 {

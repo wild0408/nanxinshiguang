@@ -13,19 +13,21 @@ actual val isSharedVpnPlatformEnabled: Boolean = true
  * `MainViewControllerKt.installIosVpnSocketBridge(...)` 注入的底层网络桥接。
  */
 object IosVpnSocketBridge {
-    var connectTlsDelegate: ((host: String, port: Int, timeoutMs: Int) -> Long)? = null
-    var tlsReadDelegate: ((handle: Long, maxBytes: Int) -> ByteArray)? = null
-    var tlsWriteDelegate: ((handle: Long, data: ByteArray) -> Boolean)? = null
-    var tlsCloseDelegate: ((handle: Long) -> Unit)? = null
+    // 为规避 Kotlin/Native ObjC 闭包对 Long/Int/Boolean 的 KotlinLong/KotlinInt/KotlinBoolean
+    // 装箱桥接差异，底层句柄与布尔结果统一以十进制字符串传递；字节流仍走 ByteArray。
+    var connectTlsDelegate: ((host: String, port: String, timeoutMs: String) -> String)? = null
+    var tlsReadDelegate: ((handle: String, maxBytes: String) -> ByteArray)? = null
+    var tlsWriteDelegate: ((handle: String, data: ByteArray) -> String)? = null
+    var tlsCloseDelegate: ((handle: String) -> Unit)? = null
 
-    var openListenerDelegate: (() -> Long)? = null
-    var listenerPortDelegate: ((handle: Long) -> Int)? = null
-    var acceptDelegate: ((handle: Long) -> Long)? = null
-    var listenerCloseDelegate: ((handle: Long) -> Unit)? = null
+    var openListenerDelegate: (() -> String)? = null
+    var listenerPortDelegate: ((handle: String) -> String)? = null
+    var acceptDelegate: ((handle: String) -> String)? = null
+    var listenerCloseDelegate: ((handle: String) -> Unit)? = null
 
-    var clientReadDelegate: ((handle: Long, maxBytes: Int) -> ByteArray)? = null
-    var clientWriteDelegate: ((handle: Long, data: ByteArray) -> Boolean)? = null
-    var clientCloseDelegate: ((handle: Long) -> Unit)? = null
+    var clientReadDelegate: ((handle: String, maxBytes: String) -> ByteArray)? = null
+    var clientWriteDelegate: ((handle: String, data: ByteArray) -> String)? = null
+    var clientCloseDelegate: ((handle: String) -> Unit)? = null
 
     var resolveIpv4Delegate: ((host: String) -> String)? = null
 }
@@ -39,10 +41,12 @@ actual class VpnBlockingLock actual constructor() {
 }
 
 private class IosVpnTlsSocket(private val handle: Long) : VpnTlsSocket {
+    private val handleText = handle.toString()
+
     override fun read(buffer: ByteArray): Int {
         val delegate = IosVpnSocketBridge.tlsReadDelegate
             ?: throw VpnSocketException("iOS VPN TLS 桥接未安装")
-        val bytes = delegate(handle, buffer.size)
+        val bytes = delegate(handleText, buffer.size.toString())
         if (bytes.isEmpty()) return -1
         val count = minOf(bytes.size, buffer.size)
         bytes.copyInto(buffer, 0, 0, count)
@@ -50,47 +54,51 @@ private class IosVpnTlsSocket(private val handle: Long) : VpnTlsSocket {
     }
 
     override fun write(data: ByteArray): Boolean =
-        IosVpnSocketBridge.tlsWriteDelegate?.invoke(handle, data) ?: false
+        IosVpnSocketBridge.tlsWriteDelegate?.invoke(handleText, data) == "1"
 
     override fun close() {
-        IosVpnSocketBridge.tlsCloseDelegate?.invoke(handle)
+        IosVpnSocketBridge.tlsCloseDelegate?.invoke(handleText)
     }
 }
 
 private class IosLoopbackClient(private val handle: Long) : VpnLoopbackClient {
+    private val handleText = handle.toString()
+
     override fun read(maxBytes: Int): ByteArray {
         val delegate = IosVpnSocketBridge.clientReadDelegate
             ?: throw VpnSocketException("iOS VPN 回环代理桥接未安装")
-        return delegate(handle, maxBytes)
+        return delegate(handleText, maxBytes.toString())
     }
 
     override fun write(data: ByteArray): Boolean =
-        IosVpnSocketBridge.clientWriteDelegate?.invoke(handle, data) ?: false
+        IosVpnSocketBridge.clientWriteDelegate?.invoke(handleText, data) == "1"
 
     override fun close() {
-        IosVpnSocketBridge.clientCloseDelegate?.invoke(handle)
+        IosVpnSocketBridge.clientCloseDelegate?.invoke(handleText)
     }
 }
 
 private class IosLoopbackListener(private val handle: Long) : VpnLoopbackListener {
-    override val port: Int = IosVpnSocketBridge.listenerPortDelegate?.invoke(handle) ?: 0
+    private val handleText = handle.toString()
+
+    override val port: Int = IosVpnSocketBridge.listenerPortDelegate?.invoke(handleText)?.toIntOrNull() ?: 0
 
     override fun accept(): VpnLoopbackClient? {
         val delegate = IosVpnSocketBridge.acceptDelegate
             ?: throw VpnSocketException("iOS VPN 回环代理桥接未安装")
-        val clientHandle = delegate(handle)
+        val clientHandle = delegate(handleText).toLongOrNull() ?: 0L
         return if (clientHandle > 0L) IosLoopbackClient(clientHandle) else null
     }
 
     override fun close() {
-        IosVpnSocketBridge.listenerCloseDelegate?.invoke(handle)
+        IosVpnSocketBridge.listenerCloseDelegate?.invoke(handleText)
     }
 }
 
 actual fun connectVpnTlsSocket(host: String, port: Int, connectTimeoutMs: Int): VpnTlsSocket {
     val delegate = IosVpnSocketBridge.connectTlsDelegate
         ?: throw VpnSocketException("iOS VPN TLS 桥接未安装")
-    val handle = delegate(host, port, connectTimeoutMs)
+    val handle = delegate(host, port.toString(), connectTimeoutMs.toString()).toLongOrNull() ?: 0L
     if (handle <= 0L) throw VpnSocketException("TLS 连接失败：$host:$port")
     return IosVpnTlsSocket(handle)
 }
@@ -98,7 +106,7 @@ actual fun connectVpnTlsSocket(host: String, port: Int, connectTimeoutMs: Int): 
 actual fun openVpnLoopbackListener(): VpnLoopbackListener {
     val delegate = IosVpnSocketBridge.openListenerDelegate
         ?: throw VpnSocketException("iOS VPN 回环代理桥接未安装")
-    val handle = delegate()
+    val handle = delegate().toLongOrNull() ?: 0L
     if (handle <= 0L) throw VpnSocketException("无法创建本地代理监听端口")
     return IosLoopbackListener(handle)
 }
