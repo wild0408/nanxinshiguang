@@ -79,9 +79,20 @@ private extension KotlinByteArray {
 final class IosVpnSocketTransport {
     static let shared = IosVpnSocketTransport()
 
+    private final class TlsStream {
+        let connection: NWConnection
+        let lock = NSLock()
+        var buffer = Data()
+        var closed = false
+
+        init(connection: NWConnection) {
+            self.connection = connection
+        }
+    }
+
     private let lock = NSLock()
     private var nextHandle: Int64 = 1
-    private var tlsConnections: [Int64: NWConnection] = [:]
+    private var tlsConnections: [Int64: TlsStream] = [:]
     private var listeners: [Int64: Int32] = [:]
     private var clients: [Int64: Int32] = [:]
     private let tlsQueue = DispatchQueue(
@@ -141,7 +152,7 @@ final class IosVpnSocketTransport {
         }
         let handle = allocateHandle()
         lock.lock()
-        tlsConnections[handle] = connection
+        tlsConnections[handle] = TlsStream(connection: connection)
         lock.unlock()
         return handle
     }
@@ -149,49 +160,83 @@ final class IosVpnSocketTransport {
     func tlsRead(handle: Int64, maxBytes: Int) -> Data? {
         guard maxBytes > 0 else { return Data() }
         lock.lock()
-        let connection = tlsConnections[handle]
+        let stream = tlsConnections[handle]
         lock.unlock()
-        guard let connection else { return nil }
+        guard let stream else { return nil }
 
-        let semaphore = DispatchSemaphore(value: 0)
-        let resultLock = NSLock()
-        var result: Data?
-        var finished = false
-        connection.receive(minimumIncompleteLength: 1, maximumLength: maxBytes) { data, _, isComplete, error in
-            resultLock.lock()
-            defer { resultLock.unlock() }
-            guard !finished else { return }
-            finished = true
-            if let data, !data.isEmpty {
-                result = data
-            } else if error != nil || isComplete {
-                result = nil
-            } else {
-                result = Data()
-            }
-            semaphore.signal()
-        }
-        if semaphore.wait(timeout: .now() + .seconds(45)) == .timedOut {
-            resultLock.lock()
-            finished = true
-            resultLock.unlock()
-            connection.cancel()
+        stream.lock.lock()
+        if stream.closed {
+            stream.lock.unlock()
             return nil
         }
-        resultLock.lock()
-        defer { resultLock.unlock() }
-        return result
+        if !stream.buffer.isEmpty {
+            let count = min(maxBytes, stream.buffer.count)
+            let chunk = stream.buffer.prefix(count)
+            stream.buffer.removeFirst(count)
+            stream.lock.unlock()
+            return Data(chunk)
+        }
+        stream.lock.unlock()
+
+        let deadline = DispatchTime.now() + .seconds(45)
+        while true {
+            if DispatchTime.now().uptimeNanoseconds >= deadline.uptimeNanoseconds { break }
+            let semaphore = DispatchSemaphore(value: 0)
+            let resultLock = NSLock()
+            var received: Data?
+            var completed = false
+            stream.connection.receive(
+                minimumIncompleteLength: 1,
+                maximumLength: 64 * 1024
+            ) { data, _, isComplete, error in
+                resultLock.lock()
+                if let data, !data.isEmpty {
+                    received = data
+                }
+                if error != nil || isComplete {
+                    completed = true
+                }
+                resultLock.unlock()
+                semaphore.signal()
+            }
+            if semaphore.wait(timeout: deadline) == .timedOut {
+                stream.connection.cancel()
+                return nil
+            }
+            resultLock.lock()
+            let data = received
+            let isComplete = completed
+            resultLock.unlock()
+
+            stream.lock.lock()
+            let closed = stream.closed
+            if let data, !data.isEmpty {
+                let count = min(maxBytes, data.count)
+                let result = data.prefix(count)
+                if data.count > count {
+                    stream.buffer.append(data.dropFirst(count))
+                }
+                stream.lock.unlock()
+                return Data(result)
+            }
+            stream.lock.unlock()
+            if closed || isComplete {
+                return nil
+            }
+        }
+        stream.connection.cancel()
+        return nil
     }
 
     func tlsWrite(handle: Int64, data: Data) -> Bool {
         lock.lock()
-        let connection = tlsConnections[handle]
+        let stream = tlsConnections[handle]
         lock.unlock()
-        guard let connection else { return false }
+        guard let stream else { return false }
         let semaphore = DispatchSemaphore(value: 0)
         let resultLock = NSLock()
         var success = false
-        connection.send(content: data, completion: .contentProcessed { error in
+        stream.connection.send(content: data, completion: .contentProcessed { error in
             resultLock.lock()
             success = error == nil
             resultLock.unlock()
@@ -207,9 +252,13 @@ final class IosVpnSocketTransport {
 
     func tlsClose(handle: Int64) {
         lock.lock()
-        let connection = tlsConnections.removeValue(forKey: handle)
+        let stream = tlsConnections.removeValue(forKey: handle)
         lock.unlock()
-        connection?.cancel()
+        guard let stream else { return }
+        stream.lock.lock()
+        stream.closed = true
+        stream.lock.unlock()
+        stream.connection.cancel()
     }
 
     // MARK: - Loopback listener / client sockets
