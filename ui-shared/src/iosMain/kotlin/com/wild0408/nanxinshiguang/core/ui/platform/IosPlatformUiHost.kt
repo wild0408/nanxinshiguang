@@ -62,6 +62,7 @@ class IosPlatformUiHost(
         supportsInAppApkUpdate = false,
         supportsSystemShare = true,
         supportsKeyFileTransfer = true,
+        supportsImageSave = true,
     )
 
     override val bottomBarBottomInsetTrim = 14.dp

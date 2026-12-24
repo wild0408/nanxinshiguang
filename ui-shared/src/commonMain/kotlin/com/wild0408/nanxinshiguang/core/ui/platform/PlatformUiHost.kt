@@ -36,6 +36,8 @@ data class PlatformCapabilities(
     val supportsSystemShare: Boolean = false,
     /** 是否支持通过系统文件选择器/存储面板导入导出统一门户加密密钥文件（当前仅 iOS 开启）。 */
     val supportsKeyFileTransfer: Boolean = false,
+    /** 是否支持把图片交给系统保存/分享面板（当前仅 iOS 开启）。 */
+    val supportsImageSave: Boolean = false,
 )
 
 /**

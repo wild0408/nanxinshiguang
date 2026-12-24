@@ -21,6 +21,7 @@ class PlatformUiHostTest {
         assertFalse(caps.supportsHomeScreenWidgets)
         assertFalse(caps.supportsAlipayAppPay)
         assertFalse(caps.supportsKeyFileTransfer)
+        assertFalse(caps.supportsImageSave)
     }
 
     @Test

@@ -59,6 +59,8 @@
     </dict>
     <key>NSCameraUsageDescription</key>
     <string>用于扫描统一身份认证登录二维码</string>
+    <key>NSPhotoLibraryAddUsageDescription</key>
+    <string>用于保存公告图片到相册</string>
     <key>UIApplicationSceneManifest</key>
     <dict>
         <key>UIApplicationSupportsMultipleScenes</key>

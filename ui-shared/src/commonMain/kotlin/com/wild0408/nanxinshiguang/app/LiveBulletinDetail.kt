@@ -80,6 +80,7 @@ fun LiveBulletinDetail(
     }
     var retry by remember(client, url) { mutableIntStateOf(0) }
     val images = remember(client, url) { mutableStateMapOf<String, ImageBitmap>() }
+    val imageBytes = remember(client, url) { mutableStateMapOf<String, ByteArray>() }
     var failedImageUrls by remember(client, url) { mutableStateOf(emptySet<String>()) }
     val imageSemaphore = remember(client, url) { Semaphore(4) }
 
@@ -105,8 +106,8 @@ fun LiveBulletinDetail(
                     if (imageUrl in images || imageUrl in failedImageUrls) return@forEach
                     launch {
                         imageSemaphore.withPermit {
-                            val bytes = request { client.fetchImageBytes(imageUrl) }.getOrNull()
-                            val bitmap = bytes?.let { raw ->
+                            val rawBytes = request { client.fetchImageBytes(imageUrl) }.getOrNull()
+                            val bitmap = rawBytes?.let { raw ->
                                 try {
                                     withContext(Dispatchers.Default) { decodeImageBitmap(raw) }
                                 } catch (e: CancellationException) {
@@ -116,6 +117,7 @@ fun LiveBulletinDetail(
                                 }
                             }
                             if (bitmap != null) {
+                                imageBytes[imageUrl] = rawBytes
                                 images[imageUrl] = bitmap
                                 if (imageUrl in failedImageUrls) failedImageUrls = failedImageUrls - imageUrl
                             } else {
@@ -137,6 +139,7 @@ fun LiveBulletinDetail(
         uiState = state,
         item = headerItem,
         images = images,
+        imageBytes = imageBytes,
         failedImageUrls = failedImageUrls,
         isVpnConnecting = isVpnConnecting,
         actions = BulletinDetailActions(

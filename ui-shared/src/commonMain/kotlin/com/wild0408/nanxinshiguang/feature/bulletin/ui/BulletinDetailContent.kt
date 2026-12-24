@@ -12,23 +12,27 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -37,7 +41,6 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Refresh
 import com.haooz.nexioui.iconbutton.IconButton
-import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
@@ -47,9 +50,12 @@ import com.wild0408.nanxinshiguang.core.ui.components.CampusTunnelConnectingHint
 import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
 import com.wild0408.nanxinshiguang.core.ui.components.NexioErrorRetryCard
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
+import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinAttachment
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinBlock
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinItem
+import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
+import kotlinx.coroutines.delay
 
 /**
  * 共享信息公告详情页（iOS / 桌面 / 鸿蒙宿主共用），布局与交互对齐 Android `BulletinDetailScreen`：
@@ -57,7 +63,7 @@ import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinItem
  * - 标题与元信息卡（可长按选择复制）、原网页打开、分享公告；
  * - 加载骨架 / 错误重试 / 校内网受限提示 / 复杂表格提示；
  * - 正文 blocks（标题 / 段落 / 网络图片 / 内嵌页）与附件卡片列表；
- * - 图片加载完成后点击可在应用内预览（[OverlayDialog]），失败时点击回到原网页；
+ * - 图片加载完成后点击可进入聚焦大图预览（弹簧过渡、缩放拖动、保存/分享），失败时点击回到原网页；
  * - 正文底部附官方来源说明。
  */
 @Composable
@@ -66,20 +72,69 @@ fun BulletinDetailContent(
     actions: BulletinDetailActions,
     item: BulletinItem? = null,
     images: Map<String, ImageBitmap> = emptyMap(),
+    imageBytes: Map<String, ByteArray> = emptyMap(),
     failedImageUrls: Set<String> = emptySet(),
     isVpnConnecting: Boolean = false,
 ) {
     val detail = uiState.detail
-    var previewImageUrl by remember(item?.url, detail?.url) { mutableStateOf<String?>(null) }
+    val platformHost = LocalPlatformUiHost.current
+    var focusedImageUrl by remember(item?.url, detail?.url) { mutableStateOf<String?>(null) }
+    var focusedImageBounds by remember(item?.url, detail?.url) { mutableStateOf<ImageFocusBounds?>(null) }
+    var imageFocusVisible by remember(item?.url, detail?.url) { mutableStateOf(false) }
+    val focusBlur by animateDpAsState(
+        targetValue = if (imageFocusVisible) 18.dp else 0.dp,
+        label = "公告图片背景模糊",
+    )
     val displayTitle = detail?.title?.takeIf { it.isNotBlank() } ?: item?.title.orEmpty()
     val displayPublisher = detail?.publisher?.takeIf { it.isNotBlank() } ?: item?.publisher.orEmpty()
     val displayDate = detail?.publishDate?.takeIf { it.isNotBlank() } ?: item?.publishDate.orEmpty()
     val displayCategory = detail?.categoryLabel?.takeIf { it.isNotBlank() } ?: item?.categoryLabel.orEmpty()
     val displayUrl = detail?.url?.takeIf { it.isNotBlank() } ?: item?.url.orEmpty()
 
+    LaunchedEffect(imageFocusVisible) {
+        if (!imageFocusVisible) {
+            delay(420)
+            focusedImageUrl = null
+            focusedImageBounds = null
+        }
+    }
+
     DocumentPageScaffold(
         title = "公告详情",
         onBack = actions.onBack,
+        underlayBlur = focusBlur,
+        overlayContent = { backdrop ->
+            val currentUrl = focusedImageUrl
+            val currentBytes = currentUrl?.let { imageBytes[it] }
+            BulletinImageFocusOverlay(
+                image = currentUrl?.let { images[it] },
+                imageKey = currentUrl,
+                visible = imageFocusVisible,
+                sourceBounds = focusedImageBounds,
+                backdrop = backdrop,
+                canSave = currentUrl != null &&
+                    currentBytes != null &&
+                    platformHost.capabilities.supportsImageSave,
+                onSave = { onResult ->
+                    val url = currentUrl
+                    val bytes = currentBytes
+                    if (url == null || bytes == null) {
+                        onResult(false)
+                    } else {
+                        val fileName = bulletinImageExportFileName(
+                            url = url,
+                            bytes = bytes,
+                            timestamp = currentTimeMillis(),
+                        )
+                        val started = platformHost.saveFileBytes(fileName, bytes) { ok ->
+                            onResult(ok)
+                        }
+                        if (!started) onResult(false)
+                    }
+                },
+                onDismiss = { imageFocusVisible = false },
+            )
+        },
         endAction = { backdropAlpha, shadowAlpha, backdrop ->
             IconButton(
                 onClick = actions.onRefresh,
@@ -320,7 +375,12 @@ fun BulletinDetailContent(
                                                 block = block,
                                                 bitmap = images[block.url],
                                                 failed = block.url in failedImageUrls,
-                                                onPreview = { previewImageUrl = block.url },
+                                                focused = focusedImageUrl == block.url,
+                                                onPreview = { bounds ->
+                                                    focusedImageUrl = block.url
+                                                    focusedImageBounds = bounds
+                                                    imageFocusVisible = true
+                                                },
                                                 onOpenOriginal = { if (displayUrl.isNotBlank()) actions.onOpenUrl(displayUrl) },
                                             )
                                         }
@@ -362,36 +422,6 @@ fun BulletinDetailContent(
             }
         }
     }
-
-    // 图片大图预览弹窗置于页面根作用域（与 Android 详情页弹窗层级一致）
-    val previewBitmap = previewImageUrl?.let { images[it] }
-    OverlayDialog(
-        show = previewBitmap != null,
-        title = "图片预览",
-        onDismissRequest = { previewImageUrl = null },
-    ) {
-        if (previewBitmap != null) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Image(
-                    bitmap = previewBitmap,
-                    contentDescription = "公告大图",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 180.dp, max = 520.dp)
-                        .clip(RoundedCornerShape(10.dp)),
-                )
-                NexioTextButton(
-                    text = "关闭",
-                    onClick = { previewImageUrl = null },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-    }
 }
 
 @Composable
@@ -422,9 +452,11 @@ private fun BulletinBodyImage(
     block: BulletinBlock.Image,
     bitmap: ImageBitmap?,
     failed: Boolean,
-    onPreview: () -> Unit,
+    focused: Boolean,
+    onPreview: (ImageFocusBounds?) -> Unit,
     onOpenOriginal: () -> Unit,
 ) {
+    var bounds by remember(block.url) { mutableStateOf<ImageFocusBounds?>(null) }
     when {
         bitmap != null -> {
             Image(
@@ -435,7 +467,17 @@ private fun BulletinBodyImage(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .background(NexioTheme.colorScheme.secondaryContainer)
-                    .clickable(onClick = onPreview),
+                    .onGloballyPositioned { coordinates ->
+                        val position = coordinates.positionInRoot()
+                        bounds = ImageFocusBounds(
+                            left = position.x,
+                            top = position.y,
+                            width = coordinates.size.width.toFloat(),
+                            height = coordinates.size.height.toFloat(),
+                        )
+                    }
+                    .alpha(if (focused) 0f else 1f)
+                    .clickable(onClick = { onPreview(bounds) }),
             )
         }
 
