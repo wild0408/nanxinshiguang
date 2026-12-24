@@ -1,7 +1,5 @@
 package com.wild0408.nanxinshiguang.feature.portal.ui
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalContext
+import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -70,7 +68,7 @@ fun PortalAccountScreen(
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     val verifying by viewModel.verifying.collectAsStateWithLifecycle()
     val transferring by viewModel.transferring.collectAsStateWithLifecycle()
-    val context = LocalContext.current
+    val host = LocalPlatformUiHost.current
 
     var verifyBadge by remember { mutableStateOf(VerifyBadgeState.IDLE) }
     var verifyDetail by remember { mutableStateOf<String?>(null) }
@@ -79,7 +77,6 @@ fun PortalAccountScreen(
     var showPortalBindSheet by remember { mutableStateOf(false) }
     var showExportPasswordDialog by remember { mutableStateOf(false) }
     var showImportPasswordDialog by remember { mutableStateOf(false) }
-    var pendingExportBytes by remember { mutableStateOf<ByteArray?>(null) }
     var pendingImportBytes by remember { mutableStateOf<ByteArray?>(null) }
     val incomingPortalKey by com.wild0408.nanxinshiguang.core.platform.oem.ExternalFileImportBus
         .pendingPortalKeyBytes
@@ -96,36 +93,14 @@ fun PortalAccountScreen(
         }
     }
 
-    val exportFileLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json"),
-    ) { uri ->
-        val bytes = pendingExportBytes
-        pendingExportBytes = null
-        if (uri != null && bytes != null) {
-            runCatching {
-                context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-            }.onSuccess {
-                ToastManager.show("密钥文件已导出")
-            }.onFailure {
-                ToastManager.show("写出密钥文件失败")
-            }
-        }
-    }
-
-    val importFileLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        if (uri != null) {
-            val bytes = runCatching {
-                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            }.getOrNull()
+    fun importKey() {
+        val started = host.pickFileBytes { bytes ->
             if (bytes != null) {
                 pendingImportBytes = bytes
                 showImportPasswordDialog = true
-            } else {
-                ToastManager.show("读取密钥文件失败")
-            }
+            } else ToastManager.show("导入已取消或文件不可读")
         }
+        if (!started) ToastManager.show("无法打开文件选择器")
     }
 
     DocumentPageScaffold(
@@ -339,7 +314,7 @@ fun PortalAccountScreen(
                                         )
                                         NexioTextButton(
                                             text = "导入密钥恢复",
-                                            onClick = { importFileLauncher.launch(arrayOf("application/json", "*/*")) },
+                                            onClick = { importKey() },
                                             enabled = !transferring,
                                             modifier = Modifier.weight(1f),
                                         )
@@ -374,7 +349,7 @@ fun PortalAccountScreen(
                             title = "导入加密密钥文件",
                             summary = if (transferring) "处理中..." else "从其他设备导入已导出的通行密钥",
                             enabled = !transferring,
-                            onClick = { importFileLauncher.launch(arrayOf("application/json", "*/*")) },
+                            onClick = { importKey() },
                         )
                     }
                 }
@@ -428,8 +403,10 @@ fun PortalAccountScreen(
             }
             viewModel.exportCredential(pwd) { bytes, fileName ->
                 if (bytes != null) {
-                    pendingExportBytes = bytes
-                    exportFileLauncher.launch(fileName)
+                    val started = host.saveFileBytes(fileName, bytes) { saved ->
+                        ToastManager.show(if (saved) "密钥文件已导出" else "导出已取消或写入失败")
+                    }
+                    if (!started) ToastManager.show("无法打开文件选择器")
                 } else {
                     ToastManager.show("导出失败")
                 }

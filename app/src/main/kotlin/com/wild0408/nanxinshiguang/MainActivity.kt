@@ -14,6 +14,7 @@ import com.wild0408.nanxinshiguang.core.navigation.Destination
 import com.wild0408.nanxinshiguang.core.navigation.NanxinApp
 import com.wild0408.nanxinshiguang.core.platform.AppLocaleManager
 import com.wild0408.nanxinshiguang.core.sync.RealtimeServiceRefreshCoordinator
+import com.wild0408.nanxinshiguang.core.ui.platform.AndroidDocuments
 import com.wild0408.nanxinshiguang.core.ui.platform.AndroidPlatformUiHost
 import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
 import com.wild0408.nanxinshiguang.feature.schedule.data.DailyScheduleAutoSync
@@ -31,6 +32,7 @@ import org.koin.android.ext.android.inject
  */
 class MainActivity : ComponentActivity() {
 
+    private val documents = AndroidDocuments(this)
     private val targetDestinationFlow = MutableStateFlow<Destination?>(null)
     private val dailyScheduleAutoSync: DailyScheduleAutoSync by inject()
     private val updateCoordinator: UpdateCoordinator by inject()
@@ -47,7 +49,7 @@ class MainActivity : ComponentActivity() {
         targetDestinationFlow.value = AndroidDeepLinkParser.parse(this, intent)
 
         setContent {
-            val platformHost = remember(this) { AndroidPlatformUiHost(applicationContext) }
+            val platformHost = remember(this) { AndroidPlatformUiHost(applicationContext, documents) }
             CompositionLocalProvider(LocalPlatformUiHost provides platformHost) {
                 NanxinApp(targetDestinationFlow = targetDestinationFlow)
             }

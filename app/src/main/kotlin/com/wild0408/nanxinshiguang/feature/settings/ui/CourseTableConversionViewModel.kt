@@ -18,13 +18,15 @@ import com.wild0408.nanxinshiguang.feature.schedule.data.CourseTableRepository
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalCredentialRepository
 import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleSyncDiff
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
-import okio.BufferedSource
 import org.koin.core.annotation.KoinViewModel
 
 /**
@@ -245,18 +247,12 @@ class CourseTableConversionViewModel(
         }
     }
 
-    /**
-     * 处理文件导入逻辑：通过 Okio 的 BufferedSource 读取文件文本并解析入库
-     */
-    fun handleFileImport(tableId: String, source: BufferedSource) {
+    fun handleFileImport(tableId: String, bytes: ByteArray) {
         viewModelScope.launch {
-            handleJsonTextImportInternal(tableId) { source.readUtf8() }
+            handleJsonTextImportInternal(tableId) { bytes.decodeToString(throwOnInvalidSequence = true) }
         }
     }
 
-    /**
-     * 处理外部应用（QQ/微信/文件管理）直接传入的课表 JSON 文本导入
-     */
     fun handleRawJsonImport(tableId: String, jsonString: String) {
         viewModelScope.launch {
             handleJsonTextImportInternal(tableId) { jsonString }
@@ -269,12 +265,15 @@ class CourseTableConversionViewModel(
     ) {
         _uiState.value = _uiState.value.copy(isLoading = true)
         try {
-            val jsonString = readJson()
-            val importModel = CourseImportExport.json.decodeFromString<CourseImportExport.CourseTableImportModel>(jsonString)
+            val importModel = withContext(Dispatchers.Default) {
+                CourseImportExport.json.decodeFromString<CourseImportExport.CourseTableImportModel>(readJson())
+            }
             courseConversionRepository.importCourseTableFromJson(tableId, importModel)
 
             val message = AppStrings.get(R.string.toast_import_success)
             _events.send(ConversionEvent.ShowMessage(message))
+        } catch (cancel: CancellationException) {
+            throw cancel
         } catch (_: Exception) {
             val message = AppStrings.get(R.string.error_import_failed)
             _events.send(ConversionEvent.ShowMessage(message))

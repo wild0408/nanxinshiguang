@@ -13,6 +13,7 @@ import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
  */
 class AndroidPlatformUiHost(
     private val context: Context,
+    private val documents: AndroidDocuments,
 ) : PlatformUiHost {
 
     override val capabilities: PlatformCapabilities = PlatformCapabilities(
@@ -24,7 +25,14 @@ class AndroidPlatformUiHost(
         supportsAlipayAppPay = true,
         supportsInAppApkUpdate = true,
         supportsSystemShare = true,
+        supportsKeyFileTransfer = true,
+        supportsImageSave = true,
     )
+
+    override fun pickFileBytes(onResult: (ByteArray?) -> Unit) = documents.pick(onResult)
+
+    override fun saveFileBytes(suggestedFileName: String, bytes: ByteArray, onResult: (Boolean) -> Unit) =
+        documents.save(suggestedFileName, bytes, onResult)
 
     override fun openUrl(url: String) {
         runCatching {
