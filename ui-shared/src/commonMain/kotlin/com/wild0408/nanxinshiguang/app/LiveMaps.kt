@@ -125,7 +125,6 @@ fun LiveCampusMap(
     }
 
     DisposableEffect(host) {
-        beginLocationUpdates(showUnsupportedToast = false)
         onDispose { host.stopLocationUpdates() }
     }
 
@@ -264,6 +263,15 @@ fun LiveCampusMap(
                 } else {
                     uiState = uiState.copy(isLocating = true)
                     beginLocationUpdates(showUnsupportedToast = true)
+                    scope.launch {
+                        delay(8_000L)
+                        if (uiState.isLocating) {
+                            uiState = uiState.copy(
+                                isLocating = false,
+                                toastMessage = "暂未获取到系统定位，请在室外或开启位置服务后重试",
+                            )
+                        }
+                    }
                 }
             },
             onConsumeToast = { uiState = uiState.copy(toastMessage = null) },

@@ -346,9 +346,9 @@ fun LiveCard(services: CampusServices, bind: () -> Unit, back: () -> Unit) = key
                 val safeName = if (fileName.endsWith(".png")) fileName else "$fileName.png"
                 val started = host.saveFileBytes(safeName, png) { saved ->
                     if (saved) ToastManager.show("二维码已保存，可打开扫一扫付款")
-                    else ToastManager.show("保存二维码失败")
+                    else ToastManager.show("保存二维码已取消或失败")
                 }
-                if (!started) ToastManager.show("保存二维码失败")
+                if (!started) ToastManager.show("当前平台暂不支持保存二维码")
             }
         },
     ), bind, back)
