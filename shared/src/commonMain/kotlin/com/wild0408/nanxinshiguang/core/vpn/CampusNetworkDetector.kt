@@ -8,6 +8,7 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,9 +30,9 @@ interface SharedCampusNetworkDetector {
  */
 class DefaultSharedCampusNetworkDetector(
     private val directClient: HttpClient = HttpClientFactory.createDirectClient(
-        connectTimeoutMs = 4_000L,
-        requestTimeoutMs = 8_000L,
-        socketTimeoutMs = 6_000L,
+        connectTimeoutMs = 2_500L,
+        requestTimeoutMs = 4_000L,
+        socketTimeoutMs = 3_000L,
         followRedirects = false,
     ),
 ) : SharedCampusNetworkDetector {
@@ -94,6 +95,8 @@ class DefaultSharedCampusNetworkDetector(
                 detail.first in 200..299 -> VpnNetworkState.OnCampus
                 else -> VpnNetworkState.Unknown
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
             AppLog.i(TAG, "probe failed: ${e::class.simpleName}: ${e.message}")
             VpnNetworkState.Unknown

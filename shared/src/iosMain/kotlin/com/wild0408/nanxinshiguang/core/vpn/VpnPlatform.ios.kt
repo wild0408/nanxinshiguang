@@ -37,14 +37,23 @@ object IosVpnSocketBridge {
  */
 object IosNetworkChangeBridge {
     var onNetworkChanged: (() -> Unit)? = null
+    var onAppForeground: (() -> Unit)? = null
 
     fun notifyChanged() {
         onNetworkChanged?.invoke()
+    }
+
+    fun notifyForeground() {
+        onAppForeground?.invoke()
     }
 }
 
 actual fun setPlatformNetworkChangeListener(listener: (() -> Unit)?) {
     IosNetworkChangeBridge.onNetworkChanged = listener
+}
+
+actual fun setPlatformAppForegroundListener(listener: (() -> Unit)?) {
+    IosNetworkChangeBridge.onAppForeground = listener
 }
 
 actual class VpnBlockingLock actual constructor() {

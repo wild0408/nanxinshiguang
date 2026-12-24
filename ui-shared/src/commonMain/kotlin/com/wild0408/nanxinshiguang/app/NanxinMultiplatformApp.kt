@@ -62,6 +62,7 @@ import com.wild0408.nanxinshiguang.feature.portal.data.KtorPortalLoginOutcome
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalCredentialImportResult
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalUserProfile
+import com.wild0408.nanxinshiguang.feature.portal.data.resolvedAccountId
 import com.wild0408.nanxinshiguang.feature.portal.ui.SharedPortalAccountContent
 import com.wild0408.nanxinshiguang.feature.portal.ui.SharedPortalBindSheet
 import com.wild0408.nanxinshiguang.feature.portal.ui.SharedPortalPassportCard
@@ -257,6 +258,17 @@ fun NanxinMultiplatformRoot(
     val expressState by resolvedRuntime.expressRepository.state.collectAsState()
     val portalState by resolvedRuntime.portalCredentialRepository.state.collectAsState()
     val portalProfile by resolvedRuntime.portalCredentialRepository.profile.collectAsState()
+    val portalOwner = (portalState as? PortalBindingState.Bound)?.bundle?.resolvedAccountId()
+
+    // 门户凭据就绪/变更后立即触发校园 VPN 检查与建立，不等待天气等可能联网的预热项。
+    LaunchedEffect(portalOwner) {
+        val engine = resolvedRuntime.campusVpnEngine ?: return@LaunchedEffect
+        if (portalOwner != null) {
+            engine.onAppReady()
+        } else {
+            engine.reset()
+        }
+    }
 
     var showPortalBindSheet by remember { mutableStateOf(false) }
     var portalVerifying by remember { mutableStateOf(false) }

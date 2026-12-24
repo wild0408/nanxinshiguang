@@ -125,6 +125,11 @@ fun notifyIosNetworkChanged() {
     IosNetworkChangeBridge.notifyChanged()
 }
 
+/** 由 Swift 在应用回到前台时回调，补查后台期间遗漏的网络切换并尝试恢复 VPN。 */
+fun notifyIosAppBecameActive() {
+    IosNetworkChangeBridge.notifyForeground()
+}
+
 /**
  * iOS SwiftUI `ContentView` 挂载的唯一 Compose Multiplatform 入口控制器。
  */

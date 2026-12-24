@@ -8,6 +8,7 @@ import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
 import io.ktor.client.statement.readRawBytes
 import io.ktor.client.statement.request
+import kotlinx.coroutines.CancellationException
 
 /** 公开公告站的轻量跨平台读取器。公告页无需统一门户会话。 */
 class BulletinPublicClient(
@@ -21,14 +22,25 @@ class BulletinPublicClient(
     suspend fun fetch(category: BulletinCategory = BulletinCategory.ALL, page: String? = null): BulletinPage {
         val base = page ?: category.listUrl()
         require(base.startsWith(BulletinCategory.BASE_URL))
-        val (status, html) = routed(base) { client ->
-            val response = client.get(base)
-            response.status.value to response.bodyAsText()
+        suspend fun loadOnce(): BulletinPage {
+            val (status, html) = routed(base) { client ->
+                val response = client.get(base)
+                response.status.value to response.bodyAsText()
+            }
+            check(status in 200..299) { "公告站响应异常" }
+            val result = parseHtml(html, base, category)
+            check(result.items.isNotEmpty() || "暂无" in html || "没有记录" in html) { "未能读取公告列表" }
+            return result
         }
-        check(status in 200..299) { "公告站响应异常" }
-        val result = parseHtml(html, base, category)
-        check(result.items.isNotEmpty() || "暂无" in html || "没有记录" in html) { "未能读取公告列表" }
-        return result
+        return try {
+            loadOnce()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            if (vpnRoute == null) throw e
+            vpnRoute.invalidateNetworkCache()
+            loadOnce()
+        }
     }
 
     /** 拉取并解析公告详情（兼容仅拿到 URL 的场景，缺省元信息可从详情页 HTML 自动补齐）。 */
@@ -44,27 +56,50 @@ class BulletinPublicClient(
             "公告链接格式无效"
         }
         require(isAllowedNuistHost(target)) { "不支持访问非南信大域名：${hostOf(target)}" }
-        val (status, rawHtml, finalUrl) = routed(target) { client ->
-            val response = client.get(target) {
-                header(HttpHeaders.UserAgent, USER_AGENT)
-                header(HttpHeaders.Accept, "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8")
-                header("Accept-Language", "zh-CN,zh;q=0.9")
+        suspend fun loadOnce(): BulletinDetail {
+            val (status, rawHtml, finalUrl) = routed(target) { client ->
+                val response = client.get(target) {
+                    header(HttpHeaders.UserAgent, USER_AGENT)
+                    header(HttpHeaders.Accept, "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8")
+                    header("Accept-Language", "zh-CN,zh;q=0.9")
+                }
+                val url = response.request.url.toString().takeIf { it.startsWith("http", ignoreCase = true) } ?: target
+                Triple(response.status.value, response.bodyAsText(), url)
             }
-            val url = response.request.url.toString().takeIf { it.startsWith("http", ignoreCase = true) } ?: target
-            Triple(response.status.value, response.bodyAsText(), url)
+            check(status in 200..299) { "公告详情响应异常（HTTP $status）" }
+            // 公告站页面 meta 声明 UTF-8；Ktor bodyAsText() 会优先遵循响应头 Content-Type 中的 charset，
+            // 缺省回落 UTF-8，与 Android BulletinClient.parseCharset 默认行为一致；这里额外剥离 UTF-8 BOM。
+            val html = rawHtml.removePrefix("\uFEFF")
+            return BulletinDetailParser.parseDetailPage(
+                html = html,
+                pageUrl = finalUrl,
+                fallbackTitle = fallbackTitle,
+                fallbackPublisher = fallbackPublisher,
+                fallbackDate = fallbackDate,
+                fallbackCategory = fallbackCategory,
+            )
         }
-        check(status in 200..299) { "公告详情响应异常（HTTP $status）" }
-        // 公告站页面 meta 声明 UTF-8；Ktor bodyAsText() 会优先遵循响应头 Content-Type 中的 charset，
-        // 缺省回落 UTF-8，与 Android BulletinClient.parseCharset 默认行为一致；这里额外剥离 UTF-8 BOM。
-        val html = rawHtml.removePrefix("\uFEFF")
-        return BulletinDetailParser.parseDetailPage(
-            html = html,
-            pageUrl = finalUrl,
-            fallbackTitle = fallbackTitle,
-            fallbackPublisher = fallbackPublisher,
-            fallbackDate = fallbackDate,
-            fallbackCategory = fallbackCategory,
-        )
+        val first = try {
+            loadOnce()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            if (vpnRoute == null) throw e
+            vpnRoute.invalidateNetworkCache()
+            return loadOnce()
+        }
+        if (first.isCampusRestricted && vpnRoute != null) {
+            // 直连被重定向到认证页时，很可能是探测缓存误判校内；刷新后改走 VPN 再取一次正文。
+            vpnRoute.invalidateNetworkCache()
+            return try {
+                loadOnce()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                first
+            }
+        }
+        return first
     }
 
     /** 以列表条目中的标题/单位/日期/分类作为详情兜底元信息。 */

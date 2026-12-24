@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import Darwin
+import UIKit
 import NanxinUiShared
 
 /// iOS 宿主校园 VPN 底层网络桥接：
@@ -10,6 +11,7 @@ import NanxinUiShared
 /// 所有闭包均为阻塞语义（由 Kotlin/Native 隧道线程调用），内部通过信号量等待异步回调。
 enum IosVpnSocketBridgeRegistration {
     private static var networkMonitorStarted = false
+    private static var foregroundObserverStarted = false
     private static let networkMonitor = NWPathMonitor()
 
     static func register() {
@@ -63,6 +65,7 @@ enum IosVpnSocketBridgeRegistration {
             }
         )
         startNetworkMonitor()
+        startForegroundObserver()
     }
 
     private static func startNetworkMonitor() {
@@ -85,6 +88,18 @@ enum IosVpnSocketBridgeRegistration {
             }
         }
         networkMonitor.start(queue: queue)
+    }
+
+    private static func startForegroundObserver() {
+        guard !foregroundObserverStarted else { return }
+        foregroundObserverStarted = true
+        _ = NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            MainViewControllerKt.notifyIosAppBecameActive()
+        }
     }
 }
 

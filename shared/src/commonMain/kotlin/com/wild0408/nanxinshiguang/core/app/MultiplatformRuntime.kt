@@ -1,6 +1,7 @@
 package com.wild0408.nanxinshiguang.core.app
 
 import com.wild0408.nanxinshiguang.core.common.AppDispatchers
+import com.wild0408.nanxinshiguang.core.common.AppLog
 import com.wild0408.nanxinshiguang.core.common.DefaultAppDispatchers
 import com.wild0408.nanxinshiguang.core.network.HttpClientFactory
 import com.wild0408.nanxinshiguang.core.storage.FileSecureVault
@@ -40,6 +41,7 @@ import com.wild0408.nanxinshiguang.feature.servicehub.data.CampusWeatherReposito
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceLayoutRepository
 import com.wild0408.nanxinshiguang.feature.servicehub.data.createCampusWeatherApi
 import com.wild0408.nanxinshiguang.feature.settings.data.MultiplatformAppPrefsRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -189,18 +191,36 @@ class MultiplatformRuntime(
             dispatchers = dispatchers,
         )
 
-    /** 启动并发预热本地持久化状态（设置、课表、Bento 布局、快递包裹、天气缓存、统一门户加密凭据）。 */
+    /**
+     * 启动并发预热本地持久化状态（设置、课表、Bento 布局、快递包裹、天气缓存、统一门户加密凭据）。
+     *
+     * 各项预热互不阻塞且单项失败不影响其余项；VPN 自动连接由共享根入口监听门户绑定状态后立即触发，
+     * 不等待天气等可能触发网络请求的预热完成。
+     */
     suspend fun warmLoad() = coroutineScope {
         listOf(
-            async { prefsRepository.ensureLoaded() },
-            async { scheduleRepository.ensureLoaded() },
-            async { serviceLayoutRepository.ensureLoaded() },
-            async { expressRepository.ensureLoaded() },
-            async { weatherRepository.ensureLoaded() },
-            async { portalCredentialRepository.load() },
-            async { pocketSession.load() },
-            async { sevenSession.load() },
+            async { preload("prefs") { prefsRepository.ensureLoaded() } },
+            async { preload("schedule") { scheduleRepository.ensureLoaded() } },
+            async { preload("service_layout") { serviceLayoutRepository.ensureLoaded() } },
+            async { preload("express") { expressRepository.ensureLoaded() } },
+            async { preload("weather") { weatherRepository.ensureLoaded() } },
+            async { preload("portal_credentials") { portalCredentialRepository.load() } },
+            async { preload("pocket_uni") { pocketSession.load() } },
+            async { preload("seven_ma") { sevenSession.load() } },
         ).awaitAll()
-        campusVpnEngine?.onAppReady()
+    }
+
+    private suspend fun preload(name: String, block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            AppLog.w(TAG, "preload $name failed: ${e::class.simpleName}: ${e.message}")
+        }
+    }
+
+    private companion object {
+        const val TAG = "MultiplatformRuntime"
     }
 }

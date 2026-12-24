@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
+import com.wild0408.nanxinshiguang.core.common.AppLog
 import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
 import com.wild0408.nanxinshiguang.core.ui.platform.decodeImageBitmap
 import com.wild0408.nanxinshiguang.core.vpn.CampusVpnGateway
@@ -128,9 +129,10 @@ fun LiveBulletinDetail(
                 }
             }
         }.onFailure { error ->
+            AppLog.w("LiveBulletinDetail", "load failed: ${error::class.simpleName}: ${error.message}")
             state = state.copy(
                 isLoading = false,
-                errorMessage = error.message?.takeIf { it.isNotBlank() } ?: "公告详情加载失败",
+                errorMessage = friendlyErrorMessage(error, "公告详情加载失败"),
             )
         }
     }

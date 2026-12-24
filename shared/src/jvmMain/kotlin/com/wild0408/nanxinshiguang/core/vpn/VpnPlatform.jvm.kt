@@ -149,3 +149,7 @@ actual fun sleepVpn(ms: Long) {
 actual fun setPlatformNetworkChangeListener(listener: (() -> Unit)?) {
     // JVM/桌面端当前不启用共享 VPN 路由，无需监听网络变化。
 }
+
+actual fun setPlatformAppForegroundListener(listener: (() -> Unit)?) {
+    // JVM/桌面端当前不启用共享 VPN 路由，无需监听前后台切换。
+}

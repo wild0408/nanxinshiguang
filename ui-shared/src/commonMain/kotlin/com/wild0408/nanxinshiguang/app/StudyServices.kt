@@ -38,7 +38,7 @@ fun LiveClassrooms(services: CampusServices, bind: () -> Unit, back: () -> Unit)
         request { services.portal.buildings() }.onSuccess { buildings ->
             val selected = buildings.find { it.code == state.selectedBuilding?.code } ?: buildings.first()
             state = state.copy(buildings = buildings, selectedBuilding = selected, loadingBuildings = false)
-        }.onFailure { state = state.copy(loadingBuildings = false, error = it.message ?: "教学楼加载失败") }
+        }.onFailure { state = state.copy(loadingBuildings = false, error = friendlyErrorMessage(it, "教学楼加载失败")) }
     }
     LaunchedEffect(state.selectedBuilding, state.date, state.loadingBuildings, retry) {
         val building = state.selectedBuilding ?: return@LaunchedEffect
@@ -46,7 +46,7 @@ fun LiveClassrooms(services: CampusServices, bind: () -> Unit, back: () -> Unit)
         state = state.copy(loadingRooms = true, week = null, classrooms = emptyList(), selectedFloor = null, error = null)
         request { services.portal.freeRooms(state.date.toString(), building) }.onSuccess {
             state = state.copy(loadingRooms = false, periodGroups = it.periodGroups, week = it.week, classrooms = it.classrooms)
-        }.onFailure { state = state.copy(loadingRooms = false, error = it.message ?: "教室查询失败") }
+        }.onFailure { state = state.copy(loadingRooms = false, error = friendlyErrorMessage(it, "教室查询失败")) }
     }
     FreeClassroomContent(state = state,
         onSelectDate = { state = state.copy(date = it) },
@@ -125,7 +125,7 @@ fun LiveLibrary(services: CampusServices, bind: () -> Unit, back: () -> Unit) = 
         searchJob = scope.launch {
             request { client.search(submitted.first, submitted.second, page).getOrThrow() }
                 .onSuccess { state = state.copy(searchResults = state.searchResults + it.items, searchPage = page, searchTotal = it.total) }
-                .onFailure { state = state.copy(searchError = it.message ?: "检索失败") }
+                .onFailure { state = state.copy(searchError = friendlyErrorMessage(it, "检索失败")) }
             state = state.copy(searching = false, loadingMoreSearch = false)
         }
     }
@@ -136,7 +136,7 @@ fun LiveLibrary(services: CampusServices, bind: () -> Unit, back: () -> Unit) = 
         scope.launch {
             request { services.portal.libraryLoans(page) }
                 .onSuccess { state = state.copy(loans = if (more) state.loans + it.items else it.items, loansPage = page, loansTotal = it.total) }
-                .onFailure { state = state.copy(loansError = it.message ?: "获取借阅信息失败") }
+                .onFailure { state = state.copy(loansError = friendlyErrorMessage(it, "获取借阅信息失败")) }
             state = state.copy(loadingLoans = false, loadingMoreLoans = false)
         }
     }
@@ -145,7 +145,10 @@ fun LiveLibrary(services: CampusServices, bind: () -> Unit, back: () -> Unit) = 
         val info = request { client.detail(sheet.bibId) }
         val holdings = request { client.holdings(sheet.bibId) }
         state = state.copy(detailSheet = sheet.copy(loading = false, detail = info.getOrNull(),
-            holdings = holdings.getOrNull().orEmpty(), error = (info.exceptionOrNull() ?: holdings.exceptionOrNull())?.message))
+            holdings = holdings.getOrNull().orEmpty(),
+            error = (info.exceptionOrNull() ?: holdings.exceptionOrNull())?.let {
+                friendlyErrorMessage(it, "图书详情加载失败")
+            }))
     }
     LibraryContent(uiState = state, isTunnelConnecting = vpnState is CampusVpnGateway.State.Connecting,
         onSelectTab = {

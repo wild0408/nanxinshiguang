@@ -4,6 +4,7 @@ import com.wild0408.nanxinshiguang.core.common.AppLog
 import com.wild0408.nanxinshiguang.core.vpn.VpnBlockingLock
 import com.wild0408.nanxinshiguang.core.vpn.VpnLoopbackClient
 import com.wild0408.nanxinshiguang.core.vpn.VpnLoopbackListener
+import com.wild0408.nanxinshiguang.core.vpn.VpnSocketException
 import com.wild0408.nanxinshiguang.core.vpn.openVpnLoopbackListener
 import com.wild0408.nanxinshiguang.core.vpn.spawnVpnThread
 import com.wild0408.nanxinshiguang.core.vpn.withLock
@@ -32,8 +33,13 @@ internal class TunnelProxyServer(
 
     fun start(): Int {
         val opened = openVpnLoopbackListener()
+        val openedPort = opened.port
+        if (openedPort !in 1..65535) {
+            runCatching { opened.close() }
+            throw VpnSocketException("无法创建本地代理监听端口")
+        }
         listener = opened
-        port = opened.port
+        port = openedPort
         running = true
         spawnVpnThread("vpn-proxy-accept") { acceptLoop(opened) }
         AppLog.i(TAG, "proxy listening on 127.0.0.1:$port")
@@ -88,7 +94,12 @@ internal class TunnelProxyServer(
                 return
             }
 
-            val conn = TunnelTcpConnection(mux, target.host, target.port)
+            val conn = TunnelTcpConnection(
+                mux = mux,
+                dstHost = target.host,
+                dstPort = target.port,
+                connectTimeoutMs = TUNNEL_TCP_CONNECT_TIMEOUT_MS,
+            )
             tcp = conn
             try {
                 conn.connect()
@@ -215,5 +226,6 @@ internal class TunnelProxyServer(
         const val TAG = "VpnProxy"
         const val MAX_CONNECTIONS = 48
         const val MAX_HEADER_BYTES = 8192
+        const val TUNNEL_TCP_CONNECT_TIMEOUT_MS = 6_000
     }
 }
