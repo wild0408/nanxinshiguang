@@ -15,7 +15,7 @@ struct Index {
   aboutToAppear() {
     if (nativeApi === undefined) {
       hilog.error(DOMAIN, 'NanxinCompose', 'nativeApi is undefined, cannot create controller');
-      this.errorMessage = 'nativeApi is undefined';
+      this.errorMessage = 'nativeApi is undefined: libentry.so 未能加载。请确认安装包包含当前设备 ABI（arm64-v8a / x86_64）的原生库，或查看 hilog 中 libentry 加载错误。';
       return;
     }
     try {
@@ -47,10 +47,15 @@ struct Index {
         })
       } else {
         Text(this.errorMessage)
+          .fontSize(15)
+          .fontColor('#333333')
+          .padding(24)
       }
     }
     .width('100%')
     .height('100%')
+    .backgroundColor('#F7F8FA')
+    .justifyContent(FlexAlign.Center)
   }
 
   onPageHide() {

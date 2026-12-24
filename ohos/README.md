@@ -39,9 +39,9 @@ ohpm install --all
 hvigorw assembleHap --mode module -p product=default -p module=entry@default -p buildMode=debug --no-daemon
 ```
 
-产物：
-- `build/harmony/nanxinshiguang-v2.17.0-harmonyos-arm64-debug-unsigned.hap`
-- `build/harmony/nanxinshiguang-v2.17.0-harmonyos-arm64-debug-signed-test.hap`（使用 OpenHarmony 内置测试证书签名，
+产物（同时包含 `arm64-v8a` 真机与 `x86_64` 模拟器两套原生库，避免模拟器出现 `nativeApi is undefined`）：
+- `build/harmony/nanxinshiguang-v2.17.0-harmonyos-universal-debug-unsigned.hap`
+- `build/harmony/nanxinshiguang-v2.17.0-harmonyos-universal-debug-signed-test.hap`（使用 OpenHarmony 内置测试证书签名，
   可用 `hap-sign-tool verify-app` 校验；HarmonyOS NEXT 零售真机安装需在 DevEco Studio 用华为开发者账号重签名）
 
 ## 3. 共享源码挂载与平台 actual

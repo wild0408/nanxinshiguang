@@ -1,11 +1,11 @@
-﻿param(
+param(
     [ValidateSet("debug", "release")]
     [string]$Mode = "debug",
     [switch]$SkipSign
 )
 
-# 一键构建 HarmonyOS NEXT 未签名/测试签名 HAP。
-# 依赖：HarmonyOS Command Line Tools（已含 SDK / hvigor / ohpm / hap-sign-tool）。
+# One-click build for HarmonyOS NEXT unsigned / test-signed HAP.
+# Requires HarmonyOS Command Line Tools (SDK, hvigor, ohpm, hap-sign-tool).
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $tools = if ($env:OHOS_SDK_HOME) {
@@ -18,7 +18,7 @@ $tools = if ($env:OHOS_SDK_HOME) {
     "D:\SDK\HarmonyOS\command-line-tools"
 }
 if (-not (Test-Path "$tools\bin\hvigorw.bat")) {
-    throw "未找到 HarmonyOS Command Line Tools：$tools，请配置 OHOS_SDK_HOME 或安装到默认路径。"
+    throw "HarmonyOS Command Line Tools not found: $tools (set OHOS_SDK_HOME or install to default path)."
 }
 
 $env:OHOS_SDK_HOME = "$tools\sdk\default\openharmony"
@@ -28,7 +28,7 @@ $env:PATH = "$tools\bin;$tools\tool\node;$tools\sdk\default\openharmony\toolchai
 $modeCap = if ($Mode -eq "release") { "Release" } else { "Debug" }
 $buildMode = $Mode
 
-Write-Host "[1/4] Link and publish libkn.so + Compose resources ..."
+Write-Host "[1/4] Link and publish libkn.so (arm64-v8a + x86_64) + Compose resources ..."
 & "$PSScriptRoot\gradlew.bat" -p "$PSScriptRoot" "publish${modeCap}BinariesToHarmonyApp" --no-daemon --console=plain
 if ($LASTEXITCODE -ne 0) { throw "Gradle publish failed" }
 
@@ -44,11 +44,11 @@ try {
 
     $unsigned = Join-Path $root "ohosApp\entry\build\default\outputs\default\entry-default-unsigned.hap"
     if (-not (Test-Path $unsigned)) {
-        throw "HAP 产物不存在：$unsigned"
+        throw "HAP output not found: $unsigned"
     }
     $outDir = Join-Path $root "build\harmony"
     New-Item -ItemType Directory -Force -Path $outDir | Out-Null
-    $baseName = "nanxinshiguang-v2.17.0-harmonyos-arm64-$Mode"
+    $baseName = "nanxinshiguang-v2.17.0-harmonyos-universal-$Mode"
     Copy-Item -Force $unsigned (Join-Path $outDir "$baseName-unsigned.hap")
 
     if (-not $SkipSign) {

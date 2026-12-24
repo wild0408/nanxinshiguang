@@ -36,44 +36,46 @@ kotlin {
         freeCompilerArgs.add("-Xexpect-actual-classes")
     }
 
-    val ohosTarget = ohosArm64()
-    ohosTarget.binaries.sharedLib {
-        baseName = "kn"
-        if (buildType == NativeBuildType.RELEASE) {
-            // 防止 Release 链接阶段因 DevirtualizationAnalysis 占用过多内存而 OOM。
-            optimized = false
-        }
-        export("org.jetbrains.compose.export:export:$composeVersion")
-    }
-    ohosTarget.compilations.getByName("main") {
-        cinterops.create("resource") {
-            defFile(file("src/ohosMain/cinterop/resource.def"))
-            includeDirs(file("src/ohosMain/cinterop/include"))
-        }
-        cinterops.create("ohos_bridge") {
-            defFile(file("src/ohosMain/cinterop/ohos_bridge.def"))
-            includeDirs(file("src/ohosMain/cinterop/include"))
-        }
-        cinterops.create("crypto") {
-            defFile(file("src/ohosMain/cinterop/crypto.def"))
-            includeDirs(file("src/ohosMain/cinterop/include/oh_crypto"))
-            val sysroot = File(System.getProperty("user.home"), ".konan/dependencies")
-                .listFiles()
-                ?.firstOrNull { it.name.startsWith("sysroot-ohos-") }
-            if (sysroot != null) {
-                val includePath = sysroot.resolve("usr/include").absolutePath.replace('\\', '/')
-                compilerOpts("-I$includePath")
+    val ohosTargets = listOf(ohosArm64(), ohosX64())
+    ohosTargets.forEach { target ->
+        target.binaries.sharedLib {
+            baseName = "kn"
+            if (buildType == NativeBuildType.RELEASE) {
+                // 防止 Release 链接阶段因 DevirtualizationAnalysis 占用过多内存而 OOM。
+                optimized = false
             }
+            export("org.jetbrains.compose.export:export:$composeVersion")
         }
-        cinterops.create("dlfcn") {
-            defFile(file("src/ohosMain/cinterop/dlfcn.def"))
-            includeDirs(file("src/ohosMain/cinterop/include/oh_dlfcn"))
-            val sysroot = File(System.getProperty("user.home"), ".konan/dependencies")
-                .listFiles()
-                ?.firstOrNull { it.name.startsWith("sysroot-ohos-") }
-            if (sysroot != null) {
-                val includePath = sysroot.resolve("usr/include").absolutePath.replace('\\', '/')
-                compilerOpts("-I$includePath")
+        target.compilations.getByName("main") {
+            cinterops.create("resource") {
+                defFile(file("src/ohosMain/cinterop/resource.def"))
+                includeDirs(file("src/ohosMain/cinterop/include"))
+            }
+            cinterops.create("ohos_bridge") {
+                defFile(file("src/ohosMain/cinterop/ohos_bridge.def"))
+                includeDirs(file("src/ohosMain/cinterop/include"))
+            }
+            cinterops.create("crypto") {
+                defFile(file("src/ohosMain/cinterop/crypto.def"))
+                includeDirs(file("src/ohosMain/cinterop/include/oh_crypto"))
+                val sysroot = File(System.getProperty("user.home"), ".konan/dependencies")
+                    .listFiles()
+                    ?.firstOrNull { it.name.startsWith("sysroot-ohos-") }
+                if (sysroot != null) {
+                    val includePath = sysroot.resolve("usr/include").absolutePath.replace('\\', '/')
+                    compilerOpts("-I$includePath")
+                }
+            }
+            cinterops.create("dlfcn") {
+                defFile(file("src/ohosMain/cinterop/dlfcn.def"))
+                includeDirs(file("src/ohosMain/cinterop/include/oh_dlfcn"))
+                val sysroot = File(System.getProperty("user.home"), ".konan/dependencies")
+                    .listFiles()
+                    ?.firstOrNull { it.name.startsWith("sysroot-ohos-") }
+                if (sysroot != null) {
+                    val includePath = sysroot.resolve("usr/include").absolutePath.replace('\\', '/')
+                    compilerOpts("-I$includePath")
+                }
             }
         }
     }
@@ -127,6 +129,9 @@ kotlin {
         val ohosArm64Main by getting {
             dependsOn(ohosMain)
         }
+        val ohosX64Main by getting {
+            dependsOn(ohosMain)
+        }
     }
 }
 
@@ -135,7 +140,7 @@ arrayOf("debug" to "Debug", "release" to "Release").forEach { (mode, capitalized
     tasks.register<Copy>("publish${capitalized}BinariesToHarmonyApp") {
         group = "harmony"
         description = "Copies $mode libkn.so, libkn_api.h and Compose resources into ohosApp."
-        dependsOn("link${capitalized}SharedOhosArm64")
+        dependsOn("link${capitalized}SharedOhosArm64", "link${capitalized}SharedOhosX64")
         duplicatesStrategy = DuplicatesStrategy.INCLUDE
         into(rootProject.projectDir.resolve("../ohosApp"))
         from("build/bin/ohosArm64/${mode}Shared/libkn_api.h") {
@@ -143,6 +148,12 @@ arrayOf("debug" to "Debug", "release" to "Release").forEach { (mode, capitalized
         }
         from("build/bin/ohosArm64/${mode}Shared/libkn.so") {
             into("entry/libs/arm64-v8a/")
+        }
+        from("build/bin/ohosX64/${mode}Shared/libkn_api.h") {
+            into("entry/src/main/cpp/include/x86_64/")
+        }
+        from("build/bin/ohosX64/${mode}Shared/libkn.so") {
+            into("entry/libs/x86_64/")
         }
         from("../ui-shared/src/commonMain/composeResources") {
             into("entry/src/main/resources/rawfile/composeResources/com.wild0408.nanxinshiguang.uishared.resources/")
