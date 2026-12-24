@@ -122,7 +122,9 @@ kotlin {
             )
             dependencies {
                 api("org.jetbrains.compose.export:export:$composeVersion")
-                implementation("io.ktor:ktor-client-cio:$ktorVersion")
+                // OHOS 上 CIO 引擎不支持 TLS（HTTPS 会抛 TLS sessions are not supported on Native platform），
+                // 使用 CPF 移植的 Curl 引擎（内置 libcurl + OpenSSL 静态库）支持 HTTPS。
+                implementation("io.ktor:ktor-client-curl:$ktorVersion")
             }
         }
 
@@ -140,7 +142,11 @@ arrayOf("debug" to "Debug", "release" to "Release").forEach { (mode, capitalized
     tasks.register<Copy>("publish${capitalized}BinariesToHarmonyApp") {
         group = "harmony"
         description = "Copies $mode libkn.so, libkn_api.h and Compose resources into ohosApp."
-        dependsOn("link${capitalized}SharedOhosArm64", "link${capitalized}SharedOhosX64")
+        dependsOn(
+            "prepareComposeResourcesTaskForCommonMain",
+            "link${capitalized}SharedOhosArm64",
+            "link${capitalized}SharedOhosX64",
+        )
         duplicatesStrategy = DuplicatesStrategy.INCLUDE
         into(rootProject.projectDir.resolve("../ohosApp"))
         from("build/bin/ohosArm64/${mode}Shared/libkn_api.h") {
@@ -155,8 +161,17 @@ arrayOf("debug" to "Debug", "release" to "Release").forEach { (mode, capitalized
         from("build/bin/ohosX64/${mode}Shared/libkn.so") {
             into("entry/libs/x86_64/")
         }
-        from("../ui-shared/src/commonMain/composeResources") {
+        // 必须发布 prepared 产物（含 values/*.cvr 二进制资源），仅拷贝源码 XML 会在设备上报
+        // "Failed to open raw file: .../strings.commonMain.cvr"。
+        from("build/generated/compose/resourceGenerator/preparedResources/commonMain/composeResources") {
             into("entry/src/main/resources/rawfile/composeResources/com.wild0408.nanxinshiguang.uishared.resources/")
+        }
+        doFirst {
+            delete(
+                rootProject.projectDir.resolve(
+                    "../ohosApp/entry/src/main/resources/rawfile/composeResources/com.wild0408.nanxinshiguang.uishared.resources",
+                ),
+            )
         }
     }
 }

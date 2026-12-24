@@ -2,40 +2,59 @@ package com.wild0408.nanxinshiguang.core.network
 
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
-import io.ktor.client.engine.cio.CIO
-import io.ktor.client.engine.cio.endpoint
+import io.ktor.client.engine.curl.Curl
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.cstr
+import kotlinx.cinterop.memScoped
+import platform.posix.R_OK
+import platform.posix.access
 
 /**
- * 鸿蒙原生（ohosArm64）Ktor [HttpClient] 引擎装配，与 `:shared` 中
+ * 鸿蒙原生（ohosArm64 / ohosX64）Ktor [HttpClient] 引擎装配，与 `:shared` 中
  * `createPlatformHttpClient` 的 `expect` 声明 1:1 对齐。
  *
  * 配置语义与 `HttpClientFactory.jvm.kt` 保持一致：
  * - 超时（`HttpTimeout`）、重定向（`followRedirects`）、JSON（`ContentNegotiation`）等
  *   全部由共享层传入的 [configure] 统一装配，本文件不重复配置；
- * - `keepAliveMs` / `connectAttempts` 映射到 CIO endpoint 配置。
+ * - OHOS 使用 CPF 移植的 Ktor Curl 引擎（内置 libcurl + OpenSSL），因为 Ktor CIO 在
+ *   Kotlin/Native OHOS 上不支持 TLS；`keepAliveMs` / `connectAttempts` 为 CIO 专属参数，
+ *   在 Curl 引擎上忽略。
  *
  * 安全基线：始终使用引擎/系统默认 TLS 证书校验，禁止注入信任所有证书的自定义 TrustManager。
- *
- * 外部阻塞（详见 `ohos/README.md`）：
- * - 官方 Ktor 3.x 尚未发布 `ohosArm64` 变体（`ktor-client-core` / `ktor-client-cio` 等均无 ohos 制品）；
- * - 当前按 Ktor 公共 CIO API 编写，接入工具链侧的 Ktor-OHOS 移植版引擎后：
- *   1. 若移植版保留 `io.ktor.client.engine.cio.CIO` 包名与 endpoint DSL，本文件无需改动；
- *   2. 若替换为专用引擎（如 OHOS NetworkKit 封装），只需替换下方 `HttpClient(CIO)` 的引擎工厂并
- *      同步调整 `engine { ... }` 配置块，共享层的调用签名与配置语义保持不变。
  */
 internal actual fun createPlatformHttpClient(
     keepAliveMs: Long?,
     connectAttempts: Int?,
     proxyPort: Int?,
     configure: HttpClientConfig<*>.() -> Unit,
-): HttpClient = HttpClient(CIO) {
+): HttpClient = HttpClient(Curl) {
     configure()
-    if (keepAliveMs != null || connectAttempts != null) {
-        engine {
-            endpoint {
-                keepAliveMs?.let { keepAliveTime = it }
-                connectAttempts?.let { this.connectAttempts = it }
-            }
-        }
+    engine {
+        // 显式指定 HarmonyOS 系统 CA（部分 libcurl OHOS 静态构建默认 CA 路径失效，
+        // 会导致 HTTPS 全部报 CURLE_PEER_FAILED_VERIFICATION）。
+        val caChoice = detectOhosCa()
+        caChoice.file?.let { caInfo = it }
+        caChoice.directory?.let { caPath = it }
     }
+}
+
+private data class OhosCaChoice(val file: String?, val directory: String?)
+
+@OptIn(ExperimentalForeignApi::class)
+private fun canReadPath(path: String): Boolean = memScoped {
+    access(path.cstr.ptr, R_OK) == 0
+}
+
+private fun detectOhosCa(): OhosCaChoice {
+    val bundles = listOf(
+        "/etc/ssl/certs/cacert.pem",
+        "/system/etc/ssl/certs/cacert.pem",
+    )
+    bundles.firstOrNull(::canReadPath)?.let { return OhosCaChoice(file = it, directory = null) }
+    val directories = listOf(
+        "/etc/security/certificates",
+        "/system/etc/security/certificates",
+    )
+    directories.firstOrNull(::canReadPath)?.let { return OhosCaChoice(file = null, directory = it) }
+    return OhosCaChoice(file = null, directory = null)
 }

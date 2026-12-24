@@ -44,6 +44,10 @@ hvigorw assembleHap --mode module -p product=default -p module=entry@default -p 
 - `build/harmony/nanxinshiguang-v2.17.0-harmonyos-universal-debug-signed-test.hap`（使用 OpenHarmony 内置测试证书签名，
   可用 `hap-sign-tool verify-app` 校验；HarmonyOS NEXT 零售真机安装需在 DevEco Studio 用华为开发者账号重签名）
 
+> 构建注意：发布任务必须拷贝 `prepareComposeResourcesTaskForCommonMain` 生成的
+> `build/generated/compose/resourceGenerator/preparedResources/commonMain/composeResources`（含 `values/*.cvr`）。
+> 仅拷贝源码 XML 会在设备上报 `Failed to open raw file: .../strings.commonMain.cvr` 导致白屏。
+
 ## 3. 共享源码挂载与平台 actual
 
 - 挂载 `../shared/src/commonMain/kotlin`、`../ui-shared/src/commonMain/kotlin` 与 `../ui-shared/src/commonMain/composeResources`。
@@ -58,7 +62,32 @@ hvigorw assembleHap --mode module -p product=default -p module=entry@default -p 
     API 20 才引入的 KDF / PKCS#8 私钥编码 / ECDSA 签名符号改为运行时 `dlopen/dlsym` 解析，
     避免 API 17~19 设备因符号缺失导致整个 `libkn.so` 加载失败（`nativeApi is undefined`）；
   - 平台 UI：`OhosPlatformUiHost` 通过 `ohos_bridge.h` 调用 `ohosApp` 的 NAPI 桥接实现 openUrl/copyText/showToast/performHaptic；
-  - 网络：Ktor OHOS 移植版 CIO 引擎（`3.5.1-0.1.0-01`）；共享 VPN 在 OHOS 暂关闭（与桌面一致）。
+  - 网络：Ktor OHOS 移植版 Curl 引擎（`io.ktor:ktor-client-curl:3.5.1-0.1.0-01`，静态内置 libcurl + OpenSSL）；
+    CIO 在 OHOS 上不支持 TLS，会报 `TLS sessions are not supported on Native platform`。
+    `HttpClientFactory.ohos.kt` 显式检测并设置系统 CA（优先 `/etc/ssl/certs/cacert.pem`，
+    回退 `/etc/security/certificates`），避免 HTTPS 报 `CURLE_PEER_FAILED_VERIFICATION`；
+    共享 VPN 在 OHOS 暂关闭（与桌面一致）。
+
+## 3.1 本机模拟器（已验证）
+
+- Windows 需启用 `HypervisorPlatform`、`VirtualMachinePlatform` 并重启（本机已启用，`bcdedit hypervisorlaunchtype Auto`）。
+- 工具：`D:\SDK\HarmonyOS\command-line-tools\bin\Emulator.bat`（Emulator 6.1.1.200）
+- 镜像：`HarmonyOS 6.1.1(24)` Phone（`D:\HarmonyOS\emulator\images`）
+- 实例：`nanxin_phone`（`D:\HarmonyOS\emulator\instances`）
+
+```powershell
+$em="D:\SDK\HarmonyOS\command-line-tools\bin\Emulator.bat"
+& $em -license accept
+& $em -start nanxin_phone -instancePath D:\HarmonyOS\emulator\instances -imageRoot D:\HarmonyOS\emulator\images
+$hdc="D:\SDK\HarmonyOS\command-line-tools\sdk\default\openharmony\toolchains\hdc.exe"
+& $hdc tconn 127.0.0.1:5555
+& $hdc -t 127.0.0.1:5555 install -r build\harmony\nanxinshiguang-v2.17.0-harmonyos-universal-debug-signed-test.hap
+& $hdc -t 127.0.0.1:5555 shell aa start -a EntryAbility -b com.wild0408.nanxinshiguang.ohos
+```
+
+已在本机模拟器验证：欢迎页/门户绑定面板、引导页、课表首页、服务页、我的页均可正常渲染。
+注意：**HOA（Harmony on Android）**只是 Android 上的实验性 HAP 兼容层，不是真鸿蒙运行环境，
+不能用于验证依赖 HarmonyOS NAPI/ArkUI/系统库的 Compose 应用。
 
 ## 4. 当前已知平台差异
 
