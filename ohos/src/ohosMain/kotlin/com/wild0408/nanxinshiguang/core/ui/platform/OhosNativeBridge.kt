@@ -1,34 +1,71 @@
 package com.wild0408.nanxinshiguang.core.ui.platform
 
-import com.wild0408.nanxinshiguang.core.ui.platform.bridge.nanxin_bridge_copy_text
-import com.wild0408.nanxinshiguang.core.ui.platform.bridge.nanxin_bridge_haptic
-import com.wild0408.nanxinshiguang.core.ui.platform.bridge.nanxin_bridge_open_url
-import com.wild0408.nanxinshiguang.core.ui.platform.bridge.nanxin_bridge_show_toast
+import kotlinx.cinterop.ByteVar
+import kotlinx.cinterop.CFunction
+import kotlinx.cinterop.CPointer
+import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.cstr
+import kotlinx.cinterop.invoke
 import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.reinterpret
+import platform.dlfcn.RTLD_NOW
+import platform.dlfcn.dlopen
+import platform.dlfcn.dlsym
 
 /**
- * 动态解析 ohosApp 宿主 `napi_init.cpp` 导出的 C 桥接函数。
+ * 动态解析 `ohosApp` 宿主 `libentry.so` 通过 NAPI 导出的 C 桥接函数。
  *
- * `libkn.so` 与 `libentry.so` 分属独立构建，使用 `dlsym(RTLD_DEFAULT, ...)` 在运行时解析，
- * 避免 Kotlin 共享库在链接阶段强依赖宿主可执行模块。宿主未安装桥接时全部安全降级为空操作。
+ * `libkn.so` 与 `libentry.so` 独立构建：在运行时 dlopen 宿主库后 dlsym 解析，
+ * 避免 libkn.so 链接阶段依赖宿主符号；宿主未安装桥接时安全降级为空操作。
  */
 @OptIn(ExperimentalForeignApi::class)
 internal object OhosNativeBridge {
+    private val entryHandle: COpaquePointer? by lazy {
+        memScoped { dlopen("libentry.so".cstr.ptr, RTLD_NOW) }
+    }
+
+    private fun sym(name: String): COpaquePointer? {
+        val handle = entryHandle
+        if (handle != null) {
+            memScoped {
+                val resolved = dlsym(handle, name.cstr.ptr)
+                if (resolved != null) return resolved
+            }
+        }
+        return memScoped { dlsym(null, name.cstr.ptr) }
+    }
+
+    private val openUrlFn: CPointer<CFunction<(CPointer<ByteVar>?) -> Unit>>? by lazy {
+        sym("nanxin_bridge_open_url")?.reinterpret()
+    }
+    private val copyTextFn: CPointer<CFunction<(CPointer<ByteVar>?, CPointer<ByteVar>?) -> Unit>>? by lazy {
+        sym("nanxin_bridge_copy_text")?.reinterpret()
+    }
+    private val showToastFn: CPointer<CFunction<(CPointer<ByteVar>?) -> Unit>>? by lazy {
+        sym("nanxin_bridge_show_toast")?.reinterpret()
+    }
+    private val hapticFn: CPointer<CFunction<(CPointer<ByteVar>?) -> Unit>>? by lazy {
+        sym("nanxin_bridge_haptic")?.reinterpret()
+    }
+
     fun openUrl(url: String) {
-        memScoped { nanxin_bridge_open_url(url.cstr.ptr) }
+        val fn = openUrlFn ?: return
+        memScoped { fn.invoke(url.cstr.ptr) }
     }
 
     fun copyText(label: String, text: String) {
-        memScoped { nanxin_bridge_copy_text(label.cstr.ptr, text.cstr.ptr) }
+        val fn = copyTextFn ?: return
+        memScoped { fn.invoke(label.cstr.ptr, text.cstr.ptr) }
     }
 
     fun showToast(message: String) {
-        memScoped { nanxin_bridge_show_toast(message.cstr.ptr) }
+        val fn = showToastFn ?: return
+        memScoped { fn.invoke(message.cstr.ptr) }
     }
 
     fun performHaptic(kind: String) {
-        memScoped { nanxin_bridge_haptic(kind.cstr.ptr) }
+        val fn = hapticFn ?: return
+        memScoped { fn.invoke(kind.cstr.ptr) }
     }
 }

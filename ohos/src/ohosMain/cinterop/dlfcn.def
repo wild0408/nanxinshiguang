@@ -1,0 +1,2 @@
+package = platform.dlfcn
+headers = dlfcn.h

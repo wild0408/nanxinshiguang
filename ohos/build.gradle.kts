@@ -65,6 +65,17 @@ kotlin {
                 compilerOpts("-I$includePath")
             }
         }
+        cinterops.create("dlfcn") {
+            defFile(file("src/ohosMain/cinterop/dlfcn.def"))
+            includeDirs(file("src/ohosMain/cinterop/include/oh_dlfcn"))
+            val sysroot = File(System.getProperty("user.home"), ".konan/dependencies")
+                .listFiles()
+                ?.firstOrNull { it.name.startsWith("sysroot-ohos-") }
+            if (sysroot != null) {
+                val includePath = sysroot.resolve("usr/include").absolutePath.replace('\\', '/')
+                compilerOpts("-I$includePath")
+            }
+        }
     }
 
     sourceSets {
