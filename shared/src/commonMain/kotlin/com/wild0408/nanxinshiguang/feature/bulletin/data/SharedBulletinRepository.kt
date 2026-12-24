@@ -142,7 +142,7 @@ class SharedBulletinRepository(
         state.cachedPages.values.forEach { page ->
             page.items.forEach { item ->
                 if (cfg.matches(item)) {
-                    merged.putIfAbsent(item.id, item)
+                    if (item.id !in merged) merged[item.id] = item
                 }
             }
         }
@@ -237,7 +237,7 @@ class SharedBulletinRepository(
                     }
                 }
                 cachedMatches.forEach { (id, item) ->
-                    merged.putIfAbsent(id, item)
+                    if (id !in merged) merged[id] = item
                 }
 
                 val result = BulletinSubscribedFeedResult(
@@ -447,7 +447,7 @@ class SharedBulletinRepository(
             persisted.cachedPages.values.forEach { page ->
                 page.items.forEach { item ->
                     if (cfg.matches(item)) {
-                        matched.putIfAbsent(item.id, item)
+                        if (item.id !in matched) matched[item.id] = item
                     }
                 }
             }
