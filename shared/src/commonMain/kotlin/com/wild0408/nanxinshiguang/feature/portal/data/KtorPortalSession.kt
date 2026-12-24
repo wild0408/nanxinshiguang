@@ -105,6 +105,7 @@ class KtorPortalSession(
         null
     },
     private val dispatchers: AppDispatchers = DefaultAppDispatchers,
+    private val vpnRoute: com.wild0408.nanxinshiguang.core.vpn.CampusVpnHttpRoute? = null,
     private val client: HttpClient = HttpClientFactory.createDirectClient(
         connectTimeoutMs = 15_000L,
         requestTimeoutMs = 25_000L,
@@ -293,6 +294,7 @@ class KtorPortalSession(
                 origin = currentOrigin,
                 accept = "application/json, text/javascript, */*; q=0.01",
                 xhr = true,
+                route = vpnRoute,
             )
             lastResponse = response
             if (response.status !in 300..399) return response
@@ -337,6 +339,7 @@ class KtorPortalSession(
                 put("X-Hw-explorer", "m")
                 if (csrf.isNotBlank()) put("X-CSRF-TOKEN", csrf.decodeURLQueryComponent())
             },
+            route = vpnRoute,
         )
         if (isCasLoginResponse(response)) null
         else LibraryParser.parseLoansPage(response.body) ?: error("图书馆未返回有效借阅信息")
@@ -404,7 +407,7 @@ class KtorPortalSession(
             val response = client.executePortalRequest(cookieJar, HttpMethod.Post,
                 "$base/HomePage/UnifiedAuthenticationLogin", KTOR_SESSION_UA,
                 encodeUrlForm(mapOf("__RequestVerificationToken" to token)), ContentType.Application.FormUrlEncoded,
-                referer = page.url, origin = "https://cxcyjy.nuist.edu.cn", xhr = true)
+                referer = page.url, origin = "https://cxcyjy.nuist.edu.cn", xhr = true, route = vpnRoute)
             val next = parseJsonObj(response.body)?.get("Data") as? JsonObject
             next?.portalRawText("RedirectUrl")?.takeIf { it.isNotBlank() }?.let {
                 followGet(if (it.startsWith("https://")) it else "$base/${it.trimStart('/')}")
@@ -733,6 +736,7 @@ class KtorPortalSession(
                 referer = loginUrl,
                 origin = PORTAL_IDS_ORIGIN,
                 xhr = true,
+                route = vpnRoute,
             )
             if (submitted.status !in 300..399) {
                 if (isCasRateLimitedResponse(submitted.status, submitted.body)) {
@@ -786,6 +790,7 @@ class KtorPortalSession(
             origin = PORTAL_IDS_ORIGIN,
             accept = "application/json, text/javascript, */*; q=0.01",
             xhr = true,
+            route = vpnRoute,
         )
         if (isCasRateLimitedResponse(resp.status, resp.body)) {
             throw RateLimitedError("门户断言请求触发频控")
@@ -851,6 +856,7 @@ class KtorPortalSession(
                 url = url,
                 userAgent = KTOR_SESSION_UA,
                 referer = PORTAL_IDS_LOGIN_URL,
+                route = vpnRoute,
             )
             if (!cookieJar.hasCookie(PORTAL_BFP_COOKIE_NAME)) {
                 cookieJar.setCookie(PORTAL_BFP_COOKIE_NAME, bfp, "/")
@@ -893,6 +899,7 @@ class KtorPortalSession(
             userAgent = userAgent,
             accept = accept,
             extraHeaders = extraHeaders,
+            route = vpnRoute,
         )
         val visited = hashSetOf(resp.url)
         repeat(10) {
@@ -914,6 +921,7 @@ class KtorPortalSession(
                 referer = resp.url,
                 accept = accept,
                 extraHeaders = extraHeaders,
+                route = vpnRoute,
             )
         }
         return resp
@@ -934,6 +942,7 @@ class KtorPortalSession(
         origin = KTOR_JWXT_BASE,
         accept = "application/json, text/javascript, */*; q=0.01",
         xhr = true,
+        route = vpnRoute,
     )
 
     private fun isCasLoginResponse(resp: KtorSimpleResponse): Boolean =

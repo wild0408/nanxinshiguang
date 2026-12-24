@@ -2,6 +2,7 @@ package com.wild0408.nanxinshiguang.app
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -11,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
 import com.wild0408.nanxinshiguang.core.ui.platform.decodeImageBitmap
+import com.wild0408.nanxinshiguang.core.vpn.CampusVpnGateway
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinBlock
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinItem
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinPublicClient
@@ -35,12 +37,14 @@ fun LiveBulletinDetail(
     item: BulletinItem,
     onBack: () -> Unit,
 ) {
+    val vpnState by services.vpnState.collectAsState()
     LaunchedEffect(services, item.id) { services.markRead(item.id) }
     LiveBulletinDetail(
         client = services.runtime.bulletinClient,
         url = item.url,
         onBack = onBack,
         item = item,
+        isVpnConnecting = vpnState is CampusVpnGateway.State.Connecting,
     )
 }
 
@@ -58,6 +62,7 @@ fun LiveBulletinDetail(
     fallbackPublisher: String = item?.publisher.orEmpty(),
     fallbackDate: String = item?.publishDate.orEmpty(),
     fallbackCategory: String = item?.categoryLabel.orEmpty(),
+    isVpnConnecting: Boolean = false,
 ) {
     val host = LocalPlatformUiHost.current
     val headerItem = remember(item, url, fallbackTitle, fallbackPublisher, fallbackDate, fallbackCategory) {
@@ -133,6 +138,7 @@ fun LiveBulletinDetail(
         item = headerItem,
         images = images,
         failedImageUrls = failedImageUrls,
+        isVpnConnecting = isVpnConnecting,
         actions = BulletinDetailActions(
             onBack = onBack,
             onRefresh = { retry++ },

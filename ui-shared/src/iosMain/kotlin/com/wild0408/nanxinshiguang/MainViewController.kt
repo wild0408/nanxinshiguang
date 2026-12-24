@@ -26,6 +26,7 @@ import com.wild0408.nanxinshiguang.core.security.EcP256KeyPair
 import com.wild0408.nanxinshiguang.core.security.IosSecurityBridge
 import com.wild0408.nanxinshiguang.core.ui.platform.IosQrScannerHostBridge
 import com.wild0408.nanxinshiguang.core.ui.platform.IosPlatformUiHost
+import com.wild0408.nanxinshiguang.core.vpn.IosVpnSocketBridge
 import kotlinx.coroutines.delay
 import platform.UIKit.UIViewController
 
@@ -84,6 +85,38 @@ fun deliverIosQrScanResult(result: String?) {
     val callback = IosQrScannerHostBridge.pendingResultCallback ?: return
     IosQrScannerHostBridge.pendingResultCallback = null
     callback(result)
+}
+
+/**
+ * 由 iOS Swift 宿主（Network.framework + Darwin socket）在 `iOSApp.init()` 中调用一次，
+ * 向共享端校园 VPN 隧道注入 TLS 流与本地回环代理底层网络桥接。
+ */
+fun installIosVpnSocketBridge(
+    connectTls: (host: String, port: Int, timeoutMs: Int) -> Long,
+    tlsRead: (handle: Long, maxBytes: Int) -> ByteArray,
+    tlsWrite: (handle: Long, data: ByteArray) -> Boolean,
+    tlsClose: (handle: Long) -> Unit,
+    openListener: () -> Long,
+    listenerPort: (handle: Long) -> Int,
+    accept: (handle: Long) -> Long,
+    listenerClose: (handle: Long) -> Unit,
+    clientRead: (handle: Long, maxBytes: Int) -> ByteArray,
+    clientWrite: (handle: Long, data: ByteArray) -> Boolean,
+    clientClose: (handle: Long) -> Unit,
+    resolveIpv4: (host: String) -> String,
+) {
+    IosVpnSocketBridge.connectTlsDelegate = connectTls
+    IosVpnSocketBridge.tlsReadDelegate = tlsRead
+    IosVpnSocketBridge.tlsWriteDelegate = tlsWrite
+    IosVpnSocketBridge.tlsCloseDelegate = tlsClose
+    IosVpnSocketBridge.openListenerDelegate = openListener
+    IosVpnSocketBridge.listenerPortDelegate = listenerPort
+    IosVpnSocketBridge.acceptDelegate = accept
+    IosVpnSocketBridge.listenerCloseDelegate = listenerClose
+    IosVpnSocketBridge.clientReadDelegate = clientRead
+    IosVpnSocketBridge.clientWriteDelegate = clientWrite
+    IosVpnSocketBridge.clientCloseDelegate = clientClose
+    IosVpnSocketBridge.resolveIpv4Delegate = resolveIpv4
 }
 
 /**

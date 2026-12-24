@@ -9,6 +9,8 @@ struct iOSApp: App {
         IosSecurityBridgeRegistration.register()
         // 注入 AVFoundation 相机扫码桥接（真机需 Info.plist 提供 NSCameraUsageDescription）。
         IosQrScannerBridgeRegistration.register()
+        // 注入校园 VPN 底层 TLS/回环代理桥接（Network.framework + Darwin socket）。
+        IosVpnSocketBridgeRegistration.register()
         #if DEBUG
         MainViewControllerKt.initializeIosPlatform(debugEnabled: true)
         #else

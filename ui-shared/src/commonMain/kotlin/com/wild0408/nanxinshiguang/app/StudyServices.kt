@@ -1,6 +1,7 @@
 package com.wild0408.nanxinshiguang.app
 
 import androidx.compose.runtime.*
+import com.wild0408.nanxinshiguang.core.vpn.CampusVpnGateway
 import com.wild0408.nanxinshiguang.feature.classroom.ui.*
 import com.wild0408.nanxinshiguang.feature.exam.ui.ExamScheduleContent
 import com.wild0408.nanxinshiguang.feature.grade.data.*
@@ -55,6 +56,7 @@ private enum class GradePage { HOME, GRADES, LABOR, INNOVATION }
 @Composable
 fun LiveGrades(services: CampusServices, bind: () -> Unit, back: () -> Unit) = key(services) {
     val scope = rememberCoroutineScope()
+    val vpnState by services.vpnState.collectAsState()
     var page by remember { mutableStateOf(GradePage.HOME) }
     var grade by remember { mutableStateOf(GradeCenterUiState()) }
     var sync by remember { mutableStateOf(GradeSyncUiState()) }
@@ -97,7 +99,13 @@ fun LiveGrades(services: CampusServices, bind: () -> Unit, back: () -> Unit) = k
     LaunchedEffect(services) { if (services.bound) refresh() }
     when (page) {
         GradePage.LABOR -> LaborScoreDetailsContent(labor, { refresh() }, bind, ::exit)
-        GradePage.INNOVATION -> InnovationCreditContent(innovation, false, { refresh() }, bind, ::exit)
+        GradePage.INNOVATION -> InnovationCreditContent(
+            innovation,
+            vpnState is CampusVpnGateway.State.Connecting,
+            { refresh() },
+            bind,
+            ::exit,
+        )
         else -> GradeCenterContent(page == GradePage.GRADES, grade, sync, services.academic, labor, innovation,
             { refresh(GradePage.HOME) }, { refresh(GradePage.GRADES) }, { refresh(GradePage.LABOR) }, bind,
             { page = GradePage.GRADES }, { page = GradePage.LABOR }, { page = GradePage.INNOVATION }, ::exit)
@@ -108,6 +116,7 @@ fun LiveGrades(services: CampusServices, bind: () -> Unit, back: () -> Unit) = k
 fun LiveLibrary(services: CampusServices, bind: () -> Unit, back: () -> Unit) = key(services) {
     val client = services.runtime.libraryClient
     val scope = rememberCoroutineScope()
+    val vpnState by services.vpnState.collectAsState()
     var state by remember { mutableStateOf(LibraryUiState(loansNotLoggedIn = !services.bound)) }
     var submitted by remember { mutableStateOf(state.query to state.field) }
     var searchJob by remember { mutableStateOf<Job?>(null) }
@@ -143,7 +152,7 @@ fun LiveLibrary(services: CampusServices, bind: () -> Unit, back: () -> Unit) = 
         state = state.copy(detailSheet = sheet.copy(loading = false, detail = info.getOrNull(),
             holdings = holdings.getOrNull().orEmpty(), error = (info.exceptionOrNull() ?: holdings.exceptionOrNull())?.message))
     }
-    LibraryContent(uiState = state, isTunnelConnecting = false,
+    LibraryContent(uiState = state, isTunnelConnecting = vpnState is CampusVpnGateway.State.Connecting,
         onSelectTab = {
             state = state.copy(activeTab = it)
             if (it == LibraryTab.LOANS) loans(false)

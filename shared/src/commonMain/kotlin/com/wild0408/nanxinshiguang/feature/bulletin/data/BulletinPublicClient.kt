@@ -1,6 +1,7 @@
 package com.wild0408.nanxinshiguang.feature.bulletin.data
 
 import com.wild0408.nanxinshiguang.core.network.HttpClientFactory
+import com.wild0408.nanxinshiguang.core.vpn.CampusVpnHttpRoute
 import io.ktor.http.*
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -9,15 +10,22 @@ import io.ktor.client.statement.readRawBytes
 import io.ktor.client.statement.request
 
 /** 公开公告站的轻量跨平台读取器。公告页无需统一门户会话。 */
-class BulletinPublicClient {
+class BulletinPublicClient(
+    private val vpnRoute: CampusVpnHttpRoute? = null,
+) {
     private val client by lazy { HttpClientFactory.createDirectClient(requestTimeoutMs = 15_000L) }
+
+    private suspend fun <T> routed(url: String, block: suspend (io.ktor.client.HttpClient) -> T): T =
+        if (vpnRoute != null) vpnRoute.execute(url, client) { block(it) } else block(client)
 
     suspend fun fetch(category: BulletinCategory = BulletinCategory.ALL, page: String? = null): BulletinPage {
         val base = page ?: category.listUrl()
         require(base.startsWith(BulletinCategory.BASE_URL))
-        val response = client.get(base)
-        check(response.status.isSuccess()) { "公告站响应异常" }
-        val html = response.bodyAsText()
+        val (status, html) = routed(base) { client ->
+            val response = client.get(base)
+            response.status.value to response.bodyAsText()
+        }
+        check(status in 200..299) { "公告站响应异常" }
         val result = parseHtml(html, base, category)
         check(result.items.isNotEmpty() || "暂无" in html || "没有记录" in html) { "未能读取公告列表" }
         return result
@@ -36,16 +44,19 @@ class BulletinPublicClient {
             "公告链接格式无效"
         }
         require(isAllowedNuistHost(target)) { "不支持访问非南信大域名：${hostOf(target)}" }
-        val response = client.get(target) {
-            header(HttpHeaders.UserAgent, USER_AGENT)
-            header(HttpHeaders.Accept, "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8")
-            header("Accept-Language", "zh-CN,zh;q=0.9")
+        val (status, rawHtml, finalUrl) = routed(target) { client ->
+            val response = client.get(target) {
+                header(HttpHeaders.UserAgent, USER_AGENT)
+                header(HttpHeaders.Accept, "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8")
+                header("Accept-Language", "zh-CN,zh;q=0.9")
+            }
+            val url = response.request.url.toString().takeIf { it.startsWith("http", ignoreCase = true) } ?: target
+            Triple(response.status.value, response.bodyAsText(), url)
         }
-        check(response.status.isSuccess()) { "公告详情响应异常（HTTP ${response.status.value}）" }
-        val finalUrl = response.request.url.toString().takeIf { it.startsWith("http", ignoreCase = true) } ?: target
+        check(status in 200..299) { "公告详情响应异常（HTTP $status）" }
         // 公告站页面 meta 声明 UTF-8；Ktor bodyAsText() 会优先遵循响应头 Content-Type 中的 charset，
         // 缺省回落 UTF-8，与 Android BulletinClient.parseCharset 默认行为一致；这里额外剥离 UTF-8 BOM。
-        val html = response.bodyAsText().removePrefix("\uFEFF")
+        val html = rawHtml.removePrefix("\uFEFF")
         return BulletinDetailParser.parseDetailPage(
             html = html,
             pageUrl = finalUrl,
@@ -75,13 +86,14 @@ class BulletinPublicClient {
             return null
         }
         if (!isAllowedNuistHost(target)) return null
-        val response = client.get(target) {
-            header(HttpHeaders.UserAgent, USER_AGENT)
-            header(HttpHeaders.Referrer, BulletinCategory.BASE_URL)
-            header(HttpHeaders.Accept, "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+        val bytes = routed(target) { client ->
+            val response = client.get(target) {
+                header(HttpHeaders.UserAgent, USER_AGENT)
+                header(HttpHeaders.Referrer, BulletinCategory.BASE_URL)
+                header(HttpHeaders.Accept, "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+            }
+            if (!response.status.isSuccess()) ByteArray(0) else response.readRawBytes()
         }
-        if (!response.status.isSuccess()) return null
-        val bytes = response.readRawBytes()
         if (bytes.isEmpty() || bytes.size > maxBytes) return null
         return bytes
     }

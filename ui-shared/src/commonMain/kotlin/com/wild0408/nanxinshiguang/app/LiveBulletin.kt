@@ -2,6 +2,7 @@ package com.wild0408.nanxinshiguang.app
 
 import androidx.compose.runtime.*
 import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
+import com.wild0408.nanxinshiguang.core.vpn.CampusVpnGateway
 import com.wild0408.nanxinshiguang.feature.bulletin.data.*
 import com.wild0408.nanxinshiguang.feature.bulletin.ui.*
 
@@ -12,6 +13,7 @@ fun LiveBulletin(
     onOpenArticle: ((BulletinItem) -> Unit)? = null,
 ) = key(services) {
     val host = LocalPlatformUiHost.current
+    val vpnState by services.vpnState.collectAsState()
     var state by remember {
         val tab = if (services.openSubscribed) BULLETIN_TAB_SUBSCRIBED else BulletinCategory.ALL.id
         mutableStateOf(BulletinListUiState(selectedTabId = tab, items = services.bulletin.items))
@@ -43,7 +45,7 @@ fun LiveBulletin(
     BulletinContent(
         uiState = state.copy(items = displayed, subscription = rules, readIds = services.bulletin.readIds,
             totalCount = displayed.size),
-        isVpnConnecting = false,
+        isVpnConnecting = vpnState is CampusVpnGateway.State.Connecting,
         supportsBackgroundNotify = false,
         actions = BulletinActions(
             onBack = back,

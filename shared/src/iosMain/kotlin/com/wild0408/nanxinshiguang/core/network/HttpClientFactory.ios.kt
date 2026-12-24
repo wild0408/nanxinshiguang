@@ -8,6 +8,7 @@ import platform.Foundation.NSHTTPCookieAcceptPolicy
 internal actual fun createPlatformHttpClient(
     keepAliveMs: Long?,
     connectAttempts: Int?,
+    proxyPort: Int?,
     configure: HttpClientConfig<*>.() -> Unit,
 ): HttpClient = HttpClient(Darwin) {
     configure()
@@ -18,6 +19,17 @@ internal actual fun createPlatformHttpClient(
             HTTPShouldSetCookies = false
             HTTPCookieAcceptPolicy = NSHTTPCookieAcceptPolicy.NSHTTPCookieAcceptPolicyNever
             URLCache = null
+            if (proxyPort != null) {
+                connectionProxyDictionary = mapOf<Any?, Any?>(
+                    "HTTPEnable" to 1,
+                    "HTTPProxy" to "127.0.0.1",
+                    "HTTPPort" to proxyPort,
+                    "HTTPSEnable" to 1,
+                    "HTTPSProxy" to "127.0.0.1",
+                    "HTTPSPort" to proxyPort,
+                    "ProxyAutoConfigEnable" to 0,
+                )
+            }
         }
     }
 }

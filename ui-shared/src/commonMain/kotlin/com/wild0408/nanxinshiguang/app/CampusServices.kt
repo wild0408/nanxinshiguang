@@ -4,6 +4,7 @@ import androidx.compose.runtime.*
 import com.wild0408.nanxinshiguang.core.storage.JsonFileStore
 import com.wild0408.nanxinshiguang.core.app.MultiplatformRuntime
 import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
+import com.wild0408.nanxinshiguang.core.vpn.CampusVpnGateway
 import com.wild0408.nanxinshiguang.feature.bulletin.data.*
 import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinPreviewUiState
 import com.wild0408.nanxinshiguang.feature.campuscard.data.*
@@ -14,6 +15,7 @@ import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniAuthState
 import com.wild0408.nanxinshiguang.feature.portal.data.*
 import com.wild0408.nanxinshiguang.feature.servicehub.ui.UpcomingExamBrief
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.LocalDate
@@ -38,6 +40,8 @@ fun upcoming(snapshot: ExamScheduleSnapshot?, today: LocalDate) =
 class CampusServices(val runtime: MultiplatformRuntime, val account: String?) {
     val bound = account != null
     val portal = runtime.portalSession
+    val vpnState = runtime.campusVpnEngine?.stateFlow
+        ?: MutableStateFlow<CampusVpnGateway.State>(CampusVpnGateway.State.Disconnected)
     var academic by mutableStateOf(AcademicSummaryUiState(portalBound = bound, loading = false))
     var exams by mutableStateOf(ExamScheduleState(status = if (bound) ExamScheduleStatus.Idle else ExamScheduleStatus.NotLoggedIn))
     var card by mutableStateOf<CampusCardAccount?>(null)

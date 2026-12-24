@@ -10,6 +10,7 @@ import kotlinx.serialization.json.Json
 internal expect fun createPlatformHttpClient(
     keepAliveMs: Long?,
     connectAttempts: Int?,
+    proxyPort: Int?,
     configure: HttpClientConfig<*>.() -> Unit,
 ): HttpClient
 
@@ -52,6 +53,39 @@ object HttpClientFactory {
     ): HttpClient = createPlatformHttpClient(
         keepAliveMs = keepAliveMs,
         connectAttempts = connectAttempts,
+        proxyPort = null,
+    ) {
+        this.followRedirects = followRedirects
+        if (installJson) {
+            install(ContentNegotiation) {
+                json(json)
+            }
+        }
+        install(HttpTimeout) {
+            connectTimeoutMillis = connectTimeoutMs
+            requestTimeoutMillis = requestTimeoutMs
+            socketTimeoutMillis = socketTimeoutMs
+        }
+        extraConfig()
+    }
+
+    /**
+     * 创建通过本地回环 HTTP CONNECT 代理访问的 [HttpClient]（用于校园 VPN 隧道白名单域名）。
+     * 仅 iOS 共享端实际启用代理；JVM/桌面当前忽略代理参数保持直连。
+     */
+    fun createTunneledClient(
+        proxyPort: Int,
+        connectTimeoutMs: Long = 15_000L,
+        requestTimeoutMs: Long = 25_000L,
+        socketTimeoutMs: Long = 25_000L,
+        installJson: Boolean = false,
+        json: Json = defaultJson,
+        followRedirects: Boolean = false,
+        extraConfig: HttpClientConfig<*>.() -> Unit = {},
+    ): HttpClient = createPlatformHttpClient(
+        keepAliveMs = null,
+        connectAttempts = null,
+        proxyPort = proxyPort,
     ) {
         this.followRedirects = followRedirects
         if (installJson) {

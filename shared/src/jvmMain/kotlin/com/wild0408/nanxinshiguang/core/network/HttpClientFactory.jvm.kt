@@ -28,6 +28,7 @@ private val fetchedIntermediates = ConcurrentHashMap<String, X509Certificate>()
 internal actual fun createPlatformHttpClient(
     keepAliveMs: Long?,
     connectAttempts: Int?,
+    proxyPort: Int?,
     configure: HttpClientConfig<*>.() -> Unit,
 ): HttpClient = HttpClient(CIO) {
     configure()

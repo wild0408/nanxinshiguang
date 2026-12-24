@@ -2,10 +2,14 @@ package com.wild0408.nanxinshiguang.core.app
 
 import com.wild0408.nanxinshiguang.core.common.AppDispatchers
 import com.wild0408.nanxinshiguang.core.common.DefaultAppDispatchers
+import com.wild0408.nanxinshiguang.core.network.HttpClientFactory
 import com.wild0408.nanxinshiguang.core.storage.FileSecureVault
 import com.wild0408.nanxinshiguang.core.storage.SecureVault
 import com.wild0408.nanxinshiguang.core.storage.defaultPlatformCacheDir
 import com.wild0408.nanxinshiguang.core.storage.defaultPlatformDataDir
+import com.wild0408.nanxinshiguang.core.vpn.CampusVpnEngine
+import com.wild0408.nanxinshiguang.core.vpn.CampusVpnHttpRoute
+import com.wild0408.nanxinshiguang.core.vpn.isSharedVpnPlatformEnabled
 import com.wild0408.nanxinshiguang.feature.bus.data.BusRepository
 import com.wild0408.nanxinshiguang.feature.bus.data.createBusRepository
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinPublicClient
@@ -92,8 +96,47 @@ class MultiplatformRuntime(
             secureVault = secureVault,
             castgcStore = portalCastgcStore,
             dispatchers = dispatchers,
+            vpnRoute = createVpnRoute(
+                connectTimeoutMs = 15_000L,
+                requestTimeoutMs = 25_000L,
+                socketTimeoutMs = 25_000L,
+                followRedirects = false,
+            ),
         )
     }
+
+    /**
+     * 共享端校园 VPN 运行时（当前 iOS 启用；JVM/桌面保持直连）。
+     * 注意：通过 lambda 延迟引用 [portalSession]，避免与门户会话的 VPN 路由形成构造期循环依赖。
+     */
+    val campusVpnEngine: CampusVpnEngine? by lazy {
+        if (!isSharedVpnPlatformEnabled) {
+            null
+        } else {
+            CampusVpnEngine(
+                portalSessionProvider = { portalSession },
+                repository = portalCredentialRepository,
+            )
+        }
+    }
+
+    private fun createVpnRoute(
+        connectTimeoutMs: Long,
+        requestTimeoutMs: Long,
+        socketTimeoutMs: Long,
+        followRedirects: Boolean,
+    ): CampusVpnHttpRoute = CampusVpnHttpRoute(
+        engineProvider = { campusVpnEngine },
+        tunnelClientFactory = { proxyPort ->
+            HttpClientFactory.createTunneledClient(
+                proxyPort = proxyPort,
+                connectTimeoutMs = connectTimeoutMs,
+                requestTimeoutMs = requestTimeoutMs,
+                socketTimeoutMs = socketTimeoutMs,
+                followRedirects = followRedirects,
+            )
+        },
+    )
 
     val busRepository: BusRepository by lazy { createBusRepository() }
 
@@ -107,8 +150,26 @@ class MultiplatformRuntime(
     }
 
     /** 公开校园公告客户端，桌面端和其他 KMP 宿主共用。 */
-    val bulletinClient: BulletinPublicClient by lazy { BulletinPublicClient() }
-    val libraryClient: KtorLibraryClient by lazy { KtorLibraryClient() }
+    val bulletinClient: BulletinPublicClient by lazy {
+        BulletinPublicClient(
+            vpnRoute = createVpnRoute(
+                connectTimeoutMs = 10_000L,
+                requestTimeoutMs = 15_000L,
+                socketTimeoutMs = 15_000L,
+                followRedirects = true,
+            ),
+        )
+    }
+    val libraryClient: KtorLibraryClient by lazy {
+        KtorLibraryClient(
+            vpnRoute = createVpnRoute(
+                connectTimeoutMs = 10_000L,
+                requestTimeoutMs = 15_000L,
+                socketTimeoutMs = 15_000L,
+                followRedirects = true,
+            ),
+        )
+    }
     val pocketUniClient: PocketUniClient by lazy { PocketUniClient() }
     val sevenMaClient: SevenMaApiClient by lazy { SevenMaApiClient() }
     val pocketSession by lazy {

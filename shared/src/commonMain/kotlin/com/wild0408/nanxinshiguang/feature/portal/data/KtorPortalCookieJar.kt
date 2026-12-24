@@ -5,6 +5,7 @@ import com.wild0408.nanxinshiguang.core.common.DefaultAppDispatchers
 import com.wild0408.nanxinshiguang.core.network.splitCombinedSetCookieHeader
 import com.wild0408.nanxinshiguang.core.storage.JsonFileStore
 import com.wild0408.nanxinshiguang.core.storage.SecureVault
+import com.wild0408.nanxinshiguang.core.vpn.CampusVpnHttpRoute
 import io.ktor.client.HttpClient
 import io.ktor.client.request.header
 import io.ktor.client.request.request
@@ -309,30 +310,34 @@ internal suspend fun HttpClient.executePortalRequest(
     accept: String = "text/html,application/xhtml+xml,*/*",
     xhr: Boolean = false,
     extraHeaders: Map<String, String> = emptyMap(),
+    route: CampusVpnHttpRoute? = null,
 ): KtorSimpleResponse {
-    val response = request(url) {
-        this.method = method
-        header(HttpHeaders.UserAgent, userAgent)
-        header(HttpHeaders.Accept, accept)
-        if (xhr) header("X-Requested-With", "XMLHttpRequest")
-        if (!referer.isNullOrBlank()) header(HttpHeaders.Referrer, referer)
-        if (!origin.isNullOrBlank()) header(HttpHeaders.Origin, origin)
-        cookieJar.headerForUrl(url)?.let { header(HttpHeaders.Cookie, it) }
-        extraHeaders.forEach { (k, v) -> header(k, v) }
-        if (body != null) {
-            if (contentTypeHeader != null) contentType(contentTypeHeader)
-            setBody(body)
+    suspend fun perform(client: HttpClient): KtorSimpleResponse {
+        val response = client.request(url) {
+            this.method = method
+            header(HttpHeaders.UserAgent, userAgent)
+            header(HttpHeaders.Accept, accept)
+            if (xhr) header("X-Requested-With", "XMLHttpRequest")
+            if (!referer.isNullOrBlank()) header(HttpHeaders.Referrer, referer)
+            if (!origin.isNullOrBlank()) header(HttpHeaders.Origin, origin)
+            cookieJar.headerForUrl(url)?.let { header(HttpHeaders.Cookie, it) }
+            extraHeaders.forEach { (k, v) -> header(k, v) }
+            if (body != null) {
+                if (contentTypeHeader != null) contentType(contentTypeHeader)
+                setBody(body)
+            }
         }
+        cookieJar.captureSetCookieHeaders(response.headers.getAll(HttpHeaders.SetCookie).orEmpty(), url)
+        val loc = response.headers[HttpHeaders.Location]
+        val text = response.bodyAsText()
+        return KtorSimpleResponse(
+            status = response.status.value,
+            body = text,
+            location = loc,
+            url = url,
+        )
     }
-    cookieJar.captureSetCookieHeaders(response.headers.getAll(HttpHeaders.SetCookie).orEmpty(), url)
-    val loc = response.headers[HttpHeaders.Location]
-    val text = response.bodyAsText()
-    return KtorSimpleResponse(
-        status = response.status.value,
-        body = text,
-        location = loc,
-        url = url,
-    )
+    return if (route != null) route.execute(url, this) { perform(it) } else perform(this)
 }
 
 internal suspend fun HttpClient.executePortalBytes(
@@ -341,16 +346,20 @@ internal suspend fun HttpClient.executePortalBytes(
     userAgent: String,
     referer: String,
     accept: String = "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+    route: CampusVpnHttpRoute? = null,
 ): ByteArray {
-    val response = request(url) {
-        this.method = HttpMethod.Get
-        header(HttpHeaders.UserAgent, userAgent)
-        header(HttpHeaders.Referrer, referer)
-        header(HttpHeaders.Accept, accept)
-        cookieJar.headerForUrl(url)?.let { header(HttpHeaders.Cookie, it) }
+    suspend fun perform(client: HttpClient): ByteArray {
+        val response = client.request(url) {
+            this.method = HttpMethod.Get
+            header(HttpHeaders.UserAgent, userAgent)
+            header(HttpHeaders.Referrer, referer)
+            header(HttpHeaders.Accept, accept)
+            cookieJar.headerForUrl(url)?.let { header(HttpHeaders.Cookie, it) }
+        }
+        cookieJar.captureSetCookieHeaders(response.headers.getAll(HttpHeaders.SetCookie).orEmpty(), url)
+        return response.readRawBytes()
     }
-    cookieJar.captureSetCookieHeaders(response.headers.getAll(HttpHeaders.SetCookie).orEmpty(), url)
-    return response.readRawBytes()
+    return if (route != null) route.execute(url, this) { perform(it) } else perform(this)
 }
 
 internal fun extractUrlQueryParam(url: String, name: String): String? =
