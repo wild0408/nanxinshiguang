@@ -56,6 +56,7 @@ data class QuickDeleteContentState(
     val selectedWeeks: Set<Int> = emptySet(),
     val affectedCourses: List<QuickDeletePreviewItem> = emptyList(),
     val isLoading: Boolean = false,
+    val totalWeeks: Int = 20,
 )
 
 @Immutable
@@ -142,7 +143,7 @@ fun QuickDeleteContent(
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        (1..20).chunked(5).forEach { rowWeeks ->
+                        (1..state.totalWeeks).chunked(5).forEach { rowWeeks ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -224,7 +225,8 @@ fun QuickDeleteContent(
                                 modifier = Modifier.weight(1f),
                             )
                             NexioText(
-                                text = "第${item.targetWeek}周 · 周$dayText ${item.startSection}-${item.endSection}节",
+                                text = "第${item.targetWeek}周 · 周$dayText " +
+                                    if (item.startSection > 0) "${item.startSection}-${item.endSection}节" else "自定义时间",
                                 style = NexioTheme.textStyles.footnote1,
                                 color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                             )

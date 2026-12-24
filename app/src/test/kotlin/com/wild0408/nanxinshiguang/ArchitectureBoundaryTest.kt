@@ -702,6 +702,27 @@ class ArchitectureBoundaryTest {
         )
     }
 
+    @Test
+    fun hostsUseSharedMainNavigation() {
+        val root = listOf(File(".."), File(".")).first { File(it, "settings.gradle.kts").isFile }
+        fun source(sourceSet: String, path: String) =
+            File(root, "$sourceSet/kotlin/$ROOT_PACKAGE_PREFIX$path.kt").readText()
+
+        val common = "ui-shared/src/commonMain"
+        val android = source("app/src/main", "core/navigation/NanxinApp")
+        val tabs = source(common, "app/SharedMainTabShell")
+        for (host in listOf(android, tabs)) {
+            check("MainTabScaffold(" in host && "AdaptiveNavigationBar(" !in host)
+        }
+        for (host in listOf(
+            source("desktopApp/src/jvmMain", "desktop/Main"),
+            source("ui-shared/src/iosMain", "MainViewController"),
+            source("ohos/src/ohosMain", "OhosMain"),
+        )) {
+            check("NanxinMultiplatformRoot(" in host)
+        }
+    }
+
     /**
      * KMP 多端宿主骨架守卫 #7：确保 Android / Desktop / iOS / HarmonyOS 四端宿主入口、
      * 共享根壳与跨平台桥接契约齐备，且 Android 源码树不含无关 IDE 目录。

@@ -25,18 +25,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haooz.nexioui.arrowpreference.ArrowPreference
 import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
@@ -136,14 +133,7 @@ fun PortalAccountScreen(
         onBack = onBack,
         endAction = if (state is PortalBindingState.Bound) {
             { backdropAlpha, shadowAlpha, backdrop ->
-                IconButton(
-                    onClick = { showQrScanSheet = true },
-                    backdrop = backdrop,
-                    icon = ImageVector.vectorResource(R.drawable.qr_code_scanner_24px),
-                    contentDescription = "扫码登录电脑端",
-                    backdropAlpha = backdropAlpha,
-                    shadowAlpha = shadowAlpha,
-                )
+                PortalScanButton(backdropAlpha, shadowAlpha, backdrop) { showQrScanSheet = true }
             }
         } else {
             null

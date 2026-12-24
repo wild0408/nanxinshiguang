@@ -81,12 +81,16 @@ fun DocumentPageScaffold(
     val windowMetrics = rememberAdaptiveWindowMetrics()
     val effectiveCollapsedOnly = collapsedOnly || windowMetrics.preferCollapsedTopBar
     val scrollBehavior = rememberSharedScrollBehavior()
+    var wasCollapsedOnly by remember { mutableStateOf(effectiveCollapsedOnly) }
     LaunchedEffect(scrollBehavior, effectiveCollapsedOnly) {
         if (effectiveCollapsedOnly) {
             scrollBehavior.state.heightOffset = scrollBehavior.state.heightOffsetLimit
-        } else {
+        } else if (wasCollapsedOnly) {
+            // 仅在从折叠模式切回展开模式时复位；首次进入/状态恢复时保留已恢复的 heightOffset，
+            // 避免顶栏标题被强制展开而列表仍停留在旧的滚动位置。
             scrollBehavior.state.heightOffset = 0f
         }
+        wasCollapsedOnly = effectiveCollapsedOnly
     }
 
     val surfaceColor = NexioTheme.colorScheme.surface

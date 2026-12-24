@@ -4,7 +4,7 @@
 
 面向**南京信息工程大学（NUIST）**的课程表与校园信息工具；Android 为原生主端，并通过 `:shared` + `:ui-shared` 共享层提供 Desktop / iOS / HarmonyOS NEXT 同源界面。
 
-本项目基于[拾光课程表](https://github.com/ShiGuangSchedule/shiguangschedule)二次开发。自 **v2.0.0** 起，工程全面重构为**纯 Android + NexioUI + SoftGlass** 统一设计体系，聚焦 NUIST 教务与校园服务深度集成，并持续优化冷启动、校园网 VPN、通知和本地数据体验。`v2.17.0` 围绕南信大气象特色推出服务页置顶**校园天气 Bento 小组件与专业气象观测站**（实时动态天幕 + RainViewer 降水雷达回波动画 + 日出日落太阳弧线 + 气压/湿度/能见度/紫外线/风向观测卡片），新增跨模块联动的**此刻行动智能卡**（课程 × 天气 × 出行 × 快递），全面升级**可视卡片库与布局预设/分享码**，并根治高 DPI 设备开关弹簧死循环与多 Tab 离屏毛玻璃重绘掉帧问题。
+本项目基于[拾光课程表](https://github.com/ShiGuangSchedule/shiguangschedule)二次开发。自 **v2.0.0** 起，工程全面重构为**Kotlin + NexioUI + SoftGlass** 统一设计体系，聚焦 NUIST 教务与校园服务深度集成，并持续优化冷启动、校园网 VPN、通知和本地数据体验。`v2.17.0` 围绕南信大气象特色推出服务页置顶**校园天气 Bento 小组件与专业气象观测站**（实时动态天幕 + RainViewer 降水雷达回波动画 + 日出日落太阳弧线 + 气压/湿度/能见度/紫外线/风向观测卡片），新增跨模块联动的**此刻行动智能卡**（课程 × 天气 × 出行 × 快递），全面升级**可视卡片库与布局预设/分享码**，并根治高 DPI 设备开关弹簧死循环与多 Tab 离屏毛玻璃重绘掉帧问题。
 
 > 本项目为社区维护的非官方项目，与南京信息工程大学及其官方信息系统没有隶属或授权关系。
 
@@ -16,7 +16,7 @@
 
 ## 简介
 
-- **纯 Android + NexioUI / SoftGlass 统一视觉**：原生液态玻璃底栏、悬浮渐进模糊顶栏、弹簧物理动效、原生滚轮弹窗、`BlurBottomSheet` 与连续式 SoftGlass 首次启动引导流（支持后台全量预同步与「更多选项」随时重温）；支持自定义主题色、深浅色模式与材质等级。
+- **Kotlin + NexioUI / SoftGlass 统一视觉**：原生液态玻璃底栏、悬浮渐进模糊顶栏、弹簧物理动效、原生滚轮弹窗、`BlurBottomSheet` 与连续式 SoftGlass 首次启动引导流（支持后台全量预同步与「更多选项」随时重温）；支持自定义主题色、深浅色模式与材质等级。
 - **高效课程表与个性化**：今日课表与周课表、点击顶栏滚轮跳周、时间列显示结束时间与进行中课程高亮、按周自动展开有课周末、多课表与作息方案管理、课程增删改与自定义配色、壁纸背景压暗/高斯模糊实时预览、WCAG 深浅色自适应高对比课程文字、Live Update 课程提醒、勿扰模式与 Android 桌面小组件。
 - **NUIST 统一门户与免密生态**：支持原生表单登录（含图形验证码、新设备短信多因素校验、CAS 设备指纹注册与 WebView 无缝兜底）并自动注册本机 Passkey 通行密钥；支持**扫码登录电脑端统一身份认证**（离线 CameraX + ZXing 扫码弹窗，扫码后免密一键确认电脑登录）；通行密钥支持口令加密导入导出换机复用。
 - **完整校园服务套件**：
@@ -155,7 +155,7 @@ APK 按 ABI 分别输出到 `app/build/outputs/apk/debug/` 与 `app/build/output
 |---|---|
 | 语言与构建 | Kotlin 2.5.0、AGP 9.5.3、Gradle 9.9.3、版本目录（`gradle/libs.versions.toml`） |
 | UI 与动效 | Jetpack Compose（Android 原生）、NexioUI、SoftGlass（Apache-2.0） |
-| 架构 | 纯 Android 单模块 MVVM（ViewModel + StateFlow + `AppStartupPreloader` 并发预热） |
+| 架构 | KMP + Compose Multiplatform，Android 使用 MVVM（ViewModel + StateFlow + `AppStartupPreloader` 并发预热） |
 | 依赖注入 | Koin 4.2.2（Annotations + Compiler Plugin） |
 | 持久化 | Room 3、DataStore、Wire Proto、`app/schemas/` 迁移文件 |
 | 网络与扫码 | Ktor 3.5.2（CIO）、kotlinx.serialization、CameraX 1.4.2 + ZXing Core 3.5.3 |

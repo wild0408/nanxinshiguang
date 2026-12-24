@@ -1,9 +1,5 @@
 package com.wild0408.nanxinshiguang.app
 
-import com.wild0408.nanxinshiguang.feature.schedule.ui.UpcomingExamBanner
-import com.wild0408.nanxinshiguang.feature.booking.ui.LiveBooking
-import com.wild0408.nanxinshiguang.feature.pocketuni.ui.LivePocketUni
-import com.wild0408.nanxinshiguang.feature.sevenma.ui.LiveSevenMa
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -25,68 +21,34 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import com.haooz.nexioui.bottombar.BottomBarItem
-import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.extended.GridView
-import com.haooz.nexioui.icon.extended.Home
-import com.haooz.nexioui.icon.extended.ListView
-import com.haooz.nexioui.icon.extended.Settings
-import com.haooz.nexioui.iconbutton.IconButton
-import com.haooz.nexioui.material.NexioMaterial
 import com.haooz.nexioui.material.NexioMaterialLevel
-import com.haooz.nexioui.overlaydialog.LocalOverlayDialogBackdrop
-import com.haooz.nexioui.overlaydialog.NexioPopupHost
-import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.theme.NexioTheme
-import com.haooz.softglass.backdrop.backdrops.layerBackdrop
-import com.haooz.softglass.backdrop.backdrops.rememberCombinedBackdrop
-import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.wild0408.nanxinshiguang.core.app.MultiplatformRuntime
-import com.wild0408.nanxinshiguang.core.platform.randomUuidV4
 import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
-import com.wild0408.nanxinshiguang.core.ui.components.AdaptiveNavigationBar
-import com.wild0408.nanxinshiguang.core.ui.components.HorizontalPageSwitch
+import com.wild0408.nanxinshiguang.core.platform.randomUuidV4
 import com.wild0408.nanxinshiguang.core.ui.components.NexioInputDialog
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
-import com.wild0408.nanxinshiguang.core.ui.components.rememberPageSwitchState
 import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
 import com.wild0408.nanxinshiguang.core.ui.platform.PlatformUiHost
 import com.wild0408.nanxinshiguang.core.ui.theme.NanxinBaseTheme
-import com.wild0408.nanxinshiguang.feature.express.data.ExpressState
+import com.wild0408.nanxinshiguang.feature.booking.ui.LiveBooking
 import com.wild0408.nanxinshiguang.feature.express.ui.ExpressActions
 import com.wild0408.nanxinshiguang.feature.express.ui.ExpressContent
 import com.wild0408.nanxinshiguang.feature.express.ui.ExpressContentUiState
-import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinItem
 import com.wild0408.nanxinshiguang.feature.onboarding.ui.SharedOnboardingHost
+import com.wild0408.nanxinshiguang.feature.pocketuni.ui.LivePocketUni
 import com.wild0408.nanxinshiguang.feature.portal.data.KtorPortalLoginOutcome
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalCredentialImportResult
-import com.wild0408.nanxinshiguang.feature.portal.data.PortalUserProfile
 import com.wild0408.nanxinshiguang.feature.portal.data.resolvedAccountId
 import com.wild0408.nanxinshiguang.feature.portal.ui.SharedPortalAccountContent
 import com.wild0408.nanxinshiguang.feature.portal.ui.SharedPortalBindSheet
-import com.wild0408.nanxinshiguang.feature.portal.ui.SharedPortalPassportCard
 import com.wild0408.nanxinshiguang.feature.portal.ui.SharedPortalQrScanSheet
 import com.wild0408.nanxinshiguang.feature.portal.ui.SharedVerifyBadgeState
 import com.wild0408.nanxinshiguang.feature.schedule.data.DEFAULT_SCHEDULE_COLOR_MAPS
 import com.wild0408.nanxinshiguang.feature.schedule.data.DailyQuote
-import com.wild0408.nanxinshiguang.feature.schedule.data.MultiplatformScheduleState
 import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleCourseItem
-import com.wild0408.nanxinshiguang.feature.schedule.data.mergeScheduleCourseItems
 import com.wild0408.nanxinshiguang.feature.schedule.ui.ScheduleGridStyleComposed
-import com.wild0408.nanxinshiguang.feature.schedule.ui.TodayCourseItem
-import com.wild0408.nanxinshiguang.feature.schedule.ui.TodayScheduleActions
-import com.wild0408.nanxinshiguang.feature.schedule.ui.TodayScheduleContent
-import com.wild0408.nanxinshiguang.feature.schedule.ui.TodayScheduleUiState
-import com.wild0408.nanxinshiguang.feature.schedule.ui.TodayStatus
-import com.wild0408.nanxinshiguang.feature.schedule.ui.WeeklyScheduleActions
-import com.wild0408.nanxinshiguang.feature.schedule.ui.WeeklyScheduleContent
-import com.wild0408.nanxinshiguang.feature.schedule.ui.WeeklyScheduleContentState
-import com.wild0408.nanxinshiguang.feature.servicehub.data.CampusWeatherState
-import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceLayoutItem
-import com.wild0408.nanxinshiguang.feature.servicehub.ui.ServiceContent
-import com.wild0408.nanxinshiguang.feature.servicehub.ui.ServiceHubActions
-import com.wild0408.nanxinshiguang.feature.servicehub.ui.ServiceHubTarget
 import com.wild0408.nanxinshiguang.feature.settings.data.MultiplatformAppPrefs
 import com.wild0408.nanxinshiguang.feature.settings.ui.AddEditCourseContentActions
 import com.wild0408.nanxinshiguang.feature.settings.ui.AddEditCourseContentState
@@ -102,11 +64,8 @@ import com.wild0408.nanxinshiguang.feature.settings.ui.MoreOptionsContent
 import com.wild0408.nanxinshiguang.feature.settings.ui.MoreOptionsContentActions
 import com.wild0408.nanxinshiguang.feature.settings.ui.MoreOptionsContentState
 import com.wild0408.nanxinshiguang.feature.settings.ui.OpenSourceLicensesContent
-import com.wild0408.nanxinshiguang.feature.settings.ui.SettingsContent
-import com.wild0408.nanxinshiguang.feature.settings.ui.SettingsContentActions
-import com.wild0408.nanxinshiguang.feature.settings.ui.SettingsContentUiState
-import com.wild0408.nanxinshiguang.feature.settings.ui.SharedStartScreen
 import com.wild0408.nanxinshiguang.feature.settings.ui.SharedCourseScheme
+import com.wild0408.nanxinshiguang.feature.settings.ui.SharedStartScreen
 import com.wild0408.nanxinshiguang.feature.settings.ui.SharedSystemDiagnostics
 import com.wild0408.nanxinshiguang.feature.settings.ui.SharedThemeMode
 import com.wild0408.nanxinshiguang.feature.settings.ui.StyleSettingsContent
@@ -115,23 +74,10 @@ import com.wild0408.nanxinshiguang.feature.settings.ui.SystemDiagnosticsContent
 import com.wild0408.nanxinshiguang.feature.settings.ui.ThemeSettingsActions
 import com.wild0408.nanxinshiguang.feature.settings.ui.ThemeSettingsContent
 import com.wild0408.nanxinshiguang.feature.settings.ui.ThemeSettingsUiState
-import com.wild0408.nanxinshiguang.uishared.resources.Res
-import com.wild0408.nanxinshiguang.uishared.resources.nav_course_schedule
-import com.wild0408.nanxinshiguang.uishared.resources.nav_service
-import com.wild0408.nanxinshiguang.uishared.resources.nav_settings
-import com.wild0408.nanxinshiguang.uishared.resources.nav_today_schedule
-import com.wild0408.nanxinshiguang.uishared.resources.qr_code_scanner_24px
-import com.wild0408.nanxinshiguang.uishared.resources.wb_sunny_24px
+import com.wild0408.nanxinshiguang.feature.sevenma.ui.LiveSevenMa
 import kotlinx.coroutines.launch
-import kotlinx.datetime.DateTimeUnit
-import kotlinx.datetime.DayOfWeek
-import kotlinx.datetime.LocalDate
-import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
-import kotlinx.datetime.toLocalDateTime
-import org.jetbrains.compose.resources.stringResource
-import org.jetbrains.compose.resources.vectorResource
 
 /**
  * 宿主元数据：供 iOS / 鸿蒙 / 桌面端共享入口展示平台标识与版本号。
@@ -142,62 +88,6 @@ data class MultiplatformHostInfo(
     val versionName: String = "2.17.0",
     val versionCode: Int = 35,
 )
-
-private sealed interface SharedRoute {
-    data object Shell : SharedRoute
-    data object PortalAccount : SharedRoute
-    data object Exam : SharedRoute
-    data object Classroom : SharedRoute
-    data object Library : SharedRoute
-    data object Electricity : SharedRoute
-    data object Grade : SharedRoute
-    data object PocketUni : SharedRoute
-    data object Booking : SharedRoute
-    data object CampusCard : SharedRoute
-    data class SevenMa(val autoOpenScan: Boolean = false) : SharedRoute
-    data object Bus : SharedRoute
-    data class CampusMap(val initialQuery: String = "") : SharedRoute
-    data object Express : SharedRoute
-    data object Bulletin : SharedRoute
-    data class BulletinDetail(val item: BulletinItem) : SharedRoute
-    data object ThemeSettings : SharedRoute
-    data object StyleSettings : SharedRoute
-    data object MoreOptions : SharedRoute
-    data object SystemDiagnostics : SharedRoute
-    data object OpenSourceLicenses : SharedRoute
-    data object ManageCourseTables : SharedRoute
-    data object CourseTableConversion : SharedRoute
-    data object CourseManagement : SharedRoute
-    data class CourseDetail(val courseName: String) : SharedRoute
-}
-
-private fun SharedRoute.routeKey(): String = when (this) {
-    SharedRoute.Shell -> "shell"
-    SharedRoute.PortalAccount -> "portal_account"
-    SharedRoute.Exam -> "exam"
-    SharedRoute.Classroom -> "classroom"
-    SharedRoute.Library -> "library"
-    SharedRoute.Electricity -> "electricity"
-    SharedRoute.Grade -> "grade"
-    SharedRoute.PocketUni -> "pocketuni"
-    SharedRoute.Booking -> "booking"
-    SharedRoute.CampusCard -> "campuscard"
-    is SharedRoute.SevenMa -> "sevenma:$autoOpenScan"
-    SharedRoute.Bus -> "bus"
-    is SharedRoute.CampusMap -> "campusmap:$initialQuery"
-    SharedRoute.Express -> "express"
-    SharedRoute.Bulletin -> "bulletin"
-    is SharedRoute.BulletinDetail -> "bulletin_detail:${item.id.ifBlank { item.url }}"
-    SharedRoute.ThemeSettings -> "theme_settings"
-    SharedRoute.StyleSettings -> "style_settings"
-    SharedRoute.MoreOptions -> "more_options"
-    SharedRoute.SystemDiagnostics -> "system_diagnostics"
-    SharedRoute.OpenSourceLicenses -> "open_source_licenses"
-    SharedRoute.ManageCourseTables -> "manage_course_tables"
-    SharedRoute.CourseTableConversion -> "course_table_conversion"
-    SharedRoute.CourseManagement -> "course_management"
-    is SharedRoute.CourseDetail -> "course_detail:$courseName"
-}
 
 /** 保持下层路由组合存活但停止绘制与命中测试，返回时滚动位置与页面数据原样保留。 */
 private fun Modifier.keepComposedHidden(): Modifier = layout { measurable, constraints ->
@@ -405,6 +295,15 @@ fun NanxinMultiplatformRoot(
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 val saveableStateHolder = rememberSaveableStateHolder()
+                val layerKeys = routeStack.mapIndexed { index, entry -> "$index:${entry.routeKey()}" }
+                var activeLayerKeys by remember { mutableStateOf(emptyList<String>()) }
+                LaunchedEffect(layerKeys) {
+                    // 二级页面退出（pop）后清除其 Saveable 状态，保证下次重新进入时列表/顶栏回到初始顶部；
+                    // 仍在返回栈内的下层页面保持组合存活，其滚动位置不会被清除。
+                    val removed = activeLayerKeys.filterNot { it in layerKeys }
+                    removed.forEach { saveableStateHolder.removeState(it) }
+                    activeLayerKeys = layerKeys
+                }
                 routeStack.forEachIndexed { layerIndex, entry ->
                     val isTopLayer = layerIndex == routeStack.lastIndex
                     val layerKey = "$layerIndex:${entry.routeKey()}"
@@ -822,6 +721,8 @@ fun NanxinMultiplatformRoot(
                         )
                     }
 
+                    SharedRoute.QuickActions, SharedRoute.Tweak, SharedRoute.QuickDelete, SharedRoute.TimeSlots ->
+                        ScheduleTools(entry, scheduleState, resolvedRuntime.scheduleRepository, { push(it) }, { popRoute() })
                     SharedRoute.CourseManagement -> {
                         val courses = remember(scheduleState.activeCourses) {
                             scheduleState.activeCourses
@@ -1057,421 +958,6 @@ fun NanxinMultiplatformRoot(
                     userName = portalProfile?.name,
                     courseCount = scheduleState.activeCourses.size,
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SharedMainTabShell(
-    selectedTab: Int,
-    onSelectTab: (Int) -> Unit,
-    isForeground: Boolean,
-    darkTheme: Boolean,
-    themeMode: SharedThemeMode,
-    scheduleStyle: ScheduleGridStyleComposed,
-    showWeekends: Boolean,
-    showNonCurrentWeek: Boolean,
-    showExamsInSchedule: Boolean,
-    startScreen: SharedStartScreen,
-    scheduleState: MultiplatformScheduleState,
-    layoutItems: List<ServiceLayoutItem>,
-    weatherState: CampusWeatherState,
-    expressState: ExpressState,
-    portalState: PortalBindingState,
-    portalProfile: PortalUserProfile?,
-    dailyQuote: DailyQuote,
-    services: CampusServices,
-    runtime: MultiplatformRuntime,
-    onOpenPortalAccount: () -> Unit,
-    onOpenQrScan: () -> Unit,
-    qrScanSheetOpen: Boolean,
-    onRefreshDailyQuote: () -> Unit,
-    onToggleDark: (Boolean) -> Unit,
-    onShowWeekendsChanged: (Boolean) -> Unit,
-    onShowNonCurrentWeekChanged: (Boolean) -> Unit,
-    onShowExamsInScheduleChanged: (Boolean) -> Unit,
-    onStartScreenChanged: (SharedStartScreen) -> Unit,
-    onOpenAddCourse: (String?) -> Unit,
-    onOpenCampusMap: (String) -> Unit,
-    onNavigateSubRoute: (SharedRoute) -> Unit,
-    onOpenBulletinDetail: (BulletinItem) -> Unit,
-) {
-    val scope = rememberCoroutineScope()
-    val pageSwitchState = rememberPageSwitchState(initialPage = selectedTab, pageCount = 4)
-    var todayReselect by remember { mutableIntStateOf(0) }
-    var serviceReselect by remember { mutableIntStateOf(0) }
-    var settingsReselect by remember { mutableIntStateOf(0) }
-    var serviceEditMode by remember { mutableStateOf(false) }
-
-    LaunchedEffect(selectedTab) {
-        if (pageSwitchState.currentPage != selectedTab) {
-            pageSwitchState.animateTo(selectedTab)
-        }
-    }
-
-    val navItems = listOf(
-        BottomBarItem(icon = NexioIcons.ListView, label = stringResource(Res.string.nav_today_schedule)),
-        BottomBarItem(icon = NexioIcons.Home, label = stringResource(Res.string.nav_course_schedule)),
-        BottomBarItem(icon = NexioIcons.GridView, label = stringResource(Res.string.nav_service)),
-        BottomBarItem(icon = NexioIcons.Settings, label = stringResource(Res.string.nav_settings)),
-    )
-
-    val surfaceColor = NexioTheme.colorScheme.surface
-    val surfaceBackdrop = rememberLayerBackdrop()
-    val todayBackdrop = rememberLayerBackdrop()
-    val scheduleBackdrop = rememberLayerBackdrop()
-    val serviceBackdrop = rememberLayerBackdrop()
-    val settingsBackdrop = rememberLayerBackdrop()
-    val bottomBarSampleBackdrop = rememberLayerBackdrop()
-    val mainContentBackdrop = rememberCombinedBackdrop(
-        surfaceBackdrop,
-        todayBackdrop,
-        scheduleBackdrop,
-        serviceBackdrop,
-        settingsBackdrop,
-    )
-    val overlayGlassBackdrop = rememberCombinedBackdrop(mainContentBackdrop, bottomBarSampleBackdrop)
-
-    val now = rememberCampusTime()
-    val todayDate = now.date
-    val mondayDate = remember(todayDate) {
-        todayDate.minus(todayDate.dayOfWeek.isoDayNumber - 1, DateTimeUnit.DAY)
-    }
-    var pagerMonday by remember { mutableStateOf(mondayDate) }
-
-    val activeTable = scheduleState.activeTable
-    val totalWeeks = (activeTable?.totalWeeks ?: 20).coerceAtLeast(1)
-    val semesterStart = remember(activeTable?.semesterStartDateIso, mondayDate) {
-        runCatching { LocalDate.parse(activeTable?.semesterStartDateIso.orEmpty()) }.getOrNull()
-            ?: mondayDate
-    }
-    val currentWeekNumber = remember(todayDate, semesterStart, totalWeeks) {
-        ((((todayDate.toEpochDays() - semesterStart.toEpochDays()) / 7L).toInt()) + 1).coerceIn(1, totalWeeks)
-    }
-    val pagerWeekNumber = remember(pagerMonday, semesterStart, totalWeeks) {
-        ((((pagerMonday.toEpochDays() - semesterStart.toEpochDays()) / 7L).toInt()) + 1).coerceIn(1, totalWeeks)
-    }
-
-    val timeSlots = scheduleState.timeSlots
-    val activeCourses = scheduleState.activeCourses
-    val mergedWeek = remember(activeCourses, timeSlots, pagerWeekNumber, showNonCurrentWeek) {
-        val visible = if (showNonCurrentWeek) activeCourses else activeCourses.filter { pagerWeekNumber in it.weeks }
-        mergeScheduleCourseItems(courses = visible, timeSlots = timeSlots, currentWeek = pagerWeekNumber)
-    }
-    val todayCourses = remember(activeCourses, todayDate, currentWeekNumber, timeSlots) {
-        val day = todayDate.dayOfWeek.isoDayNumber
-        activeCourses
-            .filter { it.day == day && (it.weeks.isEmpty() || currentWeekNumber in it.weeks) }
-            .sortedBy { it.startSection ?: 0 }
-            .map { c ->
-                TodayCourseItem(
-                    course = c,
-                    startTime = timeSlots.firstOrNull { it.number == c.startSection }?.startTime,
-                    endTime = timeSlots.firstOrNull { it.number == c.endSection }?.endTime,
-                )
-            }
-    }
-
-    var lastAddedCardEvent by remember { mutableStateOf<Pair<String, Long>?>(null) }
-
-    val host = LocalPlatformUiHost.current
-    val portalBound = portalState is PortalBindingState.Bound
-    val supportsQrScan = host.capabilities.supportsCameraQrScanner
-    val renderData = serviceDashboard(
-        services, now, scheduleState, semesterStart, weatherState, expressState,
-    )
-
-    CompositionLocalProvider(
-        LocalOverlayDialogBackdrop provides if (NexioMaterial.isNone()) null else overlayGlassBackdrop,
-    ) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = surfaceColor,
-            popupHost = { NexioPopupHost() },
-        ) { _ ->
-            Box(modifier = Modifier.fillMaxSize()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(surfaceColor)
-                        .then(
-                            if (NexioMaterial.isNone()) {
-                                Modifier
-                            } else {
-                                Modifier.layerBackdrop(
-                                    backdrop = surfaceBackdrop,
-                                    recordKey = surfaceColor.value,
-                                )
-                            },
-                        ),
-                )
-
-                HorizontalPageSwitch(
-                    pageCount = 4,
-                    state = pageSwitchState,
-                    modifier = Modifier.fillMaxSize(),
-                ) { page ->
-                    when (page) {
-                        0 -> TodayScheduleContent(
-                            uiState = TodayScheduleUiState.Success(
-                                courses = todayCourses,
-                                weekIndex = currentWeekNumber,
-                                today = todayDate,
-                                status = TodayStatus.Normal,
-                                startDate = semesterStart,
-                                totalWeeks = totalWeeks,
-                                firstDayOfWeek = activeTable?.firstDayOfWeek ?: DayOfWeek.MONDAY.isoDayNumber,
-                            ),
-                            courseColorMaps = DEFAULT_SCHEDULE_COLOR_MAPS,
-                            dailyQuote = dailyQuote,
-                            nextSoonExam = renderData.upcomingExams.firstOrNull()?.let { exam ->
-                                UpcomingExamBanner(
-                                    courseName = exam.record.courseName,
-                                    date = exam.record.date,
-                                    startTime = exam.record.startTime,
-                                    endTime = exam.record.endTime,
-                                    location = exam.record.location,
-                                    daysLeft = exam.daysUntil,
-                                )
-                            },
-                            contentBackdrop = todayBackdrop,
-                            tabReselectTrigger = todayReselect,
-                            actions = TodayScheduleActions(
-                                onOpenAddCourse = { onOpenAddCourse(null) },
-                                onOpenConversion = { onNavigateSubRoute(SharedRoute.CourseTableConversion) },
-                                onOpenStyleSettings = { onNavigateSubRoute(SharedRoute.StyleSettings) },
-                                onOpenManageTables = { onNavigateSubRoute(SharedRoute.ManageCourseTables) },
-                                onOpenSettings = { onSelectTab(3) },
-                                onOpenExamSchedule = { onNavigateSubRoute(SharedRoute.Exam) },
-                                onOpenCampusMap = onOpenCampusMap,
-                                onRefreshDailyQuote = onRefreshDailyQuote,
-                            ),
-                        )
-
-                        1 -> WeeklyScheduleContent(
-                            uiState = WeeklyScheduleContentState(
-                                style = scheduleStyle,
-                                showWeekends = showWeekends,
-                                totalWeeks = totalWeeks,
-                                timeSlots = timeSlots,
-                                courseCache = mapOf(pagerMonday.toString() to mergedWeek),
-                                currentMergedCourses = mergedWeek,
-                                isSemesterSet = true,
-                                semesterStartDate = semesterStart,
-                                firstDayOfWeek = activeTable?.firstDayOfWeek ?: DayOfWeek.MONDAY.isoDayNumber,
-                                currentWeekNumber = currentWeekNumber,
-                                pagerMondayDate = pagerMonday,
-                                currentSectionIndex = 1,
-                            ),
-                            contentBackdrop = scheduleBackdrop,
-                            actions = WeeklyScheduleActions(
-                                onUpdatePagerDate = { pagerMonday = it },
-                                onOpenAddCourse = { onOpenAddCourse(it) },
-                                onOpenConversion = { onNavigateSubRoute(SharedRoute.CourseTableConversion) },
-                                onOpenStyleSettings = { onNavigateSubRoute(SharedRoute.StyleSettings) },
-                                onOpenManageTables = { onNavigateSubRoute(SharedRoute.ManageCourseTables) },
-                                onOpenCampusMap = onOpenCampusMap,
-                                onOpenExamSchedule = { onNavigateSubRoute(SharedRoute.Exam) },
-                            ),
-                        )
-
-                        2 -> ServiceContent(
-                            layoutItems = layoutItems,
-                            renderData = renderData,
-                            lastAddedCardEvent = lastAddedCardEvent,
-                            contentBackdrop = serviceBackdrop,
-                            isEditMode = serviceEditMode,
-                            onEditModeChange = { serviceEditMode = it },
-                            isTabActive = isForeground && selectedTab == 2,
-                            reselectCounter = serviceReselect,
-                            extraSheetOpen = qrScanSheetOpen,
-                            idleEndAction = { backdropAlpha, shadowAlpha, backdrop ->
-                                if (portalBound && supportsQrScan) {
-                                    IconButton(
-                                        onClick = onOpenQrScan,
-                                        backdrop = backdrop,
-                                        icon = vectorResource(Res.drawable.qr_code_scanner_24px),
-                                        contentDescription = "扫码登录电脑端",
-                                        backdropAlpha = backdropAlpha,
-                                        shadowAlpha = shadowAlpha,
-                                    )
-                                } else {
-                                    IconButton(
-                                        onClick = { onToggleDark(!darkTheme) },
-                                        backdrop = backdrop,
-                                        icon = vectorResource(Res.drawable.wb_sunny_24px),
-                                        contentDescription = "切换深浅色模式",
-                                        backdropAlpha = backdropAlpha,
-                                        shadowAlpha = shadowAlpha,
-                                    )
-                                }
-                            },
-                            actions = ServiceHubActions(
-                                onNavigate = { target ->
-                                    when (target) {
-                                        ServiceHubTarget.CampusCard -> onNavigateSubRoute(SharedRoute.CampusCard)
-                                        ServiceHubTarget.ElectricityCenter -> onNavigateSubRoute(SharedRoute.Electricity)
-                                        ServiceHubTarget.GradeCenter -> onNavigateSubRoute(SharedRoute.Grade)
-                                        ServiceHubTarget.ExamSchedule -> onNavigateSubRoute(SharedRoute.Exam)
-                                        ServiceHubTarget.FreeClassroom -> onNavigateSubRoute(SharedRoute.Classroom)
-                                        ServiceHubTarget.PocketUni -> onNavigateSubRoute(SharedRoute.PocketUni)
-                                        is ServiceHubTarget.SevenMa -> onNavigateSubRoute(SharedRoute.SevenMa(target.autoOpenScan))
-                                        ServiceHubTarget.ExpressDelivery -> onNavigateSubRoute(SharedRoute.Express)
-                                        is ServiceHubTarget.CampusMap -> onOpenCampusMap(target.initialQuery.orEmpty())
-                                        ServiceHubTarget.BusMap -> onNavigateSubRoute(SharedRoute.Bus)
-                                        ServiceHubTarget.CampusBooking -> onNavigateSubRoute(SharedRoute.Booking)
-                                        ServiceHubTarget.Library -> onNavigateSubRoute(SharedRoute.Library)
-                                        ServiceHubTarget.TodaySchedule -> onSelectTab(0)
-                                        ServiceHubTarget.ServiceHome -> onSelectTab(2)
-                                        is ServiceHubTarget.Bulletin -> { services.openSubscribed = target.initialSubscribedTab; onNavigateSubRoute(SharedRoute.Bulletin) }
-                                    }
-                                },
-                                    onBulletinItemClick = { item -> onOpenBulletinDetail(item) },
-                                onBulletinRetry = { scope.launch { runtime.bulletinRepository.refreshPreview() } },
-                                onMarkExpressPickedUp = { id ->
-                                    scope.launch { runtime.expressRepository.markParcelPickedUp(id) }
-                                },
-                                onRefreshWeather = {
-                                    scope.launch { runtime.weatherRepository.refresh(force = true) }
-                                },
-                                onEnsureWeatherRadarLoaded = {
-                                    scope.launch { runtime.weatherRepository.ensureRadarLoaded() }
-                                },
-                                onFetchRadarTileBytes = { url ->
-                                    runtime.weatherRepository.fetchCachedTileBytes(url)
-                                },
-                                onConsumeLastAddedCardEvent = { lastAddedCardEvent = null },
-                                onSaveLayoutOrder = { items ->
-                                    scope.launch { runtime.serviceLayoutRepository.saveOrder(items) }
-                                },
-                                onResizeLayoutItem = { id, span ->
-                                    scope.launch { runtime.serviceLayoutRepository.resizeItem(id, span) }
-                                },
-                                onRemoveLayoutItem = { id ->
-                                    scope.launch { runtime.serviceLayoutRepository.removeItem(id) }
-                                },
-                                onAddFunctionalCard = { type, span ->
-                                    scope.launch {
-                                        val created = runtime.serviceLayoutRepository.addFunctionalCard(type, span)
-                                        if (created != null) {
-                                            lastAddedCardEvent = created.id to currentTimeMillis()
-                                        }
-                                    }
-                                },
-                                onAddSectionHeader = { presetKey, customTitle ->
-                                    scope.launch {
-                                        val created = runtime.serviceLayoutRepository.addSectionHeader(presetKey, customTitle)
-                                        lastAddedCardEvent = created.id to currentTimeMillis()
-                                    }
-                                },
-                                onRenameSectionHeader = { id, newTitle ->
-                                    scope.launch { runtime.serviceLayoutRepository.renameSectionHeader(id, newTitle) }
-                                },
-                                onApplyLayoutPreset = { preset ->
-                                    scope.launch { runtime.serviceLayoutRepository.applyPreset(preset) }
-                                },
-                                onExportLayoutShareCode = { runtime.serviceLayoutRepository.exportShareCode() },
-                                onImportLayoutShareCode = { raw, cb ->
-                                    scope.launch {
-                                        val ok = runtime.serviceLayoutRepository.importShareCode(raw)
-                                        cb(ok)
-                                    }
-                                },
-                                onResetLayoutToDefault = {
-                                    scope.launch { runtime.serviceLayoutRepository.resetToDefault() }
-                                },
-                            ),
-                        )
-
-                        else -> SettingsContent(
-                            uiState = SettingsContentUiState(
-                                dailyAutoSyncSchedule = false,
-                                showWeekends = showWeekends,
-                                showNonCurrentWeekCourses = showNonCurrentWeek,
-                                showExamsInSchedule = showExamsInSchedule,
-                                themeMode = themeMode,
-                                startScreen = startScreen,
-                                showCourseTableConversionEntry = true,
-                                showManageCourseTablesEntry = true,
-                                showCourseManagementEntry = true,
-                                showScheduleToolsEntry = false,
-                                showBackupEntry = false,
-                                showReminderEntry = false,
-                                showWidgetEntry = false,
-                                showLanguageSelector = false,
-                            ),
-                            contentBackdrop = settingsBackdrop,
-                            reselectCounter = settingsReselect,
-                            endAction = if (portalBound && supportsQrScan) {
-                                { backdropAlpha, shadowAlpha, backdrop ->
-                                    IconButton(
-                                        onClick = onOpenQrScan,
-                                        backdrop = backdrop,
-                                        icon = vectorResource(Res.drawable.qr_code_scanner_24px),
-                                        contentDescription = "扫码登录电脑端",
-                                        backdropAlpha = backdropAlpha,
-                                        shadowAlpha = shadowAlpha,
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                            headerCard = {
-                                SharedPortalPassportCard(
-                                    portalState = portalState,
-                                    profile = portalProfile,
-                                    onClick = onOpenPortalAccount,
-                                )
-                            },
-                            actions = SettingsContentActions(
-                                onOpenCourseTableConversion = { onNavigateSubRoute(SharedRoute.CourseTableConversion) },
-                                onOpenManageCourseTables = { onNavigateSubRoute(SharedRoute.ManageCourseTables) },
-                                onOpenCourseManagement = { onNavigateSubRoute(SharedRoute.CourseManagement) },
-                                onOpenStyleSettings = { onNavigateSubRoute(SharedRoute.StyleSettings) },
-                                onShowWeekendsChanged = onShowWeekendsChanged,
-                                onShowNonCurrentWeekChanged = onShowNonCurrentWeekChanged,
-                                onShowExamsInScheduleChanged = onShowExamsInScheduleChanged,
-                                onOpenThemeSettings = { onNavigateSubRoute(SharedRoute.ThemeSettings) },
-                                onStartScreenChanged = onStartScreenChanged,
-                                onOpenMoreOptions = { onNavigateSubRoute(SharedRoute.MoreOptions) },
-                            ),
-                        )
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .zIndex(2f)
-                        .then(
-                            if (NexioMaterial.isNone()) {
-                                Modifier
-                            } else {
-                                Modifier.layerBackdrop(
-                                    backdrop = bottomBarSampleBackdrop,
-                                    recordKey = Pair(selectedTab, surfaceColor.value),
-                                )
-                            },
-                        ),
-                ) {
-                    AdaptiveNavigationBar(
-                        items = navItems,
-                        selectedTab = selectedTab,
-                        onTabSelected = { index ->
-                            if (index == selectedTab) {
-                                if (index == 0) todayReselect++
-                                if (index == 2) serviceReselect++
-                                if (index == 3) settingsReselect++
-                            } else {
-                                serviceEditMode = false
-                                onSelectTab(index)
-                                scope.launch { pageSwitchState.animateTo(index) }
-                            }
-                        },
-                        liquidGlassBackdrop = mainContentBackdrop,
-                    )
-                }
             }
         }
     }

@@ -1,8 +1,5 @@
 package com.wild0408.nanxinshiguang.core.navigation
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.core.Animatable
@@ -29,43 +26,27 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
-import com.haooz.softglass.shape.ContinuousRoundedRectangle
-import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.haooz.nexioui.bottombar.BottomBarItem
-import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.extended.GridView
-import com.haooz.nexioui.icon.extended.Home
-import com.haooz.nexioui.icon.extended.ListView
-import com.haooz.nexioui.icon.extended.Settings
-import com.haooz.nexioui.material.NexioMaterial
-import com.haooz.nexioui.overlaydialog.LocalOverlayDialogBackdrop
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.theme.NexioTheme
-import com.haooz.softglass.backdrop.backdrops.layerBackdrop
-import com.haooz.softglass.backdrop.backdrops.rememberCombinedBackdrop
-import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
-import com.wild0408.nanxinshiguang.R
-import com.wild0408.nanxinshiguang.feature.settings.data.StartScreen
-import com.wild0408.nanxinshiguang.feature.settings.data.UpdateDownloadState
-import com.wild0408.nanxinshiguang.core.ui.components.AdaptiveNavigationBar
-import com.wild0408.nanxinshiguang.core.ui.components.HorizontalPageSwitch
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.wild0408.nanxinshiguang.app.MainTabScaffold
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
-import com.wild0408.nanxinshiguang.core.ui.components.rememberPageSwitchState
+import com.wild0408.nanxinshiguang.core.ui.theme.NanxinTheme
 import com.wild0408.nanxinshiguang.feature.onboarding.ui.OnboardingFinaleOverlay
 import com.wild0408.nanxinshiguang.feature.onboarding.ui.OnboardingHost
 import com.wild0408.nanxinshiguang.feature.onboarding.ui.OnboardingMotion
 import com.wild0408.nanxinshiguang.feature.schedule.ui.TodayScheduleScreen
 import com.wild0408.nanxinshiguang.feature.schedule.ui.WeeklyScheduleScreen
 import com.wild0408.nanxinshiguang.feature.servicehub.ui.ServiceScreen
+import com.wild0408.nanxinshiguang.feature.settings.data.StartScreen
+import com.wild0408.nanxinshiguang.feature.settings.data.UpdateDownloadState
 import com.wild0408.nanxinshiguang.feature.settings.ui.AddEditCourseSheet
 import com.wild0408.nanxinshiguang.feature.settings.ui.SettingsScreen
+import com.wild0408.nanxinshiguang.feature.settings.ui.SettingsViewModel
 import com.wild0408.nanxinshiguang.feature.settings.ui.UpdateFoundBottomSheet
 import com.wild0408.nanxinshiguang.feature.settings.ui.rememberApkInstallerTrigger
-import com.wild0408.nanxinshiguang.core.ui.theme.NanxinTheme
-import com.wild0408.nanxinshiguang.feature.settings.ui.SettingsViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -368,145 +349,43 @@ private fun MainShell(
             Destination.Settings,
         )
     }
-    val navItems = listOf(
-        BottomBarItem(icon = NexioIcons.ListView, label = stringResource(R.string.nav_today_schedule)),
-        BottomBarItem(icon = NexioIcons.Home, label = stringResource(R.string.nav_course_schedule)),
-        BottomBarItem(icon = NexioIcons.GridView, label = stringResource(R.string.nav_service)),
-        BottomBarItem(icon = NexioIcons.Settings, label = stringResource(R.string.nav_settings)),
-    )
-
-    val selectedIndex = tabs.indexOf(router.activeTab).coerceAtLeast(0)
-    val pageSwitchState = rememberPageSwitchState(initialPage = selectedIndex)
-    val scope = rememberCoroutineScope()
     val tabReselectFlow = remember {
         MutableSharedFlow<Destination.MainDestination>(extraBufferCapacity = 1)
     }
-
-    LaunchedEffect(selectedIndex) {
-        if (pageSwitchState.currentPage != selectedIndex) {
-            pageSwitchState.animateTo(selectedIndex)
-        }
-    }
-
-    val surfaceColor = NexioTheme.colorScheme.surface
-    val surfaceBackdrop = rememberLayerBackdrop()
-    val todayBackdrop = rememberLayerBackdrop()
-    val scheduleBackdrop = rememberLayerBackdrop()
-    val serviceBackdrop = rememberLayerBackdrop()
-    val settingsBackdrop = rememberLayerBackdrop()
-    val bottomBarSampleBackdrop = rememberLayerBackdrop()
-
-    // 严格遵循《NexioUI 开发指南与踩坑规范》分层采样防循环：
-    // surfaceBackdrop + 4 Tab 内容层 -> mainContentBackdrop（供底栏采样）
-    // mainContentBackdrop + bottomBarSampleBackdrop -> overlayGlassBackdrop（供弹层连续采样）
-    val mainContentBackdrop = rememberCombinedBackdrop(
-        surfaceBackdrop,
-        todayBackdrop,
-        scheduleBackdrop,
-        serviceBackdrop,
-        settingsBackdrop,
-    )
-    val overlayGlassBackdrop = rememberCombinedBackdrop(mainContentBackdrop, bottomBarSampleBackdrop)
-
-    CompositionLocalProvider(
-        LocalOverlayDialogBackdrop provides if (NexioMaterial.isNone()) null else overlayGlassBackdrop,
-        LocalTabReselectFlow provides tabReselectFlow,
-    ) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = surfaceColor,
-            popupHost = { NexioPopupHost() },
-        ) { _ ->
-            Box(modifier = Modifier.fillMaxSize()) {
-                // 不透明纯色垫底层（background 在 layerBackdrop 之后，保证 coverage 恒为 1）
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .then(
-                            if (NexioMaterial.isNone()) {
-                                Modifier
-                            } else {
-                                Modifier.layerBackdrop(
-                                    backdrop = surfaceBackdrop,
-                                    recordKey = surfaceColor.value.toLong(),
-                                )
-                            },
-                        )
-                        .background(surfaceColor),
+    CompositionLocalProvider(LocalTabReselectFlow provides tabReselectFlow) {
+        MainTabScaffold(
+            selectedTab = tabs.indexOf(router.activeTab).coerceAtLeast(0),
+            hasUpdateBadge = hasUpdateBadge,
+            bottomBarEntranceProgress = bottomBarEntranceProgress,
+            pageKey = { tabs[it].routeId },
+            onTabSelected = { index ->
+                val target = tabs[index]
+                if (target == router.activeTab && !router.hasOverlay) {
+                    tabReselectFlow.tryEmit(target)
+                } else {
+                    router.selectTab(target)
+                }
+            },
+        ) { pageIndex, backdrop ->
+            when (tabs[pageIndex]) {
+                Destination.TodaySchedule -> TodayScheduleScreen(
+                    contentBackdrop = backdrop,
+                    onNavigate = onNavigate,
                 )
-
-                // 冷启动只组合当前页；在首屏稳定后分批预热相邻页面，避免启动后一次性触发四个 Tab 的组合与布局。
-                var tabBeyondCount by remember { mutableIntStateOf(0) }
-                LaunchedEffect(Unit) {
-                    delay(700L)
-                    tabBeyondCount = 2
-                    delay(900L)
-                    tabBeyondCount = 3
-                    delay(1200L)
-                    tabBeyondCount = tabs.size
-                }
-
-                HorizontalPageSwitch(
-                    state = pageSwitchState,
-                    pageCount = tabs.size,
-                    beyondPageCount = tabBeyondCount,
-                    pageKey = { tabs[it].routeId },
-                    modifier = Modifier.fillMaxSize(),
-                ) { pageIndex ->
-                    when (tabs[pageIndex]) {
-                        Destination.TodaySchedule -> TodayScheduleScreen(
-                            contentBackdrop = todayBackdrop,
-                            onNavigate = onNavigate,
-                        )
-                        Destination.CourseSchedule -> WeeklyScheduleScreen(
-                            contentBackdrop = scheduleBackdrop,
-                            onNavigate = onNavigate,
-                        )
-                        Destination.Service -> ServiceScreen(
-                            contentBackdrop = serviceBackdrop,
-                            isTabActive = router.activeTab == Destination.Service && !router.hasOverlay,
-                            onNavigate = onNavigate,
-                        )
-                        Destination.Settings -> SettingsScreen(
-                            contentBackdrop = settingsBackdrop,
-                            onNavigate = onNavigate,
-                            viewModel = settingsViewModel,
-                        )
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .zIndex(2f)
-                        .then(
-                            if (NexioMaterial.isNone()) {
-                                Modifier
-                            } else {
-                                Modifier.layerBackdrop(
-                                    backdrop = bottomBarSampleBackdrop,
-                                    recordKey = Triple(selectedIndex, hasUpdateBadge, surfaceColor.value),
-                                )
-                            },
-                        ),
-                ) {
-                    AdaptiveNavigationBar(
-                        items = navItems,
-                        selectedTab = selectedIndex,
-                        onTabSelected = { index ->
-                            val target = index.coerceIn(0, tabs.lastIndex)
-                            if (tabs[target] == router.activeTab && !router.hasOverlay) {
-                                tabReselectFlow.tryEmit(tabs[target])
-                            } else {
-                                router.selectTab(tabs[target])
-                                scope.launch { pageSwitchState.animateTo(target) }
-                            }
-                        },
-                        liquidGlassBackdrop = mainContentBackdrop,
-                        badgeIndices = if (hasUpdateBadge) setOf(3) else emptySet(),
-                        entranceProgress = bottomBarEntranceProgress,
-                    )
-                }
+                Destination.CourseSchedule -> WeeklyScheduleScreen(
+                    contentBackdrop = backdrop,
+                    onNavigate = onNavigate,
+                )
+                Destination.Service -> ServiceScreen(
+                    contentBackdrop = backdrop,
+                    isTabActive = router.activeTab == Destination.Service && !router.hasOverlay,
+                    onNavigate = onNavigate,
+                )
+                Destination.Settings -> SettingsScreen(
+                    contentBackdrop = backdrop,
+                    onNavigate = onNavigate,
+                    viewModel = settingsViewModel,
+                )
             }
         }
     }

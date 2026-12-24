@@ -4,42 +4,24 @@ import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Color as AndroidColor
 import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Base64
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.EncodeHintType
-import com.google.zxing.qrcode.QRCodeWriter
-import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import androidx.compose.ui.graphics.asAndroidBitmap
+import com.wild0408.nanxinshiguang.core.qr.QrErrorCorrectionLevel
+import com.wild0408.nanxinshiguang.core.ui.qr.renderQrImageBitmap
 import java.io.File
 import java.io.FileOutputStream
 
 /**
- * 校园一卡通二维码生成、安全键盘图片解码及相册保存工具（基于已有 `zxing-core`）。
+ * 校园一卡通二维码生成、安全键盘图片解码及相册保存工具。
  */
 internal object CampusCardMediaUtils {
 
-    fun generateQrBitmap(content: String, sizePx: Int = 560): Bitmap? = runCatching {
-        val hints = mapOf(
-            EncodeHintType.CHARACTER_SET to "UTF-8",
-            EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.Q,
-            EncodeHintType.MARGIN to 2,
-        )
-        val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
-        val pixels = IntArray(sizePx * sizePx)
-        for (y in 0 until sizePx) {
-            val offset = y * sizePx
-            for (x in 0 until sizePx) {
-                pixels[offset + x] = if (matrix.get(x, y)) AndroidColor.BLACK else AndroidColor.WHITE
-            }
-        }
-        Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888).apply {
-            setPixels(pixels, 0, sizePx, 0, 0, sizePx, sizePx)
-        }
-    }.getOrNull()
+    fun generateQrBitmap(content: String, sizePx: Int = 560): Bitmap? =
+        renderQrImageBitmap(content, sizePx, QrErrorCorrectionLevel.Q)?.asAndroidBitmap()
 
     fun decodeBase64Bitmap(raw: String): Bitmap? = runCatching {
         val pure = raw.substringAfter("base64,", raw)

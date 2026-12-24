@@ -49,3 +49,7 @@ ohosApp/entry/build/
 ohosApp/entry/libs/
 ohosApp/entry/src/main/cpp/include/
 ohosApp/entry/src/main/resources/rawfile/composeResources/
+
+# Local Python tools
+__pycache__/
+*.py[cod]

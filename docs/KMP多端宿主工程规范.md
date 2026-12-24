@@ -1,6 +1,6 @@
 # 南信拾光 KMP 多端宿主工程规范
 
-本仓库采用 **Kotlin Multiplatform + Compose Multiplatform** 分层架构，所有核心业务模型、网络客户端与 30 个通用页面沉淀在共享模块中，由四个轻量宿主工程按各自平台规范装配系统能力与生命周期。
+本仓库采用 **Kotlin Multiplatform + Compose Multiplatform** 分层架构，四端共用主标签布局与业务页面组件。Android 继续通过原生路由和 ViewModel 绑定数据，Desktop、iOS、HarmonyOS 共用跨端根入口。
 
 ---
 
@@ -16,7 +16,7 @@ nanxinshiguang/
 │
 ├── ui-shared/       # Compose Multiplatform 共享 UI 层（NexioUI + SoftGlass + composeResources）
 │   └── src/
-│       ├── commonMain/   # 30 个共享页面、统一脚手架与跨平台根入口 NanxinMultiplatformRoot
+│       ├── commonMain/   # 共享页面、统一脚手架与跨平台根入口 NanxinMultiplatformRoot
 │       ├── androidMain/  # BitmapFactory 解码、状态栏+CaptionBar 避让
 │       ├── skikoMain/    # Skia 位图解码、桌面滚轮越界弹性回弹
 │       └── iosMain/      # MainViewController (ComposeUIViewController) + IosPlatformUiHost
@@ -27,7 +27,7 @@ nanxinshiguang/
 │       ├── MainActivity.kt               # 精简 Edge-to-Edge Activity，注入 AndroidPlatformUiHost
 │       ├── core/host/                    # AndroidHostBootstrap + AndroidDeepLinkParser
 │       ├── core/                         # Android Room3 / DataStore / VPN / OEM 适配 / 导航
-│       ├── feature/                      # 仅保留 ViewModel 与少量 Android 专属页面
+│       ├── feature/                      # ViewModel、Android 数据适配与平台专属页面
 │       ├── service/                      # 通知、磁贴、通知栏快递监听、后台维护 Worker
 │       └── widget/                       # 8 个桌面微件
 │
@@ -45,7 +45,7 @@ nanxinshiguang/
 │       ├── ContentView.swift
 │       └── Info.plist
 │
-├── ohosApp/         # HarmonyOS NEXT（API 12–14 Stage 模型）DevEco Studio ArkTS 宿主
+├── ohosApp/         # HarmonyOS NEXT（API 17+ Stage 模型）DevEco Studio ArkTS 宿主
 │   ├── build-profile.json5
 │   ├── AppScope/app.json5
 │   └── entry/src/main/ets/
@@ -54,10 +54,10 @@ nanxinshiguang/
 │       ├── platform/OhosCryptoBridge.ets
 │       └── pages/Index.ets
 │
-└── ohos/            # 独立 ohosArm64 Kotlin/Native 桥接工程（直接挂载 ../shared 与 ../ui-shared 源码）
+└── ohos/            # 独立 ARM64 / x64 Kotlin/Native 桥接工程（直接挂载 ../shared 与 ../ui-shared 源码）
     ├── settings.gradle.kts
     ├── build.gradle.kts
-    └── src/ohosArm64Main/kotlin/.../
+    └── src/ohosMain/kotlin/.../
         ├── OhosMain.kt
         ├── core/network/HttpClientFactory.ohos.kt
         ├── core/ui/components/DesktopScrollBounce.ohos.kt
@@ -75,19 +75,19 @@ nanxinshiguang/
 
 | 平台能力 | Android (`:app`) | Desktop (`:desktopApp`) | iOS (`iosApp`) | HarmonyOS (`ohosApp` + `ohos`) |
 | --- | --- | --- | --- | --- |
-| 根入口 | `MainActivity` → `NanxinApp` | `MainKt` → `DesktopMainTabShell` | `iOSApp.swift` → `MainViewController()` | `EntryAbility.ets` → `Index.ets` (`XComponent`) → `NanxinOhosRoot()` |
+| 根入口 | `MainActivity` → `NanxinApp` | `MainKt` → `NanxinMultiplatformRoot` | `iOSApp.swift` → `MainViewController()` | `EntryAbility.ets` → `Index.ets` (`XComponent`) → `NanxinOhosRoot()` |
 | `PlatformUiHost` | `AndroidPlatformUiHost` | `DesktopPlatformUiHost` | `IosPlatformUiHost` (UIKit) | `OhosPlatformUiHost` → `OhosPlatformBridge.ets` |
-| HTTP 引擎 | Ktor CIO | Ktor CIO | Ktor Darwin | `HttpClientFactory.ohos.kt`（CIO 模板，待 Ktor-OHOS 移植制品） |
+| HTTP 引擎 | Ktor CIO | Ktor CIO | Ktor Darwin | `HttpClientFactory.ohos.kt`（Curl） |
 | AES-GCM / 口令加密 | `javax.crypto` (`jvmMain`) | `javax.crypto` (`jvmMain`) | Swift CryptoKit 桥接（`IosSecurityBridgeRegistration.swift`） | `OhosSecurityBridge`（`OhosCryptoBridge.ets`） |
 | AES-128-CBC | `javax.crypto` (`jvmMain`) | `javax.crypto` (`jvmMain`) | `CommonCrypto` (`iosMain`) | `OhosCryptoBridge`（`OhosCryptoBridge.ets`） |
-| 系统专属扩展 | 微件 / 磁贴 / 短信 / 通知监听 / CameraX / 支付宝 | 滚轮弹性回弹 / 窗口自适应 | 预留 WidgetKit / AVFoundation | 预留 FormExtensionAbility / Scan Kit |
+| 系统专属扩展 | 微件 / 磁贴 / 短信 / 通知监听 / CameraX / 支付宝 | 滚轮回弹 / 系统文件选择与保存 | 预留 WidgetKit / AVFoundation | 扫码 / 预留 FormExtensionAbility |
 
 ---
 
 ## 3. 常用多端构建与校验命令
 
 ```bash
-# 全量单元测试 + 22 项架构边界守卫（Windows / macOS / Linux 通用）
+# 全量单元测试 + 架构边界守卫（Windows / macOS / Linux 通用）
 ./gradlew :shared:jvmTest :ui-shared:jvmTest :desktopApp:compileKotlinJvm :app:testDebugUnitTest
 
 # 运行桌面端实时预览
@@ -123,5 +123,8 @@ cd iosApp && xcodegen generate
 
 ### HarmonyOS
 
-- **源码就绪（尚未在 OHOS 工具链实编验证）**：ArkTS Stage 宿主骨架（沉浸式全屏 / 避让区同步 / 深浅色监听）、`OhosPlatformBridge.ets`（打开链接 / 剪贴板 / Toast / 触觉 / 沙箱目录读取）、`OhosCryptoBridge.ets`（随机数 / 摘要 / AES-GCM / PBKDF2 / P-256 / ECDSA / AES-128-CBC）、`ohos/` Kotlin/Native 侧全部 21 个 expect actual（网络、存储、安全、平台 UI、窗口尺寸、顶部安全区、滚动透传）与桥接注册入口。
-- **待解锁**：需接入 `kotlin-ohos` / Compose-OHOS（如 ovCompose）工具链并替换 `ohos/build.gradle.kts` 占位版本；官方 Ktor 与 JitPack 上的 NexioUI / SoftGlass 暂无 `ohosArm64` 制品；Kotlin/Native `@CName` C 导出层、N-API C++ 胶水层与 `libnanxin_ohos.so` 尚未生成，`ohosApp` 仍保持 `nativeComposeReady = false` 占位页。完整说明见 `ohos/README.md` 与 `ohosApp/README.md`。
+共享源码由独立 Gradle 工程编译，C++ 与 ArkTS 通过 N-API 调用。默认产物供 ARM64 真机重签，模拟器使用 `-Abi x64`，通用测试包使用 `-Abi all`。详见 [构建与签名](../ohos/README.md)。
+
+### 待补齐的功能
+
+Android 的通知设置、微件管理和相机权限依赖系统实现。跨端根入口已接入调课、按周批量删除和全局作息编辑。仍缺少 Android 的多套组合作息和 WebDAV 备份恢复。鸿蒙仍需实现系统文件选择与保存、定位和分享。

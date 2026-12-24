@@ -1,5 +1,6 @@
 package com.wild0408.nanxinshiguang.feature.settings.ui
 
+import com.wild0408.nanxinshiguang.feature.portal.ui.PortalScanButton
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -10,14 +11,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.softglass.backdrop.backdrops.LayerBackdrop
-import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.core.navigation.Destination
 import com.wild0408.nanxinshiguang.core.navigation.LocalTabReselectFlow
 import com.wild0408.nanxinshiguang.core.platform.AppLocaleManager
@@ -106,14 +102,7 @@ fun SettingsScreen(
             extraBackdropKey = listOf(portalState, portalProfile, networkState, networkProbing, vpnState),
             endAction = if (portalBound) {
                 { backdropAlpha, shadowAlpha, backdrop ->
-                    IconButton(
-                        onClick = { showQrScanSheet = true },
-                        backdrop = backdrop,
-                        icon = ImageVector.vectorResource(R.drawable.qr_code_scanner_24px),
-                        contentDescription = stringResource(R.string.service_qr_scan_a11y),
-                        backdropAlpha = backdropAlpha,
-                        shadowAlpha = shadowAlpha,
-                    )
+                    PortalScanButton(backdropAlpha, shadowAlpha, backdrop, { showQrScanSheet = true })
                 }
             } else {
                 null

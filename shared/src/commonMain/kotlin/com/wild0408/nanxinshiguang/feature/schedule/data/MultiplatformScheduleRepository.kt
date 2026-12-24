@@ -40,6 +40,7 @@ data class MultiplatformScheduleState(
     val coursesByTable: Map<String, List<ScheduleCourseItem>> = emptyMap(),
     val timeSlots: List<ScheduleTimeSlotModel> = defaultNuistTimeSlots(),
     val isLoaded: Boolean = false,
+    val timeScheduleName: String = "默认作息",
 ) {
     val activeTable: MultiplatformCourseTable?
         get() = tables.firstOrNull { it.id == activeTableId } ?: tables.firstOrNull()
@@ -382,14 +383,44 @@ class MultiplatformScheduleRepository(
         created
     }
 
-    suspend fun updateTimeSlots(slots: List<ScheduleTimeSlotModel>) {
-        if (slots.isEmpty()) return
+    /** Reject an edit if the table or its contents changed since the preview. */
+    suspend fun applyScheduleEdit(
+        snapshot: MultiplatformScheduleState,
+        tableId: String,
+        edit: (List<ScheduleCourseItem>) -> List<ScheduleCourseItem>,
+    ) {
         ensureLoaded()
         mutex.withLock {
             val cur = _state.value
-            val next = cur.copy(timeSlots = slots.sortedBy { it.number })
-            _state.value = next
+            check(cur == snapshot && cur.tables.any { it.id == tableId }) { "课表已变化，请重新确认" }
+            val courses = edit(cur.coursesByTable[tableId].orEmpty())
+            val next = cur.copy(coursesByTable = cur.coursesByTable + (tableId to courses))
             store.write(next)
+            _state.value = next
+        }
+    }
+
+    suspend fun updateTimeSlots(
+        slots: List<ScheduleTimeSlotModel>,
+        name: String? = null,
+        snapshot: MultiplatformScheduleState? = null,
+    ) {
+        ensureLoaded()
+        mutex.withLock {
+            val cur = _state.value
+            check(snapshot == null || cur == snapshot) { "课表已变化，请重新打开作息编辑器" }
+            val ordered = slots.sortedBy { it.number }
+            require(ordered.isNotEmpty() && ordered.all { it.startTime < it.endTime } &&
+                ordered.zipWithNext().all { (a, b) -> a.number < b.number && a.endTime <= b.startTime }
+            ) { "请检查节次时间，课程不能重叠" }
+            val numbers = ordered.map { it.number }.toSet()
+            require(cur.coursesByTable.values.flatten().none {
+                !it.isCustomTime && (it.startSection?.let { n -> n !in numbers } == true ||
+                    it.endSection?.let { n -> n !in numbers } == true)
+            }) { "仍有课程使用被移除的节次" }
+            val next = cur.copy(timeSlots = ordered, timeScheduleName = name?.trim()?.ifBlank { null } ?: cur.timeScheduleName)
+            store.write(next)
+            _state.value = next
         }
     }
 
