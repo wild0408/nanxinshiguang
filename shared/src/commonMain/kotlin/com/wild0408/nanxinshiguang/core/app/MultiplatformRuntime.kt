@@ -14,6 +14,7 @@ import com.wild0408.nanxinshiguang.core.vpn.isSharedVpnPlatformEnabled
 import com.wild0408.nanxinshiguang.feature.bus.data.BusRepository
 import com.wild0408.nanxinshiguang.feature.bus.data.createBusRepository
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinPublicClient
+import com.wild0408.nanxinshiguang.feature.bulletin.data.SharedBulletinRepository
 import com.wild0408.nanxinshiguang.feature.library.data.KtorLibraryClient
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardApi
 import com.wild0408.nanxinshiguang.feature.campuscard.data.createCampusCardApi
@@ -162,6 +163,14 @@ class MultiplatformRuntime(
             ),
         )
     }
+    val bulletinRepository: SharedBulletinRepository by lazy {
+        SharedBulletinRepository(
+            client = bulletinClient,
+            filesDir = filesDir,
+            cacheDir = cacheDir,
+            dispatchers = dispatchers,
+        )
+    }
     val libraryClient: KtorLibraryClient by lazy {
         KtorLibraryClient(
             vpnRoute = createVpnRoute(
@@ -205,6 +214,7 @@ class MultiplatformRuntime(
             async { preload("express") { expressRepository.ensureLoaded() } },
             async { preload("weather") { weatherRepository.ensureLoaded() } },
             async { preload("portal_credentials") { portalCredentialRepository.load() } },
+            async { preload("bulletin_state") { bulletinRepository.ensureLoaded() } },
             async { preload("pocket_uni") { pocketSession.load() } },
             async { preload("seven_ma") { sevenSession.load() } },
         ).awaitAll()

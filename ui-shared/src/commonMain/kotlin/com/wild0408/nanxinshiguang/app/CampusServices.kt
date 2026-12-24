@@ -1,12 +1,10 @@
 package com.wild0408.nanxinshiguang.app
 
 import androidx.compose.runtime.*
-import com.wild0408.nanxinshiguang.core.storage.JsonFileStore
 import com.wild0408.nanxinshiguang.core.app.MultiplatformRuntime
 import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
-import com.wild0408.nanxinshiguang.core.vpn.CampusVpnGateway
 import com.wild0408.nanxinshiguang.feature.bulletin.data.*
-import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinPreviewUiState
+import com.wild0408.nanxinshiguang.core.vpn.CampusVpnGateway
 import com.wild0408.nanxinshiguang.feature.campuscard.data.*
 import com.wild0408.nanxinshiguang.feature.electricity.data.*
 import com.wild0408.nanxinshiguang.feature.exam.data.*
@@ -84,14 +82,6 @@ class CampusServices(val runtime: MultiplatformRuntime, val account: String?) {
     var dorm by mutableStateOf<DormReading?>(null)
     var mapQuery = ""
     var openSubscribed = false
-    var bulletin by mutableStateOf(BulletinPreviewUiState())
-    var subscription by mutableStateOf(BulletinSubscriptionConfig())
-    val subscriptions = JsonFileStore(runtime.filesDir / "bulletin_subscriptions.json", BulletinSubscriptionConfig.serializer())
-
-    fun markRead(id: String) {
-        bulletin = bulletin.copy(readIds = bulletin.readIds + id)
-    }
-
     val dormStore = account?.let { DormStore(runtime, it) }
     private val tokenLock = Mutex()
     private var token: String? = null
@@ -328,7 +318,7 @@ class CampusServices(val runtime: MultiplatformRuntime, val account: String?) {
             val hasCache = academic.summary != null
             academic = academic.copy(
                 loading = false,
-                errorMessage = if (hasCache) null else error.message,
+                errorMessage = if (hasCache) null else friendlyErrorMessage(error, "学业概览查询失败"),
                 portalBound = bound,
             )
         }
@@ -367,7 +357,7 @@ class CampusServices(val runtime: MultiplatformRuntime, val account: String?) {
             exams = previous.copy(
                 loading = false,
                 status = if (previous.snapshot != null) ExamScheduleStatus.Success else ExamScheduleStatus.Error,
-                error = if (previous.snapshot != null) null else (error.message ?: "查询考试失败"),
+                error = if (previous.snapshot != null) null else friendlyErrorMessage(error, "查询考试失败"),
             )
         }
     }
@@ -391,7 +381,7 @@ class CampusServices(val runtime: MultiplatformRuntime, val account: String?) {
         }.onFailure { error ->
             gradeSync = GradeSyncUiState(
                 loading = false,
-                errorMessage = if (grades.records.isNotEmpty()) null else (error.message ?: "成绩同步失败"),
+                errorMessage = if (grades.records.isNotEmpty()) null else friendlyErrorMessage(error, "成绩同步失败"),
             )
         }
     }
@@ -424,7 +414,7 @@ class CampusServices(val runtime: MultiplatformRuntime, val account: String?) {
             labor = previous.copy(
                 loading = false,
                 status = if (previous.score != null) LaborScoreStatus.Success else LaborScoreStatus.Error,
-                error = if (previous.score != null) null else (error.message ?: "劳动教育成绩查询失败"),
+                error = if (previous.score != null) null else friendlyErrorMessage(error, "劳动教育成绩查询失败"),
             )
         }
     }
@@ -457,20 +447,8 @@ class CampusServices(val runtime: MultiplatformRuntime, val account: String?) {
             innovation = previous.copy(
                 loading = false,
                 status = if (previous.snapshot != null) InnovationCreditStatus.Success else InnovationCreditStatus.Error,
-                error = if (previous.snapshot != null) null else (error.message ?: "双创学分查询失败"),
+                error = if (previous.snapshot != null) null else friendlyErrorMessage(error, "双创学分查询失败"),
             )
-        }
-    }
-
-    suspend fun loadBulletin() {
-        if (bulletin.isLoading) return
-        bulletin = bulletin.copy(isLoading = true, errorMessage = null)
-        try {
-            request { runtime.bulletinClient.fetch() }
-                .onSuccess { bulletin = bulletin.copy(items = it.items) }
-                .onFailure { bulletin = bulletin.copy(errorMessage = "公告加载失败，请检查校园网连接") }
-        } finally {
-            bulletin = bulletin.copy(isLoading = false)
         }
     }
 
@@ -478,7 +456,7 @@ class CampusServices(val runtime: MultiplatformRuntime, val account: String?) {
         hydrateCache()
         if (lastRefresh?.let { currentTimeMillis() - it in 0..60000L } == true) return@supervisorScope
         lastRefresh = currentTimeMillis()
-        launch { loadBulletin() }
+        launch { runtime.bulletinRepository.refreshPreview() }
         launch { request { runtime.sevenSession.refresh() } }
         launch {
             if (runtime.pocketSession.auth.value is PocketUniAuthState.LoggedIn)
@@ -506,13 +484,7 @@ fun rememberCampusServices(runtime: MultiplatformRuntime, state: PortalBindingSt
     val scope = rememberCoroutineScope()
     var job by remember(services) { mutableStateOf<Job?>(null) }
     LaunchedEffect(services) {
-        val initial = services.subscriptions.readOrNull() ?: BulletinSubscriptionConfig()
-        if (!services.subscription.hasRules) services.subscription = initial
-        snapshotFlow { services.subscription }.collect {
-            if (it != initial || services.subscriptions.readOrNull() != it) {
-                request { services.subscriptions.write(it) }
-            }
-        }
+        services.runtime.bulletinRepository.ensureLoaded()
     }
     DisposableEffect(services) { onDispose { job?.cancel() } }
     LaunchedEffect(services, active, state) {

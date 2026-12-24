@@ -38,6 +38,8 @@ data class PlatformCapabilities(
     val supportsKeyFileTransfer: Boolean = false,
     /** 是否支持把图片交给系统保存/分享面板（当前仅 iOS 开启）。 */
     val supportsImageSave: Boolean = false,
+    /** 是否支持应用内预览本地附件（PDF / Office 等，当前仅 iOS 开启）。 */
+    val supportsInAppFilePreview: Boolean = false,
 )
 
 /**
@@ -95,6 +97,20 @@ interface PlatformUiHost {
         suggestedFileName: String,
         bytes: ByteArray,
         onResult: (Boolean) -> Unit,
+    ): Boolean = false
+
+    /**
+     * 使用系统应用内预览器打开字节文件（例如公告 PDF / Office 附件）。
+     *
+     * 回调约定：
+     * - 返回 `true` 表示已发起预览流程，随后会在平台主线程回调一次 [onResult]（成功为 `true`）；
+     * - 返回 `false` 表示当前平台/宿主不支持或当前无法发起，此时不会回调。
+     */
+    fun previewFileBytes(
+        suggestedFileName: String,
+        bytes: ByteArray,
+        mimeType: String? = null,
+        onResult: (Boolean) -> Unit = {},
     ): Boolean = false
 }
 

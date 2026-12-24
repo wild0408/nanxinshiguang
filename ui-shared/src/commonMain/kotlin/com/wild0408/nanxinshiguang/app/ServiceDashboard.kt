@@ -51,6 +51,12 @@ fun serviceDashboard(
     expressState: ExpressState,
 ): ServiceBentoRenderData {
     val runtime = services.runtime
+    val bulletinRepo = runtime.bulletinRepository
+    val bulletinItems by bulletinRepo.previewItems.collectAsState()
+    val bulletinReadIds by bulletinRepo.readIds.collectAsState()
+    val bulletinLoading by bulletinRepo.previewLoading.collectAsState()
+    val bulletinErrorRaw by bulletinRepo.previewError.collectAsState()
+    val bulletinSubscription by bulletinRepo.subscription.collectAsState()
     val pendingParcels = remember(expressState.parcels) { expressState.parcels.filter { !it.isPickedUp } }
     val puAuth by runtime.pocketSession.auth.collectAsState()
     val puCredit by runtime.pocketSession.credit.collectAsState()
@@ -100,10 +106,10 @@ fun serviceDashboard(
             services.exams.snapshot == null -> "查看考试"
             else -> null
         },
-        bulletinItems = services.bulletin.items,
-        bulletinReadIds = services.bulletin.readIds,
-        bulletinLoading = services.bulletin.isLoading,
-        bulletinError = services.bulletin.errorMessage,
-        bulletinHasSubscription = services.subscription.hasRules,
+        bulletinItems = bulletinItems,
+        bulletinReadIds = bulletinReadIds,
+        bulletinLoading = bulletinLoading,
+        bulletinError = bulletinErrorRaw?.let { friendlyErrorMessageText(it, "公告加载失败") },
+        bulletinHasSubscription = bulletinSubscription.hasRules,
     )
 }

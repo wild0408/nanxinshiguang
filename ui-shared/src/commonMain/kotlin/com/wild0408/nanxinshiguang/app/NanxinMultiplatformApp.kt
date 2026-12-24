@@ -367,7 +367,7 @@ fun NanxinMultiplatformRoot(
                     ToastManager.show("已同步「${synced.semesterName}」共 ${synced.courses.size} 节课程")
                 }
                 .onFailure { err ->
-                    ToastManager.show(err.message ?: "同步教务课表失败")
+                    ToastManager.show(friendlyErrorMessage(err, "同步教务课表失败"))
                 }
             portalSyncingSchedule = false
         }
@@ -812,7 +812,7 @@ fun NanxinMultiplatformRoot(
                                             resolvedRuntime.scheduleRepository
                                                 .importTableJson(raw, preferredName = "导入的课表")
                                                 .onSuccess { table -> ToastManager.show("已导入「${table.name}」") }
-                                                .onFailure { err -> ToastManager.show(err.message ?: "导入课表失败") }
+                                                .onFailure { err -> ToastManager.show(friendlyErrorMessage(err, "导入课表失败")) }
                                         }
                                     }
                                 }
@@ -1328,7 +1328,7 @@ private fun SharedMainTabShell(
                                     }
                                 },
                                     onBulletinItemClick = { item -> onOpenBulletinDetail(item) },
-                                onBulletinRetry = { scope.launch { services.loadBulletin() } },
+                                onBulletinRetry = { scope.launch { runtime.bulletinRepository.refreshPreview() } },
                                 onMarkExpressPickedUp = { id ->
                                     scope.launch { runtime.expressRepository.markParcelPickedUp(id) }
                                 },

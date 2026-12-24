@@ -10,6 +10,7 @@ data class BulletinDetailScreenState(
     val isLoading: Boolean = true,
     val detail: BulletinDetail? = null,
     val errorMessage: String? = null,
+    val downloadingAttachmentUrl: String? = null,
 )
 
 /** 共享公告详情页交互回调集合。 */

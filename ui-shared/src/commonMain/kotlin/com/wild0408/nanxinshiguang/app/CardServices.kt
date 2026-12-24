@@ -29,7 +29,11 @@ fun LiveDorm(services: CampusServices, bind: () -> Unit, back: () -> Unit) = key
         state = state.copy(isLoadingLocations = select, isLoading = !select, errorMessage = null)
         job = scope.launch {
             val result = request { block() }
-            state = state.copy(isLoadingLocations = false, isLoading = false, errorMessage = result.exceptionOrNull()?.message)
+            state = state.copy(
+                isLoadingLocations = false,
+                isLoading = false,
+                errorMessage = result.exceptionOrNull()?.let { friendlyErrorMessage(it, "电费服务请求失败") },
+            )
             if (result.isFailure) ToastManager.show("电费服务请求失败，请检查网络和门户登录状态")
         }
     }
@@ -244,7 +248,7 @@ fun LiveCard(services: CampusServices, bind: () -> Unit, back: () -> Unit) = key
                 statsLoading = false,
                 loadingMoreBills = false,
                 error = if (state.bills.isEmpty() && state.card == null && state.cachedSummary == null) {
-                    response.exceptionOrNull()?.message
+                    response.exceptionOrNull()?.let { friendlyErrorMessage(it, "一卡通查询失败") }
                 } else null,
             )
             if (response.isFailure) ToastManager.show("一卡通查询失败，请检查校园网或重新验证门户")

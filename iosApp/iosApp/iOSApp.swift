@@ -11,6 +11,8 @@ struct iOSApp: App {
         IosQrScannerBridgeRegistration.register()
         // 注入校园 VPN 底层 TLS/回环代理桥接（Network.framework + Darwin socket）。
         IosVpnSocketBridgeRegistration.register()
+        // 注入 QuickLook 应用内附件预览桥接。
+        IosFilePreviewBridgeRegistration.register()
         #if DEBUG
         MainViewControllerKt.initializeIosPlatform(debugEnabled: true)
         #else

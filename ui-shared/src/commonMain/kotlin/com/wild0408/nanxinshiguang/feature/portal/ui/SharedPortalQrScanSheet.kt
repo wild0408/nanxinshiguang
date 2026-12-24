@@ -53,6 +53,7 @@ import com.wild0408.nanxinshiguang.core.ui.components.desktopWheelScrollAndBounc
 import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
 import com.wild0408.nanxinshiguang.core.ui.platform.PlatformHaptic
 import com.wild0408.nanxinshiguang.core.ui.platform.rememberPlatformTopSystemBarInset
+import com.wild0408.nanxinshiguang.app.friendlyErrorMessage
 import com.wild0408.nanxinshiguang.feature.portal.data.KtorPortalQrConfirmResult
 import com.wild0408.nanxinshiguang.feature.portal.data.KtorPortalQrConfirmSpec
 import com.wild0408.nanxinshiguang.feature.portal.data.KtorPortalQrHelper
@@ -168,7 +169,7 @@ fun SharedPortalQrScanSheet(
                     return@launch
                 }
                 val result = runCatching { resolvedSession.authorizePortalQr(raw) }.getOrElse { err ->
-                    KtorPortalQrScanResult.NetworkError(err.message ?: "无法加载扫码确认页，请检查网络后重试")
+                    KtorPortalQrScanResult.NetworkError(friendlyErrorMessage(err, "无法加载扫码确认页，请检查网络后重试"))
                 }
                 if (generation != scanGeneration) return@launch
                 when (result) {
@@ -209,7 +210,7 @@ fun SharedPortalQrScanSheet(
             val result = runCatching {
                 resolvedSession.confirmPortalQr(spec, current.landedUrl)
             }.getOrElse { err ->
-                KtorPortalQrConfirmResult.Error(err.message ?: "确认登录失败，请重试")
+                KtorPortalQrConfirmResult.Error(friendlyErrorMessage(err, "确认登录失败，请重试"))
             }
             if (generation != scanGeneration) return@launch
             when (result) {

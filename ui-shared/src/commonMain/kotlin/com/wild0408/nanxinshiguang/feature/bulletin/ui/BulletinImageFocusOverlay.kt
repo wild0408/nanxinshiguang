@@ -15,41 +15,30 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -57,7 +46,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.icon.NexioIcons
-import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.icon.extended.Ok
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.progressindicator.CircularProgressIndicator
@@ -66,6 +54,7 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
+import com.wild0408.nanxinshiguang.core.ui.components.rememberTopSystemBarInset
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -85,12 +74,43 @@ private enum class ImageSaveState {
 }
 
 /**
- * 信息公告图片聚焦预览浮层（对齐 Android `BulletinImageFocusOverlay`，并补充缩放手势）：
- * - 从正文缩略图边界弹簧过渡到屏幕居中适配，关闭时原路收回；
+ * 公告图片基础全屏预览（对齐 Android `BulletinDetailScreen` 点击图片打开的 Dialog）：
+ * - 黑色 92% 遮罩 + 居中 Fit 大图；
+ * - 点击任意位置或系统返回键关闭，不显示额外按钮。
+ */
+@Composable
+@OptIn(ExperimentalComposeUiApi::class)
+internal fun BulletinImagePreviewOverlay(
+    image: ImageBitmap?,
+    onDismiss: () -> Unit,
+) {
+    val displayImage = image ?: return
+    BackHandler {
+        onDismiss()
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.92f))
+            .clickable(onClick = onDismiss)
+            .padding(16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            bitmap = displayImage,
+            contentDescription = "公告大图",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+/**
+ * 公告图片聚焦预览浮层（严格对齐 Android `BulletinImageFocusOverlay`）：
+ * - 长按正文图片触发，从缩略图边界弹簧过渡到屏幕居中适配，关闭时原路收回；
  * - 背景遮罩渐显 + 页面退焦模糊（由外层 `underlayBlur` 驱动）；
- * - 双指缩放 / 双击放大 / 放大后拖动查看，单击图片显隐工具按钮；
- * - 点击遮罩、关闭按钮或系统返回键收起；
- * - 右上角保存 / 分享按钮复用宿主 `saveFileBytes`（iOS 为系统分享面板）。
+ * - 图片右上角悬浮保存按钮（渐显 + 缩放 + 上滑入场）；
+ * - 点击遮罩或系统返回键收起，不额外显示关闭按钮。
  */
 @Composable
 @OptIn(ExperimentalComposeUiApi::class)
@@ -107,35 +127,31 @@ internal fun BulletinImageFocusOverlay(
 ) {
     val displayImage = image ?: return
     val density = LocalDensity.current
+    val statusBarTop = rememberTopSystemBarInset()
 
     var expanded by remember(imageKey) { mutableStateOf(false) }
-    var controlsVisible by remember(imageKey) { mutableStateOf(true) }
-    var showControls by remember(imageKey) { mutableStateOf(false) }
+    var showSaveButton by remember(imageKey) { mutableStateOf(false) }
     var saveState by remember(imageKey) { mutableStateOf(ImageSaveState.Idle) }
-    var zoom by remember(imageKey) { mutableFloatStateOf(1f) }
-    var pan by remember(imageKey) { mutableStateOf(Offset.Zero) }
 
     LaunchedEffect(visible, imageKey) {
         expanded = visible
         if (!visible) {
-            zoom = 1f
-            pan = Offset.Zero
-            controlsVisible = true
             saveState = ImageSaveState.Idle
         }
     }
     LaunchedEffect(expanded, imageKey) {
-        showControls = false
+        showSaveButton = false
         if (expanded) {
             delay(80)
-            showControls = true
+            showSaveButton = true
         }
+    }
+    LaunchedEffect(imageKey) {
+        saveState = ImageSaveState.Idle
     }
     LaunchedEffect(saveState) {
         when (saveState) {
-            ImageSaveState.Saved -> {
-                ToastManager.show("图片已保存")
-            }
+            ImageSaveState.Saved -> ToastManager.show("图片已保存")
             ImageSaveState.Failed -> {
                 ToastManager.show("保存失败，请重试")
                 delay(1_200)
@@ -143,9 +159,6 @@ internal fun BulletinImageFocusOverlay(
             }
             else -> Unit
         }
-    }
-    LaunchedEffect(imageKey) {
-        saveState = ImageSaveState.Idle
     }
 
     BackHandler(enabled = visible) {
@@ -175,11 +188,14 @@ internal fun BulletinImageFocusOverlay(
         val rootWidth = with(density) { maxWidth.toPx() }
         val rootHeight = with(density) { maxHeight.toPx() }
         val horizontalInset = with(density) { 16.dp.toPx() }
-        val verticalInset = with(density) { 48.dp.toPx() }
+        val baseVerticalInset = with(density) { 48.dp.toPx() }
+        val safeTopInset = with(density) { (statusBarTop + 8.dp).toPx() }
+        val verticalInset = maxOf(baseVerticalInset, safeTopInset)
         val availableWidth = (rootWidth - horizontalInset * 2).coerceAtLeast(1f)
         val availableHeight = (rootHeight - verticalInset * 2).coerceAtLeast(1f)
-        val bitmapAspect = displayImage.width.toFloat() / displayImage.height.toFloat()
-        val imageAspect = bitmapAspect.takeIf { it.isFinite() && it > 0f }
+        val validSource = sourceBounds?.takeIf { it.width > 0f && it.height > 0f }
+        val imageAspect = validSource?.let { it.width / it.height }
+            ?.takeIf { it.isFinite() && it > 0f }
             ?: (availableWidth / availableHeight)
         val targetWidth = minOf(availableWidth, availableHeight * imageAspect)
         val targetHeight = targetWidth / imageAspect
@@ -189,7 +205,6 @@ internal fun BulletinImageFocusOverlay(
             width = targetWidth,
             height = targetHeight,
         )
-        val validSource = sourceBounds?.takeIf { it.width > 0f && it.height > 0f }
         val startBounds = validSource ?: targetBounds
 
         val transition = updateTransition(targetState = expanded, label = "公告图片聚焦")
@@ -225,10 +240,9 @@ internal fun BulletinImageFocusOverlay(
             transitionSpec = { springSpec },
             label = "聚焦背景遮罩",
         ) {
-            if (it) 0.72f else 0f
+            if (it) 0.62f else 0f
         }
 
-        // 背景遮罩：点击空白区域收起预览
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -236,7 +250,6 @@ internal fun BulletinImageFocusOverlay(
                 .clickable(enabled = visible, onClick = onDismiss),
         )
 
-        // 聚焦图片本体：外层负责位置 / 尺寸过渡与裁剪，内层负责缩放与拖动
         Box(
             modifier = Modifier
                 .offset { IntOffset(left.roundToInt(), top.roundToInt()) }
@@ -244,91 +257,32 @@ internal fun BulletinImageFocusOverlay(
                     width = with(density) { width.toDp() },
                     height = with(density) { height.toDp() },
                 )
-                .clip(ContinuousRoundedRectangle(18.dp))
-                .background(NexioTheme.colorScheme.surface.copy(alpha = 0.08f))
-                .pointerInput(targetWidth, targetHeight) {
-                    detectTransformGestures { _, panChange, zoomChange, _ ->
-                        val nextZoom = (zoom * zoomChange).coerceIn(1f, 4f)
-                        val maxX = targetWidth * (nextZoom - 1f) / 2f
-                        val maxY = targetHeight * (nextZoom - 1f) / 2f
-                        pan = Offset(
-                            x = (pan.x + panChange.x).coerceIn(-maxX, maxX),
-                            y = (pan.y + panChange.y).coerceIn(-maxY, maxY),
-                        )
-                        zoom = nextZoom
-                        if (nextZoom <= 1.001f) {
-                            pan = Offset.Zero
-                        }
-                    }
-                }
-                .pointerInput(imageKey) {
-                    detectTapGestures(
-                        onTap = { controlsVisible = !controlsVisible },
-                        onDoubleTap = {
-                            if (zoom > 1f) {
-                                zoom = 1f
-                                pan = Offset.Zero
-                            } else {
-                                zoom = 2.5f
-                                pan = Offset.Zero
-                            }
-                        },
-                    )
-                },
+                .semantics { contentDescription = "公告图片聚焦预览" },
         ) {
-            Image(
-                bitmap = displayImage,
-                contentDescription = "公告大图",
-                contentScale = ContentScale.Fit,
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer {
-                        scaleX = zoom
-                        scaleY = zoom
-                        translationX = pan.x
-                        translationY = pan.y
-                    },
-            )
-        }
-
-        // 顶部工具按钮：关闭（左侧）与保存（右侧）
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(
-                    WindowInsets.safeDrawing.only(
-                        WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
-                    ),
-                ),
-        ) {
-            AnimatedVisibility(
-                visible = showControls && controlsVisible,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(10.dp),
-                enter = fadeIn() + scaleIn(initialScale = 0.88f) + slideInVertically { -it / 7 },
-                exit = fadeOut() + scaleOut(targetScale = 0.88f) + slideOutVertically { -it / 7 },
+                    .clip(ContinuousRoundedRectangle(18.dp))
+                    .background(NexioTheme.colorScheme.surface.copy(alpha = 0.08f)),
             ) {
-                IconButton(
-                    onClick = onDismiss,
-                    backdrop = backdrop,
-                    icon = NexioIcons.Close,
-                    contentDescription = "关闭图片预览",
-                    performHapticFeedback = false,
-                    backdropAlpha = 1f,
-                    shadowAlpha = 1f,
-                    modifier = Modifier.size(52.dp),
+                Image(
+                    bitmap = displayImage,
+                    contentDescription = "公告大图",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
 
             if (canSave && onSave != null) {
                 AnimatedVisibility(
-                    visible = showControls && controlsVisible,
+                    visible = showSaveButton,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(10.dp),
-                    enter = fadeIn() + scaleIn(initialScale = 0.88f) + slideInVertically { -it / 7 },
-                    exit = fadeOut() + scaleOut(targetScale = 0.88f) + slideOutVertically { -it / 7 },
+                    enter = fadeIn() + scaleIn(initialScale = 0.88f) +
+                        slideInVertically { -it / 7 },
+                    exit = fadeOut() + scaleOut(targetScale = 0.88f) +
+                        slideOutVertically { -it / 7 },
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         IconButton(

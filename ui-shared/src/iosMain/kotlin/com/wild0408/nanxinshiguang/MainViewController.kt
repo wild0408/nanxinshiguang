@@ -25,6 +25,7 @@ import com.wild0408.nanxinshiguang.core.common.AppLog
 import com.wild0408.nanxinshiguang.core.security.EcP256KeyPair
 import com.wild0408.nanxinshiguang.core.security.IosSecurityBridge
 import com.wild0408.nanxinshiguang.core.ui.platform.IosQrScannerHostBridge
+import com.wild0408.nanxinshiguang.core.ui.platform.IosFilePreviewHostBridge
 import com.wild0408.nanxinshiguang.core.ui.platform.IosPlatformUiHost
 import com.wild0408.nanxinshiguang.core.vpn.IosVpnSocketBridge
 import com.wild0408.nanxinshiguang.core.vpn.IosNetworkChangeBridge
@@ -86,6 +87,16 @@ fun deliverIosQrScanResult(result: String?) {
     val callback = IosQrScannerHostBridge.pendingResultCallback ?: return
     IosQrScannerHostBridge.pendingResultCallback = null
     callback(result)
+}
+
+/**
+ * 由 iOS Swift 宿主（QuickLook）在 `iOSApp.init()` 中调用一次，安装应用内附件预览桥接。
+ * 入口放在本文件以确保导出到 Swift 的类名稳定为 `MainViewControllerKt`。
+ */
+fun installIosFilePreviewBridge(
+    present: (fileName: String, path: String, mimeType: String) -> Unit,
+) {
+    IosFilePreviewHostBridge.presentDelegate = present
 }
 
 /**

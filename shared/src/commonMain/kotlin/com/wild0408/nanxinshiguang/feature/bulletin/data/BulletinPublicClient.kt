@@ -2,35 +2,90 @@ package com.wild0408.nanxinshiguang.feature.bulletin.data
 
 import com.wild0408.nanxinshiguang.core.network.HttpClientFactory
 import com.wild0408.nanxinshiguang.core.vpn.CampusVpnHttpRoute
-import io.ktor.http.*
+import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
 import io.ktor.client.statement.readRawBytes
-import io.ktor.client.statement.request
+import io.ktor.http.HttpHeaders
 import kotlinx.coroutines.CancellationException
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
+
+/**
+ * 信息公告远程数据源接口：生产实现为 [BulletinPublicClient]，缓存仓库与单元测试可替换为假实现。
+ */
+interface BulletinDataSource {
+    suspend fun fetch(category: BulletinCategory, page: String?): BulletinPage
+    suspend fun search(keyword: String, scope: BulletinSearchScope, pageUrl: String?): BulletinPage
+    suspend fun fetchDetail(item: BulletinItem): BulletinDetail
+    suspend fun fetchDetail(
+        url: String,
+        fallbackTitle: String,
+        fallbackPublisher: String,
+        fallbackDate: String,
+        fallbackCategory: String,
+    ): BulletinDetail
+    suspend fun downloadImageBytes(imageUrl: String): ByteArray
+    suspend fun downloadAttachmentBytes(attachment: BulletinAttachment): ByteArray
+}
 
 /** 公开公告站的轻量跨平台读取器。公告页无需统一门户会话。 */
 class BulletinPublicClient(
     private val vpnRoute: CampusVpnHttpRoute? = null,
-) {
-    private val client by lazy { HttpClientFactory.createDirectClient(requestTimeoutMs = 15_000L) }
+) : BulletinDataSource {
+    // 与 Android BulletinClient 对齐：手动跟随重定向，逐跳校验南信大域名并限制跳转次数。
+    private val client by lazy {
+        HttpClientFactory.createDirectClient(
+            connectTimeoutMs = CONNECT_TIMEOUT_MS,
+            requestTimeoutMs = READ_TIMEOUT_MS,
+            socketTimeoutMs = READ_TIMEOUT_MS,
+            followRedirects = false,
+        )
+    }
 
-    private suspend fun <T> routed(url: String, block: suspend (io.ktor.client.HttpClient) -> T): T =
-        if (vpnRoute != null) vpnRoute.execute(url, client) { block(it) } else block(client)
+    private suspend fun <T> routed(
+        url: String,
+        block: suspend (HttpClient) -> T,
+    ): T = if (vpnRoute != null) vpnRoute.execute(url, client) { block(it) } else block(client)
 
-    suspend fun fetch(category: BulletinCategory = BulletinCategory.ALL, page: String? = null): BulletinPage {
-        val base = page ?: category.listUrl()
-        require(base.startsWith(BulletinCategory.BASE_URL))
-        suspend fun loadOnce(): BulletinPage {
-            val (status, html) = routed(base) { client ->
-                val response = client.get(base)
-                response.status.value to response.bodyAsText()
+    override suspend fun fetch(category: BulletinCategory, page: String?): BulletinPage {
+        val target = normalizeBulletinUrl(page?.takeIf { it.isNotBlank() } ?: category.listUrl())
+        suspend fun loadOnce(): Pair<BulletinPage, Boolean> {
+            val (finalUrl, html) = fetchHtml(target, HTML_ACCEPT)
+            val cleaned = html.removePrefix(BOM)
+            val parsed = BulletinListParser.parseListPage(cleaned, finalUrl, category.id)
+            val restricted = parsed.items.isEmpty() && looksLikeCampusAuthPage(finalUrl, cleaned)
+            return parsed to restricted
+        }
+
+        val first = try {
+            loadOnce()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            if (vpnRoute == null) throw e
+            vpnRoute.invalidateNetworkCache()
+            return loadOnce().first
+        }
+        if (first.second && vpnRoute != null) {
+            vpnRoute.invalidateNetworkCache()
+            return try {
+                loadOnce().first
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                first.first
             }
-            check(status in 200..299) { "公告站响应异常" }
-            val result = parseHtml(html, base, category)
-            check(result.items.isNotEmpty() || "暂无" in html || "没有记录" in html) { "未能读取公告列表" }
-            return result
+        }
+        return first.first
+    }
+
+    override suspend fun search(keyword: String, scope: BulletinSearchScope, pageUrl: String?): BulletinPage {
+        val target = normalizeBulletinUrl(pageUrl?.takeIf { it.isNotBlank() } ?: buildSearchUrl(keyword, scope))
+        suspend fun loadOnce(): BulletinPage {
+            val (finalUrl, html) = fetchHtml(target, HTML_ACCEPT)
+            return BulletinListParser.parseListPage(html.removePrefix(BOM), finalUrl, "search")
         }
         return try {
             loadOnce()
@@ -44,32 +99,21 @@ class BulletinPublicClient(
     }
 
     /** 拉取并解析公告详情（兼容仅拿到 URL 的场景，缺省元信息可从详情页 HTML 自动补齐）。 */
-    suspend fun fetchDetail(
+    override suspend fun fetchDetail(
         url: String,
-        fallbackTitle: String = "",
-        fallbackPublisher: String = "",
-        fallbackDate: String = "",
-        fallbackCategory: String = "",
+        fallbackTitle: String,
+        fallbackPublisher: String,
+        fallbackDate: String,
+        fallbackCategory: String,
     ): BulletinDetail {
         val target = normalizeBulletinUrl(url)
         require(target.startsWith("https://", ignoreCase = true) || target.startsWith("http://", ignoreCase = true)) {
             "公告链接格式无效"
         }
-        require(isAllowedNuistHost(target)) { "不支持访问非南信大域名：${hostOf(target)}" }
+        validateAllowedHost(target)
         suspend fun loadOnce(): BulletinDetail {
-            val (status, rawHtml, finalUrl) = routed(target) { client ->
-                val response = client.get(target) {
-                    header(HttpHeaders.UserAgent, USER_AGENT)
-                    header(HttpHeaders.Accept, "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8")
-                    header("Accept-Language", "zh-CN,zh;q=0.9")
-                }
-                val url = response.request.url.toString().takeIf { it.startsWith("http", ignoreCase = true) } ?: target
-                Triple(response.status.value, response.bodyAsText(), url)
-            }
-            check(status in 200..299) { "公告详情响应异常（HTTP $status）" }
-            // 公告站页面 meta 声明 UTF-8；Ktor bodyAsText() 会优先遵循响应头 Content-Type 中的 charset，
-            // 缺省回落 UTF-8，与 Android BulletinClient.parseCharset 默认行为一致；这里额外剥离 UTF-8 BOM。
-            val html = rawHtml.removePrefix("\uFEFF")
+            val (finalUrl, rawHtml) = fetchHtml(target, HTML_ACCEPT)
+            val html = rawHtml.removePrefix(BOM)
             return BulletinDetailParser.parseDetailPage(
                 html = html,
                 pageUrl = finalUrl,
@@ -103,7 +147,7 @@ class BulletinPublicClient(
     }
 
     /** 以列表条目中的标题/单位/日期/分类作为详情兜底元信息。 */
-    suspend fun fetchDetail(item: BulletinItem): BulletinDetail = fetchDetail(
+    override suspend fun fetchDetail(item: BulletinItem): BulletinDetail = fetchDetail(
         url = item.url,
         fallbackTitle = item.title,
         fallbackPublisher = item.publisher,
@@ -112,25 +156,158 @@ class BulletinPublicClient(
     )
 
     /**
-     * 拉取公告正文图片字节（供共享 UI 解码显示）。
-     * 仅允许南信大域名并自动将官网 http 图片升级为 https；失败或超限返回 null。
+     * 拉取公告正文图片字节。仅允许南信大域名，自动将官网 http 图片升级为 https；
+     * 与 Android 一致支持 5 跳重定向、10MB 上限以及空内容检测，失败抛出简短中文错误。
      */
-    suspend fun fetchImageBytes(imageUrl: String, maxBytes: Int = MAX_IMAGE_BYTES): ByteArray? {
-        val target = normalizeBulletinUrl(imageUrl)
-        if (!target.startsWith("https://", ignoreCase = true) && !target.startsWith("http://", ignoreCase = true)) {
-            return null
+    override suspend fun downloadImageBytes(imageUrl: String): ByteArray =
+        downloadBinary(
+            rawUrl = imageUrl,
+            maxBytes = MAX_IMAGE_BYTES.toInt(),
+            accept = IMAGE_ACCEPT,
+            kind = BinaryKind.IMAGE,
+        )
+
+    /**
+     * 拉取公告附件字节：与 Android 一致支持 5 跳重定向、30MB 上限。
+     */
+    override suspend fun downloadAttachmentBytes(attachment: BulletinAttachment): ByteArray =
+        downloadBinary(
+            rawUrl = attachment.url,
+            maxBytes = MAX_ATTACHMENT_BYTES.toInt(),
+            accept = "*/*",
+            kind = BinaryKind.ATTACHMENT,
+        )
+
+    /** 兼容旧调用：图片拉取失败返回 null。 */
+    suspend fun fetchImageBytes(imageUrl: String, maxBytes: Int = MAX_IMAGE_BYTES.toInt()): ByteArray? {
+        require(maxBytes > 0)
+        return try {
+            downloadBinary(
+                rawUrl = imageUrl,
+                maxBytes = maxBytes,
+                accept = IMAGE_ACCEPT,
+                kind = BinaryKind.IMAGE,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
         }
-        if (!isAllowedNuistHost(target)) return null
-        val bytes = routed(target) { client ->
-            val response = client.get(target) {
-                header(HttpHeaders.UserAgent, USER_AGENT)
-                header(HttpHeaders.Referrer, BulletinCategory.BASE_URL)
-                header(HttpHeaders.Accept, "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+    }
+
+    private enum class BinaryKind(val label: String, val httpFailurePrefix: String) {
+        IMAGE("图片", "图片加载失败"),
+        ATTACHMENT("附件", "下载附件失败"),
+    }
+
+    private data class BinaryHop(
+        val code: Int,
+        val location: String?,
+        val bytes: ByteArray,
+        val tooLarge: Boolean,
+    )
+
+    private suspend fun downloadBinary(
+        rawUrl: String,
+        maxBytes: Int,
+        accept: String,
+        kind: BinaryKind,
+    ): ByteArray {
+        var currentUrl = normalizeBulletinUrl(rawUrl)
+        var hops = 0
+        while (hops < MAX_REDIRECTS) {
+            validateAllowedHost(currentUrl)
+            val hop = routed(currentUrl) { client ->
+                val response = client.get(currentUrl) {
+                    header(HttpHeaders.UserAgent, USER_AGENT)
+                    header(HttpHeaders.Referrer, BulletinCategory.BASE_URL)
+                    header(HttpHeaders.Accept, accept)
+                }
+                val code = response.status.value
+                when {
+                    code in 300..399 -> BinaryHop(
+                        code = code,
+                        location = response.headers[HttpHeaders.Location],
+                        bytes = ByteArray(0),
+                        tooLarge = false,
+                    )
+                    code !in 200..299 -> BinaryHop(
+                        code = code,
+                        location = null,
+                        bytes = ByteArray(0),
+                        tooLarge = false,
+                    )
+                    else -> {
+                        val declaredLength = response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
+                        if (declaredLength != null && declaredLength > maxBytes) {
+                            BinaryHop(code, null, ByteArray(0), tooLarge = true)
+                        } else {
+                            val bytes = response.readRawBytes()
+                            BinaryHop(code, null, bytes, tooLarge = bytes.size > maxBytes)
+                        }
+                    }
+                }
             }
-            if (!response.status.isSuccess()) ByteArray(0) else response.readRawBytes()
+            when {
+                hop.code in 300..399 -> {
+                    val location = hop.location?.takeIf { it.isNotBlank() }
+                        ?: throw IllegalStateException("${kind.label}重定向缺少目标地址")
+                    val resolved = BulletinDetailParser.resolveUrl(location, currentUrl)
+                        ?: throw IllegalStateException("${kind.label}重定向地址非法")
+                    currentUrl = normalizeBulletinUrl(resolved)
+                    hops++
+                }
+                hop.code !in 200..299 -> throw IllegalStateException("${kind.httpFailurePrefix}（HTTP ${hop.code}）")
+                hop.tooLarge -> throw IllegalStateException(
+                    if (kind == BinaryKind.IMAGE) {
+                        "图片超过 ${maxBytes / (1024 * 1024)}MB 限制"
+                    } else {
+                        "附件超过 ${maxBytes / (1024 * 1024)}MB 限制，请使用浏览器下载"
+                    },
+                )
+                kind == BinaryKind.IMAGE && hop.bytes.isEmpty() -> throw IllegalStateException("图片内容为空")
+                else -> return hop.bytes
+            }
         }
-        if (bytes.isEmpty() || bytes.size > maxBytes) return null
-        return bytes
+        throw IllegalStateException("${kind.label}重定向次数过多")
+    }
+
+    private data class HtmlHop(
+        val code: Int,
+        val location: String?,
+        val body: String,
+    )
+
+    private suspend fun fetchHtml(targetUrl: String, accept: String): Pair<String, String> {
+        var currentUrl = normalizeBulletinUrl(targetUrl)
+        var hops = 0
+        while (hops < MAX_REDIRECTS) {
+            validateAllowedHost(currentUrl)
+            val hop = routed(currentUrl) { client ->
+                val response = client.get(currentUrl) {
+                    header(HttpHeaders.UserAgent, USER_AGENT)
+                    header(HttpHeaders.Accept, accept)
+                    header("Accept-Language", "zh-CN,zh;q=0.9")
+                }
+                val code = response.status.value
+                val location = response.headers[HttpHeaders.Location]
+                val body = if (code in 200..299) response.bodyAsText() else ""
+                HtmlHop(code, location, body)
+            }
+            if (hop.code in 300..399) {
+                val location = hop.location?.takeIf { it.isNotBlank() }
+                    ?: throw IllegalStateException("页面重定向缺少目标地址")
+                currentUrl = normalizeBulletinUrl(
+                    BulletinDetailParser.resolveUrl(location, currentUrl)
+                        ?: throw IllegalStateException("页面重定向地址非法"),
+                )
+                hops++
+                continue
+            }
+            if (hop.code !in 200..299) throw IllegalStateException("请求失败（HTTP ${hop.code}）")
+            return currentUrl to hop.body
+        }
+        throw IllegalStateException("页面重定向次数过多")
     }
 
     private fun normalizeBulletinUrl(url: String): String {
@@ -144,9 +321,11 @@ class BulletinPublicClient(
         }
     }
 
-    private fun isAllowedNuistHost(url: String): Boolean {
+    private fun validateAllowedHost(url: String) {
         val host = hostOf(url).lowercase()
-        return host == "nuist.edu.cn" || host.endsWith(".nuist.edu.cn")
+        if (host != "nuist.edu.cn" && !host.endsWith(".nuist.edu.cn")) {
+            throw IllegalStateException("不支持访问非南信大域名：$host")
+        }
     }
 
     private fun hostOf(url: String): String =
@@ -156,69 +335,63 @@ class BulletinPublicClient(
             .substringBefore('#')
             .substringBefore(':')
 
-    private fun resolve(base: String, raw: String): String? {
-        val href = raw.trim().replace("&amp;", "&")
-        if (href.isBlank() || href.startsWith("//") || href.startsWith("#")) return null
-        if (':' in href.substringBefore('/')) return href.takeIf { it.startsWith("https://") || it.startsWith("http://") }
-        val url = Url(base)
-        val path = if (href.startsWith('/')) href else url.encodedPath.substringBeforeLast('/') + "/" + href
-        val segments = mutableListOf<String>()
-        for (part in path.split('/')) when (part) {
-            ".", "" -> Unit
-            ".." -> segments.removeLastOrNull()
-            else -> segments.add(part)
+    /** 解析公告列表，独立于网络以便各宿主和单元测试复用（委托给与 Android 对齐的 [BulletinListParser]）。 */
+    fun parseHtml(
+        html: String,
+        baseUrl: String,
+        category: BulletinCategory = BulletinCategory.ALL,
+    ): BulletinPage = BulletinListParser.parseListPage(html, baseUrl, category.id)
+
+    /**
+     * 构造全站搜索地址（与 Android `BulletinClient.search` 一致）：
+     * 关键词 UTF-8 → 标准 Base64 → application/x-www-form-urlencoded 编码。
+     */
+    @OptIn(ExperimentalEncodingApi::class)
+    internal fun buildSearchUrl(keyword: String, scope: BulletinSearchScope): String {
+        val base64 = Base64.encode(keyword.trim().encodeToByteArray())
+        val encodedKeyword = urlEncodeFormComponent(base64)
+        return "${BulletinCategory.BASE_URL}ssjgy.jsp?urltype=tree.TreeTempUrl&wbtreeid=1047" +
+            "&showkeycode=$encodedKeyword&searchCondition=${scope.paramValue}"
+    }
+
+    private fun urlEncodeFormComponent(value: String): String {
+        val safe = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.*"
+        val bytes = value.encodeToByteArray()
+        val hex = "0123456789ABCDEF"
+        val out = StringBuilder(bytes.size * 3)
+        for (byte in bytes) {
+            val code = byte.toInt() and 0xFF
+            val ch = code.toChar()
+            when {
+                code < 128 && ch in safe -> out.append(ch)
+                ch == ' ' -> out.append('+')
+                else -> {
+                    out.append('%')
+                    out.append(hex[code shr 4])
+                    out.append(hex[code and 0x0F])
+                }
+            }
         }
-        return base.substringBefore("://") + "://" + base.substringAfter("://").substringBefore('/') + "/" + segments.joinToString("/")
+        return out.toString()
     }
 
-    /** 解析公告列表，独立于网络以便各宿主和单元测试复用。 */
-    fun parseHtml(html: String, baseUrl: String, category: BulletinCategory = BulletinCategory.ALL): BulletinPage {
-        val row = Regex("""<li\b[^>]*\bclass\s*=\s*[\"'][^\"']*\bnews\b[^\"']*[\"'][^>]*>([\s\S]*?)</li>""", RegexOption.IGNORE_CASE)
-        val anchor = Regex("""<a\b([^>]*)>([\s\S]*?)</a>""", RegexOption.IGNORE_CASE)
-        val seen = linkedSetOf<String>()
-        val rows = row.findAll(html).map { it.groupValues[1] }.toList().ifEmpty { anchor.findAll(html).map { it.value }.toList() }
-        val items = rows.asSequence().mapNotNull { rowHtml ->
-            val match = anchor.findAll(rowHtml).firstOrNull { candidate ->
-                val candidateHref = attrs(candidate.groupValues[1])["href"].orEmpty()
-                candidateHref.contains("wbnewsid=", ignoreCase = true) ||
-                    Regex("(?:^|/)info/\\d+/\\d+\\.htm", RegexOption.IGNORE_CASE).containsMatchIn(candidateHref)
-            } ?: return@mapNotNull null
-            val anchorAttrs = attrs(match.groupValues[1])
-            val href = anchorAttrs["href"].orEmpty()
-            val title = strip(match.groupValues[2]).ifBlank { strip(anchorAttrs["title"].orEmpty()) }
-            if (title.isBlank()) return@mapNotNull null
-            val url = resolve(baseUrl, href) ?: return@mapNotNull null
-            if (!seen.add(url)) return@mapNotNull null
-            val categoryLabel = span(rowHtml, "wjj").removePrefix("[").removeSuffix("]").ifBlank { category.label }
-            val publisher = span(rowHtml, "news_org")
-            val publishDate = span(rowHtml, "news_date")
-            BulletinItem(
-                id = Regex("(?:wbnewsid=|/info/\\d+/)(\\d+)").find(url)?.groupValues?.get(1) ?: url,
-                title = title, url = url, categoryLabel = categoryLabel,
-                publisher = publisher, publishDate = publishDate, categoryId = BulletinCategory.fromLabel(categoryLabel)?.id ?: category.id,
-            )
-        }.take(50).toList()
-        val next = anchor.findAll(html).firstOrNull { strip(it.groupValues[2]) in setOf("下页", "下一页") }
-            ?.let { resolve(baseUrl, attrs(it.groupValues[1])["href"].orEmpty()) }
-            ?.takeIf { it != baseUrl && it.startsWith(BulletinCategory.BASE_URL) }
-        return BulletinPage(category.id, items, if (next == null) items.size else null, next)
+    private fun looksLikeCampusAuthPage(finalUrl: String, html: String): Boolean {
+        if (finalUrl.contains("/authserver/login", ignoreCase = true)) return true
+        if (AUTH_MARKER in html) return true
+        if (html.length < 300 && html.contains("统一身份认证")) return true
+        return false
     }
-
-    private fun strip(raw: String): String = raw.replace(Regex("<[^>]+>"), "")
-        .replace("&nbsp;", " ").replace("&amp;", "&").replace("&quot;", "\"")
-        .replace(Regex("&#(\\d+);")) { it.groupValues[1].toIntOrNull()?.toChar()?.toString() ?: it.value }
-        .replace(Regex("\\s+"), " ").trim()
-
-    private fun span(html: String, className: String): String =
-        Regex("""<span\b[^>]*\bclass\s*=\s*[\"'][^\"']*\b$className\b[^\"']*[\"'][^>]*>([\s\S]*?)</span>""", RegexOption.IGNORE_CASE)
-            .find(html)?.groupValues?.get(1)?.let(::strip).orEmpty()
-
-    private fun attrs(tag: String): Map<String, String> =
-        Regex("""([\w:-]+)\s*=\s*[\"']([^\"']*)[\"']""").findAll(tag)
-            .associate { it.groupValues[1].lowercase() to it.groupValues[2] }
 
     private companion object {
-        const val MAX_IMAGE_BYTES = 10 * 1024 * 1024
+        const val CONNECT_TIMEOUT_MS = 12_000L
+        const val READ_TIMEOUT_MS = 15_000L
+        const val MAX_REDIRECTS = 5
+        const val MAX_IMAGE_BYTES = 10 * 1024 * 1024L
+        const val MAX_ATTACHMENT_BYTES = 30 * 1024 * 1024L
+        const val BOM = "\uFEFF"
+        const val AUTH_MARKER = "/system/resource/code/auth/auth.htm"
+        const val HTML_ACCEPT = "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8"
+        const val IMAGE_ACCEPT = "image/avif,image/webp,image/apng,image/*,*/*;q=0.8"
         const val USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
     }

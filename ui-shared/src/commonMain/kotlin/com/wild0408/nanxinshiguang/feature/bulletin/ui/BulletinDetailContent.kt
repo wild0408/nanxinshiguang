@@ -3,6 +3,7 @@ package com.wild0408.nanxinshiguang.feature.bulletin.ui
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,7 +49,6 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.wild0408.nanxinshiguang.core.ui.components.CampusTunnelConnectingHintCard
 import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
-import com.wild0408.nanxinshiguang.core.ui.components.NexioErrorRetryCard
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinAttachment
@@ -63,7 +63,7 @@ import kotlinx.coroutines.delay
  * - 标题与元信息卡（可长按选择复制）、原网页打开、分享公告；
  * - 加载骨架 / 错误重试 / 校内网受限提示 / 复杂表格提示；
  * - 正文 blocks（标题 / 段落 / 网络图片 / 内嵌页）与附件卡片列表；
- * - 图片加载完成后点击可进入聚焦大图预览（弹簧过渡、缩放拖动、保存/分享），失败时点击回到原网页；
+ * - 图片加载完成后点击全屏查看大图，长按进入聚焦预览（弹簧过渡、背景模糊、保存图片），失败时点击回到原网页；
  * - 正文底部附官方来源说明。
  */
 @Composable
@@ -78,6 +78,7 @@ fun BulletinDetailContent(
 ) {
     val detail = uiState.detail
     val platformHost = LocalPlatformUiHost.current
+    var previewImageUrl by remember(item?.url, detail?.url) { mutableStateOf<String?>(null) }
     var focusedImageUrl by remember(item?.url, detail?.url) { mutableStateOf<String?>(null) }
     var focusedImageBounds by remember(item?.url, detail?.url) { mutableStateOf<ImageFocusBounds?>(null) }
     var imageFocusVisible by remember(item?.url, detail?.url) { mutableStateOf(false) }
@@ -104,36 +105,44 @@ fun BulletinDetailContent(
         onBack = actions.onBack,
         underlayBlur = focusBlur,
         overlayContent = { backdrop ->
-            val currentUrl = focusedImageUrl
-            val currentBytes = currentUrl?.let { imageBytes[it] }
-            BulletinImageFocusOverlay(
-                image = currentUrl?.let { images[it] },
-                imageKey = currentUrl,
-                visible = imageFocusVisible,
-                sourceBounds = focusedImageBounds,
-                backdrop = backdrop,
-                canSave = currentUrl != null &&
-                    currentBytes != null &&
-                    platformHost.capabilities.supportsImageSave,
-                onSave = { onResult ->
-                    val url = currentUrl
-                    val bytes = currentBytes
-                    if (url == null || bytes == null) {
-                        onResult(false)
-                    } else {
-                        val fileName = bulletinImageExportFileName(
-                            url = url,
-                            bytes = bytes,
-                            timestamp = currentTimeMillis(),
-                        )
-                        val started = platformHost.saveFileBytes(fileName, bytes) { ok ->
-                            onResult(ok)
+            val simplePreviewUrl = previewImageUrl
+            if (simplePreviewUrl != null && images[simplePreviewUrl] != null) {
+                BulletinImagePreviewOverlay(
+                    image = images[simplePreviewUrl],
+                    onDismiss = { previewImageUrl = null },
+                )
+            } else {
+                val currentUrl = focusedImageUrl
+                val currentBytes = currentUrl?.let { imageBytes[it] }
+                BulletinImageFocusOverlay(
+                    image = currentUrl?.let { images[it] },
+                    imageKey = currentUrl,
+                    visible = imageFocusVisible,
+                    sourceBounds = focusedImageBounds,
+                    backdrop = backdrop,
+                    canSave = currentUrl != null &&
+                        currentBytes != null &&
+                        platformHost.capabilities.supportsImageSave,
+                    onSave = { onResult ->
+                        val url = currentUrl
+                        val bytes = currentBytes
+                        if (url == null || bytes == null) {
+                            onResult(false)
+                        } else {
+                            val fileName = bulletinImageExportFileName(
+                                url = url,
+                                bytes = bytes,
+                                timestamp = currentTimeMillis(),
+                            )
+                            val started = platformHost.saveFileBytes(fileName, bytes) { ok ->
+                                onResult(ok)
+                            }
+                            if (!started) onResult(false)
                         }
-                        if (!started) onResult(false)
-                    }
-                },
-                onDismiss = { imageFocusVisible = false },
-            )
+                    },
+                    onDismiss = { imageFocusVisible = false },
+                )
+            }
         },
         endAction = { backdropAlpha, shadowAlpha, backdrop ->
             IconButton(
@@ -265,12 +274,26 @@ fun BulletinDetailContent(
 
                 uiState.errorMessage != null && detail == null -> {
                     item(key = "detail_error") {
-                        NexioErrorRetryCard(
-                            title = "公告加载失败",
-                            message = uiState.errorMessage.ifBlank { "公告详情加载失败" },
-                            retryLabel = "重新加载",
-                            onRetry = actions.onRefresh,
-                        )
+                        // 对齐 Android BulletinDetailScreen：仅展示简短错误与重新加载按钮。
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(20.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                NexioText(
+                                    text = uiState.errorMessage.ifBlank { "公告详情加载失败" },
+                                    fontSize = 14.sp,
+                                    color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                                )
+                                NexioTextButton(
+                                    text = "重新加载",
+                                    onClick = actions.onRefresh,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -339,7 +362,8 @@ fun BulletinDetailContent(
                     if (detail.blocks.isNotEmpty()) {
                         item(key = "detail_body") {
                             Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(
+                                SelectionContainer {
+                                    Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(16.dp),
@@ -347,7 +371,7 @@ fun BulletinDetailContent(
                                 ) {
                                     detail.blocks.forEach { block ->
                                         when (block) {
-                                            is BulletinBlock.Heading -> SelectionContainer {
+                                            is BulletinBlock.Heading -> {
                                                 NexioText(
                                                     text = block.text,
                                                     fontSize = if (block.level <= 2) 16.sp else 15.sp,
@@ -357,7 +381,7 @@ fun BulletinDetailContent(
                                                 )
                                             }
 
-                                            is BulletinBlock.Paragraph -> SelectionContainer {
+                                            is BulletinBlock.Paragraph -> {
                                                 NexioText(
                                                     text = block.text,
                                                     fontSize = 14.sp,
@@ -376,7 +400,11 @@ fun BulletinDetailContent(
                                                 bitmap = images[block.url],
                                                 failed = block.url in failedImageUrls,
                                                 focused = focusedImageUrl == block.url,
-                                                onPreview = { bounds ->
+                                                onPreview = {
+                                                    previewImageUrl = block.url
+                                                },
+                                                onLongPress = { bounds ->
+                                                    previewImageUrl = null
                                                     focusedImageUrl = block.url
                                                     focusedImageBounds = bounds
                                                     imageFocusVisible = true
@@ -385,6 +413,7 @@ fun BulletinDetailContent(
                                             )
                                         }
                                     }
+                                }
                                 }
                             }
                         }
@@ -399,6 +428,7 @@ fun BulletinDetailContent(
                                         detail.attachments.forEachIndexed { index, attachment ->
                                             BulletinAttachmentRow(
                                                 attachment = attachment,
+                                                isDownloading = uiState.downloadingAttachmentUrl == attachment.url,
                                                 onOpen = { actions.onOpenAttachment(attachment) },
                                                 onShare = { actions.onShareAttachment(attachment) },
                                             )
@@ -453,7 +483,8 @@ private fun BulletinBodyImage(
     bitmap: ImageBitmap?,
     failed: Boolean,
     focused: Boolean,
-    onPreview: (ImageFocusBounds?) -> Unit,
+    onPreview: () -> Unit,
+    onLongPress: (ImageFocusBounds?) -> Unit,
     onOpenOriginal: () -> Unit,
 ) {
     var bounds by remember(block.url) { mutableStateOf<ImageFocusBounds?>(null) }
@@ -477,7 +508,11 @@ private fun BulletinBodyImage(
                         )
                     }
                     .alpha(if (focused) 0f else 1f)
-                    .clickable(onClick = { onPreview(bounds) }),
+                    .combinedClickable(
+                        onClick = { onPreview() },
+                        onLongClick = { onLongPress(bounds) },
+                        onLongClickLabel = "聚焦图片并保存",
+                    ),
             )
         }
 
@@ -563,6 +598,7 @@ private fun BulletinEmbeddedPageCard(
 @Composable
 private fun BulletinAttachmentRow(
     attachment: BulletinAttachment,
+    isDownloading: Boolean,
     onOpen: () -> Unit,
     onShare: () -> Unit,
 ) {
@@ -570,7 +606,7 @@ private fun BulletinAttachmentRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onOpen)
+            .clickable(enabled = !isDownloading, onClick = onOpen)
             .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -601,7 +637,7 @@ private fun BulletinAttachmentRow(
                 overflow = TextOverflow.Ellipsis,
             )
             NexioText(
-                text = "点击查看",
+                text = if (isDownloading) "正在下载..." else "点击查看",
                 fontSize = 11.sp,
                 color = NexioTheme.colorScheme.onSurfaceVariantSummary,
             )
@@ -610,7 +646,7 @@ private fun BulletinAttachmentRow(
             modifier = Modifier
                 .clip(RoundedCornerShape(8.dp))
                 .background(NexioTheme.colorScheme.secondaryContainer)
-                .clickable(onClick = onShare)
+                .clickable(enabled = !isDownloading, onClick = onShare)
                 .padding(horizontal = 10.dp, vertical = 6.dp),
         ) {
             NexioText(

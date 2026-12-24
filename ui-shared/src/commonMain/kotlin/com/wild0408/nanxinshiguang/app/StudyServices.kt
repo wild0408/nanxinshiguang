@@ -115,49 +115,179 @@ fun LiveLibrary(services: CampusServices, bind: () -> Unit, back: () -> Unit) = 
     var state by remember { mutableStateOf(LibraryUiState(loansNotLoggedIn = !services.bound)) }
     var submitted by remember { mutableStateOf(state.query to state.field) }
     var searchJob by remember { mutableStateOf<Job?>(null) }
+    var loansJob by remember { mutableStateOf<Job?>(null) }
+    var detailJob by remember { mutableStateOf<Job?>(null) }
+    var loansLoadedOnce by remember { mutableStateOf(false) }
     fun search(more: Boolean) {
-        if (more && searchJob?.isActive == true) return
-        searchJob?.cancel()
-        if (!more) submitted = state.query.trim() to state.field
+        val keyword = if (more) submitted.first else state.query.trim()
+        if (!more && keyword.isEmpty()) {
+            state = state.copy(hasSearched = true, searchError = "请输入书名、作者或 ISBN 关键词")
+            return
+        }
+        if (more && (state.searching || state.loadingMoreSearch || state.searchResults.size >= state.searchTotal)) return
+        if (!more) {
+            submitted = keyword to state.field
+            searchJob?.cancel()
+        } else if (searchJob?.isActive == true) {
+            return
+        }
+        val field = if (more) submitted.second else state.field
         val page = if (more) state.searchPage + 1 else 1
-        state = state.copy(searching = !more, loadingMoreSearch = more, searchError = null, hasSearched = true,
-            searchResults = if (more) state.searchResults else emptyList(), searchTotal = if (more) state.searchTotal else 0)
+        state = state.copy(
+            hasSearched = true,
+            searching = !more,
+            loadingMoreSearch = more,
+            searchError = null,
+            searchPage = if (more) state.searchPage else 1,
+        )
         searchJob = scope.launch {
-            request { client.search(submitted.first, submitted.second, page).getOrThrow() }
-                .onSuccess { state = state.copy(searchResults = state.searchResults + it.items, searchPage = page, searchTotal = it.total) }
-                .onFailure { state = state.copy(searchError = friendlyErrorMessage(it, "检索失败")) }
-            state = state.copy(searching = false, loadingMoreSearch = false)
+            request { client.search(keyword, field, page).getOrThrow() }
+                .onSuccess { result ->
+                    state = if (more) {
+                        val merged = (state.searchResults + result.items).distinctBy { b ->
+                            b.bibId.ifBlank { b.title + b.callNumber }
+                        }
+                        state.copy(
+                            searching = false,
+                            loadingMoreSearch = false,
+                            searchResults = merged,
+                            searchTotal = result.total,
+                            searchPage = page,
+                            searchError = null,
+                        )
+                    } else {
+                        state.copy(
+                            searching = false,
+                            loadingMoreSearch = false,
+                            searchResults = result.items,
+                            searchTotal = result.total,
+                            searchPage = 1,
+                            searchError = null,
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    state = state.copy(
+                        searching = false,
+                        loadingMoreSearch = false,
+                        searchError = friendlyErrorMessage(
+                            err,
+                            if (more) "加载更多结果失败" else "馆藏检索失败，请稍后重试",
+                        ),
+                    )
+                }
         }
     }
     fun loans(more: Boolean) {
-        if (!services.bound || state.loadingLoans || state.loadingMoreLoans) return
+        if (!services.bound) {
+            state = state.copy(
+                loadingLoans = false,
+                loadingMoreLoans = false,
+                loansNotLoggedIn = true,
+                loansError = null,
+            )
+            return
+        }
+        if (more && (state.loadingLoans || state.loadingMoreLoans || state.loans.size >= state.loansTotal)) return
+        if (!more) loansJob?.cancel()
         val page = if (more) state.loansPage + 1 else 1
-        state = state.copy(loadingLoans = !more, loadingMoreLoans = more, loansError = null)
-        scope.launch {
+        loansLoadedOnce = true
+        state = state.copy(
+            loadingLoans = !more,
+            loadingMoreLoans = more,
+            loansNotLoggedIn = false,
+            loansError = null,
+        )
+        loansJob = scope.launch {
             request { services.portal.libraryLoans(page) }
-                .onSuccess { state = state.copy(loans = if (more) state.loans + it.items else it.items, loansPage = page, loansTotal = it.total) }
-                .onFailure { state = state.copy(loansError = friendlyErrorMessage(it, "获取借阅信息失败")) }
-            state = state.copy(loadingLoans = false, loadingMoreLoans = false)
+                .onSuccess { result ->
+                    state = state.copy(
+                        loadingLoans = false,
+                        loadingMoreLoans = false,
+                        loans = if (more) state.loans + result.items else result.items,
+                        loansPage = page,
+                        loansTotal = result.total,
+                        loansError = null,
+                    )
+                }
+                .onFailure { err ->
+                    state = state.copy(
+                        loadingLoans = false,
+                        loadingMoreLoans = false,
+                        loansError = friendlyErrorMessage(
+                            err,
+                            if (more) "加载更多结果失败" else "获取借阅信息失败",
+                        ),
+                    )
+                }
         }
     }
-    LaunchedEffect(state.detailSheet?.bibId) {
-        val sheet = state.detailSheet ?: return@LaunchedEffect
-        val info = request { client.detail(sheet.bibId) }
-        val holdings = request { client.holdings(sheet.bibId) }
-        state = state.copy(detailSheet = sheet.copy(loading = false, detail = info.getOrNull(),
-            holdings = holdings.getOrNull().orEmpty(),
-            error = (info.exceptionOrNull() ?: holdings.exceptionOrNull())?.let {
-                friendlyErrorMessage(it, "图书详情加载失败")
-            }))
+    fun openBookDetail(bibId: String, title: String) {
+        if (bibId.isBlank()) return
+        detailJob?.cancel()
+        state = state.copy(
+            detailSheet = LibraryDetailSheetState(
+                bibId = bibId,
+                fallbackTitle = title,
+                loading = true,
+            ),
+        )
+        detailJob = scope.launch {
+            val detailDeferred = async { request { client.detail(bibId) } }
+            val holdingsDeferred = async { request { client.holdings(bibId) } }
+            val detailRes = detailDeferred.await()
+            val holdingsRes = holdingsDeferred.await()
+            val errorMsg = if (detailRes.isFailure && holdingsRes.isFailure) {
+                friendlyErrorMessage(detailRes.exceptionOrNull(), "书目详情与馆藏加载失败")
+            } else {
+                null
+            }
+            val detail = detailRes.getOrNull()
+            val sheet = state.detailSheet ?: return@launch
+            if (sheet.bibId != bibId) return@launch
+            val hasIsbns = !detail?.isbns.isNullOrEmpty()
+            state = state.copy(
+                detailSheet = sheet.copy(
+                    loading = false,
+                    detail = detail,
+                    loadingCover = hasIsbns,
+                    holdings = holdingsRes.getOrNull().orEmpty(),
+                    error = errorMsg,
+                ),
+            )
+            if (detail != null && detail.isbns.isNotEmpty()) {
+                val cover = client.fetchCover(bibId, detail.isbns)
+                val currentSheet = state.detailSheet ?: return@launch
+                if (currentSheet.bibId != bibId) return@launch
+                state = state.copy(
+                    detailSheet = currentSheet.copy(
+                        coverBytes = cover,
+                        loadingCover = false,
+                    ),
+                )
+            }
+        }
     }
     LibraryContent(uiState = state, isTunnelConnecting = vpnState is CampusVpnGateway.State.Connecting,
         onSelectTab = {
             state = state.copy(activeTab = it)
-            if (it == LibraryTab.LOANS) loans(false)
+            if (it == LibraryTab.LOANS && !loansLoadedOnce) loans(false)
         },
-        onUpdateQuery = { state = state.copy(query = it) }, onSelectField = { state = state.copy(field = it) },
+        onUpdateQuery = { state = state.copy(query = it) },
+        onSelectField = { field ->
+            if (state.field != field) {
+                state = state.copy(field = field)
+                if (state.hasSearched && state.query.isNotBlank()) search(false)
+            }
+        },
         onSubmitSearch = { search(false) }, onLoadMoreSearch = { search(true) },
         onRefreshLoans = { loans(false) }, onLoadMoreLoans = { loans(true) },
-        onOpenBookDetail = { id, title -> state = state.copy(detailSheet = LibraryDetailSheetState(id, title)) },
-        onDismissBookDetail = { state = state.copy(detailSheet = null) }, onOpenPortalBind = bind, onBack = back)
+        onOpenBookDetail = { id, title -> openBookDetail(id, title) },
+        onDismissBookDetail = {
+            detailJob?.cancel()
+            state = state.copy(detailSheet = null)
+        },
+        onOpenPortalBind = bind,
+        onBack = back,
+    )
 }

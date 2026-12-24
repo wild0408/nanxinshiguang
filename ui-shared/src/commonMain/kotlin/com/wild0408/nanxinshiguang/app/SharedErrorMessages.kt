@@ -28,7 +28,11 @@ private val NETWORK_ERROR_MARKERS = listOf(
  * 将底层网络/框架异常转换为简短中文提示，避免把 CFNetwork / Ktor 原始堆栈文案直接暴露到页面。
  */
 internal fun friendlyErrorMessage(error: Throwable?, fallback: String): String {
-    val raw = error?.message?.trim().orEmpty()
+    return friendlyErrorMessageText(error?.message, fallback)
+}
+
+internal fun friendlyErrorMessageText(message: String?, fallback: String): String {
+    val raw = message?.trim().orEmpty()
     if (raw.isEmpty()) return fallback
     if (NETWORK_ERROR_MARKERS.any { raw.contains(it, ignoreCase = true) }) {
         return "网络连接失败，请检查网络后重试"

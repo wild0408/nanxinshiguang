@@ -58,6 +58,7 @@ import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.core.ui.components.desktopWheelScrollAndBounce
 import com.wild0408.nanxinshiguang.core.ui.platform.decodeImageBitmap
 import com.wild0408.nanxinshiguang.core.ui.platform.rememberPlatformTopSystemBarInset
+import com.wild0408.nanxinshiguang.app.friendlyErrorMessage
 import com.wild0408.nanxinshiguang.feature.portal.data.KtorPortalNativeBinder
 import com.wild0408.nanxinshiguang.feature.portal.data.NativeLoginOutcome
 import com.wild0408.nanxinshiguang.feature.portal.data.NativeMultiFactorSubmitResult
@@ -133,7 +134,7 @@ fun SharedPortalBindSheet(
                                 statusMsg = sent.message
                             }
                         }
-                        .onFailure { err -> errorMsg = err.message ?: "短信发送失败" }
+                        .onFailure { err -> errorMsg = friendlyErrorMessage(err, "短信发送失败") }
                     mfaSending = false
                 }
             }
@@ -204,7 +205,7 @@ fun SharedPortalBindSheet(
                     statusMsg = null
                 }
                 .onFailure { err ->
-                    errorMsg = err.message ?: "无法连接统一身份认证，请检查网络"
+                    errorMsg = friendlyErrorMessage(err, "无法连接统一身份认证，请检查网络")
                     statusMsg = null
                 }
             isPreparing = false
@@ -447,7 +448,7 @@ fun SharedPortalBindSheet(
                                                         statusMsg = sent.message
                                                     }
                                                 }
-                                                .onFailure { err -> errorMsg = err.message ?: "重发失败" }
+                .onFailure { err -> errorMsg = friendlyErrorMessage(err, "重发失败") }
                                             mfaSending = false
                                         }
                                     },

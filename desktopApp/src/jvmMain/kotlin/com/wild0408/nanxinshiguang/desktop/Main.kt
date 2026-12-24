@@ -1118,8 +1118,11 @@ private fun DesktopMainTabShell(
                             },
                             actions = ServiceHubActions(
                                 onNavigate = ::handleServiceTarget,
-                                onBulletinItemClick = { services.markRead(it.id); host.openUrl(it.url) },
-                                onBulletinRetry = { scope.launch { services.loadBulletin() } },
+                                onBulletinItemClick = { item ->
+                                    scope.launch { runtime.bulletinRepository.markAsRead(item.id) }
+                                    host.openUrl(item.url)
+                                },
+                                onBulletinRetry = { scope.launch { runtime.bulletinRepository.refreshPreview() } },
                                 onMarkExpressPickedUp = { id ->
                                     scope.launch { runtime.expressRepository.markParcelPickedUp(id) }
                                 },

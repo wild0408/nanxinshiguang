@@ -35,6 +35,14 @@ object IosQrScannerHostBridge {
 }
 
 /**
+ * iOS 应用内附件预览桥接点：Swift 侧通过 `MainViewControllerKt.installIosFilePreviewBridge`
+ * 注入使用 QuickLook 预览本地文件的闭包（文件名、临时文件绝对路径、MIME 类型）。
+ */
+object IosFilePreviewHostBridge {
+    var presentDelegate: ((fileName: String, path: String, mimeType: String) -> Unit)? = null
+}
+
+/**
  * iOS 宿主平台能力桥接（UIKit / Foundation）：
  * 将共享 UI 层的链接打开、剪贴板、系统分享与 Taptic Engine 触觉反馈桥接到苹果原生 API。
  */
@@ -63,6 +71,7 @@ class IosPlatformUiHost(
         supportsSystemShare = true,
         supportsKeyFileTransfer = true,
         supportsImageSave = true,
+        supportsInAppFilePreview = true,
     )
 
     override val bottomBarBottomInsetTrim = 14.dp
@@ -166,6 +175,22 @@ class IosPlatformUiHost(
         }
         activeSaveActivityController = activityController
         presenter.presentViewController(activityController, animated = true, completion = null)
+        return true
+    }
+
+    @OptIn(ExperimentalForeignApi::class)
+    override fun previewFileBytes(
+        suggestedFileName: String,
+        bytes: ByteArray,
+        mimeType: String?,
+        onResult: (Boolean) -> Unit,
+    ): Boolean {
+        val present = IosFilePreviewHostBridge.presentDelegate ?: return false
+        if (rootViewControllerProvider()?.topMostPresentedViewController() == null) return false
+        val safeFileName = sanitizeExportFileName(suggestedFileName)
+        val tempPath = writeTempExportFile(safeFileName, bytes) ?: return false
+        present(safeFileName, tempPath, mimeType.orEmpty())
+        onResult(true)
         return true
     }
 
