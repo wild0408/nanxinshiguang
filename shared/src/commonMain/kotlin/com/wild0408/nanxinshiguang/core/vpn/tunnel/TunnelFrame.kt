@@ -24,8 +24,8 @@ internal object TunnelFrame {
 
     fun encodeHandshake(user: String, token: String): ByteArray {
         require(user.isNotEmpty() && token.isNotEmpty()) { "握手字段不能为空" }
-        val userBytes = user.toByteArray(Charsets.UTF_8)
-        val tokenBytes = token.toByteArray(Charsets.UTF_8)
+        val userBytes = user.encodeToByteArray()
+        val tokenBytes = token.encodeToByteArray()
         require(userBytes.size <= 255) { "user 过长" }
         require(tokenBytes.size <= 255) { "token 过长" }
 
