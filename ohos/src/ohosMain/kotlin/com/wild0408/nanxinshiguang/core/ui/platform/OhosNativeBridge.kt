@@ -48,6 +48,9 @@ internal object OhosNativeBridge {
     private val hapticFn: CPointer<CFunction<(CPointer<ByteVar>?) -> Unit>>? by lazy {
         sym("nanxin_bridge_haptic")?.reinterpret()
     }
+    private val scanQrCodeFn: CPointer<CFunction<() -> Int>>? by lazy {
+        sym("nanxin_bridge_scan_qr_code")?.reinterpret()
+    }
 
     fun openUrl(url: String) {
         val fn = openUrlFn ?: return
@@ -67,5 +70,10 @@ internal object OhosNativeBridge {
     fun performHaptic(kind: String) {
         val fn = hapticFn ?: return
         memScoped { fn.invoke(kind.cstr.ptr) }
+    }
+
+    fun scanQrCode(): Boolean {
+        val fn = scanQrCodeFn ?: return false
+        return fn.invoke() != 0
     }
 }

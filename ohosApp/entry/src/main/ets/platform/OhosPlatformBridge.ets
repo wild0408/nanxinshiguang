@@ -3,6 +3,7 @@ import { pasteboard } from '@kit.BasicServicesKit';
 import { promptAction } from '@kit.ArkUI';
 import { vibrator } from '@kit.SensorServiceKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { scanBarcode, scanCore } from '@kit.ScanKit';
 
 const LOG_DOMAIN = 0x0408;
 const LOG_TAG = 'OhosPlatformBridge';
@@ -103,6 +104,37 @@ export class OhosPlatformBridge {
       );
     } catch (_e) {
       // 模拟器或无马达设备静默降级
+    }
+  }
+
+  /**
+   * 调起 HarmonyOS Scan Kit 系统扫码界面，扫码结果/取消通过 onResult 回调。
+   * 返回 true 表示已成功发起系统扫码流程。
+   */
+  static scanQrCode(onResult: (text: string | null) => void): boolean {
+    const ctx = OhosPlatformBridge.abilityContext;
+    if (!ctx) {
+      onResult(null);
+      return false;
+    }
+    try {
+      const options: scanBarcode.ScanOptions = {
+        scanTypes: [scanCore.ScanType.QR_CODE],
+        enableMultiMode: false,
+        enableAlbum: true,
+      };
+      scanBarcode.startScanForResult(ctx, options).then((result: scanBarcode.ScanResult) => {
+        const value = result && result.originalValue ? result.originalValue : null;
+        onResult(value);
+      }).catch((e: Error) => {
+        hilog.warn(LOG_DOMAIN, LOG_TAG, 'scanQrCode canceled/failed: %{public}s', String(e));
+        onResult(null);
+      });
+      return true;
+    } catch (e) {
+      hilog.warn(LOG_DOMAIN, LOG_TAG, 'scanQrCode error: %{public}s', String(e));
+      onResult(null);
+      return false;
     }
   }
 }

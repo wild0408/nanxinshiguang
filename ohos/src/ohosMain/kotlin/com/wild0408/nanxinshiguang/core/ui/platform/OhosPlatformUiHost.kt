@@ -26,7 +26,7 @@ class OhosPlatformUiHost(
         supportsNotificationExpressListener = false,
         supportsHomeScreenWidgets = false, // 后续通过 ArkTS FormExtensionAbility 服务卡片接入
         supportsQuickSettingsTiles = false,
-        supportsCameraQrScanner = false, // 后续通过 Scan Kit 接入
+        supportsCameraQrScanner = true,
         supportsAlipayAppPay = false,
         supportsInAppApkUpdate = false,
         // ArkTS `OhosPlatformBridge.ets` 目前仅实现了 openUrl/copy/readClipboard/showToast/haptic，
@@ -58,4 +58,7 @@ class OhosPlatformUiHost(
 
     override fun generateQrBitmap(content: String, sizePx: Int): ImageBitmap? =
         renderQrImageBitmap(content, sizePx)
+
+    override fun scanQrCode(onResult: (String?) -> Unit): Boolean =
+        OhosQrScanBridge.begin(onResult)
 }

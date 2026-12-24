@@ -25,6 +25,7 @@ struct Index {
         copyText: (label: string, text: string) => OhosPlatformBridge.copyText(label, text),
         showToast: (message: string) => OhosPlatformBridge.showToast(message),
         performHaptic: (kind: string) => OhosPlatformBridge.performHaptic(kind as 'LIGHT_TAP' | 'CONFIRM' | 'LONG_PRESS' | 'WARNING'),
+        scanQrCode: () => OhosPlatformBridge.scanQrCode((text: string | null) => nativeApi.deliverQrResult(text)),
       });
       const state = this.controller ? 'created' : 'not_created';
       hilog.info(DOMAIN, 'NanxinCompose', 'controller init state: %{public}s', state);

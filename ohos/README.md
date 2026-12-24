@@ -39,9 +39,9 @@ ohpm install --all
 hvigorw assembleHap --mode module -p product=default -p module=entry@default -p buildMode=debug --no-daemon
 ```
 
-产物（同时包含 `arm64-v8a` 真机与 `x86_64` 模拟器两套原生库，避免模拟器出现 `nativeApi is undefined`）：
-- `build/harmony/nanxinshiguang-v2.17.0-harmonyos-universal-debug-unsigned.hap`
-- `build/harmony/nanxinshiguang-v2.17.0-harmonyos-universal-debug-signed-test.hap`（使用 OpenHarmony 内置测试证书签名，
+一键脚本默认生成 ARM64 真机包。手动 Gradle 发布默认包含两种架构。
+- `build/harmony/nanxinshiguang-v2.17.0-harmonyos-arm64-debug-unsigned.hap`
+- `build/harmony/nanxinshiguang-v2.17.0-harmonyos-arm64-debug-signed-test.hap`（使用 OpenHarmony 内置测试证书签名，
   可用 `hap-sign-tool verify-app` 校验；HarmonyOS NEXT 零售真机安装需在 DevEco Studio 用华为开发者账号重签名）
 
 > 构建注意：发布任务必须拷贝 `prepareComposeResourcesTaskForCommonMain` 生成的
@@ -84,7 +84,7 @@ $em="D:\SDK\HarmonyOS\command-line-tools\bin\Emulator.bat"
 & $em -start nanxin_phone -instancePath D:\HarmonyOS\emulator\instances -imageRoot D:\HarmonyOS\emulator\images
 $hdc="D:\SDK\HarmonyOS\command-line-tools\sdk\default\openharmony\toolchains\hdc.exe"
 & $hdc tconn 127.0.0.1:5555
-& $hdc -t 127.0.0.1:5555 install -r build\harmony\nanxinshiguang-v2.17.0-harmonyos-universal-debug-signed-test.hap
+& $hdc -t 127.0.0.1:5555 install -r build\harmony\nanxinshiguang-v2.17.0-harmonyos-arm64-debug-signed-test.hap
 & $hdc -t 127.0.0.1:5555 shell aa start -a EntryAbility -b com.wild0408.nanxinshiguang.ohos
 ```
 
@@ -92,8 +92,17 @@ $hdc="D:\SDK\HarmonyOS\command-line-tools\sdk\default\openharmony\toolchains\hdc
 注意：**HOA（Harmony on Android）**只是 Android 上的实验性 HAP 兼容层，不是真鸿蒙运行环境，
 不能用于验证依赖 HarmonyOS NAPI/ArkUI/系统库的 Compose 应用。
 
+## 5. 构建耗时与安装包体积说明
+
+- 全量 Kotlin 变更需要重新做 Kotlin/Native 链接：当前共享代码 + Compose/Skiko + 静态 libcurl/OpenSSL
+  在双 ABI（`arm64-v8a` + `x86_64`）下各需约 7~8 分钟，合计约 16 分钟；
+  这是链接阶段耗时，不是 hvigor 打包（仅约 15~20 秒）。
+- 只改 ArkTS / 资源 / `network_config.json` 时不会触发 `libkn.so` 重新链接，脚本整体约 20 秒。
+- 一键脚本只对打包副本执行 `llvm-strip`，原始符号留在 `ohos/build/bin`。用 `-KeepSymbols` 可跳过这一步。HAP 压缩原生库，安装时解压，下载大小和设备占用分别统计。
+- 默认 `-Abi arm64` 供真机使用。模拟器使用 `-Abi x64`，需要两种架构时显式指定 `-Abi all`。
+
 ## 4. 当前已知平台差异
 
-- 系统分享/文件导入导出/应用内文件预览/相机扫码/系统定位在 OHOS 暂未接线，`OhosPlatformUiHost.capabilities` 保持 false，
+- 系统分享/文件导入导出/应用内文件预览/系统定位在 OHOS 暂未接线，`OhosPlatformUiHost.capabilities` 保持 false，
   共享 UI 自动隐藏对应入口；后续按端补齐 ArkTS 能力并打开 capability 即可，无需改共享 UI。
 - 门户登录暂为共享原生实现，未接入 WebView 兜底与相册选图二维码识别。
