@@ -29,7 +29,8 @@ class OhosPlatformUiHost(
         supportsCameraQrScanner = true,
         supportsAlipayAppPay = false,
         supportsInAppApkUpdate = false,
-        // ArkTS `OhosPlatformBridge.ets` 目前仅实现了 openUrl/copy/readClipboard/showToast/haptic，
+        supportsKeyFileTransfer = true,
+        supportsImageSave = true,
         // 尚未接入系统分享（Share Kit / systemShare），先保持 false 让共享层自动隐藏分享入口。
         supportsSystemShare = false,
     )
@@ -58,6 +59,15 @@ class OhosPlatformUiHost(
 
     override fun generateQrBitmap(content: String, sizePx: Int): ImageBitmap? =
         renderQrImageBitmap(content, sizePx)
+
+    override fun pickFileBytes(onResult: (ByteArray?) -> Unit): Boolean =
+        OhosFileBridge.start(null, null, onResult)
+
+    override fun saveFileBytes(suggestedFileName: String, bytes: ByteArray, onResult: (Boolean) -> Unit): Boolean {
+        val name = suggestedFileName.substringAfterLast('/').substringAfterLast('\\')
+            .filterNot { it.isISOControl() }.trim().trim('.').ifBlank { "export" }
+        return OhosFileBridge.start(name, bytes) { onResult(it != null) }
+    }
 
     override fun scanQrCode(onResult: (String?) -> Unit): Boolean =
         OhosQrScanBridge.begin(onResult)

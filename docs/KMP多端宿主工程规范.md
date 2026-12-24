@@ -80,11 +80,14 @@ nanxinshiguang/
 | HTTP 引擎 | Ktor CIO | Ktor CIO | Ktor Darwin | `HttpClientFactory.ohos.kt`（Curl） |
 | AES-GCM / 口令加密 | `javax.crypto` (`jvmMain`) | `javax.crypto` (`jvmMain`) | Swift CryptoKit 桥接（`IosSecurityBridgeRegistration.swift`） | `OhosSecurityBridge`（`OhosCryptoBridge.ets`） |
 | AES-128-CBC | `javax.crypto` (`jvmMain`) | `javax.crypto` (`jvmMain`) | `CommonCrypto` (`iosMain`) | `OhosCryptoBridge`（`OhosCryptoBridge.ets`） |
+| 文件导入与导出 | AndroidDocuments / 系统文档选择器 | JFileChooser | UIDocumentPicker / 系统分享面板 | DocumentViewPicker / CoreFileKit |
 | 系统专属扩展 | 微件 / 磁贴 / 短信 / 通知监听 / CameraX / 支付宝 | 滚轮回弹 / 系统文件选择与保存 | 预留 WidgetKit / AVFoundation | 扫码 / 预留 FormExtensionAbility |
 
 ---
 
 ## 3. 常用多端构建与校验命令
+
+文件交互通过 `PlatformUiHost.pickFileBytes` 和 `saveFileBytes` 发起。返回 false 表示未启动，调用方自行处理提示。返回 true 后宿主须回调一次，取消或失败时分别返回 null 和 false。Android 与鸿蒙在后台读取文件，导入上限为 16 MiB。业务层持有独立的字节数组，不能在文件流关闭后再异步读取。
 
 ```bash
 # 全量单元测试 + 架构边界守卫（Windows / macOS / Linux 通用）
@@ -127,4 +130,4 @@ cd iosApp && xcodegen generate
 
 ### 待补齐的功能
 
-Android 的通知设置、微件管理和相机权限依赖系统实现。跨端根入口已接入调课、按周批量删除和全局作息编辑。仍缺少 Android 的多套组合作息和 WebDAV 备份恢复。鸿蒙仍需实现系统文件选择与保存、定位和分享。
+Android 的通知设置、微件管理和相机权限依赖系统实现。跨端根入口已接入调课、按周批量删除和全局作息编辑。仍缺少 Android 的多套组合作息和 WebDAV 备份恢复。鸿蒙仍需实现定位、应用内附件预览和系统分享。

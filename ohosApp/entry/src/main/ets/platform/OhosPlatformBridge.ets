@@ -1,3 +1,4 @@
+import { fileIo, picker } from '@kit.CoreFileKit';
 import { common, Want } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { promptAction } from '@kit.ArkUI';
@@ -107,6 +108,54 @@ export class OhosPlatformBridge {
     }
   }
 
+  static fileDialog(name: string, bytes: ArrayBuffer, done: (result: ArrayBuffer | null) => void): boolean {
+    const ctx = OhosPlatformBridge.abilityContext;
+    if (!ctx) return false;
+    OhosPlatformBridge.transfer(ctx, name, bytes).then(done, () => done(null));
+    return true;
+  }
+
+  private static async transfer(ctx: common.UIAbilityContext, name: string,
+    bytes: ArrayBuffer): Promise<ArrayBuffer | null> {
+    const dialog = new picker.DocumentViewPicker(ctx);
+    if (name.length === 0) {
+      const selected = await dialog.select({ maxSelectNumber: 1 });
+      if (selected.length === 0) return null;
+      const file = await fileIo.open(selected[0], fileIo.OpenMode.READ_ONLY);
+      try {
+        const length = (await fileIo.stat(file.fd)).size;
+        if (length <= 0 || length > 16 * 1024 * 1024) return null;
+        const out = new Uint8Array(length);
+        let offset = 0;
+        while (offset < length) {
+          const part = new ArrayBuffer(Math.min(262144, length - offset));
+          const count = await fileIo.read(file.fd, part);
+          if (count <= 0) return null;
+          out.set(new Uint8Array(part, 0, count), offset);
+          offset += count;
+        }
+        return out.buffer;
+      } finally {
+        await fileIo.close(file);
+      }
+    }
+
+    const saved = await dialog.save({ newFileNames: [name] });
+    if (saved.length === 0) return null;
+    const file = await fileIo.open(saved[0], fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.TRUNC);
+    try {
+      let offset = 0;
+      while (offset < bytes.byteLength) {
+        const count = await fileIo.write(file.fd, bytes.slice(offset, offset + 262144));
+        if (count <= 0) return null;
+        offset += count;
+      }
+      return new ArrayBuffer(0);
+    } finally {
+      await fileIo.close(file);
+    }
+  }
+
   /**
    * 调起 HarmonyOS Scan Kit 系统扫码界面，扫码结果/取消通过 onResult 回调。
    * 返回 true 表示已成功发起系统扫码流程。
@@ -114,7 +163,6 @@ export class OhosPlatformBridge {
   static scanQrCode(onResult: (text: string | null) => void): boolean {
     const ctx = OhosPlatformBridge.abilityContext;
     if (!ctx) {
-      onResult(null);
       return false;
     }
     try {
@@ -126,14 +174,13 @@ export class OhosPlatformBridge {
       scanBarcode.startScanForResult(ctx, options).then((result: scanBarcode.ScanResult) => {
         const value = result && result.originalValue ? result.originalValue : null;
         onResult(value);
-      }).catch((e: Error) => {
+      }, (e: Error) => {
         hilog.warn(LOG_DOMAIN, LOG_TAG, 'scanQrCode canceled/failed: %{public}s', String(e));
         onResult(null);
       });
       return true;
     } catch (e) {
       hilog.warn(LOG_DOMAIN, LOG_TAG, 'scanQrCode error: %{public}s', String(e));
-      onResult(null);
       return false;
     }
   }

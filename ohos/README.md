@@ -103,6 +103,7 @@ $hdc="D:\SDK\HarmonyOS\command-line-tools\sdk\default\openharmony\toolchains\hdc
 
 ## 4. 当前已知平台差异
 
-- 系统分享/文件导入导出/应用内文件预览/系统定位在 OHOS 暂未接线，`OhosPlatformUiHost.capabilities` 保持 false，
+- 系统文件选择器使用 `DocumentViewPicker`，通过 N-API 传递二进制数据。课表 JSON 和加密密钥导入上限为 16 MiB。导出的文件、公告附件与图片保存到用户选择的位置。
+- 系统分享/应用内文件预览/系统定位在 OHOS 暂未接线，`OhosPlatformUiHost.capabilities` 保持 false，
   共享 UI 自动隐藏对应入口；后续按端补齐 ArkTS 能力并打开 capability 即可，无需改共享 UI。
-- 门户登录暂为共享原生实现，未接入 WebView 兜底与相册选图二维码识别。
+- 门户登录暂为共享原生实现，未接入 WebView 兜底。扫码由 Scan Kit 提供，允许从相册选图。

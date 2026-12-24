@@ -4,6 +4,7 @@
 #include <rawfile/raw_file_manager.h>
 #include <dlfcn.h>
 #include <string>
+#include <cstring>
 
 #ifndef LOG_DOMAIN
 #define LOG_DOMAIN 0x0000
@@ -129,6 +130,43 @@ extern "C" int nanxin_bridge_scan_qr_code() {
     return value ? 1 : 0;
 }
 
+extern "C" int nanxin_bridge_file(int id, const char* name, const void* data, int size) {
+    napi_env env = g_bridgeEnv;
+    napi_value fn = BridgeGetMethod("fileDialog");
+    napi_value object = nullptr;
+    if (!fn || size < 0 || (size && !data) ||
+        napi_get_reference_value(env, g_bridgeRef, &object) != napi_ok) return 0;
+    napi_value args[3];
+    void* buffer = nullptr;
+    if (napi_create_int32(env, id, &args[0]) != napi_ok ||
+        napi_create_string_utf8(env, name ? name : "", NAPI_AUTO_LENGTH, &args[1]) != napi_ok ||
+        napi_create_arraybuffer(env, size, &buffer, &args[2]) != napi_ok) return 0;
+    // Kotlin unpins its array on return, before the user selects a destination.
+    if (size) std::memcpy(buffer, data, size);
+    napi_value result = nullptr;
+    bool started = false;
+    return napi_call_function(env, object, fn, 3, args, &result) == napi_ok &&
+        napi_get_value_bool(env, result, &started) == napi_ok && started;
+}
+
+static napi_value DeliverFileResult(napi_env env, napi_callback_info info) {
+    size_t argc = 2;
+    napi_value args[2];
+    int32_t id = 0;
+    if (napi_get_cb_info(env, info, &argc, args, nullptr, nullptr) != napi_ok ||
+        argc < 1 || napi_get_value_int32(env, args[0], &id) != napi_ok) return nullptr;
+    void* bytes = nullptr;
+    size_t length = 0;
+    bool valid = false;
+    if (argc == 2 && napi_is_arraybuffer(env, args[1], &valid) == napi_ok && valid &&
+        napi_get_arraybuffer_info(env, args[1], &bytes, &length) == napi_ok && length <= 16 * 1024 * 1024) {
+        nanxin_file_result(id, bytes, static_cast<int32_t>(length));
+    } else {
+        nanxin_file_result(id, nullptr, -1);
+    }
+    return nullptr;
+}
+
 static napi_value DeliverQrResult(napi_env env, napi_callback_info info) {
     size_t argc = 1;
     napi_value args[1];
@@ -165,6 +203,7 @@ static napi_value Init(napi_env env, napi_value exports) {
     napi_property_descriptor desc[] = {
         {"MainArkUIViewController", nullptr, MainArkUIViewController, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"installBridge", nullptr, InstallBridge, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"deliverFileResult", nullptr, DeliverFileResult, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"deliverQrResult", nullptr, DeliverQrResult, nullptr, nullptr, nullptr, napi_default, nullptr},
     };
     napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);

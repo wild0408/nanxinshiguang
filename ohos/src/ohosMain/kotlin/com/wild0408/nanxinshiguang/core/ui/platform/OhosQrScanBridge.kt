@@ -17,8 +17,8 @@ internal object OhosQrScanBridge {
     private var pendingCallback: ((String?) -> Unit)? = null
 
     fun begin(onResult: (String?) -> Unit): Boolean {
-        // 同一时间只保留最新一次扫码请求；旧回调以取消处理，避免悬挂。
-        pendingCallback?.invoke(null)
+        // A second request cannot consume the first scanner's result.
+        if (pendingCallback != null) return false
         pendingCallback = onResult
         val started = OhosNativeBridge.scanQrCode()
         if (!started) {
