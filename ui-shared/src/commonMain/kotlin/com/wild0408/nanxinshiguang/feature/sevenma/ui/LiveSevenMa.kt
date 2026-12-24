@@ -11,21 +11,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.graphics.ImageBitmap
 import com.wild0408.nanxinshiguang.core.app.MultiplatformRuntime
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
-import com.wild0408.nanxinshiguang.core.ui.platform.decodeImageBitmap
+import com.wild0408.nanxinshiguang.app.SharedCampusMapTileMemory
+import com.wild0408.nanxinshiguang.app.requestSharedMapTiles
 import com.wild0408.nanxinshiguang.feature.campusmap.data.TileCoord
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaAuthState
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaCaptchaPoint
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaResult
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 
 internal val LocalSevenMaReadOnly = staticCompositionLocalOf { false }
 
@@ -131,30 +128,9 @@ fun LiveSevenMa(
         }
     }
 
-    val tiles = remember { linkedMapOf<String, ImageBitmap>() }
-    val loading = remember { mutableSetOf<String>() }
-    val permits = remember { Semaphore(6) }
     var revision by remember { mutableIntStateOf(0) }
     fun requestTiles(coords: List<TileCoord>) {
-        for (coord in coords) {
-            val key = coord.cacheKey
-            if (key in tiles || !loading.add(key)) continue
-            scope.launch {
-                try {
-                    val bytes = permits.withPermit { runtime.campusMapClient.fetchTileBytes(coord) }
-                    val image = bytes?.let(::decodeImageBitmap) ?: return@launch
-                    if (tiles.size >= 192) tiles.remove(tiles.keys.first())
-                    tiles[key] = image
-                    revision++
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    // 地图瓦片不可用时保留车辆列表。
-                } finally {
-                    loading.remove(key)
-                }
-            }
-        }
+        requestSharedMapTiles(coords, runtime, scope) { revision++ }
     }
 
     fun refresh() {
@@ -200,7 +176,7 @@ fun LiveSevenMa(
             overviewState = overview,
             uiState = ui,
             mapTileRevision = revision,
-            peekTileImage = { tiles[it.cacheKey] },
+            peekTileImage = { SharedCampusMapTileMemory.peek(it) },
             actions = SevenMaActions(
                 onBack = onBack,
                 onRefreshOverview = ::refresh,

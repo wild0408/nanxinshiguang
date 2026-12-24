@@ -17,6 +17,7 @@ import com.wild0408.nanxinshiguang.feature.electricity.data.createElectricityApi
 import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniClient
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaApiClient
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapClient
+import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapCache
 import com.wild0408.nanxinshiguang.feature.express.data.ExpressRepository
 import com.wild0408.nanxinshiguang.feature.express.data.ExpressSmsReader
 import com.wild0408.nanxinshiguang.feature.express.data.NoOpExpressSmsReader
@@ -97,6 +98,13 @@ class MultiplatformRuntime(
     val busRepository: BusRepository by lazy { createBusRepository() }
 
     val campusMapClient: CampusMapClient by lazy { CampusMapClient() }
+    val campusMapCache: CampusMapCache by lazy {
+        CampusMapCache(
+            client = campusMapClient,
+            filesDir = filesDir,
+            cacheDir = cacheDir,
+        )
+    }
 
     /** 公开校园公告客户端，桌面端和其他 KMP 宿主共用。 */
     val bulletinClient: BulletinPublicClient by lazy { BulletinPublicClient() }

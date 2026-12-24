@@ -26,6 +26,7 @@ import com.haooz.nexioui.bottombar.BottomBarDefaults
 import com.haooz.nexioui.bottombar.BottomBarItem
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
+import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
 
 private val BOTTOM_BAR_HEIGHT = BottomBarDefaults.Height
 private const val TAB_WIDTH_FRACTION = BottomBarDefaults.TabWidthFraction
@@ -33,7 +34,9 @@ private const val TAB_WIDTH_FRACTION = BottomBarDefaults.TabWidthFraction
 @Composable
 fun bottomFloatingPadding(): Dp {
     val navBarBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    return maxOf(navBarBottomInset + 2.dp, 22.dp)
+    val trim = LocalPlatformUiHost.current.bottomBarBottomInsetTrim
+    val adjustedInset = (navBarBottomInset - trim).coerceAtLeast(0.dp)
+    return maxOf(adjustedInset + 2.dp, 22.dp)
 }
 
 @Composable

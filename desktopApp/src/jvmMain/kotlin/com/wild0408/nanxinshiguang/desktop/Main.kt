@@ -531,8 +531,7 @@ fun main() = application {
                             onBack = { route = DesktopRoute.SHELL },
                         )
                         DesktopRoute.BUS -> LiveBusMap(
-                            busRepo = runtime.busRepository,
-                            mapClient = runtime.campusMapClient,
+                            runtime = runtime,
                             onBack = { route = DesktopRoute.SHELL },
                         )
                         DesktopRoute.EXAM -> LiveExams(services, bindPortal, backToShell)

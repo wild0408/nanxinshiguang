@@ -34,6 +34,13 @@
     <dict>
         <key>NSExceptionDomains</key>
         <dict>
+            <key>meeting.nuist.edu.cn</key>
+            <dict>
+                <key>NSIncludesSubdomains</key>
+                <true/>
+                <key>NSExceptionAllowsInsecureHTTPLoads</key>
+                <true/>
+            </dict>
             <key>ns-res.cn</key>
             <dict>
                 <key>NSIncludesSubdomains</key>

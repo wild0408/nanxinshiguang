@@ -266,6 +266,7 @@ fun NanxinMultiplatformRoot(
     var pendingImportKeyBytes by remember { mutableStateOf<ByteArray?>(null) }
     var showImportKeyPwdDialog by remember { mutableStateOf(false) }
     var onboardingReplay by remember { mutableStateOf(false) }
+    var onboardingLoginContinuation by remember { mutableStateOf<(() -> Unit)?>(null) }
     var showQrScanSheet by remember { mutableStateOf(false) }
 
     var showCourseSheet by remember { mutableStateOf(false) }
@@ -334,7 +335,7 @@ fun NanxinMultiplatformRoot(
     val portalBound = portalState is PortalBindingState.Bound
     val supportsQrScan = platformHost.capabilities.supportsCameraQrScanner
     fun syncPortalSchedule(openPortalOnMissing: Boolean = true) {
-        if (portalState !is PortalBindingState.Bound) {
+        if (resolvedRuntime.portalCredentialRepository.state.value !is PortalBindingState.Bound) {
             ToastManager.show("请先绑定统一门户")
             if (openPortalOnMissing) push(SharedRoute.PortalAccount)
             return
@@ -561,8 +562,7 @@ fun NanxinMultiplatformRoot(
                         onBack = { popRoute() },
                     )
                     SharedRoute.Bus -> LiveBusMap(
-                        busRepo = resolvedRuntime.busRepository,
-                        mapClient = resolvedRuntime.campusMapClient,
+                        runtime = resolvedRuntime,
                         onBack = { popRoute() },
                     )
                     SharedRoute.Exam -> LiveExams(services, bindPortal, { popRoute() })
@@ -878,19 +878,30 @@ fun NanxinMultiplatformRoot(
                     }
                 }
 
-                SharedPortalBindSheet(
-                    show = showPortalBindSheet,
-                    createBinder = { resolvedRuntime.createPortalNativeBinder() },
-                    onBound = { bundle ->
-                        scope.launch {
-                            resolvedRuntime.portalCredentialRepository.save(bundle)
-                            portalVerifyBadge = SharedVerifyBadgeState.VERIFIED
-                            portalVerifyDetail = null
-                            resolvedRuntime.portalSession.fetchUserProfile(force = false)
-                        }
-                    },
-                    onDismiss = { showPortalBindSheet = false },
-                )
+                Box(modifier = Modifier.zIndex(20f)) {
+                    SharedPortalBindSheet(
+                        show = showPortalBindSheet,
+                        createBinder = { resolvedRuntime.createPortalNativeBinder() },
+                        onBound = { bundle ->
+                            scope.launch {
+                                resolvedRuntime.portalCredentialRepository.save(bundle)
+                                portalVerifyBadge = SharedVerifyBadgeState.VERIFIED
+                                portalVerifyDetail = null
+                                resolvedRuntime.portalSession.fetchUserProfile(force = false)
+                                val onboardingContinuation = onboardingLoginContinuation
+                                onboardingLoginContinuation = null
+                                if (onboardingContinuation != null) {
+                                    onboardingContinuation()
+                                    syncPortalSchedule(openPortalOnMissing = false)
+                                }
+                            }
+                        },
+                        onDismiss = {
+                            showPortalBindSheet = false
+                            onboardingLoginContinuation = null
+                        },
+                    )
+                }
 
                 AddEditCourseSheetContent(
                     show = showCourseSheet,
@@ -1025,6 +1036,11 @@ fun NanxinMultiplatformRoot(
                         scope.launch {
                             resolvedRuntime.prefsRepository.update { it.copy(hasCompletedOnboarding = true) }
                         }
+                    },
+                    isAlreadyBound = portalBound,
+                    onRequestPortalLogin = { onSuccess ->
+                        onboardingLoginContinuation = onSuccess
+                        showPortalBindSheet = true
                     },
                     userName = portalProfile?.name,
                     courseCount = scheduleState.activeCourses.size,

@@ -2,10 +2,7 @@ package com.wild0408.nanxinshiguang.app
 
 import androidx.compose.runtime.*
 import kotlinx.coroutines.*
-import androidx.compose.ui.graphics.ImageBitmap
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
-import com.wild0408.nanxinshiguang.core.ui.platform.decodeImageBitmap
-import com.wild0408.nanxinshiguang.feature.bus.data.BusRepository
 import com.wild0408.nanxinshiguang.feature.bus.data.busErrorMessage
 import com.wild0408.nanxinshiguang.feature.bus.ui.BusMapContent
 import com.wild0408.nanxinshiguang.feature.bus.ui.BusMapUiState
@@ -18,32 +15,16 @@ import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
 
 @Composable
 fun LiveBusMap(
-    busRepo: BusRepository,
-    mapClient: CampusMapClient,
+    runtime: MultiplatformRuntime,
     onBack: () -> Unit,
 ) {
+    val busRepo = runtime.busRepository
     val scope = rememberCoroutineScope()
-    val tileCache = remember { mutableMapOf<String, ImageBitmap>() }
-    val missingTiles = remember { mutableSetOf<String>() }
     var tileRevision by remember { mutableIntStateOf(0) }
     var mapState by remember { mutableStateOf(BusMapUiState(loading = true)) }
 
     fun requestTiles(coords: List<TileCoord>) {
-        coords.forEach { coord ->
-            val key = coord.cacheKey
-            if (tileCache.containsKey(key) || key in missingTiles) return@forEach
-            scope.launch {
-                val bytes = request { mapClient.fetchTileBytes(coord) }.getOrNull()
-                if (bytes == null) {
-                    missingTiles.add(key)
-                } else {
-                    decodeImageBitmap(bytes)?.let { img ->
-                        tileCache[key] = img
-                        tileRevision++
-                    }
-                }
-            }
-        }
+        requestSharedMapTiles(coords, runtime, scope) { tileRevision++ }
     }
 
     suspend fun refreshBus() {
@@ -67,7 +48,7 @@ fun LiveBusMap(
     BusMapContent(
         mapState = mapState,
         tileRevision = tileRevision,
-        peekTileImage = { coord -> tileCache[coord.cacheKey] },
+        peekTileImage = { coord -> SharedCampusMapTileMemory.peek(coord) },
         onRequestTiles = ::requestTiles,
         onRefresh = { scope.launch { refreshBus() } },
         onBack = onBack,
@@ -84,30 +65,27 @@ fun LiveCampusMap(
     onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val tileCache = remember { mutableMapOf<String, ImageBitmap>() }
-    val missingTiles = remember { mutableSetOf<String>() }
     var tileRevision by remember { mutableIntStateOf(0) }
     val mapClient = runtime.campusMapClient
+    val mapCache = runtime.campusMapCache
     val host = LocalPlatformUiHost.current
     val express by runtime.expressRepository.state.collectAsState()
     var uiState by remember { mutableStateOf(CampusMapUiState(isLoadingPois = true, searchQuery = initialQuery)) }
 
     fun requestTiles(coords: List<TileCoord>) {
-        coords.forEach { coord ->
-            val key = coord.cacheKey
-            if (tileCache.containsKey(key) || key in missingTiles) return@forEach
-            scope.launch {
-                val bytes = request { mapClient.fetchTileBytes(coord) }.getOrNull()
-                if (bytes == null) {
-                    missingTiles.add(key)
-                } else {
-                    decodeImageBitmap(bytes)?.let { img ->
-                        tileCache[key] = img
-                        tileRevision++
-                    }
-                }
-            }
-        }
+        requestSharedMapTiles(coords, runtime, scope) { tileRevision++ }
+    }
+
+    fun applyPois(pois: List<CampusPoi>, toastMessage: String? = null) {
+        if (pois.isEmpty()) return
+        val selected = uiState.selectedPoi
+            ?: initialQuery.takeIf { it.isNotBlank() }?.let { CampusMapQueryMatcher.matchPoi(it, pois) }
+        uiState = uiState.copy(
+            allPois = pois,
+            isLoadingPois = false,
+            selectedPoi = selected,
+            toastMessage = toastMessage,
+        )
     }
 
     LaunchedEffect(Unit) {
@@ -115,11 +93,15 @@ fun LiveCampusMap(
             for (tx in 2..9) for (ty in 7..11) add(TileCoord(CampusMapProjection.MIN_ZOOM, tx, ty))
         }
         requestTiles(overview)
-        val result = request { mapClient.fetchMainCampusPois() }
-        val pois = result.getOrDefault(emptyList())
-        val selected = initialQuery.takeIf { it.isNotBlank() }?.let { CampusMapQueryMatcher.matchPoi(it, pois) }
-        uiState = uiState.copy(allPois = pois, isLoadingPois = false, selectedPoi = selected,
-            toastMessage = if (result.isFailure) "校园地点加载失败" else null)
+        val cachedPois = runCatching { mapCache.loadCachedPois() }.getOrDefault(emptyList())
+        if (cachedPois.isNotEmpty()) applyPois(cachedPois)
+        runCatching { mapCache.loadPois() }
+            .onSuccess { pois -> applyPois(pois) }
+            .onFailure {
+                if (cachedPois.isEmpty()) {
+                    uiState = uiState.copy(isLoadingPois = false, toastMessage = "校园地点加载失败")
+                }
+            }
     }
 
     LaunchedEffect(uiState.selectedPoi) {
@@ -178,7 +160,7 @@ fun LiveCampusMap(
     CampusMapContent(
         uiState = uiState,
         tileRevision = tileRevision,
-        peekTileImage = { coord -> tileCache[coord.cacheKey] },
+        peekTileImage = { coord -> SharedCampusMapTileMemory.peek(coord) },
         actions = CampusMapActions(
             onRequestTiles = ::requestTiles,
             onSelectPoi = { poi -> uiState = uiState.copy(selectedPoi = poi, selectedPoiPhotoBytes = null) },

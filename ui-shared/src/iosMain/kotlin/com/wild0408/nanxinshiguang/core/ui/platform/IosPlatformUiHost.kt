@@ -2,6 +2,7 @@ package com.wild0408.nanxinshiguang.core.ui.platform
 
 import kotlinx.cinterop.ExperimentalForeignApi
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.unit.dp
 import com.wild0408.nanxinshiguang.core.ui.qr.renderQrImageBitmap
 import platform.Foundation.NSURL
 import platform.UIKit.UIActivityViewController
@@ -62,6 +63,8 @@ class IosPlatformUiHost(
         supportsSystemShare = true,
         supportsKeyFileTransfer = true,
     )
+
+    override val bottomBarBottomInsetTrim = 14.dp
 
     override fun openUrl(url: String) {
         val nsUrl = NSURL.URLWithString(url) ?: return

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -123,7 +122,6 @@ fun SevenMaLoginSheet(
 ) {
     val statusBarTop = rememberPlatformTopSystemBarInset()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
 
     BlurBottomSheet(
         show = show,
@@ -161,7 +159,7 @@ fun SevenMaLoginSheet(
                 .padding(
                     start = 16.dp,
                     end = 16.dp,
-                    bottom = statusBarTop + maxOf(navBarBottom, imeBottom) + 36.dp,
+                    bottom = statusBarTop + navBarBottom + 36.dp,
                 ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

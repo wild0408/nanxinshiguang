@@ -5,15 +5,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,7 +28,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -55,6 +52,7 @@ import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.core.ui.components.desktopWheelScrollAndBounce
 import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
 import com.wild0408.nanxinshiguang.core.ui.platform.PlatformHaptic
+import com.wild0408.nanxinshiguang.core.ui.platform.rememberPlatformTopSystemBarInset
 import com.wild0408.nanxinshiguang.feature.portal.data.KtorPortalQrConfirmResult
 import com.wild0408.nanxinshiguang.feature.portal.data.KtorPortalQrConfirmSpec
 import com.wild0408.nanxinshiguang.feature.portal.data.KtorPortalQrHelper
@@ -275,8 +273,8 @@ fun SharedPortalQrScanSheet(
     ) {
         if (!show) return@BlurBottomSheet
         val scrollState = rememberScrollState()
-        val safePadding = WindowInsets.safeDrawing.asPaddingValues()
-        val direction = LocalLayoutDirection.current
+        val statusBarTop = rememberPlatformTopSystemBarInset()
+        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -285,10 +283,10 @@ fun SharedPortalQrScanSheet(
                 .overScrollVertical(edge = LocalScrollEdgeState.current)
                 .verticalScroll(scrollState)
                 .padding(
-                    start = 16.dp + safePadding.calculateStartPadding(direction),
-                    end = 16.dp + safePadding.calculateEndPadding(direction),
-                    top = 68.dp + safePadding.calculateTopPadding(),
-                    bottom = 36.dp + safePadding.calculateBottomPadding(),
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 68.dp,
+                    bottom = statusBarTop + navBarBottom + 36.dp,
                 ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

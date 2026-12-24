@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -117,7 +116,6 @@ internal fun ExpressAddOrPasteSheet(
     val platformHost = LocalPlatformUiHost.current
     val statusBarTop = rememberPlatformTopSystemBarInset()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
 
     var mode by remember(show, initialMode) { mutableStateOf(initialMode) }
     var smsInput by remember(show) { mutableStateOf("") }
@@ -173,7 +171,7 @@ internal fun ExpressAddOrPasteSheet(
                 .padding(
                     start = 16.dp,
                     end = 16.dp,
-                    bottom = statusBarTop + maxOf(navBarBottom, imeBottom) + 32.dp,
+                    bottom = statusBarTop + navBarBottom + 32.dp,
                 ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

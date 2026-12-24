@@ -10,7 +10,7 @@
 - `iosApp/IosSecurityBridgeRegistration.swift`：iOS 宿主安全桥接（CryptoKit + Security），实现 AES-GCM、P-256 密钥生成与 ECDSA 签名并注入 KMP 层
 - `iosApp/IosQrScannerBridgeRegistration.swift`：iOS 宿主相机扫码桥接（AVFoundation），向共享层注入统一身份认证电脑端扫码登录控制器
 - `iosApp/ContentView.swift`：`UIViewControllerRepresentable` 全屏沉浸式挂载 `MainViewControllerKt.MainViewController()`
-- `iosApp/Info.plist`：已开启 `CADisableMinimumFrameDurationOnPhone`（120Hz ProMotion 高刷渲染）与中繁英三语声明；仅对校园公交域名 `ns-res.cn` 开放 ATS 明文例外，并声明 `NSCameraUsageDescription`
+- `iosApp/Info.plist`：已开启 `CADisableMinimumFrameDurationOnPhone`（120Hz ProMotion 高刷渲染）与中繁英三语声明；仅对校园公交域名 `ns-res.cn` 与场馆预约域名 `meeting.nuist.edu.cn` 开放 ATS 明文例外，并声明 `NSCameraUsageDescription`
 - `iosApp/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png`：从 Android 启动图标合成的 1024×1024 不透明 iOS App 图标
 
 ## 已完成项
@@ -83,6 +83,14 @@ open iosApp/iosApp.xcodeproj
 - **页面状态与滚动位置**：共享根改为路由栈并保持下层页面组合存活（隐藏层不绘制、不参与命中测试，返回时滚动位置与页面数据原样保留）；修复课表页“+”、更多菜单（课表转换 / 课表管理）、今日页菜单、设置页课表管理/课程管理/转换入口。
 - **扫码入口**：服务页与设置页顶栏在已绑定门户时显示扫码登录电脑端按钮；7MA 卡片“扫码用车”自动拉起相机并查询车辆；iOS 扫码页补充 presentation 失败兜底，避免扫码回调卡死。
 - **文案精简**：删除共享新增的多余二级解释文案（门户账号/绑定/扫码弹窗、公告详情、开源许可、引导展示页等），与 Android 端保持简洁一致。
+
+## 真机反馈对齐与修复（第七轮）
+
+- **底栏位置偏高**：iOS 主屏幕指示条底部安全区（34pt）高于 Android 手势导航栏，共享悬浮底栏在 iOS 上按平台收紧 14dp 避让（`IosPlatformUiHost.bottomBarBottomInsetTrim`），Android / 桌面端保持原值不变。
+- **弹窗输入框下方安全区过高**：`BlurBottomSheet` 自身已通过 `imePadding` 避让键盘，共享弹窗内容区不再重复叠加 `WindowInsets.ime` / `safeDrawing` 底部高度；已清理门户绑定/扫码弹窗、快递新增弹窗、7MA 登录弹窗与 PU 活动详情弹窗的重复 IME 内边距。
+- **场馆预约请求失败**：`meeting.nuist.edu.cn` 仅支持明文 HTTP，iOS ATS 默认拦截导致统一报「场馆预约请求失败」；已在 `Info.plist` 为该域名开放 `NSExceptionAllowsInsecureHTTPLoads`。
+- **首次引导优先登录**：共享欢迎页对齐 Android：未绑定账号时主按钮为「登录统一门户」、次按钮为「暂不登录，先体验一下」；登录成功后推进展示页并触发教务课表同步。已绑定/重播引导时主按钮为「开启新版体验」、次按钮为「切换或重新绑定门户账号」。
+- **校园地图缓存**：共享端新增 `CampusMapCache`（内存 LRU → 磁盘缓存 → 网络，POI JSON 本地缓存 + 10 分钟刷新节流 + 404 缺失记忆 + 在途去重）与进程内 ImageBitmap 缓存；校园地图 / 校园公交 / 7MA 地图重新进入时直接复用缓存，不再每次重新加载。
 
 ## 真机未签名 IPA 构建与安装
 

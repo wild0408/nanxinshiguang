@@ -101,6 +101,8 @@ fun SharedOnboardingHost(
     onComplete: () -> Unit,
     onDismiss: () -> Unit = onComplete,
     modifier: Modifier = Modifier,
+    isAlreadyBound: Boolean = false,
+    onRequestPortalLogin: ((onSuccess: () -> Unit) -> Unit) = {},
     userName: String? = null,
     courseCount: Int = 0,
     playFinale: Boolean = true,
@@ -218,9 +220,12 @@ fun SharedOnboardingHost(
                 ) { currentStage ->
                     when (currentStage) {
                         SharedOnboardingStage.WELCOME -> SharedOnboardingWelcomeStage(
-                            onStart = { moveToStage(SharedOnboardingStage.SHOWCASE) },
-                            onSkip = onDismiss,
-                            userName = userName,
+                            isAlreadyBound = isAlreadyBound,
+                            boundUserName = userName,
+                            onRequestLogin = {
+                                onRequestPortalLogin { moveToStage(SharedOnboardingStage.SHOWCASE) }
+                            },
+                            onContinueWithoutLogin = { moveToStage(SharedOnboardingStage.SHOWCASE) },
                         )
 
                         SharedOnboardingStage.SHOWCASE -> SharedOnboardingShowcaseStage(

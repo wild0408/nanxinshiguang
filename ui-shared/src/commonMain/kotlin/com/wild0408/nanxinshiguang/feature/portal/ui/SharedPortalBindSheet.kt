@@ -8,16 +8,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -60,6 +57,7 @@ import com.wild0408.nanxinshiguang.core.ui.components.NexioSwitch
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.core.ui.components.desktopWheelScrollAndBounce
 import com.wild0408.nanxinshiguang.core.ui.platform.decodeImageBitmap
+import com.wild0408.nanxinshiguang.core.ui.platform.rememberPlatformTopSystemBarInset
 import com.wild0408.nanxinshiguang.feature.portal.data.KtorPortalNativeBinder
 import com.wild0408.nanxinshiguang.feature.portal.data.NativeLoginOutcome
 import com.wild0408.nanxinshiguang.feature.portal.data.NativeMultiFactorSubmitResult
@@ -263,9 +261,10 @@ fun SharedPortalBindSheet(
         LaunchedEffect(stage, show) {
             if (show) scrollState.scrollTo(0)
         }
-        // The sheet title overlays the scrolling content, including on desktops with zero system insets.
-        val safePadding = WindowInsets.safeDrawing.asPaddingValues()
-        val direction = LocalLayoutDirection.current
+        // BlurBottomSheet 自身已处理 IME 与横向安全区，内容区只需补齐顶栏与底部系统栏，
+        // 避免把输入法高度重复叠加到输入框下方。
+        val statusBarTop = rememberPlatformTopSystemBarInset()
+        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -274,10 +273,10 @@ fun SharedPortalBindSheet(
                 .overScrollVertical(edge = LocalScrollEdgeState.current)
                 .verticalScroll(scrollState)
                 .padding(
-                    start = 16.dp + safePadding.calculateStartPadding(direction),
-                    end = 16.dp + safePadding.calculateEndPadding(direction),
-                    top = 68.dp + safePadding.calculateTopPadding(),
-                    bottom = 36.dp + safePadding.calculateBottomPadding(),
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 68.dp,
+                    bottom = statusBarTop + navBarBottom + 36.dp,
                 ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

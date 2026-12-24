@@ -5,6 +5,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 
 /**
  * 跨平台位图解码（替代 UI 层分散的 `android.graphics.BitmapFactory` + `asImageBitmap()`）。
@@ -43,6 +44,13 @@ data class PlatformCapabilities(
  */
 interface PlatformUiHost {
     val capabilities: PlatformCapabilities get() = PlatformCapabilities()
+    /**
+     * 底部悬浮导航栏对系统底部安全区的额外收紧量。
+     *
+     * iOS 主屏幕指示条安全区（34pt）比 Android 手势导航栏更高，直接叠加会让底栏明显偏高；
+     * iOS 宿主通过该值收紧避让高度以贴近 Android 观感，Android / 桌面保持 0.dp 不变。
+     */
+    val bottomBarBottomInsetTrim: Dp get() = 0.dp
     fun openUrl(url: String) = Unit
     fun copyText(label: String, text: String, sensitive: Boolean = false) = Unit
     fun readClipboardText(): String? = null

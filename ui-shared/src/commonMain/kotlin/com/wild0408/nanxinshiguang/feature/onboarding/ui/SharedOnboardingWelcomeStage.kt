@@ -49,15 +49,16 @@ import org.jetbrains.compose.resources.stringResource
  * 移植 Android 端核心视觉体验：
  * - 中央 G2 连续曲率品牌徽标弹性落位，四周 3 枚校园微缩浮岛错峰浮现并轻微呼吸；
  * - 轻触徽标触发弹性回弹与浮岛涟漪脉冲；
- * - 底部提供「开始体验」主按钮与「跳过引导」次要入口；
- * - 已登录用户可传入 [userName] 显示温情回归问候。
+ * - 底部优先提供「登录统一门户」主按钮与「暂不登录，先体验一下」次要入口（与 Android 端对齐）；
+ * - 已绑定门户时主按钮变为「开启新版体验」，次要入口变为切换/重新绑定账号。
  */
 @Composable
 internal fun SharedOnboardingWelcomeStage(
-    onStart: () -> Unit,
-    onSkip: () -> Unit,
+    isAlreadyBound: Boolean,
+    boundUserName: String?,
+    onRequestLogin: () -> Unit,
+    onContinueWithoutLogin: () -> Unit,
     modifier: Modifier = Modifier,
-    userName: String? = null,
 ) {
     var emblemEntered by remember { mutableStateOf(false) }
     var rippleToken by remember { mutableIntStateOf(0) }
@@ -212,8 +213,8 @@ internal fun SharedOnboardingWelcomeStage(
             Spacer(modifier = Modifier.height(10.dp))
 
             NexioText(
-                text = if (!userName.isNullOrBlank()) {
-                    "欢迎回来，$userName · 准备好重温校园日常了吗"
+                text = if (isAlreadyBound && !boundUserName.isNullOrBlank()) {
+                    "欢迎回来，$boundUserName · 准备好重温校园日常了吗"
                 } else {
                     "为南信大打造，克制而流畅的课表与校园日常"
                 },
@@ -227,7 +228,7 @@ internal fun SharedOnboardingWelcomeStage(
 
             Spacer(modifier = Modifier.weight(1.25f))
 
-            // 底部操作区：开始体验 / 跳过引导
+            // 底部操作区：优先登录统一门户（与 Android 端欢迎页一致）
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -245,12 +246,14 @@ internal fun SharedOnboardingWelcomeStage(
                         .pressSpringClickable(
                             pressedScale = 0.96f,
                             hapticOnClick = true,
-                            onClick = onStart,
+                            onClick = {
+                                if (isAlreadyBound) onContinueWithoutLogin() else onRequestLogin()
+                            },
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
                     NexioText(
-                        text = "开始体验",
+                        text = if (isAlreadyBound) "开启新版体验" else "登录统一门户",
                         style = NexioTheme.textStyles.button,
                         fontWeight = FontWeight.SemiBold,
                         color = NexioTheme.colorScheme.onPrimary,
@@ -263,13 +266,15 @@ internal fun SharedOnboardingWelcomeStage(
                         .pressSpringClickable(
                             pressedScale = 0.95f,
                             hapticOnClick = true,
-                            onClick = onSkip,
+                            onClick = {
+                                if (isAlreadyBound) onRequestLogin() else onContinueWithoutLogin()
+                            },
                         )
                         .padding(horizontal = 20.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     NexioText(
-                        text = "跳过引导，直接进入",
+                        text = if (isAlreadyBound) "切换或重新绑定门户账号" else "暂不登录，先体验一下",
                         style = NexioTheme.textStyles.body2,
                         fontWeight = FontWeight.Medium,
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary,
