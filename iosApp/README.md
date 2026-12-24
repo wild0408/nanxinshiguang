@@ -38,7 +38,7 @@
 
 **失败策略**：Swift 闭包内部捕获所有错误并返回空 `KotlinByteArray`（密钥生成返回全空材料），由 Kotlin 侧 `PlatformCrypto.ios.kt` 校验空结果并抛出可捕获的 Kotlin 异常（`aesGcmDecrypt` 失败时与 JVM/Android 一样以异常暴露；业务层普遍 `runCatching` 处理），不会因 Swift 未捕获错误导致 App 崩溃。注意：当前桥接约定对解密空结果一律按失败处理，而业务层加解密本身拒绝空明文，因此不受影响。
 
-> 以上 Swift/CryptoKit 实现已通过 macOS CI 编译链接与 Xcode 模拟器构建；Swift 导出符号命名（`MainViewControllerKt.installIosSecurityHostBridge(...)`、`EcP256KeyPair`、`KotlinByteArray`、`initializeIosPlatform(...)`）已在编译阶段验证。PKCS#8 DER 与 DER 签名的跨端互通、统一门户 Passkey 实际登录流程仍需在模拟器/真机上验收。
+> Swift 通过 `MainViewControllerKt` 与 `IosKeyPairBytes` 交换数据。静态框架仅对外提供 UI 模块接口，避免整模块导出 `:shared`。桥接接口调整后需要重新执行模拟器构建与门户登录验证。真机 IPA 工作流记录裁剪前后的可执行文件字节数和最终 IPA 大小。
 
 ## iOS 依赖制品与工具链要求（已接入上游 maven-repo）
 

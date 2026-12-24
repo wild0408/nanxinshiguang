@@ -137,7 +137,7 @@ private enum IosSecurityBridgeCrypto {
     /// 生成 P-256（secp256r1）密钥对：
     /// - 公钥 X/Y 固定 32 字节（CryptoKit x9.63 非压缩点 `0x04 || X || Y` 切片）；
     /// - 私钥输出标准 PKCS#8 DER（见 `buildPkcs8Der`），可被 JVM/Android `KeyFactory.getInstance("EC")` 解析。
-    static func generateEcP256KeyPair() -> EcP256KeyPair {
+    static func generateEcP256KeyPair() -> IosKeyPairBytes {
         let privateKey = generateP256PrivateKey()
         let scalar = privateKey.rawRepresentation // 32 字节大端私钥标量
         let uncompressed = privateKey.publicKey.x963Representation // 0x04 || X(32) || Y(32)
@@ -150,7 +150,7 @@ private enum IosSecurityBridgeCrypto {
             // 理论上不可达（CryptoKit P-256 固定编码长度）；返回空材料由 Kotlin 侧校验并抛错，
             // 避免因 ObjC 闭包返回类型非空而被迫返回无效密钥造成静默错误。
             NSLog("[IosSecurityBridge] P-256 key generation produced unexpected representation sizes")
-            return EcP256KeyPair(
+            return IosKeyPairBytes(
                 publicX: KotlinByteArray(size: 0),
                 publicY: KotlinByteArray(size: 0),
                 privateKeyPkcs8Der: KotlinByteArray(size: 0)
@@ -162,7 +162,7 @@ private enum IosSecurityBridgeCrypto {
             privateScalar: scalar,
             publicKeyUncompressed: Data(uncompressedBytes)
         )
-        return EcP256KeyPair(
+        return IosKeyPairBytes(
             publicX: KotlinByteArray.from(data: x),
             publicY: KotlinByteArray.from(data: y),
             privateKeyPkcs8Der: KotlinByteArray.from(data: pkcs8)
