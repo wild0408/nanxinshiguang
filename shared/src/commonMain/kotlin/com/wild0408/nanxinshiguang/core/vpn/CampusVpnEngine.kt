@@ -1,11 +1,18 @@
 package com.wild0408.nanxinshiguang.core.vpn
 
 import com.wild0408.nanxinshiguang.core.common.AppLog
+import com.wild0408.nanxinshiguang.core.platform.platformIoDispatcher
 import com.wild0408.nanxinshiguang.core.vpn.tunnel.KotlinVpnTunnel
 import com.wild0408.nanxinshiguang.feature.portal.data.KtorPortalSession
+import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalCredentialRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 
 data class CampusVpnRoute(
     val proxyPort: Int,
@@ -20,7 +27,7 @@ data class CampusVpnRoute(
  */
 class CampusVpnEngine(
     portalSessionProvider: () -> KtorPortalSession,
-    repository: PortalCredentialRepository,
+    private val repository: PortalCredentialRepository,
     val detector: SharedCampusNetworkDetector = DefaultSharedCampusNetworkDetector(),
 ) {
     private val authClient = VpnAuthClient(
@@ -34,6 +41,59 @@ class CampusVpnEngine(
     }
 
     val stateFlow: StateFlow<CampusVpnGateway.State> get() = gateway.stateFlow
+
+    private val scope = CoroutineScope(SupervisorJob() + platformIoDispatcher)
+    private var networkJob: Job? = null
+
+    init {
+        setPlatformNetworkChangeListener {
+            onNetworkChanged()
+        }
+    }
+
+    /** 网络路由变化时立即失效旧隧道与探测缓存，短暂等待新网络稳定后自动重连 VPN。 */
+    private fun onNetworkChanged() {
+        detector.invalidateCache()
+        networkJob?.cancel()
+        networkJob = scope.launch {
+            runCatching { gateway.reset() }
+            delay(NETWORK_CHANGE_DEBOUNCE_MS)
+            syncVpnForCurrentNetwork()
+        }
+    }
+
+    /** 应用启动并加载完本地凭据后调用：若已绑定且处于校外（含 Unknown），提前建立隧道。 */
+    fun onAppReady() {
+        networkJob?.cancel()
+        networkJob = scope.launch {
+            syncVpnForCurrentNetwork()
+        }
+    }
+
+    private suspend fun syncVpnForCurrentNetwork() {
+        if (!isSharedVpnPlatformEnabled) return
+        if (repository.state.value !is PortalBindingState.Bound) return
+        val detected = try {
+            detector.refresh()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            AppLog.w(TAG, "campus probe failed: ${e::class.simpleName}: ${e.message}")
+            VpnNetworkState.Unknown
+        }
+        if (detected == VpnNetworkState.OnCampus) {
+            AppLog.i(TAG, "network changed -> on campus, keep VPN disconnected")
+            return
+        }
+        try {
+            val session = gateway.ensureReady(userInitiated = true)
+            AppLog.i(TAG, "network changed -> VPN ready proxyPort=${session.proxyPort}")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            AppLog.w(TAG, "network changed -> VPN connect failed: ${e::class.simpleName}: ${e.message}")
+        }
+    }
 
     suspend fun resolveRoute(url: String): CampusVpnRoute? {
         if (!isSharedVpnPlatformEnabled) return null
@@ -69,5 +129,6 @@ class CampusVpnEngine(
 
     private companion object {
         const val TAG = "CampusVpnEngine"
+        const val NETWORK_CHANGE_DEBOUNCE_MS = 450L
     }
 }

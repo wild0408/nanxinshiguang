@@ -21,6 +21,7 @@ interface SharedCampusNetworkDetector {
     val networkChangeVersion: StateFlow<Long>
     suspend fun detect(): VpnNetworkState
     suspend fun refresh(): VpnNetworkState
+    fun invalidateCache()
 }
 
 /**
@@ -58,9 +59,14 @@ class DefaultSharedCampusNetworkDetector(
     }
 
     override suspend fun refresh(): VpnNetworkState {
+        invalidateCache()
+        return detect()
+    }
+
+    override fun invalidateCache() {
         cachedAt = 0L
         cached = VpnNetworkState.Unknown
-        return detect()
+        _networkChangeVersion.value += 1L
     }
 
     private fun readValidCache(): VpnNetworkState? {

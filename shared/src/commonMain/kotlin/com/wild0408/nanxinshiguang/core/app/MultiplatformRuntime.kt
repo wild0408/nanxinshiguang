@@ -201,5 +201,6 @@ class MultiplatformRuntime(
             async { pocketSession.load() },
             async { sevenSession.load() },
         ).awaitAll()
+        campusVpnEngine?.onAppReady()
     }
 }

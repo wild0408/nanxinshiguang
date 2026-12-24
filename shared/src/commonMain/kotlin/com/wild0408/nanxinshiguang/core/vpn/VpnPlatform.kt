@@ -48,6 +48,9 @@ expect fun resolveVpnIpv4(host: String): String?
 expect fun spawnVpnThread(name: String, block: () -> Unit)
 expect fun sleepVpn(ms: Long)
 
+/** 安装平台网络变化监听（Wi-Fi / 蜂窝 / 断网切换时回调）；传 null 移除监听。 */
+expect fun setPlatformNetworkChangeListener(listener: (() -> Unit)?)
+
 /** 隧道远端连接与本地回环地址都必须可解析，解析失败时返回 null。 */
 fun parseIpv4(host: String): String? {
     val trimmed = host.trim()

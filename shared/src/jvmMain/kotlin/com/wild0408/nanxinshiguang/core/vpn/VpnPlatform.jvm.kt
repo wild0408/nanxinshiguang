@@ -145,3 +145,7 @@ actual fun sleepVpn(ms: Long) {
     } catch (_: InterruptedException) {
     }
 }
+
+actual fun setPlatformNetworkChangeListener(listener: (() -> Unit)?) {
+    // JVM/桌面端当前不启用共享 VPN 路由，无需监听网络变化。
+}

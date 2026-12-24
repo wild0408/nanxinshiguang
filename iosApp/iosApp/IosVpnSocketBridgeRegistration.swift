@@ -9,6 +9,9 @@ import NanxinUiShared
 ///
 /// 所有闭包均为阻塞语义（由 Kotlin/Native 隧道线程调用），内部通过信号量等待异步回调。
 enum IosVpnSocketBridgeRegistration {
+    private static var networkMonitorStarted = false
+    private static let networkMonitor = NWPathMonitor()
+
     static func register() {
         let bridge = IosVpnSocketTransport.shared
         MainViewControllerKt.installIosVpnSocketBridge(
@@ -59,6 +62,29 @@ enum IosVpnSocketBridgeRegistration {
                 bridge.resolveIpv4(host: host) ?? ""
             }
         )
+        startNetworkMonitor()
+    }
+
+    private static func startNetworkMonitor() {
+        guard !networkMonitorStarted else { return }
+        networkMonitorStarted = true
+        let queue = DispatchQueue(label: "com.wild0408.nanxinshiguang.network")
+        var lastSignature: String?
+        networkMonitor.pathUpdateHandler = { path in
+            let signature = [
+                "\(path.status)",
+                "wifi=\(path.usesInterfaceType(.wifi))",
+                "cell=\(path.usesInterfaceType(.cellular))",
+                "wired=\(path.usesInterfaceType(.wiredEthernet))",
+                "expensive=\(path.isExpensive)",
+            ].joined(separator: "|")
+            if signature == lastSignature { return }
+            lastSignature = signature
+            DispatchQueue.main.async {
+                MainViewControllerKt.notifyIosNetworkChanged()
+            }
+        }
+        networkMonitor.start(queue: queue)
     }
 }
 

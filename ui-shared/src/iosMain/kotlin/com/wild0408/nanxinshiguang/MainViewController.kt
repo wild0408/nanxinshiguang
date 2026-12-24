@@ -27,6 +27,7 @@ import com.wild0408.nanxinshiguang.core.security.IosSecurityBridge
 import com.wild0408.nanxinshiguang.core.ui.platform.IosQrScannerHostBridge
 import com.wild0408.nanxinshiguang.core.ui.platform.IosPlatformUiHost
 import com.wild0408.nanxinshiguang.core.vpn.IosVpnSocketBridge
+import com.wild0408.nanxinshiguang.core.vpn.IosNetworkChangeBridge
 import kotlinx.coroutines.delay
 import platform.UIKit.UIViewController
 
@@ -117,6 +118,11 @@ fun installIosVpnSocketBridge(
     IosVpnSocketBridge.clientWriteDelegate = clientWrite
     IosVpnSocketBridge.clientCloseDelegate = clientClose
     IosVpnSocketBridge.resolveIpv4Delegate = resolveIpv4
+}
+
+/** 由 Swift `NWPathMonitor` 在系统网络路径变化时回调，触发共享端 VPN 重连。 */
+fun notifyIosNetworkChanged() {
+    IosNetworkChangeBridge.notifyChanged()
 }
 
 /**

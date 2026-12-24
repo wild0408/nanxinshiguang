@@ -32,6 +32,21 @@ object IosVpnSocketBridge {
     var resolveIpv4Delegate: ((host: String) -> String)? = null
 }
 
+/**
+ * 由 iOS Swift 宿主 NWPathMonitor 经 `MainViewControllerKt.notifyIosNetworkChanged()` 转入。
+ */
+object IosNetworkChangeBridge {
+    var onNetworkChanged: (() -> Unit)? = null
+
+    fun notifyChanged() {
+        onNetworkChanged?.invoke()
+    }
+}
+
+actual fun setPlatformNetworkChangeListener(listener: (() -> Unit)?) {
+    IosNetworkChangeBridge.onNetworkChanged = listener
+}
+
 actual class VpnBlockingLock actual constructor() {
     private val delegate = NSRecursiveLock()
 
