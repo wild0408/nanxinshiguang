@@ -6,6 +6,8 @@ import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
 import com.wild0408.nanxinshiguang.feature.campuscard.ui.*
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardTurnoverCount
+import com.wild0408.nanxinshiguang.feature.campuscard.ui.SharedCampusCardRechargeController
+import com.wild0408.nanxinshiguang.core.ui.qr.renderQrPngBytes
 import com.wild0408.nanxinshiguang.feature.electricity.data.DormReading
 import com.wild0408.nanxinshiguang.feature.electricity.ui.*
 import kotlinx.coroutines.Job
@@ -266,6 +268,18 @@ fun LiveCard(services: CampusServices, bind: () -> Unit, back: () -> Unit) = key
         refresh()
     }
     fun openCardSite() { host.openUrl("https://icard.nuist.edu.cn/campus-card-pc/") }
+    val controller = remember(services, scope) {
+        SharedCampusCardRechargeController(
+            scope = scope,
+            services = services,
+            getState = { state },
+            setState = { state = it },
+            onRefreshAll = { refresh(overview = true, force = true) },
+        )
+    }
+    DisposableEffect(controller) {
+        onDispose { controller.onCleared() }
+    }
     LaunchedEffect(services) {
         services.hydrateCache()
         state = stateWithCachedData(state.copy(
@@ -276,8 +290,10 @@ fun LiveCard(services: CampusServices, bind: () -> Unit, back: () -> Unit) = key
             turnoverTypes = services.turnoverTypes,
         ))
         if (services.bound) refresh(overview = true, force = false)
+        controller.preloadRechargeFeeConfigs()
     }
     CampusCardContent(state, CampusCardActions(
+        onConsumeToast = { state = state.copy(toastMessage = null) },
         onRefreshAll = { forceNetwork -> refresh(overview = true, force = forceNetwork) },
         onSwitchTab = { change(state.copy(activeTab = it)) },
         onUpdateSearchQuery = { state = state.copy(searchQuery = it) },
@@ -298,6 +314,42 @@ fun LiveCard(services: CampusServices, bind: () -> Unit, back: () -> Unit) = key
             val n = state.statsYear * 12 + state.statsMonth - 1 + delta * (if (state.statsYearly) 12 else 1)
             change(state.copy(statsYear = n / 12, statsMonth = n % 12 + 1))
         },
-        onOpenRechargeSheet = ::openCardSite, onOpenElectricityRechargeSheet = ::openCardSite,
-    ), bind, back, onManageExternally = ::openCardSite)
+        onOpenRechargeSheet = controller::openRechargeSheet,
+        onOpenElectricityRechargeSheet = controller::openElectricityRechargeSheet,
+        onOpenUnlostKeyboard = controller::openUnlostKeyboard,
+        onLostCard = controller::lostCard,
+        onDismissRechargeSheet = controller::dismissRechargeSheet,
+        onStepBackRechargeSheet = controller::stepBackRechargeSheet,
+        onUpdateRechargeTarget = controller::updateRechargeTarget,
+        onUpdateRechargeAmount = controller::updateRechargeAmount,
+        onStartEditingElecRoom = controller::startEditingElecRoom,
+        onCancelEditingElecRoom = controller::cancelEditingElecRoom,
+        onSelectElecCampus = controller::selectElecCampus,
+        onSelectElecBuilding = controller::selectElecBuilding,
+        onSelectElecRoom = controller::selectElecRoom,
+        onProceedToPayMethod = controller::proceedToPayMethod,
+        onSelectPayMethod = controller::selectPayMethod,
+        onConfirmCashierPay = controller::confirmCashierPay,
+        onCheckQrPaymentNow = controller::checkQrPaymentNow,
+        onDismissSecureKeyboard = controller::dismissSecureKeyboard,
+        onSecureKeyClick = controller::onSecureKeyClick,
+        onSecureKeyBackspace = controller::onSecureKeyBackspace,
+        onReloadSecureKeyboard = controller::reloadSecureKeyboard,
+        onModifyPayLimit = { accType, dayLimit, singleLimit, nonPwdLimit, onSuccess ->
+            controller.modifyPayLimit(accType, dayLimit, singleLimit, nonPwdLimit, onSuccess)
+        },
+        onSaveQrCode = { qrUrl, fileName ->
+            val png = renderQrPngBytes(qrUrl, 560)
+            if (png == null) {
+                ToastManager.show("二维码生成失败")
+            } else {
+                val safeName = if (fileName.endsWith(".png")) fileName else "$fileName.png"
+                val started = host.saveFileBytes(safeName, png) { saved ->
+                    if (saved) ToastManager.show("二维码已保存，可打开扫一扫付款")
+                    else ToastManager.show("保存二维码失败")
+                }
+                if (!started) ToastManager.show("保存二维码失败")
+            }
+        },
+    ), bind, back)
 }

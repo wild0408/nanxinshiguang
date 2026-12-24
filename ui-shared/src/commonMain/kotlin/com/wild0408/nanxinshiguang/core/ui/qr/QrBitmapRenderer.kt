@@ -107,3 +107,12 @@ expect fun renderQrImageBitmap(
     sizePx: Int,
     level: QrErrorCorrectionLevel = QrErrorCorrectionLevel.M,
 ): ImageBitmap?
+
+/**
+ * 跨平台生成二维码 PNG 字节（用于保存二维码图片到文件/相册）。
+ */
+expect fun renderQrPngBytes(
+    content: String,
+    sizePx: Int,
+    level: QrErrorCorrectionLevel = QrErrorCorrectionLevel.M,
+): ByteArray?

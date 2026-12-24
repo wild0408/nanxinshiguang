@@ -115,6 +115,7 @@ cd iosApp && xcodegen generate
 - **门户密钥文件导入导出**：`PlatformUiHost` 新增 `pickFileBytes` / `saveFileBytes` 与 `supportsKeyFileTransfer` 能力位；iOS 通过 `UIDocumentPickerViewController` 导入、`UIActivityViewController` 存储/分享导出，共享根入口的门户账户页已接线导出/导入口令弹窗，并已通过 macOS CI 编译链接验证。
 - **欢迎引导与关于页对齐**：新增共享 `SharedOnboardingHost`（欢迎页、启动主页选择、功能展示、收尾动画）并持久化 `hasCompletedOnboarding`；关于与更多页启用重播引导、系统诊断页与开源许可页。
 - **信息公告详情页**：迁移公告详情解析到 `:shared`（标题/元信息/正文 blocks/图片/附件/校内网受限检测），新增共享 `BulletinDetailContent` + `LiveBulletinDetail`，对齐 Android 点击全屏预览、长按聚焦保存、附件下载缓存与系统预览/分享；新增 `SharedBulletinRepository` 对齐 Android 持久化缓存、服务端搜索、分页解析、图片/附件磁盘缓存与错误文案。
+- **校园一卡通**：迁移 Android 原生充值/挂失/解挂/限额/安全键盘流程到共享 `SharedCampusCardRechargeController`，iOS/桌面可直接完成支付与二维码保存。
 - **扫码登录电脑端**：新增共享 `PortalQrHelper`/`KtorPortalSession.authorizePortalQr`/`confirmPortalQr` 与 `SharedPortalQrScanSheet`；iOS 通过 Swift AVFoundation 扫码桥接（`IosQrScannerBridgeRegistration.swift`）实现相机扫码，并补充 `NSCameraUsageDescription`。
 - **iOS 真机修复**：保留原有 Liquid Glass 顶栏/底栏效果；共享根首屏 Tab 跟随“启动主页”设置；修复 Ktor Darwin 多 `Set-Cookie` 合并头丢失导致的 MFA 新设备校验失败，并补齐 MFA 日志/重试；校园公交改用 `www.ns-res.cn` 域名 + 限定域名 ATS 例外 + 友好短错误提示；补齐 1024×1024 iOS AppIcon、共享真实应用图标与 LaunchScreen 声明，修正 `CFBundlePackageType=APPL`；共享根采用路由栈保活下层页面以保留滚动位置；补齐课表加号/更多菜单/课表转换/课表管理与服务页、设置页、7MA 扫码入口。iDroid `classicMode=6` 黑边需升级到含上游 PR #4460 的版本（beta `0.12.0-89+`），非 App 配置问题。
 
