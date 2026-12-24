@@ -1,6 +1,7 @@
 import { AbilityConstant, Configuration, ConfigurationConstant, UIAbility, Want } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
+import { fileIo } from '@kit.CoreFileKit';
 import { OhosPlatformBridge } from '../platform/OhosPlatformBridge';
 
 const LOG_DOMAIN = 0x0408;
@@ -16,6 +17,7 @@ const LOG_TAG = 'NanxinEntryAbility';
 export default class EntryAbility extends UIAbility {
   onCreate(_want: Want, _launchParam: AbilityConstant.LaunchParam): void {
     OhosPlatformBridge.attachContext(this.context);
+    this.copyCaBundle();
     AppStorage.setOrCreate('ohosColorMode', this.context.config.colorMode ?? ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT);
     hilog.info(
       LOG_DOMAIN,
@@ -66,5 +68,29 @@ export default class EntryAbility extends UIAbility {
     const navArea = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
     AppStorage.setOrCreate('ohosStatusBarTopPx', sysArea.topRect.height);
     AppStorage.setOrCreate('ohosNavBarBottomPx', navArea.bottomRect.height);
+  }
+
+  /**
+   * 将 rawfile 中的全量公共 CA bundle 复制到应用缓存目录，供 libcurl 在系统 CA bundle
+   * 不可读或缺少中间证书时使用（具体合并逻辑见 Kotlin HttpClientFactory.ohos.kt）。
+   */
+  private copyCaBundle(): void {
+    try {
+      const dir = this.context.cacheDir + '/nanxin_kmp/ca';
+      fileIo.mkdirSync(dir, true);
+      const target = dir + '/bundled-cacert.pem';
+      const bytes = this.context.resourceManager.getRawFileContentSync('cacert.pem');
+      const file = fileIo.openSync(
+        target,
+        fileIo.OpenMode.CREATE | fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC,
+      );
+      try {
+        fileIo.writeSync(file.fd, bytes.buffer);
+      } finally {
+        fileIo.closeSync(file);
+      }
+    } catch (e) {
+      hilog.warn(LOG_DOMAIN, LOG_TAG, 'copyCaBundle failed: %{public}s', JSON.stringify(e));
+    }
   }
 }

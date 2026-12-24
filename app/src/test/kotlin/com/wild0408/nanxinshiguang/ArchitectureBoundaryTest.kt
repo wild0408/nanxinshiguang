@@ -745,13 +745,13 @@ class ArchitectureBoundaryTest {
             "ohosApp/entry/src/main/ets/pages/Index.ets",
             "ohos/settings.gradle.kts",
             "ohos/build.gradle.kts",
-            "ohos/src/ohosArm64Main/kotlin/com/wild0408/nanxinshiguang/OhosMain.kt",
-            "ohos/src/ohosArm64Main/kotlin/com/wild0408/nanxinshiguang/core/platform/Platform.ohos.kt",
-            "ohos/src/ohosArm64Main/kotlin/com/wild0408/nanxinshiguang/core/network/HttpClientFactory.ohos.kt",
-            "ohos/src/ohosArm64Main/kotlin/com/wild0408/nanxinshiguang/core/ui/components/DesktopScrollBounce.ohos.kt",
-            "ohos/src/ohosArm64Main/kotlin/com/wild0408/nanxinshiguang/core/ui/platform/OhosPlatformUiHost.kt",
-            "ohos/src/ohosArm64Main/kotlin/com/wild0408/nanxinshiguang/core/ui/platform/PlatformUiHost.ohos.kt",
-            "ohos/src/ohosArm64Main/kotlin/com/wild0408/nanxinshiguang/core/ui/qr/QrBitmapRenderer.ohos.kt",
+            "ohos/src/ohosMain/kotlin/com/wild0408/nanxinshiguang/OhosMain.kt",
+            "ohos/src/ohosMain/kotlin/com/wild0408/nanxinshiguang/core/platform/Platform.ohos.kt",
+            "ohos/src/ohosMain/kotlin/com/wild0408/nanxinshiguang/core/network/HttpClientFactory.ohos.kt",
+            "ohos/src/ohosMain/kotlin/com/wild0408/nanxinshiguang/core/ui/components/DesktopScrollBounce.ohos.kt",
+            "ohos/src/ohosMain/kotlin/com/wild0408/nanxinshiguang/core/ui/platform/OhosPlatformUiHost.kt",
+            "ohos/src/ohosMain/kotlin/com/wild0408/nanxinshiguang/core/ui/platform/PlatformUiHost.ohos.kt",
+            "ohos/src/ohosMain/kotlin/com/wild0408/nanxinshiguang/core/ui/qr/QrBitmapRenderer.ohos.kt",
         )
         val missing = requiredPaths.filterNot { File(repoRoot, it).isFile }
         assertTrue(
@@ -786,7 +786,7 @@ class ArchitectureBoundaryTest {
         val bridgeRoots = listOf(
             File(repoRoot, "shared/src/iosMain/kotlin"),
             File(repoRoot, "ui-shared/src/iosMain/kotlin"),
-            File(repoRoot, "ohos/src/ohosArm64Main/kotlin"),
+            File(repoRoot, "ohos/src/ohosMain/kotlin"),
         )
         val forbiddenPrefixes = listOf(
             "import android.",

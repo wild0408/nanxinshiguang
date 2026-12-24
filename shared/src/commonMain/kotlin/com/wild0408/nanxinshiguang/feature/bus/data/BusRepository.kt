@@ -40,8 +40,15 @@ data class BusMapPoint(
 
 class BusRepository(private val client: HttpClient) {
     companion object {
-        private const val PAGE_URL = "http://www.ns-res.cn/hydxflat/indexelct.html"
+        private val PAGE_URLS = listOf(
+            "http://www.ns-res.cn:8080/NanXinDa/indexelct.html",
+            "http://47.96.16.23:8080/NanXinDa/indexelct.html",
+        )
         private const val API_BASE = "http://www.ns-res.cn:8080"
+        private const val IP_API_BASE = "http://47.96.16.23:8080"
+        private val LOGIN_REGEX = Regex(
+            "StandardApiAction_login\\.action\\?account=([^&\\\"']+)&password=([^\\\"']+)",
+        )
         // Keep this list synchronized with the public campus page. The page
         // currently monitors NXD5 and NXD6; the previous list omitted both,
         // which made active buses appear as zero online in the app.
@@ -53,6 +60,7 @@ class BusRepository(private val client: HttpClient) {
 
     private var session: String? = null
     private var vehicleIds: List<String> = DEFAULT_VEHICLES
+    private var apiBase: String = API_BASE
 
     /** 轮询与手动刷新可能同时触发，这里串行化，避免同一接口被并发请求、会话被互相覆盖。 */
     private val fetchMutex = Mutex()
@@ -61,7 +69,7 @@ class BusRepository(private val client: HttpClient) {
 
     private suspend fun fetchSnapshotLocked(): BusSnapshot {
         val jsession = session ?: login()
-        val response = client.get("$API_BASE/StandardApiAction_getDeviceStatus.action") {
+        val response = client.get("$apiBase/StandardApiAction_getDeviceStatus.action") {
             parameter("jsession", jsession)
             parameter("vehiIdno", vehicleIds.joinToString(","))
             parameter("toMap", "1")
@@ -89,15 +97,21 @@ class BusRepository(private val client: HttpClient) {
     }
 
     private suspend fun login(): String {
-        val page = client.get(PAGE_URL).bodyAsText()
-        Regex("vehiIdno=([A-Za-z0-9_,-]+)").find(page)?.groupValues?.getOrNull(1)
-            ?.split(',')?.filter(String::isNotBlank)?.distinct()
-            ?.takeIf { it.isNotEmpty() }?.let { vehicleIds = it }
-        val match = Regex("StandardApiAction_login\\.action\\?account=([^&\\\"']+)&password=([^\\\"']+)").find(page)
-            ?: error("公交页面未提供登录配置")
-        val account = match.groupValues[1]
-        val password = match.groupValues[2]
-        val root = Json.parseToJsonElement(client.get("$API_BASE/StandardApiAction_login.action") {
+        var match: MatchResult? = null
+        for (pageUrl in PAGE_URLS) {
+            val page = runCatching { client.get(pageUrl).bodyAsText() }.getOrNull() ?: continue
+            val found = LOGIN_REGEX.find(page) ?: continue
+            match = found
+            apiBase = if (pageUrl.contains("47.96.16.23")) IP_API_BASE else API_BASE
+            Regex("vehiIdno=([A-Za-z0-9_,-]+)").find(page)?.groupValues?.getOrNull(1)
+                ?.split(',')?.filter(String::isNotBlank)?.distinct()
+                ?.takeIf { it.isNotEmpty() }?.let { vehicleIds = it }
+            break
+        }
+        val loginMatch = match ?: error("公交页面未提供登录配置")
+        val account = loginMatch.groupValues[1]
+        val password = loginMatch.groupValues[2]
+        val root = Json.parseToJsonElement(client.get("$apiBase/StandardApiAction_login.action") {
             parameter("account", account)
             parameter("password", password)
         }.bodyAsText()).jsonObject

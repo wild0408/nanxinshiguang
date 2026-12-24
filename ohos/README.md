@@ -66,6 +66,9 @@ hvigorw assembleHap --mode module -p product=default -p module=entry@default -p 
     CIO 在 OHOS 上不支持 TLS，会报 `TLS sessions are not supported on Native platform`。
     `HttpClientFactory.ohos.kt` 显式检测并设置系统 CA（优先 `/etc/ssl/certs/cacert.pem`，
     回退 `/etc/security/certificates`），避免 HTTPS 报 `CURLE_PEER_FAILED_VERIFICATION`；
+    另外 `icard.nuist.edu.cn` 只下发叶证书、缺少 `Xcc Trust OV SSL CA` 中间证书，
+    因此把公开中间证书/根证书追加到系统 CA bundle 的私有副本（或使用 rawfile 预置全量公共 CA），
+    `network_config.json` 放行 `ns-res.cn` / `meeting.nuist.edu.cn` 明文 HTTP；
     共享 VPN 在 OHOS 暂关闭（与桌面一致）。
 
 ## 3.1 本机模拟器（已验证）

@@ -1,0 +1,27 @@
+{
+  "network-security-config": {
+    "base-config": {
+      "cleartextTrafficPermitted": true
+    },
+    "domain-config": [
+      {
+        "domains": [
+          {
+            "include-subdomains": true,
+            "name": "ns-res.cn"
+          }
+        ],
+        "cleartextTrafficPermitted": true
+      },
+      {
+        "domains": [
+          {
+            "include-subdomains": false,
+            "name": "meeting.nuist.edu.cn"
+          }
+        ],
+        "cleartextTrafficPermitted": true
+      }
+    ]
+  }
+}
