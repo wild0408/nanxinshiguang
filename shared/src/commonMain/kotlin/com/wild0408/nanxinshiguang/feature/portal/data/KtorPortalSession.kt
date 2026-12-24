@@ -26,6 +26,9 @@ import io.ktor.client.HttpClient
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
 import io.ktor.http.encodeURLParameter
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -67,6 +70,7 @@ enum class MultiplatformPortalService(val landingUrl: String) {
     AUTH_SERVER("https://authserver.nuist.edu.cn/authserver/index"),
     IPORTAL("https://i.nuist.edu.cn/login"),
     JWXT("https://jwxt.nuist.edu.cn/jwapp/sys/emaphome/portal/index.do"),
+    VPN_CONTROLLER("https://client.vpn.nuist.edu.cn/enlink/api/client/callback/cas"),
 }
 
 sealed interface KtorPortalLoginOutcome {
@@ -111,6 +115,14 @@ class KtorPortalSession(
     private val json = Json { ignoreUnknownKeys = true }
     private val loginMutex = Mutex()
     private val cookieJar = KtorPortalCookieJar(filesDir = filesDir, secureVault = secureVault, dispatchers = dispatchers)
+
+    private object InLoginMutexContext : AbstractCoroutineContextElement(Key) {
+        object Key : CoroutineContext.Key<InLoginMutexContext>
+    }
+
+    internal fun cookieHeaderForUrl(url: String): String? = cookieJar.headerForUrl(url)
+
+    internal fun cookieValue(name: String, host: String): String = cookieJar.findValue(name, host)
 
     private var sessionOwner: String? = null
 
@@ -622,8 +634,14 @@ class KtorPortalSession(
         service: MultiplatformPortalService,
         force: Boolean,
     ): KtorPortalLoginOutcome = withContext(dispatchers.io) {
-        loginMutex.withLock {
+        if (coroutineContext[InLoginMutexContext.Key] != null) {
             loginLocked(service, force)
+        } else {
+            loginMutex.withLock {
+                withContext(InLoginMutexContext) {
+                    loginLocked(service, force)
+                }
+            }
         }
     }
 
