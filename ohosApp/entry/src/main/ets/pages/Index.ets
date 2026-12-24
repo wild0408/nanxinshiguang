@@ -1,70 +1,71 @@
-import { ConfigurationConstant } from '@kit.AbilityKit';
+import { ArkUIViewController, Compose } from '@cpf-kmp-cmp/compose';
+import { hilog } from '@kit.PerformanceAnalysisKit';
+import nativeApi from 'libentry.so';
 import { OhosPlatformBridge } from '../platform/OhosPlatformBridge';
 
-/**
- * 南信拾光鸿蒙宿主页面：
- * - 当 `ohos/` Kotlin/Native 编译产出 `libnanxin_ohos.so` 并放入 `entry/libs/arm64-v8a/` 后，
- *   启用下方的 `XComponent` 即可全屏渲染 `:ui-shared` 的 Compose Multiplatform 界面；
- * - 未集成 `.so` 前展示宿主骨架就绪状态与原生桥接自检入口。
- */
+const DOMAIN = 0x0408;
+
 @Entry
 @Component
 struct Index {
-  @StorageProp('ohosStatusBarTopPx') statusBarTopPx: number = 0;
-  @StorageProp('ohosNavBarBottomPx') navBarBottomPx: number = 0;
-  @StorageProp('ohosColorMode') colorMode: number = ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT;
+  private controller: ArkUIViewController | undefined = undefined;
 
-  // 集成 `ohos/` 产出的 libnanxin_ohos.so（Compose Multiplatform OHOS / ovCompose）后置为 true
-  private readonly nativeComposeReady: boolean = false;
+  @State errorMessage: string = 'Native module not ready';
 
-  private get isDark(): boolean {
-    return this.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+  aboutToAppear() {
+    if (nativeApi === undefined) {
+      hilog.error(DOMAIN, 'NanxinCompose', 'nativeApi is undefined, cannot create controller');
+      this.errorMessage = 'nativeApi is undefined';
+      return;
+    }
+    try {
+      this.controller = nativeApi.MainArkUIViewController();
+      nativeApi.installBridge({
+        openUrl: (url: string) => OhosPlatformBridge.openUrl(url),
+        copyText: (label: string, text: string) => OhosPlatformBridge.copyText(label, text),
+        showToast: (message: string) => OhosPlatformBridge.showToast(message),
+        performHaptic: (kind: string) => OhosPlatformBridge.performHaptic(kind as 'LIGHT_TAP' | 'CONFIRM' | 'LONG_PRESS' | 'WARNING'),
+      });
+      const state = this.controller ? 'created' : 'not_created';
+      hilog.info(DOMAIN, 'NanxinCompose', 'controller init state: %{public}s', state);
+      if (!this.controller) {
+        this.errorMessage = 'Controller creation failed (returned null)';
+      }
+    } catch (e) {
+      hilog.error(DOMAIN, 'NanxinCompose', 'Exception creating controller: %{public}s', JSON.stringify(e));
+      this.errorMessage = 'Exception creating controller: ' + JSON.stringify(e);
+    }
   }
 
   build() {
-    Stack() {
-      if (this.nativeComposeReady) {
-        XComponent({
-          id: 'nanxin_compose_surface',
-          type: XComponentType.SURFACE,
-          libraryname: 'nanxin_ohos',
+    Column() {
+      if (this.controller) {
+        Compose({
+          controller: this.controller,
+          libraryName: 'entry',
+          onBackPressed: () => this.controller!.onBackPress()
         })
-          .width('100%')
-          .height('100%')
       } else {
-        Column({ space: 16 }) {
-          Text('南信拾光 · HarmonyOS NEXT 宿主骨架')
-            .fontSize(22)
-            .fontWeight(FontWeight.Bold)
-            .fontColor(this.isDark ? '#F5F7FA' : '#181A1F')
-
-          Text('已对齐 KMP 共享层（:shared + :ui-shared），请先在 ohos/ 工程构建 libnanxin_ohos.so 并拷入 entry/libs/arm64-v8a/ 后开启 nativeComposeReady。')
-            .fontSize(14)
-            .lineHeight(22)
-            .fontColor(this.isDark ? '#A6AFBC' : '#5B6472')
-            .textAlign(TextAlign.Center)
-
-          Button('测试鸿蒙原生 Toast & 触觉桥接')
-            .type(ButtonType.Capsule)
-            .onClick(() => {
-              OhosPlatformBridge.performHaptic('CONFIRM');
-              OhosPlatformBridge.showToast('南信拾光鸿蒙宿主桥接正常');
-            })
-        }
-        .width('100%')
-        .height('100%')
-        .padding({
-          top: px2vp(this.statusBarTopPx) + 48,
-          bottom: px2vp(this.navBarBottomPx) + 32,
-          left: 24,
-          right: 24,
-        })
-        .justifyContent(FlexAlign.Center)
-        .alignItems(HorizontalAlign.Center)
-        .backgroundColor(this.isDark ? '#101216' : '#F7F8FA')
+        Text(this.errorMessage)
       }
     }
     .width('100%')
     .height('100%')
+  }
+
+  onPageHide() {
+    if (this.controller) {
+      this.controller.onPageHide();
+    }
+  }
+
+  onPageShow() {
+    if (this.controller) {
+      this.controller.onPageShow();
+    }
+  }
+
+  onBackPressed(): boolean {
+    return this.controller ? this.controller.onBackPress() : false;
   }
 }

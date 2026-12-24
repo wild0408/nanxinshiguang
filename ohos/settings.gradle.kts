@@ -1,22 +1,22 @@
 pluginManagement {
     repositories {
-        mavenCentral()
-        google()
+        maven("https://maven.eazytec-cloud.com/nexus/repository/maven-public/")
         gradlePluginPortal()
-        // 接入鸿蒙 ohosArm64 Kotlin/ovCompose 工具链时，在此追加对应 Maven 仓库
+        mavenCentral()
     }
 }
 
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        mavenCentral()
-        google()
+        maven("https://maven.eazytec-cloud.com/nexus/repository/maven-public/")
         maven("https://jitpack.io") {
             content {
                 includeGroupByRegex("com\\.github\\.HaoZai000.*")
             }
         }
+        google()
+        mavenCentral()
     }
 }
 

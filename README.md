@@ -2,7 +2,7 @@
 
 <img src="docs/images/icon.png" width="88" align="right" alt="南信拾光图标">
 
-面向**南京信息工程大学（NUIST）**的纯 Android 原生课程表与校园信息工具。
+面向**南京信息工程大学（NUIST）**的课程表与校园信息工具；Android 为原生主端，并通过 `:shared` + `:ui-shared` 共享层提供 Desktop / iOS / HarmonyOS NEXT 同源界面。
 
 本项目基于[拾光课程表](https://github.com/ShiGuangSchedule/shiguangschedule)二次开发。自 **v2.0.0** 起，工程全面重构为**纯 Android + NexioUI + SoftGlass** 统一设计体系，聚焦 NUIST 教务与校园服务深度集成，并持续优化冷启动、校园网 VPN、通知和本地数据体验。`v2.17.0` 围绕南信大气象特色推出服务页置顶**校园天气 Bento 小组件与专业气象观测站**（实时动态天幕 + RainViewer 降水雷达回波动画 + 日出日落太阳弧线 + 气压/湿度/能见度/紫外线/风向观测卡片），新增跨模块联动的**此刻行动智能卡**（课程 × 天气 × 出行 × 快递），全面升级**可视卡片库与布局预设/分享码**，并根治高 DPI 设备开关弹簧死循环与多 Tab 离屏毛玻璃重绘掉帧问题。
 

@@ -1,0 +1,2 @@
+package = com.wild0408.nanxinshiguang.core.ui.platform.bridge
+headers = ohos_bridge.h

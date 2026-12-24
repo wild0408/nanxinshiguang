@@ -37,3 +37,15 @@ replay_pid*.log
 trace_processor
 *.perfetto-trace
 *.trace
+
+# HarmonyOS build artifacts
+ohos/.gradle/
+ohos/build/
+ohos/local.properties
+ohosApp/.hvigor/
+ohosApp/oh_modules/
+ohosApp/entry/oh_modules/
+ohosApp/entry/build/
+ohosApp/entry/libs/
+ohosApp/entry/src/main/cpp/include/
+ohosApp/entry/src/main/resources/rawfile/composeResources/

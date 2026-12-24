@@ -1,0 +1,3 @@
+package = platform.ohcrypto
+headers = crypto_common.h crypto_digest.h crypto_sym_cipher.h crypto_sym_key.h crypto_kdf.h crypto_asym_key.h crypto_signature.h crypto_rand.h
+linkerOpts = -lohcrypto
