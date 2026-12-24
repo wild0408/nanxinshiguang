@@ -92,6 +92,26 @@ open iosApp/iosApp.xcodeproj
 - **首次引导优先登录**：共享欢迎页对齐 Android：未绑定账号时主按钮为「登录统一门户」、次按钮为「暂不登录，先体验一下」；登录成功后推进展示页并触发教务课表同步。已绑定/重播引导时主按钮为「开启新版体验」、次按钮为「切换或重新绑定门户账号」。
 - **校园地图缓存**：共享端新增 `CampusMapCache`（内存 LRU → 磁盘缓存 → 网络，POI JSON 本地缓存 + 10 分钟刷新节流 + 404 缺失记忆 + 在途去重）与进程内 ImageBitmap 缓存；校园地图 / 校园公交 / 7MA 地图重新进入时直接复用缓存，不再每次重新加载。
 
+## 真机反馈对齐与修复（第八轮：应用内校园 VPN 接入 iOS）
+
+- **共享 VPN 隧道内核下沉**：在 `:shared` 新增跨平台 VPN 核心（`core/vpn`）：
+  - `KotlinVpnTunnel` + `TunnelConnection` / `TunnelMultiplexer` / `TunnelTcpConnection` / `TunnelProxyServer` / `TunnelFrame` / `Ipv4Tcp`：TLS 建连 → Enlink 握手 → 多路复用 TCP 栈 → 本地回环 HTTP CONNECT 代理；
+  - `VpnAuthClient`：复用统一门户会话完成 `https://client.vpn.nuist.edu.cn` 控制器 CAS 登录，解析 `clientInfo` Cookie 与 `rules/{uid}` 换取网关地址/隧道 token；
+  - `CampusVpnGateway`：单飞建立、指数退避、按 `engineId` 精确失效；
+  - `CampusVpnRoutePolicy`：与 Android 端一致的隧道白名单（`bulletin` / `elib` / `cxxf` / `cxcyjy`，控制器域强制直连）；
+  - `DefaultSharedCampusNetworkDetector`：沿用公告详情页认证重定向判定校内/校外，并带缓存。
+- **iOS 底层桥接**：新增 `IosVpnSocketBridgeRegistration.swift`：
+  - TLS 流使用 `Network.framework` 的 `NWConnection`（系统证书校验 + SNI + 读取缓冲）；
+  - 本地回环 CONNECT 代理监听/客户端使用 Darwin loopback socket；
+  - 通过 `MainViewControllerKt.installIosVpnSocketBridge(...)` 注入 Kotlin/Native 层，`iOSApp.init()` 中在初始化平台前完成注册。
+- **共享 HTTP 路由接入**：
+  - `CampusVpnHttpRoute` 按 URL 选择直连/隧道代理客户端，隧道传输异常时失效旧引擎并自动重试一次；
+  - `KtorPortalSession`（图书馆借阅、双创换票/学分等）、`BulletinPublicClient`、`KtorLibraryClient` 已接入该路由；
+  - iOS 通过 `NSURLSessionConfiguration.connectionProxyDictionary` 将白名单域指向本地回环代理。
+- **状态展示**：共享公告列表/详情、图书馆、双创学分页面已订阅 `CampusVpnGateway.stateFlow`，隧道建立期间展示连接提示。
+- **平台隔离**：`isSharedVpnPlatformEnabled` 仅在 iOS 为 true；JVM/桌面保持直连；Android 端继续使用 `:app` 自带 VPN 实现，不受影响。
+- **暂未覆盖**：鸿蒙/桌面端尚未启用共享 VPN 路由（共享隧道核心已具备，JVM socket 实际实现已保留；桌面 Ktor CIO 代理与鸿蒙网络层待后续接入）。
+
 ## 真机未签名 IPA 构建与安装
 
 - 手动触发 GitHub Actions → **iOS Device Unsigned IPA**（`.github/workflows/ios-device-ipa.yml`）；工作流会在 `macos-latest` 上编译 `iosArm64` Release 框架、生成 Xcode 工程、以 `CODE_SIGNING_ALLOWED=NO` 构建 `iphoneos` Release，并上传 `nanxinshiguang-v2.17.0-ios-arm64-unsigned.ipa` 及 SHA-256。
