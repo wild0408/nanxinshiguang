@@ -85,6 +85,18 @@ interface PlatformUiHost {
     fun scanQrCode(onResult: (String?) -> Unit): Boolean = false
 
     /**
+     * 开始持续定位更新（用于校园地图当前位置与步行导航）。
+     * 返回 `false` 表示当前平台没有定位能力，不会回调。
+     */
+    fun startLocationUpdates(
+        onLocation: (lng: Double, lat: Double, accuracyMeters: Int?) -> Unit,
+        onError: (String) -> Unit,
+    ): Boolean = false
+
+    /** 停止定位更新；离开地图页面时调用。 */
+    fun stopLocationUpdates() = Unit
+
+    /**
      * 将字节保存为文件（例如调起系统“存储到文件”/分享面板）。
      *
      * @param suggestedFileName 建议文件名；平台实现必须过滤路径分隔符与相对路径片段，避免路径穿越。

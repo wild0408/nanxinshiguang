@@ -26,6 +26,7 @@ import com.wild0408.nanxinshiguang.core.security.EcP256KeyPair
 import com.wild0408.nanxinshiguang.core.security.IosSecurityBridge
 import com.wild0408.nanxinshiguang.core.ui.platform.IosQrScannerHostBridge
 import com.wild0408.nanxinshiguang.core.ui.platform.IosFilePreviewHostBridge
+import com.wild0408.nanxinshiguang.core.ui.platform.IosLocationHostBridge
 import com.wild0408.nanxinshiguang.core.ui.platform.IosPlatformUiHost
 import com.wild0408.nanxinshiguang.core.vpn.IosVpnSocketBridge
 import com.wild0408.nanxinshiguang.core.vpn.IosNetworkChangeBridge
@@ -97,6 +98,30 @@ fun installIosFilePreviewBridge(
     present: (fileName: String, path: String, mimeType: String) -> Unit,
 ) {
     IosFilePreviewHostBridge.presentDelegate = present
+}
+
+/**
+ * 由 iOS Swift 宿主（CoreLocation）在 `iOSApp.init()` 中调用一次，安装定位桥接。
+ * 入口放在本文件以确保导出到 Swift 的类名稳定为 `MainViewControllerKt`。
+ */
+fun installIosLocationHostBridge(
+    start: () -> Unit,
+    stop: () -> Unit,
+) {
+    IosLocationHostBridge.startDelegate = start
+    IosLocationHostBridge.stopDelegate = stop
+}
+
+/** 由 Swift `CLLocationManagerDelegate` 在主线程投递定位结果；`accuracyMeters < 0` 表示精度未知。 */
+fun deliverIosLocationUpdate(lng: Double, lat: Double, accuracyMeters: Int) {
+    val callback = IosLocationHostBridge.pendingLocationCallback ?: return
+    callback(lng, lat, accuracyMeters.takeIf { it >= 0 })
+}
+
+/** 由 Swift `CLLocationManagerDelegate` 投递定位权限拒绝或定位失败信息。 */
+fun deliverIosLocationError(message: String) {
+    val callback = IosLocationHostBridge.pendingErrorCallback ?: return
+    callback(message)
 }
 
 /**

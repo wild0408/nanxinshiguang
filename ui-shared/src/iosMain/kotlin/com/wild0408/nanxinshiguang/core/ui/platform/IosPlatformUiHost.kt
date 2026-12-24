@@ -43,6 +43,17 @@ object IosFilePreviewHostBridge {
 }
 
 /**
+ * iOS CoreLocation 定位桥接点：Swift 侧通过 `MainViewControllerKt.installIosLocationHostBridge`
+ * 注入开始/停止定位闭包，并通过 `deliverIosLocationUpdate` / `deliverIosLocationError` 回传结果。
+ */
+object IosLocationHostBridge {
+    var startDelegate: (() -> Unit)? = null
+    var stopDelegate: (() -> Unit)? = null
+    var pendingLocationCallback: ((Double, Double, Int?) -> Unit)? = null
+    var pendingErrorCallback: ((String) -> Unit)? = null
+}
+
+/**
  * iOS 宿主平台能力桥接（UIKit / Foundation）：
  * 将共享 UI 层的链接打开、剪贴板、系统分享与 Taptic Engine 触觉反馈桥接到苹果原生 API。
  */
@@ -128,6 +139,23 @@ class IosPlatformUiHost(
         IosQrScannerHostBridge.pendingResultCallback = onResult
         startScan()
         return true
+    }
+
+    override fun startLocationUpdates(
+        onLocation: (lng: Double, lat: Double, accuracyMeters: Int?) -> Unit,
+        onError: (String) -> Unit,
+    ): Boolean {
+        val start = IosLocationHostBridge.startDelegate ?: return false
+        IosLocationHostBridge.pendingLocationCallback = onLocation
+        IosLocationHostBridge.pendingErrorCallback = onError
+        start()
+        return true
+    }
+
+    override fun stopLocationUpdates() {
+        IosLocationHostBridge.pendingLocationCallback = null
+        IosLocationHostBridge.pendingErrorCallback = null
+        IosLocationHostBridge.stopDelegate?.invoke()
     }
 
     @OptIn(ExperimentalForeignApi::class)

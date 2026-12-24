@@ -70,7 +70,64 @@ fun LiveCampusMap(
     val mapCache = runtime.campusMapCache
     val host = LocalPlatformUiHost.current
     val express by runtime.expressRepository.state.collectAsState()
+    val controller = remember { CampusMapUiController() }
     var uiState by remember { mutableStateOf(CampusMapUiState(isLoadingPois = true, searchQuery = initialQuery)) }
+
+    fun applyGpsLocation(
+        lng: Double,
+        lat: Double,
+        accuracyMeters: Int?,
+        silent: Boolean,
+    ) {
+        val pt = CampusMapProjection.wgs84ToPixel(lng, lat)
+        if (pt != null) {
+            val current = uiState
+            val route = current.activeRoute
+            var progressIdx = current.routeProgressIndex
+            var remain = current.remainingDistanceMeters
+            var arrived = false
+            if (current.isNavigating && route != null) {
+                val (idx, rem) = CampusMapProjection.computeRouteProgress(route.points, pt)
+                progressIdx = idx
+                remain = rem
+                if (rem <= 25) arrived = true
+            }
+            val accSuffix = accuracyMeters?.takeIf { it > 0 }?.let { "（精度约 ±${it}米）" }.orEmpty()
+            uiState = current.copy(
+                isLocating = false,
+                myLocation = pt,
+                routeProgressIndex = progressIdx,
+                remainingDistanceMeters = remain,
+                isNavigating = if (arrived) false else current.isNavigating,
+                toastMessage = when {
+                    arrived -> "已到达目的地「${route?.toPoi?.title.orEmpty()}」"
+                    silent -> current.toastMessage
+                    else -> "已定位到当前位置$accSuffix"
+                },
+            )
+            if (uiState.isFollowingLocation) {
+                controller.flyTo(scope, pt.x, pt.y, controller.camera.ppp.coerceAtMost(2.8f))
+            }
+        } else if (!silent) {
+            uiState = uiState.copy(isLocating = false, toastMessage = "当前位置不在南信大校本部范围内")
+        }
+    }
+
+    fun beginLocationUpdates(showUnsupportedToast: Boolean) {
+        val started = host.startLocationUpdates(
+            onLocation = { lng, lat, acc -> applyGpsLocation(lng, lat, acc, silent = true) },
+            onError = { message -> uiState = uiState.copy(isLocating = false, toastMessage = message) },
+        )
+        if (!started) {
+            uiState = uiState.copy(isLocating = false)
+            if (showUnsupportedToast) ToastManager.show("当前设备未启用定位")
+        }
+    }
+
+    DisposableEffect(host) {
+        beginLocationUpdates(showUnsupportedToast = false)
+        onDispose { host.stopLocationUpdates() }
+    }
 
     fun requestTiles(coords: List<TileCoord>) {
         requestSharedMapTiles(coords, runtime, scope) { tileRevision++ }
@@ -176,10 +233,39 @@ fun LiveCampusMap(
                 routeStartLabel = it.title, activeRoute = null, toastMessage = "已设置起点 ${it.title}") },
             onPlanWalkRouteTo = ::plan,
             onPlanWalkRouteToMapPoint = { point, show -> plan(CampusPoi(-1, "地图选点", point.x, point.y, ""), show) },
-            onStartNavigation = { ToastManager.show("当前设备没有定位，请按地图路线步行") },
-            onClearRoute = { uiState = uiState.copy(activeRoute = null, remainingDistanceMeters = null) },
+            onStartNavigation = {
+                if (uiState.activeRoute != null) {
+                    uiState = uiState.copy(
+                        isNavigating = true,
+                        isFollowingLocation = true,
+                        toastMessage = "已开始实时步行导航",
+                    )
+                    beginLocationUpdates(showUnsupportedToast = false)
+                }
+            },
+            onStopNavigation = { uiState = uiState.copy(isNavigating = false) },
+            onClearRoute = {
+                uiState = uiState.copy(
+                    activeRoute = null,
+                    isNavigating = false,
+                    routeProgressIndex = 0,
+                    remainingDistanceMeters = null,
+                    routeStartPoint = null,
+                    routeStartLabel = null,
+                    routeNearbySevenMaMeters = null,
+                )
+            },
             onOpenPano = { if (it.startsWith("https://") || it.startsWith("http://")) host.openUrl(it) },
-            onLocateMe = { ToastManager.show("当前设备未启用定位") },
+            onLocateMe = {
+                val me = uiState.myLocation
+                if (me != null) {
+                    uiState = uiState.copy(isFollowingLocation = true)
+                    controller.flyTo(scope, me.x, me.y, controller.camera.ppp.coerceAtMost(2.6f))
+                } else {
+                    uiState = uiState.copy(isLocating = true)
+                    beginLocationUpdates(showUnsupportedToast = true)
+                }
+            },
             onConsumeToast = { uiState = uiState.copy(toastMessage = null) },
             onOpenBusMap = onOpenBus,
             onOpenFreeClassroom = onOpenClassroom,
@@ -187,5 +273,6 @@ fun LiveCampusMap(
             onOpenExternalNav = { poi -> host.openUrl(mapClient.externalSearchUrl(poi)) },
         ),
         onBack = onBack,
+        controller = controller,
     )
 }

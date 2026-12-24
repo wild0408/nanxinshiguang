@@ -13,6 +13,8 @@ struct iOSApp: App {
         IosVpnSocketBridgeRegistration.register()
         // 注入 QuickLook 应用内附件预览桥接。
         IosFilePreviewBridgeRegistration.register()
+        // 注入 CoreLocation 定位桥接（真机需 Info.plist 提供 NSLocationWhenInUseUsageDescription）。
+        IosLocationBridgeRegistration.register()
         #if DEBUG
         MainViewControllerKt.initializeIosPlatform(debugEnabled: true)
         #else
