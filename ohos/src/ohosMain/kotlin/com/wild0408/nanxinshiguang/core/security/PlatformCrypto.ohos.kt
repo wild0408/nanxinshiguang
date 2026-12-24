@@ -1,11 +1,17 @@
 package com.wild0408.nanxinshiguang.core.security
 
 import kotlinx.cinterop.ByteVar
+import kotlinx.cinterop.CFunction
+import kotlinx.cinterop.CPointer
+import kotlinx.cinterop.COpaquePointer
+import kotlinx.cinterop.CValuesRef
+import kotlinx.cinterop.invoke
 import cnames.structs.OH_CryptoAsymKeyGenerator
 import cnames.structs.OH_CryptoDigest
 import cnames.structs.OH_CryptoKdf
 import cnames.structs.OH_CryptoKdfParams
 import cnames.structs.OH_CryptoKeyPair
+import cnames.structs.OH_CryptoPrivKey
 import cnames.structs.OH_CryptoSign
 import cnames.structs.OH_CryptoSymCipher
 import cnames.structs.OH_CryptoSymCipherParams
@@ -45,22 +51,9 @@ import platform.ohcrypto.OH_CryptoDigest_Create
 import platform.ohcrypto.OH_CryptoDigest_Final
 import platform.ohcrypto.OH_CryptoDigest_Update
 import platform.ohcrypto.OH_Crypto_FreeDataBlob
-import platform.ohcrypto.OH_CryptoKdfParams_Create
-import platform.ohcrypto.OH_CryptoKdfParams_Destroy
-import platform.ohcrypto.OH_CryptoKdfParams_SetParam
-import platform.ohcrypto.OH_CryptoKdf_Create
-import platform.ohcrypto.OH_CryptoKdf_Derive
-import platform.ohcrypto.OH_CryptoKdf_Destroy
 import platform.ohcrypto.OH_CryptoKeyPair_Destroy
-import platform.ohcrypto.OH_CryptoKeyPair_GetPrivKey
 import platform.ohcrypto.OH_CryptoKeyPair_GetPubKey
-import platform.ohcrypto.OH_CryptoPrivKey_Encode
 import platform.ohcrypto.OH_CryptoPubKey_GetParam
-import platform.ohcrypto.OH_CryptoSign_Create
-import platform.ohcrypto.OH_CryptoSign_Destroy
-import platform.ohcrypto.OH_CryptoSign_Final
-import platform.ohcrypto.OH_CryptoSign_Init
-import platform.ohcrypto.OH_CryptoSign_Update
 import platform.ohcrypto.OH_CryptoSymCipherParams_Create
 import platform.ohcrypto.OH_CryptoSymCipherParams_Destroy
 import platform.ohcrypto.OH_CryptoSymCipherParams_SetParam
@@ -74,6 +67,9 @@ import platform.ohcrypto.OH_CryptoSymKeyGenerator_Create
 import platform.ohcrypto.OH_CryptoSymKeyGenerator_Destroy
 import platform.ohcrypto.OH_CryptoSymKey_Destroy
 import platform.ohcrypto.OH_DigestCrypto_Destroy
+import platform.dlfcn.RTLD_NOW
+import platform.dlfcn.dlopen
+import platform.dlfcn.dlsym
 import platform.posix.O_RDONLY
 import platform.posix.close
 import platform.posix.open
@@ -118,6 +114,71 @@ private fun Crypto_DataBlob.copyAndFree(): ByteArray {
 @OptIn(ExperimentalForeignApi::class)
 private fun checkCrypto(code: UInt, operation: String) {
     check(code == CRYPTO_SUCCESS) { "HarmonyOS crypto $operation failed: $code" }
+}
+
+/**
+ * HarmonyOS API 20 才引入的 KDF / PKCS#8 私钥编码 / ECDSA 签名符号。
+ * 若 libkn.so 在加载阶段直接依赖它们，API 17~19 设备会因符号缺失导致整个原生库加载失败
+ * （表现为 ArkTS 侧 `nativeApi is undefined`）。改为运行时 dlopen/dlsym，旧系统仍可正常进入共享 UI，
+ * 只有实际调用门户绑定/Passkey 加密时才提示需要 API 20+。
+ */
+@OptIn(ExperimentalForeignApi::class)
+private object OhosCryptoApi20 {
+    private val handle: COpaquePointer? by lazy {
+        memScoped { dlopen("libohcrypto.so".cstr.ptr, RTLD_NOW) }
+    }
+
+    private fun resolve(name: String): COpaquePointer {
+        val h = handle
+        if (h != null) {
+            memScoped {
+                val symbol = dlsym(h, name.cstr.ptr)
+                if (symbol != null) return symbol
+            }
+        }
+        return memScoped { dlsym(null, name.cstr.ptr) }
+            ?: error("当前 HarmonyOS 版本缺少 $name，门户绑定/Passkey 原生加密需要 HarmonyOS API 20+")
+    }
+
+    val kdfParamsCreate: CPointer<CFunction<(CPointer<ByteVar>?, CValuesRef<CPointerVar<OH_CryptoKdfParams>>?) -> UInt>> by lazy {
+        resolve("OH_CryptoKdfParams_Create").reinterpret()
+    }
+    val kdfParamsSetParam: CPointer<CFunction<(COpaquePointer?, UInt, CValuesRef<Crypto_DataBlob>?) -> UInt>> by lazy {
+        resolve("OH_CryptoKdfParams_SetParam").reinterpret()
+    }
+    val kdfParamsDestroy: CPointer<CFunction<(COpaquePointer?) -> Unit>> by lazy {
+        resolve("OH_CryptoKdfParams_Destroy").reinterpret()
+    }
+    val kdfCreate: CPointer<CFunction<(CPointer<ByteVar>?, CValuesRef<CPointerVar<OH_CryptoKdf>>?) -> UInt>> by lazy {
+        resolve("OH_CryptoKdf_Create").reinterpret()
+    }
+    val kdfDerive: CPointer<CFunction<(COpaquePointer?, COpaquePointer?, Int, CValuesRef<Crypto_DataBlob>?) -> UInt>> by lazy {
+        resolve("OH_CryptoKdf_Derive").reinterpret()
+    }
+    val kdfDestroy: CPointer<CFunction<(COpaquePointer?) -> Unit>> by lazy {
+        resolve("OH_CryptoKdf_Destroy").reinterpret()
+    }
+    val keyPairGetPrivKey: CPointer<CFunction<(COpaquePointer?) -> CPointer<OH_CryptoPrivKey>?>> by lazy {
+        resolve("OH_CryptoKeyPair_GetPrivKey").reinterpret()
+    }
+    val privKeyEncode: CPointer<CFunction<(COpaquePointer?, UInt, CPointer<ByteVar>?, COpaquePointer?, CValuesRef<Crypto_DataBlob>?) -> UInt>> by lazy {
+        resolve("OH_CryptoPrivKey_Encode").reinterpret()
+    }
+    val signCreate: CPointer<CFunction<(CPointer<ByteVar>?, CValuesRef<CPointerVar<OH_CryptoSign>>?) -> UInt>> by lazy {
+        resolve("OH_CryptoSign_Create").reinterpret()
+    }
+    val signInit: CPointer<CFunction<(COpaquePointer?, COpaquePointer?) -> UInt>> by lazy {
+        resolve("OH_CryptoSign_Init").reinterpret()
+    }
+    val signUpdate: CPointer<CFunction<(COpaquePointer?, CValuesRef<Crypto_DataBlob>?) -> UInt>> by lazy {
+        resolve("OH_CryptoSign_Update").reinterpret()
+    }
+    val signFinal: CPointer<CFunction<(COpaquePointer?, CValuesRef<Crypto_DataBlob>?, CValuesRef<Crypto_DataBlob>?) -> UInt>> by lazy {
+        resolve("OH_CryptoSign_Final").reinterpret()
+    }
+    val signDestroy: CPointer<CFunction<(COpaquePointer?) -> Unit>> by lazy {
+        resolve("OH_CryptoSign_Destroy").reinterpret()
+    }
 }
 
 @OptIn(ExperimentalForeignApi::class)
@@ -273,19 +334,19 @@ actual fun pbkdf2HmacSha256(
 ): ByteArray = memScoped {
     require(iterations > 0 && keyBits > 0 && keyBits % 8 == 0) { "invalid PBKDF2 parameters" }
     val params = alloc<CPointerVar<OH_CryptoKdfParams>>()
-    checkCrypto(OH_CryptoKdfParams_Create("PBKDF2".cstr.ptr, params.ptr), "kdf params create")
+    checkCrypto(OhosCryptoApi20.kdfParamsCreate.invoke("PBKDF2".cstr.ptr, params.ptr), "kdf params create")
     val kdf = alloc<CPointerVar<OH_CryptoKdf>>()
     try {
         val passwordBytes = password.encodeToByteArray()
         passwordBytes.withBlob { blob ->
             checkCrypto(
-                OH_CryptoKdfParams_SetParam(params.value, CRYPTO_KDF_KEY_DATABLOB, blob.ptr),
+                OhosCryptoApi20.kdfParamsSetParam.invoke(params.value, CRYPTO_KDF_KEY_DATABLOB, blob.ptr),
                 "kdf set password",
             )
         }
         salt.withBlob { blob ->
             checkCrypto(
-                OH_CryptoKdfParams_SetParam(params.value, CRYPTO_KDF_SALT_DATABLOB, blob.ptr),
+                OhosCryptoApi20.kdfParamsSetParam.invoke(params.value, CRYPTO_KDF_SALT_DATABLOB, blob.ptr),
                 "kdf set salt",
             )
         }
@@ -295,16 +356,16 @@ actual fun pbkdf2HmacSha256(
         iterationsBlob.data = iterationsVar.ptr.reinterpret()
         iterationsBlob.len = 4uL
         checkCrypto(
-            OH_CryptoKdfParams_SetParam(params.value, CRYPTO_KDF_ITER_COUNT_INT, iterationsBlob.ptr),
+            OhosCryptoApi20.kdfParamsSetParam.invoke(params.value, CRYPTO_KDF_ITER_COUNT_INT, iterationsBlob.ptr),
             "kdf set iterations",
         )
-        checkCrypto(OH_CryptoKdf_Create("PBKDF2|SHA256".cstr.ptr, kdf.ptr), "kdf create")
+        checkCrypto(OhosCryptoApi20.kdfCreate.invoke("PBKDF2|SHA256".cstr.ptr, kdf.ptr), "kdf create")
         val out = alloc<Crypto_DataBlob>()
-        checkCrypto(OH_CryptoKdf_Derive(kdf.value, params.value, keyBits / 8, out.ptr), "kdf derive")
+        checkCrypto(OhosCryptoApi20.kdfDerive.invoke(kdf.value, params.value, keyBits / 8, out.ptr), "kdf derive")
         out.copyAndFree()
     } finally {
-        OH_CryptoKdf_Destroy(kdf.value)
-        OH_CryptoKdfParams_Destroy(params.value)
+        OhosCryptoApi20.kdfDestroy.invoke(kdf.value)
+        OhosCryptoApi20.kdfParamsDestroy.invoke(params.value)
     }
 }
 
@@ -323,7 +384,8 @@ actual fun generateEcP256KeyPair(): EcP256KeyPair = memScoped {
     try {
         checkCrypto(OH_CryptoAsymKeyGenerator_Generate(gen.value, keyPair.ptr), "asym keygen generate")
         val pub = OH_CryptoKeyPair_GetPubKey(keyPair.value)
-        val priv = OH_CryptoKeyPair_GetPrivKey(keyPair.value)
+        val priv = OhosCryptoApi20.keyPairGetPrivKey.invoke(keyPair.value)
+            ?: error("HarmonyOS keyPairGetPrivKey returned null")
         val xOut = alloc<Crypto_DataBlob>()
         val yOut = alloc<Crypto_DataBlob>()
         checkCrypto(OH_CryptoPubKey_GetParam(pub, CRYPTO_ECC_PK_X_DATABLOB, xOut.ptr), "get pub x")
@@ -332,7 +394,7 @@ actual fun generateEcP256KeyPair(): EcP256KeyPair = memScoped {
         val y = yOut.copyAndFree()
         val privOut = alloc<Crypto_DataBlob>()
         checkCrypto(
-            OH_CryptoPrivKey_Encode(priv, CRYPTO_DER, "PKCS8".cstr.ptr, null, privOut.ptr),
+            OhosCryptoApi20.privKeyEncode.invoke(priv, CRYPTO_DER, "PKCS8".cstr.ptr, null, privOut.ptr),
             "encode pkcs8 private key",
         )
         val privDer = privOut.copyAndFree()
@@ -360,23 +422,24 @@ actual fun ecdsaSha256Sign(privateKeyPkcs8Der: ByteArray, data: ByteArray): Byte
                 "convert private key",
             )
         }
-        val priv = OH_CryptoKeyPair_GetPrivKey(keyPair.value)
+        val priv = OhosCryptoApi20.keyPairGetPrivKey.invoke(keyPair.value)
+            ?: error("HarmonyOS keyPairGetPrivKey returned null")
         val sign = alloc<CPointerVar<OH_CryptoSign>>()
-        checkCrypto(OH_CryptoSign_Create("ECC256|SHA256".cstr.ptr, sign.ptr), "sign create")
+        checkCrypto(OhosCryptoApi20.signCreate.invoke("ECC256|SHA256".cstr.ptr, sign.ptr), "sign create")
         try {
-            checkCrypto(OH_CryptoSign_Init(sign.value, priv), "sign init")
+            checkCrypto(OhosCryptoApi20.signInit.invoke(sign.value, priv), "sign init")
             if (data.isNotEmpty()) {
                 data.withBlob { blob ->
-                    checkCrypto(OH_CryptoSign_Update(sign.value, blob.ptr), "sign update")
+                    checkCrypto(OhosCryptoApi20.signUpdate.invoke(sign.value, blob.ptr), "sign update")
                 }
             }
             val out = alloc<Crypto_DataBlob>()
-            checkCrypto(OH_CryptoSign_Final(sign.value, null, out.ptr), "sign final")
+            checkCrypto(OhosCryptoApi20.signFinal.invoke(sign.value, null, out.ptr), "sign final")
             val signature = out.copyAndFree()
             check(signature.isNotEmpty()) { "HarmonyOS ECDSA signature empty" }
             signature
         } finally {
-            OH_CryptoSign_Destroy(sign.value)
+            OhosCryptoApi20.signDestroy.invoke(sign.value)
         }
     } finally {
         OH_CryptoKeyPair_Destroy(keyPair.value)

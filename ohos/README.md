@@ -55,6 +55,8 @@ hvigorw assembleHap --mode module -p product=default -p module=entry@default -p 
   - 存储：`OhosStorageBridge`（默认应用沙箱 `.../files/nanxin_kmp` 与 `.../cache/nanxin_kmp`）；
   - 加密：直接调用 HarmonyOS CryptoArchitectureKit C API（`libohcrypto.so`）实现 AES-128-CBC、AES-GCM、
     SHA-256、MD5、PBKDF2-HMAC-SHA256、P-256 密钥生成（PKCS#8 DER）与 ECDSA 签名（DER）；
+    API 20 才引入的 KDF / PKCS#8 私钥编码 / ECDSA 签名符号改为运行时 `dlopen/dlsym` 解析，
+    避免 API 17~19 设备因符号缺失导致整个 `libkn.so` 加载失败（`nativeApi is undefined`）；
   - 平台 UI：`OhosPlatformUiHost` 通过 `ohos_bridge.h` 调用 `ohosApp` 的 NAPI 桥接实现 openUrl/copyText/showToast/performHaptic；
   - 网络：Ktor OHOS 移植版 CIO 引擎（`3.5.1-0.1.0-01`）；共享 VPN 在 OHOS 暂关闭（与桌面一致）。
 
