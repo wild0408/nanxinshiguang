@@ -12,12 +12,20 @@ import kotlinx.coroutines.*
 @Composable
 fun LiveExams(services: CampusServices, bind: () -> Unit, back: () -> Unit) {
     val scope = rememberCoroutineScope()
-    fun refresh() {
+    fun refresh(force: Boolean = false) {
         if (!services.bound) return bind()
-        if (!services.exams.loading) scope.launch { services.loadExams() }
+        if (!services.exams.loading) scope.launch { services.loadExams(force = force) }
     }
-    LaunchedEffect(services) { if (services.bound && services.exams.snapshot == null) refresh() }
-    ExamScheduleContent(state = services.exams, onRefresh = ::refresh, onOpenPortalAccount = bind, onBack = back)
+    LaunchedEffect(services) {
+        services.hydrateCache()
+        if (services.bound) refresh(force = false)
+    }
+    ExamScheduleContent(
+        state = services.exams,
+        onRefresh = { refresh(force = true) },
+        onOpenPortalAccount = bind,
+        onBack = back,
+    )
 }
 
 @Composable
@@ -58,56 +66,43 @@ fun LiveGrades(services: CampusServices, bind: () -> Unit, back: () -> Unit) = k
     val scope = rememberCoroutineScope()
     val vpnState by services.vpnState.collectAsState()
     var page by remember { mutableStateOf(GradePage.HOME) }
-    var grade by remember { mutableStateOf(GradeCenterUiState()) }
-    var sync by remember { mutableStateOf(GradeSyncUiState()) }
-    var labor by remember { mutableStateOf(LaborScoreState(status =
-        if (services.bound) LaborScoreStatus.Idle else LaborScoreStatus.NotLoggedIn)) }
-    var innovation by remember { mutableStateOf(InnovationCreditState(status =
-        if (services.bound) InnovationCreditStatus.Idle else InnovationCreditStatus.NotLoggedIn)) }
     var job by remember { mutableStateOf<Job?>(null) }
-    fun refresh(target: GradePage = page) {
+    fun refresh(target: GradePage = page, force: Boolean = false) {
         if (!services.bound) return bind()
         if (job?.isActive == true) return
         job = scope.launch {
-            if (target == GradePage.HOME) services.loadAcademic()
+            if (target == GradePage.HOME) services.loadAcademic(force = force)
             if (target == GradePage.HOME || target == GradePage.GRADES) {
-                sync = GradeSyncUiState(loading = true)
-                services.portal.fetchGrades().onSuccess { records ->
-                    val semesters = records.map { it.semester }.distinct().sortedDescending()
-                    val summaries = semesters.associateWith { sem -> summarizeGradeRecords(records.filter { it.semester == sem }, sem) }
-                    val selected = semesters.firstOrNull()
-                    grade = GradeCenterUiState(semesters = semesters, selectedSemester = selected,
-                        records = records, semesterSummaries = summaries, summary = selected?.let { summaries[it] })
-                    sync = GradeSyncUiState()
-                }.onFailure { sync = GradeSyncUiState(errorMessage = it.message ?: "成绩同步失败") }
+                services.loadGrades(force = force)
             }
-            if (target == GradePage.HOME || target == GradePage.LABOR) {
-                labor = labor.copy(loading = true, status = LaborScoreStatus.Loading)
-                labor = request { services.portal.laborScore() }.fold(
-                    { LaborScoreState(score = it, status = LaborScoreStatus.Success) },
-                    { LaborScoreState(error = it.message, status = LaborScoreStatus.Error) })
-            }
-            if (target == GradePage.HOME || target == GradePage.INNOVATION) {
-                innovation = innovation.copy(loading = true, status = InnovationCreditStatus.Loading)
-                innovation = request { services.portal.innovationCredits() }.fold(
-                    { InnovationCreditState(snapshot = it, status = InnovationCreditStatus.Success) },
-                    { InnovationCreditState(error = it.message, status = InnovationCreditStatus.Error) })
-            }
+            if (target == GradePage.HOME || target == GradePage.LABOR) services.loadLabor(force = force)
+            if (target == GradePage.HOME || target == GradePage.INNOVATION) services.loadInnovation(force = force)
         }
     }
     fun exit() { if (page == GradePage.HOME) back() else page = GradePage.HOME }
-    LaunchedEffect(services) { if (services.bound) refresh() }
+    LaunchedEffect(services) {
+        services.hydrateCache()
+        if (services.bound) refresh(target = GradePage.HOME, force = false)
+    }
     when (page) {
-        GradePage.LABOR -> LaborScoreDetailsContent(labor, { refresh() }, bind, ::exit)
-        GradePage.INNOVATION -> InnovationCreditContent(
-            innovation,
-            vpnState is CampusVpnGateway.State.Connecting,
-            { refresh() },
+        GradePage.LABOR -> LaborScoreDetailsContent(
+            services.labor,
+            { refresh(target = GradePage.LABOR, force = true) },
             bind,
             ::exit,
         )
-        else -> GradeCenterContent(page == GradePage.GRADES, grade, sync, services.academic, labor, innovation,
-            { refresh(GradePage.HOME) }, { refresh(GradePage.GRADES) }, { refresh(GradePage.LABOR) }, bind,
+        GradePage.INNOVATION -> InnovationCreditContent(
+            services.innovation,
+            vpnState is CampusVpnGateway.State.Connecting,
+            { refresh(target = GradePage.INNOVATION, force = true) },
+            bind,
+            ::exit,
+        )
+        else -> GradeCenterContent(page == GradePage.GRADES, services.grades, services.gradeSync,
+            services.academic, services.labor, services.innovation,
+            { refresh(GradePage.HOME, force = true) },
+            { refresh(GradePage.GRADES, force = true) },
+            { refresh(GradePage.LABOR, force = true) }, bind,
             { page = GradePage.GRADES }, { page = GradePage.LABOR }, { page = GradePage.INNOVATION }, ::exit)
     }
 }

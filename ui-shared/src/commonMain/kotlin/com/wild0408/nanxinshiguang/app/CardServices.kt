@@ -5,6 +5,7 @@ import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
 import com.wild0408.nanxinshiguang.feature.campuscard.ui.*
+import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardTurnoverCount
 import com.wild0408.nanxinshiguang.feature.electricity.data.DormReading
 import com.wild0408.nanxinshiguang.feature.electricity.ui.*
 import kotlinx.coroutines.Job
@@ -87,23 +88,78 @@ fun LiveCard(services: CampusServices, bind: () -> Unit, back: () -> Unit) = key
     var job by remember { mutableStateOf<Job?>(null) }
     var keyword by remember { mutableStateOf("") }
 
-    fun refresh(overview: Boolean = false, more: Boolean = false) {
+    fun stateWithCachedData(next: CampusCardUiState): CampusCardUiState {
+        val billKey = buildCardBillQueryKey(
+            filterByMonth = next.filterByMonth,
+            yearMonth = next.selectedYearMonth,
+            typeId = next.selectedTypeId,
+            keyword = keyword.takeIf { it.isNotBlank() },
+        )
+        val billCache = services.cachedBillsFor(billKey)
+        val statsKey = buildCardStatsQueryKey(next.statsYearly, next.statsYear, next.statsMonth)
+        val statsCache = services.cachedCardStatsFor(statsKey)
+        return next.copy(
+            initialized = true,
+            card = next.card ?: services.card,
+            cachedSummary = next.cachedSummary ?: services.summary,
+            turnoverTypes = next.turnoverTypes.ifEmpty { services.turnoverTypes },
+            bills = billCache?.bills.orEmpty(),
+            billsTotal = billCache?.total ?: 0,
+            billsPage = billCache?.page ?: 1,
+            billsNextPage = billCache?.nextPage ?: 0,
+            billSummary = billCache?.summary ?: CampusCardTurnoverCount(0L, 0L),
+            billLastSyncedAt = billCache?.updatedAt,
+            statsSummary = statsCache?.periodOverview ?: CampusCardTurnoverCount(0L, 0L),
+            trendPoints = statsCache?.trend.orEmpty(),
+            expenseCategories = statsCache?.categories.orEmpty(),
+        )
+    }
+
+    fun refresh(overview: Boolean = false, more: Boolean = false, force: Boolean = false) {
         if (!services.bound) return bind()
         val current = state
         val stats = current.activeTab == CampusCardTab.STATS
         val search = keyword.takeIf { it.isNotBlank() }
+        val billQueryKey = buildCardBillQueryKey(
+            filterByMonth = current.filterByMonth,
+            yearMonth = current.selectedYearMonth,
+            typeId = current.selectedTypeId,
+            keyword = search,
+        )
+        val statsQueryKey = buildCardStatsQueryKey(current.statsYearly, current.statsYear, current.statsMonth)
         job?.cancel()
-        state = current.copy(error = null, loadingOverview = overview, statsLoading = stats,
-            loadingBills = !stats && !more, loadingMoreBills = more)
+        val hasCachedBills = !stats && !more && current.bills.isNotEmpty()
+        state = current.copy(
+            error = null,
+            loadingOverview = overview,
+            statsLoading = stats,
+            loadingBills = !stats && !more && !hasCachedBills,
+            billSyncing = !stats && !more && hasCachedBills,
+            loadingMoreBills = more,
+        )
         job = scope.launch {
             val response = request {
                 if (overview || services.card == null) {
-                    services.loadCard()
+                    services.loadCard(force = force)
                     state = state.copy(card = services.card, cachedSummary = services.summary, loadingOverview = false)
-                    request { services.withCard { api.getTurnoverTypes(it) } }.onSuccess { state = state.copy(turnoverTypes = it) }
                 }
-                services.withCard { token ->
-                    if (stats) {
+                if (services.turnoverTypes.isEmpty() || overview) {
+                    services.loadTurnoverTypes(force = force)
+                        .onSuccess { state = state.copy(turnoverTypes = it) }
+                }
+                if (stats) {
+                    val cachedStats = services.cachedCardStatsFor(statsQueryKey)
+                    val statsFresh = cachedStats != null &&
+                        currentTimeMillis() - cachedStats.updatedAt < FEATURE_CACHE_FRESH_MS
+                    if (!force && statsFresh) {
+                        state = state.copy(
+                            statsSummary = cachedStats!!.periodOverview,
+                            trendPoints = cachedStats.trend,
+                            expenseCategories = cachedStats.categories,
+                        )
+                        return@request
+                    }
+                    services.withCard { token ->
                         val y = current.statsYear
                         val yearly = current.statsYearly
                         val date = if (yearly) "$y" else "$y-" + current.statsMonth.toString().padStart(2, '0')
@@ -111,44 +167,121 @@ fun LiveCard(services: CampusServices, bind: () -> Unit, back: () -> Unit) = key
                         val total = api.getTurnoverCount(token, from, to)
                         val trend = api.getTurnoverTrend(token, date, yearly)
                         val categories = api.getTurnoverCategoryStats(token, from, to)
+                        val now = currentTimeMillis()
                         state = state.copy(statsSummary = total, trendPoints = trend, expenseCategories = categories)
-                    } else {
+                        services.saveCachedCardStats(
+                            CachedCardStatsEntry(
+                                queryKey = statsQueryKey,
+                                periodOverview = total,
+                                trend = trend,
+                                categories = categories,
+                                updatedAt = now,
+                            ),
+                        )
+                    }
+                } else {
+                    val cachedBills = services.cachedBillsFor(billQueryKey)
+                    if (!more) {
+                        if (cachedBills != null) {
+                            state = state.copy(
+                                bills = cachedBills.bills,
+                                billsTotal = cachedBills.total,
+                                billsPage = cachedBills.page,
+                                billsNextPage = cachedBills.nextPage,
+                                billSummary = cachedBills.summary,
+                                billLastSyncedAt = cachedBills.updatedAt,
+                            )
+                        }
+                        val cacheFresh = cachedBills != null &&
+                            currentTimeMillis() - cachedBills.updatedAt < CARD_BILL_CACHE_FRESH_MS
+                        if (!force && cacheFresh) return@request
+                    }
+                    services.withCard { token ->
                         val (from, to) = if (current.filterByMonth && search == null)
                             campusCardMonthDateBounds(current.selectedYearMonth) else null to null
                         val page = if (more) current.billsPage + 1 else 1
                         val result = api.getBillList(token, current = page, account = services.card?.account,
                             timeFrom = from, timeTo = to, turnoverType = current.selectedTypeId, searchKeyword = search)
-                        val records = if (more) current.bills + result.records else result.records
-                        state = state.copy(bills = records, billsPage = page, billsTotal = result.total,
-                            billsNextPage = if (records.size < result.total && result.records.isNotEmpty()) page + 1 else 0,
-                            billLastSyncedAt = currentTimeMillis())
-                        if (!more) {
-                            val total = api.getTurnoverCount(token, from, to, current.selectedTypeId)
-                            state = state.copy(billSummary = total)
+                        val baseBills = if (more) {
+                            if (current.bills.isNotEmpty()) current.bills else cachedBills?.bills.orEmpty()
+                        } else emptyList()
+                        val records = (baseBills + result.records).distinctBy { it.orderId }
+                        val now = currentTimeMillis()
+                        val nextPage = if (records.size < result.total && result.records.isNotEmpty()) page + 1 else 0
+                        val summaryCount = if (!more) {
+                            runCatching {
+                                api.getTurnoverCount(token, from, to, current.selectedTypeId)
+                            }.getOrElse { state.billSummary }
+                        } else {
+                            state.billSummary
                         }
+                        state = state.copy(
+                            bills = records,
+                            billsPage = page,
+                            billsTotal = result.total,
+                            billsNextPage = nextPage,
+                            billLastSyncedAt = now,
+                            billSummary = summaryCount,
+                        )
+                        services.saveCachedBills(
+                            CachedCardBillEntry(
+                                queryKey = billQueryKey,
+                                bills = records,
+                                total = result.total,
+                                page = page,
+                                nextPage = nextPage,
+                                summary = summaryCount,
+                                updatedAt = now,
+                            ),
+                        )
                     }
                 }
             }
-            state = state.copy(loadingOverview = false, loadingBills = false, statsLoading = false,
-                loadingMoreBills = false, error = response.exceptionOrNull()?.message)
+            state = state.copy(
+                loadingOverview = false,
+                loadingBills = false,
+                billSyncing = false,
+                statsLoading = false,
+                loadingMoreBills = false,
+                error = if (state.bills.isEmpty() && state.card == null && state.cachedSummary == null) {
+                    response.exceptionOrNull()?.message
+                } else null,
+            )
             if (response.isFailure) ToastManager.show("一卡通查询失败，请检查校园网或重新验证门户")
         }
     }
     fun change(next: CampusCardUiState) {
-        state = next.copy(bills = emptyList(), billsNextPage = 0, trendPoints = emptyList(), expenseCategories = emptyList())
+        state = stateWithCachedData(
+            next.copy(
+                bills = emptyList(),
+                billsNextPage = 0,
+                trendPoints = emptyList(),
+                expenseCategories = emptyList(),
+            ),
+        )
         refresh()
     }
     fun openCardSite() { host.openUrl("https://icard.nuist.edu.cn/campus-card-pc/") }
-    LaunchedEffect(services) { if (services.bound) refresh(true) }
+    LaunchedEffect(services) {
+        services.hydrateCache()
+        state = stateWithCachedData(state.copy(
+            initialized = true,
+            notLoggedIn = !services.bound,
+            card = services.card,
+            cachedSummary = services.summary,
+            turnoverTypes = services.turnoverTypes,
+        ))
+        if (services.bound) refresh(overview = true, force = false)
+    }
     CampusCardContent(state, CampusCardActions(
-        onRefreshAll = { refresh(true) },
+        onRefreshAll = { forceNetwork -> refresh(overview = true, force = forceNetwork) },
         onSwitchTab = { change(state.copy(activeTab = it)) },
         onUpdateSearchQuery = { state = state.copy(searchQuery = it) },
         onSubmitSearch = { keyword = state.searchQuery.trim()
             change(state) },
         onClearSearch = { keyword = ""
             change(state.copy(searchQuery = "")) },
-        onLoadMoreBills = { if (job?.isActive != true && state.billsNextPage > 0) refresh(more = true) },
+        onLoadMoreBills = { if (job?.isActive != true && state.billsNextPage > 0) refresh(more = true, force = true) },
         onSelectTurnoverType = { change(state.copy(selectedTypeId = it)) },
         onToggleFilterByMonth = { change(state.copy(filterByMonth = it)) },
         onShiftBillMonth = { delta ->

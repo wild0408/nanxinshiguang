@@ -88,6 +88,7 @@ data class CampusCardTurnoverType(
 /**
  * 单笔交易流水。
  */
+@Serializable
 data class CampusCardBillItem(
     val orderId: String,
     val resume: String,
@@ -111,6 +112,7 @@ data class CampusCardBillPage(
     val records: List<CampusCardBillItem>,
 )
 
+@Serializable
 data class CampusCardTurnoverCount(
     val expensesFen: Long,
     val incomeFen: Long,
@@ -119,6 +121,7 @@ data class CampusCardTurnoverCount(
     val incomeYuan: Double get() = incomeFen / 100.0
 }
 
+@Serializable
 data class CampusCardTrendPoint(
     val dateKey: String,
     val label: String,
@@ -126,6 +129,7 @@ data class CampusCardTrendPoint(
     val incomeYuan: Double,
 )
 
+@Serializable
 data class CampusCardCategoryStat(
     val typeId: String,
     val name: String,

@@ -1,5 +1,8 @@
 package com.wild0408.nanxinshiguang.feature.grade.data
 
+import kotlinx.serialization.Serializable
+
+@Serializable
 data class GradeRecord(
     val id: String,
     val courseName: String,
