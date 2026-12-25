@@ -228,8 +228,8 @@ internal class PortalHttpTransport {
     suspend fun request(request: PortalHttpRequest): PortalHttpResponse {
         val connection = openCampusAware(request.url)
         connection.instanceFollowRedirects = false
-        connection.connectTimeout = 30_000
-        connection.readTimeout = 30_000
+        if (connection.connectTimeout <= 0) connection.connectTimeout = 30_000
+        if (connection.readTimeout <= 0) connection.readTimeout = 30_000
         connection.requestMethod = request.method
         connection.setRequestProperty("User-Agent", PORTAL_USER_AGENT)
         connection.setRequestProperty("Accept-Encoding", "identity")

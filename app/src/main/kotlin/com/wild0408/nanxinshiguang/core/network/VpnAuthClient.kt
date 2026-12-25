@@ -178,10 +178,21 @@ class VpnAuthClient(
      * @param expectedStudentId 本地凭据中的学号，用于校验控制器身份
      */
     private fun readRules(expectedStudentId: String?): VpnRules? {
-        val info = cookieReader()[CLIENT_INFO_COOKIE] ?: return null
-        val decoded = decodeClientInfo(info) ?: return null
+        val info = cookieReader()[CLIENT_INFO_COOKIE]
+        if (info == null) {
+            AppLog.w(TAG, "readRules: missing $CLIENT_INFO_COOKIE cookie")
+            return null
+        }
+        val decoded = decodeClientInfo(info)
+        if (decoded == null) {
+            AppLog.w(TAG, "readRules: failed to decode $CLIENT_INFO_COOKIE")
+            return null
+        }
         val uid = decoded.optString("userId")
-        if (!UID_PATTERN.matches(uid)) return null
+        if (!UID_PATTERN.matches(uid)) {
+            AppLog.w(TAG, "readRules: invalid userId format (len=${uid.length})")
+            return null
+        }
         val username = decoded.optString("username")
         if (expectedStudentId != null && username.isNotEmpty() && username != expectedStudentId) {
             throw VpnAuthException.IdentityMismatch()
@@ -189,12 +200,30 @@ class VpnAuthClient(
 
         val url = "$CONTROLLER/enlink/api/client/user/terminal/rules/$uid"
         val (status, body) = httpGet(url)
-        if (status != 200) return null
-        val json = runCatching { JSONObject(body) }.getOrNull() ?: return null
-        if (json.optString("code") != "200") return null
-        val data = json.optJSONObject("data") ?: return null
+        if (status != 200) {
+            AppLog.w(TAG, "readRules: HTTP $status from rules endpoint (bodyLen=${body.length})")
+            return null
+        }
+        val json = runCatching { JSONObject(body) }.getOrNull()
+        if (json == null) {
+            AppLog.w(TAG, "readRules: non-JSON response (len=${body.length})")
+            return null
+        }
+        val code = json.optString("code")
+        if (code != "200") {
+            AppLog.w(TAG, "readRules: controller rejected code=$code msg=${json.optString("msg").ifBlank { json.optString("message") }}")
+            return null
+        }
+        val data = json.optJSONObject("data")
+        if (data == null) {
+            AppLog.w(TAG, "readRules: missing data object in response")
+            return null
+        }
         val token = data.optString("token")
-        if (token.isEmpty()) return null
+        if (token.isEmpty()) {
+            AppLog.w(TAG, "readRules: empty tunnel token in data (keys=${data.keys().asSequence().joinToString(",")})")
+            return null
+        }
 
         val endpoint = parseEndpoints(data.optString("server")).firstOrNull()
             ?: throw VpnAuthException.RulesRejected("控制器未返回可用网关")

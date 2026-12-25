@@ -62,7 +62,12 @@ object CampusRequest {
         block: (HttpURLConnection) -> T,
     ): T = withContext(Dispatchers.IO) {
         val firstRoute = decideRoute(url, gateway, detector)
-        val firstConn = newConnection(url, (firstRoute as? Route.Tunnel)?.session, timeoutMs)
+        val firstTimeout = if (firstRoute is Route.DirectFallback) {
+            minOf(timeoutMs, FALLBACK_DIRECT_TIMEOUT_MS)
+        } else {
+            timeoutMs
+        }
+        val firstConn = newConnection(url, (firstRoute as? Route.Tunnel)?.session, firstTimeout)
         try {
             return@withContext block(firstConn)
         } catch (e: IOException) {
@@ -80,7 +85,12 @@ object CampusRequest {
                 // 失效旧引擎异常不阻断后续重建与重试
             }
             val retryRoute = decideRoute(url, gateway, detector)
-            val retryConn = newConnection(url, (retryRoute as? Route.Tunnel)?.session, timeoutMs)
+            val retryTimeout = if (retryRoute is Route.DirectFallback) {
+                minOf(timeoutMs, FALLBACK_DIRECT_TIMEOUT_MS)
+            } else {
+                timeoutMs
+            }
+            val retryConn = newConnection(url, (retryRoute as? Route.Tunnel)?.session, retryTimeout)
             return@withContext try {
                 block(retryConn)
             } finally {
@@ -100,6 +110,7 @@ object CampusRequest {
         val route = decideRoute(url, gateway, detector)
         return when (route) {
             is Route.Direct -> newConnection(url, null, timeoutMs)
+            is Route.DirectFallback -> newConnection(url, null, minOf(timeoutMs, FALLBACK_DIRECT_TIMEOUT_MS))
             // 直接交给调用方发起。若隧道已死，代理侧会在建 TCP 失败时立即
             // `markDead()`，网关随之失效该引擎，下次请求自动重建——
             // 不需要在这里做「预探测」（实测连本地代理成功但隧道已死，预探测无效）。
@@ -109,6 +120,8 @@ object CampusRequest {
 
     private sealed interface Route {
         data object Direct : Route
+        /** 校外且 VPN 建连失败时的快速降级直连（缩短超时，避免内网黑洞长时间阻塞全局锁）。 */
+        data object DirectFallback : Route
         data class Tunnel(val session: VpnSession) : Route
     }
 
@@ -142,9 +155,11 @@ object CampusRequest {
             throw e
         } catch (e: Throwable) {
             AppLog.w(TAG, "vpn not ready, fallback direct: ${e::class.simpleName}: ${e.message}")
-            Route.Direct
+            Route.DirectFallback
         }
     }
+
+    private const val FALLBACK_DIRECT_TIMEOUT_MS = 4_000
 
     private fun newConnection(
         url: String,
