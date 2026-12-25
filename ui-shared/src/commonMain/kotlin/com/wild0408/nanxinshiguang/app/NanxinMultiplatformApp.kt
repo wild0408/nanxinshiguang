@@ -17,7 +17,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
@@ -143,6 +145,7 @@ private fun MultiplatformAppPrefs.toScheduleStyle(): ScheduleGridStyleComposed =
  * - 通过 [MultiplatformRuntime] 接入真实跨平台磁盘持久化（外观设置、课表、Bento 布局、天气缓存、快递包裹、每日一言）；
  * - 完整承载 4 主 Tab（今日 / 课表 / 服务 / 设置）与核心共享二级页。
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun NanxinMultiplatformRoot(
     platformHost: PlatformUiHost,
@@ -231,6 +234,22 @@ fun NanxinMultiplatformRoot(
     }
     fun popRoute() {
         if (routeStack.size > 1) routeStack = routeStack.dropLast(1)
+    }
+
+    BackHandler(
+        enabled = showImportKeyPwdDialog ||
+            showPortalBindSheet ||
+            showQrScanSheet ||
+            showCourseSheet ||
+            routeStack.size > 1,
+    ) {
+        when {
+            showImportKeyPwdDialog -> showImportKeyPwdDialog = false
+            showPortalBindSheet -> showPortalBindSheet = false
+            showQrScanSheet -> showQrScanSheet = false
+            showCourseSheet -> showCourseSheet = false
+            else -> popRoute()
+        }
     }
     fun openCourseEditor(courseId: String?) {
         val totalWeeks = (scheduleState.activeTable?.totalWeeks ?: 20).coerceAtLeast(1)

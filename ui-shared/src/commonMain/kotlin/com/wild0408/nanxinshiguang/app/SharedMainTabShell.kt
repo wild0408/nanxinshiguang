@@ -11,7 +11,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -65,6 +67,7 @@ import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import org.jetbrains.compose.resources.vectorResource
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun SharedMainTabShell(
     selectedTab: Int,
@@ -109,6 +112,10 @@ internal fun SharedMainTabShell(
     var serviceReselect by remember { mutableIntStateOf(0) }
     var settingsReselect by remember { mutableIntStateOf(0) }
     var serviceEditMode by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = isForeground && selectedTab == 2 && serviceEditMode) {
+        serviceEditMode = false
+    }
 
     val now = rememberCampusTime()
     val todayDate = now.date

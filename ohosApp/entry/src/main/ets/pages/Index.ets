@@ -76,7 +76,7 @@ struct Index {
         Compose({
           controller: this.controller,
           libraryName: 'entry',
-          onBackPressed: () => this.controller!.onBackPress()
+          onBackPressed: () => false
         })
       } else {
         Text(this.errorMessage)
@@ -106,7 +106,7 @@ struct Index {
     }
   }
 
-  onBackPressed(): boolean {
+  onBackPress(): boolean | void {
     return this.controller ? this.controller.onBackPress() : false;
   }
 }
