@@ -32,7 +32,20 @@ compose.desktop {
             packageVersion = "2.18.0"
             description = "南信拾光 — 南京信息工程大学课程表与校园服务"
             vendor = "wild0408"
-            includeAllModules = true
+            modules(
+                "java.desktop",
+                "java.instrument",
+                "java.logging",
+                "java.management",
+                "java.naming",
+                "java.net.http",
+                "java.prefs",
+                "java.security.jgss",
+                "java.sql",
+                "jdk.crypto.cryptoki",
+                "jdk.crypto.ec",
+                "jdk.unsupported",
+            )
 
             windows {
                 iconFile.set(project.file("src/jvmMain/resources/icon.ico"))
