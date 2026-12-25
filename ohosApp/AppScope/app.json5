@@ -2,8 +2,8 @@
   "app": {
     "bundleName": "com.wild0408.nanxinshiguang",
     "vendor": "wild0408",
-    "versionCode": 36,
-    "versionName": "2.18.0",
+    "versionCode": 37,
+    "versionName": "2.19.0",
     "icon": "$media:layered_image",
     "label": "$string:app_name"
   }
