@@ -121,7 +121,9 @@ try {
     }
     $outDir = Join-Path $root "build\harmony"
     New-Item -ItemType Directory -Force -Path $outDir | Out-Null
-    $baseName = "nanxinshiguang-v2.18.0-harmonyos-$abiLabel-$Mode"
+    $appJson = Get-Content (Join-Path $root "ohosApp\AppScope\app.json5") -Raw
+    $ohosVersion = if ($appJson -match '"versionName"\s*:\s*"([^"]+)"') { $Matches[1] } else { "2.19.0" }
+    $baseName = "nanxinshiguang-v$ohosVersion-harmonyos-$abiLabel-$Mode"
     if ($KeepSymbols) { $baseName += "-symbols" }
     Copy-Item -Force $unsigned (Join-Path $outDir "$baseName-unsigned.hap")
 
