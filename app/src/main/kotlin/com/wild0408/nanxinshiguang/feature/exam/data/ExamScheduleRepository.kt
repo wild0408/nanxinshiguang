@@ -62,6 +62,19 @@ class ExamScheduleRepository(
         _newExamCount.value = null
     }
 
+    /** Restore only local data. Never hold up startup for a portal request. */
+    suspend fun restoreScheduleCache() = mutex.withLock {
+        val id = currentAccount()?.takeIf { it.isNotBlank() } ?: return@withLock
+        if (initialized && account == id) return@withLock
+        val cached = loadCache(id, legacyAccount) ?: return@withLock
+        account = id
+        initialized = true
+        _state.value = ExamScheduleState(
+            snapshot = cached,
+            status = if (cached.exams.isEmpty()) ExamScheduleStatus.Empty else ExamScheduleStatus.Success,
+        )
+    }
+
     suspend fun initialize(studentId: String?, legacyStudentId: String? = null) = mutex.withLock() {
         if (initialized && account == studentId) return@withLock
         initialized = true

@@ -471,7 +471,7 @@ class CampusServices(val runtime: MultiplatformRuntime, val account: String?) {
 }
 
 @Composable
-fun rememberCampusServices(runtime: MultiplatformRuntime, state: PortalBindingState, active: Boolean): CampusServices {
+fun rememberCampusServices(runtime: MultiplatformRuntime, state: PortalBindingState, active: Boolean, scheduleActive: Boolean): CampusServices {
     val account = (state as? PortalBindingState.Bound)?.bundle?.resolvedAccountId()
     val services = remember(runtime, account) { CampusServices(runtime, account) }
     val scope = rememberCoroutineScope()
@@ -480,9 +480,10 @@ fun rememberCampusServices(runtime: MultiplatformRuntime, state: PortalBindingSt
         services.runtime.bulletinRepository.ensureLoaded()
     }
     DisposableEffect(services) { onDispose { job?.cancel() } }
-    LaunchedEffect(services, active, state) {
+    LaunchedEffect(services, active, state, scheduleActive) {
         if (state is PortalBindingState.Loading) return@LaunchedEffect
         services.hydrateCache()
+        if (scheduleActive && services.bound) scope.launch { services.loadExams() }
         if (active && job?.isActive != true) {
             job = scope.launch { services.refresh() }
         }

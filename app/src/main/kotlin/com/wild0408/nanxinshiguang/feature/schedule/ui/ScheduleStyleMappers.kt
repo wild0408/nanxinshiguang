@@ -11,7 +11,6 @@ import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleBorderType
 import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleCourseItem
 import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleGridMode
 import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleGridStyle
-import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleMergedBlock
 import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleTimeSlotModel
 
 fun BorderTypeProto.toSharedBorderType(): ScheduleBorderType = when (this) {
@@ -73,15 +72,3 @@ fun CourseWithWeeks.toScheduleCourseItem(): ScheduleCourseItem =
 
 fun TimeSlot.toScheduleTimeSlotModel(): ScheduleTimeSlotModel =
     ScheduleTimeSlotModel(number = number, startTime = startTime, endTime = endTime)
-
-fun MergedCourseBlock.toScheduleMergedBlock(): ScheduleMergedBlock =
-    ScheduleMergedBlock(
-        day = day,
-        startSection = startSection,
-        endSection = endSection,
-        courses = courses.map { it.toScheduleCourseItem() },
-        needsProportionalRendering = needsProportionalRendering,
-        isVisualDemoted = isVisualDemoted,
-        nonActiveRanges = nonActiveRanges,
-        clusterCourses = clusterCourses.map { it.toScheduleCourseItem() },
-    )

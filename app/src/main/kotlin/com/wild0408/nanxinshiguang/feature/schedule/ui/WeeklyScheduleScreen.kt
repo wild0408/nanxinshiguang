@@ -50,20 +50,13 @@ fun WeeklyScheduleScreen(
     val sharedTimeSlots = remember(uiState.timeSlots) {
         uiState.timeSlots.map { it.toScheduleTimeSlotModel() }
     }
-    val sharedCourseCache = remember(uiState.courseCache) {
-        uiState.courseCache.mapValues { (_, blocks) -> blocks.map { it.toScheduleMergedBlock() } }
-    }
-    val sharedCurrentCourses = remember(uiState.currentMergedCourses) {
-        uiState.currentMergedCourses.map { it.toScheduleMergedBlock() }
-    }
-
     val contentState = remember(
         style,
         uiState.showWeekends,
         uiState.totalWeeks,
         sharedTimeSlots,
-        sharedCourseCache,
-        sharedCurrentCourses,
+        uiState.courseCache,
+        uiState.currentMergedCourses,
         uiState.isSemesterSet,
         uiState.semesterStartDate,
         uiState.firstDayOfWeek,
@@ -77,8 +70,8 @@ fun WeeklyScheduleScreen(
             showWeekends = uiState.showWeekends,
             totalWeeks = uiState.totalWeeks,
             timeSlots = sharedTimeSlots,
-            courseCache = sharedCourseCache,
-            currentMergedCourses = sharedCurrentCourses,
+            courseCache = uiState.courseCache,
+            currentMergedCourses = uiState.currentMergedCourses,
             isSemesterSet = uiState.isSemesterSet,
             semesterStartDate = uiState.semesterStartDate,
             firstDayOfWeek = uiState.firstDayOfWeek,

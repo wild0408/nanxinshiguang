@@ -81,13 +81,13 @@ import com.wild0408.nanxinshiguang.core.ui.components.rememberScrollRecordPredic
 import com.wild0408.nanxinshiguang.core.ui.platform.rememberPlatformTopSystemBarInset
 import com.wild0408.nanxinshiguang.core.ui.platform.rememberPlatformWindowMetrics
 import com.wild0408.nanxinshiguang.feature.exam.data.ExamRecord
+import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleGridMode
 import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleMergedBlock
 import com.wild0408.nanxinshiguang.uishared.resources.Res
 import com.wild0408.nanxinshiguang.uishared.resources.action_back_to_current_week
 import com.wild0408.nanxinshiguang.uishared.resources.status_current_week_format
 import com.wild0408.nanxinshiguang.uishared.resources.title_semester_not_set
 import com.wild0408.nanxinshiguang.uishared.resources.title_vacation
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
@@ -289,7 +289,9 @@ fun WeeklyScheduleContent(
                         wallpaperBackground()
                     }
 
-                    val slotCount = uiState.timeSlots.size.coerceAtLeast(12)
+                    val slotCount = if (style.scheduleMode == ScheduleGridMode.TIME_24H_MODE) {
+                        24
+                    } else uiState.timeSlots.size.coerceAtLeast(12)
                     val gridHeight = style.sectionHeight * slotCount
                     val gridTopInset = statusBarTop + measuredBarHeight + style.dayHeaderHeight
                     val cardShape = remember(style.courseBlockCornerRadius) {
@@ -318,17 +320,9 @@ fun WeeklyScheduleContent(
                         val colWidth5 = gridAvailableWidth / 5
                         val colWidth7 = gridAvailableWidth / 7
 
-                        var pagerBeyondCount by remember { mutableIntStateOf(0) }
-                        LaunchedEffect(Unit) {
-                            delay(120L)
-                            pagerBeyondCount = 1
-                            delay(230L)
-                            pagerBeyondCount = 2
-                        }
-
                         HorizontalPager(
                             state = pagerState,
-                            beyondViewportPageCount = pagerBeyondCount,
+                            beyondViewportPageCount = 1,
                             key = { it },
                             modifier = Modifier
                                 .fillMaxWidth()

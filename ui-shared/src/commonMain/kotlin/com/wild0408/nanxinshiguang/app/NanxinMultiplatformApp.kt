@@ -277,6 +277,7 @@ fun NanxinMultiplatformRoot(
         resolvedRuntime,
         portalState,
         topRoute == SharedRoute.Shell && (activeTab == 2 || activeTab == 0),
+        scheduleActive = topRoute == SharedRoute.Shell && activeTab == 1 && prefs.showExamsInSchedule,
     )
     val bindPortal: () -> Unit = { push(SharedRoute.PortalAccount) }
     var expressUiState by remember { mutableStateOf(ExpressContentUiState()) }
@@ -325,6 +326,7 @@ fun NanxinMultiplatformRoot(
                         showWeekends = prefs.showWeekends,
                         showNonCurrentWeek = prefs.showNonCurrentWeek,
                         showExamsInSchedule = prefs.showExamsInSchedule,
+                        exams = services.exams.snapshot?.exams.orEmpty(),
                         startScreen = startScreen,
                         scheduleState = scheduleState,
                         layoutItems = layoutItems,

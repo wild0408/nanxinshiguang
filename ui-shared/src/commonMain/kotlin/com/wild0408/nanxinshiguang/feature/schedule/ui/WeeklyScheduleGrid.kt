@@ -36,6 +36,7 @@ import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 import com.wild0408.nanxinshiguang.feature.exam.data.ExamRecord
 import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleExamDateUtils
+import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleGridMode
 import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleMergedBlock
 import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleTimeSlotModel
 import com.wild0408.nanxinshiguang.uishared.resources.Res
@@ -207,8 +208,9 @@ private fun WeeklyTimeAxisColumn(
             .fillMaxHeight(),
     ) {
         for (idx in 0 until slotCount) {
-            val slot = timeSlots.getOrNull(idx)
-            val isCurrent = isCurrentWeekPage && currentSectionIndex == (idx + 1)
+            val hourly = style.scheduleMode == ScheduleGridMode.TIME_24H_MODE
+            val slot = if (hourly) null else timeSlots.getOrNull(idx)
+            val isCurrent = !hourly && isCurrentWeekPage && currentSectionIndex == (idx + 1)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -217,7 +219,7 @@ private fun WeeklyTimeAxisColumn(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     NexioText(
-                        text = "${slot?.number ?: (idx + 1)}",
+                        text = if (hourly) "${idx.toString().padStart(2, '0')}:00" else "${slot?.number ?: (idx + 1)}",
                         fontSize = 12.sp,
                         fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
                         color = if (isCurrent) {

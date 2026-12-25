@@ -5,14 +5,14 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.core.storage.db.main.Course
-import com.wild0408.nanxinshiguang.core.storage.db.main.CourseWithWeeks
 import com.wild0408.nanxinshiguang.core.storage.db.main.TimeSlot
 import com.wild0408.nanxinshiguang.feature.schedule.data.DualColor
 import com.wild0408.nanxinshiguang.data.model.schedule_style.BorderTypeProto
 import com.wild0408.nanxinshiguang.data.model.schedule_style.ScheduleModeProto
 import com.wild0408.nanxinshiguang.feature.settings.data.AppSettingsRepository
 import com.wild0408.nanxinshiguang.feature.settings.data.StyleSettingsRepository
-import com.wild0408.nanxinshiguang.feature.schedule.ui.MergedCourseBlock
+import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleMergedBlock
+import com.wild0408.nanxinshiguang.feature.schedule.ui.toScheduleCourseItem
 import com.wild0408.nanxinshiguang.feature.schedule.ui.WeeklyScheduleUiState
 import com.wild0408.nanxinshiguang.feature.schedule.ui.ScheduleGridStyleComposed
 import com.wild0408.nanxinshiguang.feature.schedule.ui.toComposedStyle
@@ -313,7 +313,7 @@ class StyleSettingsViewModel(
         styleRepository.setCourseColorMaps(updatedMaps)
     }
 
-    private fun createDemoCourses(dummyTableId: String, is24HourMode: Boolean): List<MergedCourseBlock> {
+    private fun createDemoCourses(dummyTableId: String, is24HourMode: Boolean): List<ScheduleMergedBlock> {
         return if (is24HourMode) {
             listOf(
                 // 24小时绝对时间模式：全部是自定义时间（自由时间），需要携带具体的时间字符串
@@ -382,7 +382,7 @@ class StyleSettingsViewModel(
         totalColumns: Float = 1f,
         isNonCurrentWeek: Boolean = false,
         colorInt: Int
-    ): MergedCourseBlock {
+    ): ScheduleMergedBlock {
         val course = Course(
             id = Uuid.random().toString(),
             courseTableId = tableId,
@@ -399,11 +399,11 @@ class StyleSettingsViewModel(
             remark = ""
         )
 
-        return MergedCourseBlock(
+        return ScheduleMergedBlock(
             day = day,
             startSection = start,
             endSection = end,
-            courses = listOf(CourseWithWeeks(course, emptyList())),
+            courses = listOf(course.toScheduleCourseItem()),
             needsProportionalRendering = isCustomTime,
             isVisualDemoted = isNonCurrentWeek,
             nonActiveRanges = listOf(subColumn to totalColumns)

@@ -15,6 +15,7 @@ import com.wild0408.nanxinshiguang.feature.settings.data.AppSettingsRepository
 import com.wild0408.nanxinshiguang.feature.schedule.data.CourseTableRepository
 import com.wild0408.nanxinshiguang.feature.settings.data.StyleSettingsRepository
 import com.wild0408.nanxinshiguang.feature.schedule.data.TimeScheduleRepository
+import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleRepository
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
@@ -39,6 +40,7 @@ class AppStartupPreloader(
     private val styleSettingsRepository: StyleSettingsRepository,
     private val courseTableRepository: CourseTableRepository,
     private val timeScheduleRepository: TimeScheduleRepository,
+    private val exams: ExamScheduleRepository,
     private val wallpaperPreloader: WallpaperPreloader,
     private val appCoroutineScope: AppCoroutineScope,
 ) {
@@ -73,6 +75,9 @@ class AppStartupPreloader(
                 val styleDeferred = async { styleSettingsRepository.styleFlow.first() }
 
                 val settings = settingsDeferred.await()
+                if (settings.showExamsInSchedule) {
+                    launch { exams.restoreScheduleCache() }
+                }
                 val tableId = settings.currentCourseTableId
                 val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
 

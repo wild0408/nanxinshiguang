@@ -11,6 +11,8 @@ import com.wild0408.nanxinshiguang.feature.settings.data.AppSettingsModel
 import com.wild0408.nanxinshiguang.feature.exam.data.ExamRecord
 import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleRepository
 import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleExamMapper
+import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleMergedBlock
+import com.wild0408.nanxinshiguang.feature.schedule.data.buildScheduleWeekCache
 import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleGridStyle
 import com.wild0408.nanxinshiguang.feature.settings.data.AppSettingsRepository
 import com.wild0408.nanxinshiguang.feature.schedule.data.CourseTableRepository
@@ -39,7 +41,6 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.minus
-import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import org.koin.core.annotation.KoinViewModel
 import kotlin.time.Clock
@@ -52,30 +53,14 @@ import kotlinx.coroutines.delay
 
 private const val TAG = "WeeklyScheduleViewModel"
 
-/**
- * 课表展示块：封装单次或冲突课程
- * startSection/endSection：逻辑节次偏移量（0.0 代表网格最顶端：第一节课顶部 / 或者是24小时模式下的 00:00）
- */
-@Immutable
-data class MergedCourseBlock(
-    val day: Int,
-    val startSection: Float,
-    val endSection: Float,
-    val courses: List<CourseWithWeeks>,
-    val needsProportionalRendering: Boolean = false,
-    val isVisualDemoted: Boolean = false,
-    val nonActiveRanges: List<Pair<Float, Float>> = emptyList(),
-    val clusterCourses: List<CourseWithWeeks> = emptyList()
-)
-
 @Immutable
 data class WeeklyScheduleUiState(
     val style: ScheduleGridStyle = ScheduleGridStyle(),
     val showWeekends: Boolean = false,
     val totalWeeks: Int = 20,
     val timeSlots: List<TimeSlot> = emptyList(),
-    val courseCache: Map<String, List<MergedCourseBlock>> = emptyMap(),
-    val currentMergedCourses: List<MergedCourseBlock> = emptyList(),
+    val courseCache: Map<String, List<ScheduleMergedBlock>> = emptyMap(),
+    val currentMergedCourses: List<ScheduleMergedBlock> = emptyList(),
     val isSemesterSet: Boolean = false,
     val semesterStartDate: LocalDate? = null,
     val firstDayOfWeek: Int = DayOfWeek.MONDAY.isoDayNumber,
@@ -198,19 +183,13 @@ class WeeklyScheduleViewModel(
         val startDate = config?.semesterStartDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         val mondayDate = snap.today.startOfWeek(firstDow)
         val currentWeek = snap.currentWeek
-        val cache = HashMap<String, List<MergedCourseBlock>>(1)
-        if (startDate != null && currentWeek != null && currentWeek in 1..totalWeeks) {
-            val weekCourses = if (snap.settings.showNonCurrentWeekCourses) {
-                snap.allCourses.filter { cw -> cw.weeks.any { it.weekNumber >= currentWeek } }
-            } else {
-                snap.allCourses.filter { cw -> cw.weeks.any { it.weekNumber == currentWeek } }
-            }
-            if (weekCourses.isNotEmpty()) {
-                val mode = snap.style.scheduleMode
-                cache[mondayDate.toString()] = mergeCourses(weekCourses, snap.timeSlots, currentWeek, mode)
-            }
-        }
-        val currentMerged = cache[mondayDate.toString()].orEmpty()
+        val initial = buildScheduleWeekCache(
+            snap.allCourses.map { it.toScheduleCourseItem() },
+            if (snap.settings.showExamsInSchedule) examScheduleRepository.state.value.snapshot?.exams.orEmpty() else emptyList(),
+            snap.timeSlots.map { it.toScheduleTimeSlotModel() },
+            startDate, totalWeeks, firstDow, snap.settings.showNonCurrentWeekCourses,
+            snap.style.scheduleMode.toSharedGridMode(), initialWeek = mondayDate,
+        )
         val daysUntilStart = if (startDate != null && snap.today < startDate) {
             snap.today.daysUntil(startDate).toLong()
         } else 0L
@@ -219,8 +198,9 @@ class WeeklyScheduleViewModel(
             showWeekends = config?.showWeekends ?: false,
             totalWeeks = totalWeeks,
             timeSlots = snap.timeSlots,
-            courseCache = cache,
-            currentMergedCourses = currentMerged,
+            courseCache = initial.weeks,
+            currentMergedCourses = initial.weeks[mondayDate.toString()].orEmpty(),
+            examRecordsByCourseId = initial.examRecords,
             isSemesterSet = startDate != null,
             semesterStartDate = startDate,
             firstDayOfWeek = firstDayOfWeekInt,
@@ -246,58 +226,16 @@ class WeeklyScheduleViewModel(
         styleFlow,
         timeSlotsFlow,
     ) { (allCourses, exams), settings, config, style, timeSlots ->
-        val tableId = settings.currentCourseTableId
-        val firstDayOfWeekInt = config?.firstDayOfWeek ?: DayOfWeek.MONDAY.isoDayNumber
-        val firstDow = DayOfWeek(firstDayOfWeekInt)
-        val mode = style.scheduleMode
-        val showNonCurrent = settings.showNonCurrentWeekCourses
-        val examsByMonday = if (settings.showExamsInSchedule) {
-            ScheduleExamMapper.examsByWeekMonday(exams, firstDow)
-        } else {
-            emptyMap()
-        }
-
-        val cache = HashMap<String, List<MergedCourseBlock>>()
-        val coveredMondays = HashSet<LocalDate>()
-
-        if (config != null && tableId.isNotEmpty()) {
-            val startDate = config.semesterStartDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-            if (startDate != null) {
-                val week1Start = startDate.startOfWeek(firstDow)
-                val totalWeeks = config.semesterTotalWeeks.coerceAtLeast(1)
-
-                for (weekNum in 1..totalWeeks) {
-                    val weekStartDate = week1Start.plus(weekNum - 1, DateTimeUnit.WEEK)
-                    coveredMondays.add(weekStartDate)
-                    val weekCourses = if (showNonCurrent) {
-                        allCourses.filter { cw -> cw.weeks.any { it.weekNumber >= weekNum } }
-                    } else {
-                        allCourses.filter { cw -> cw.weeks.any { it.weekNumber == weekNum } }
-                    }
-                    val weekExamCourses = examsByMonday[weekStartDate].orEmpty().mapNotNull { exam ->
-                        ScheduleExamMapper.toVirtualCourseWithWeeks(exam, tableId, weekNumber = weekNum)
-                    }
-                    val combined = if (weekExamCourses.isEmpty()) weekCourses else weekCourses + weekExamCourses
-                    if (combined.isNotEmpty()) {
-                        cache[weekStartDate.toString()] = mergeCourses(combined, timeSlots, weekNum, mode)
-                    }
-                }
-            }
-        }
-
-        if (examsByMonday.isNotEmpty()) {
-            for ((examMonday, weekExams) in examsByMonday) {
-                if (examMonday in coveredMondays) continue
-                val weekExamCourses = weekExams.mapNotNull { exam ->
-                    ScheduleExamMapper.toVirtualCourseWithWeeks(exam, tableId, weekNumber = 0)
-                }
-                if (weekExamCourses.isNotEmpty()) {
-                    cache[examMonday.toString()] = mergeCourses(weekExamCourses, timeSlots, 0, mode)
-                }
-            }
-        }
-
-        cache
+        buildScheduleWeekCache(
+            allCourses.map { it.toScheduleCourseItem() },
+            if (settings.showExamsInSchedule) exams else emptyList(),
+            timeSlots.map { it.toScheduleTimeSlotModel() },
+            config?.semesterStartDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+            config?.semesterTotalWeeks ?: 20,
+            DayOfWeek(config?.firstDayOfWeek ?: DayOfWeek.MONDAY.isoDayNumber),
+            settings.showNonCurrentWeekCourses,
+            style.scheduleMode.toSharedGridMode(),
+        )
     }.flowOn(Dispatchers.Default)
 
     init {
@@ -324,8 +262,7 @@ class WeeklyScheduleViewModel(
                 configAndTimeFlow,
                 fullSemesterCourseCacheFlow,
                 timeSlotsFlow,
-                examListFlow,
-            ) { configPkg, cache, timeSlots, exams ->
+            ) { configPkg, cache, timeSlots ->
                 val config = configPkg.config
                 val startDate = config?.semesterStartDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
                 val firstDayOfWeekInt = config?.firstDayOfWeek ?: DayOfWeek.MONDAY.isoDayNumber
@@ -350,20 +287,14 @@ class WeeklyScheduleViewModel(
                     today.daysUntil(startDate).toLong()
                 } else 0L
 
-                val examRecordsByCourseId = if (configPkg.settings.showExamsInSchedule) {
-                    exams.associateBy { "${ScheduleExamMapper.EXAM_COURSE_ID_PREFIX}${it.id}" }
-                } else {
-                    emptyMap()
-                }
-
                 val previousState = _uiState.value
 
                 WeeklyScheduleUiState(
                     style = configPkg.style,
                     showWeekends = config?.showWeekends ?: false,
                     totalWeeks = totalWeeks,
-                    courseCache = cache,
-                    currentMergedCourses = cache[configPkg.mondayDate.toString()] ?: emptyList(),
+                    courseCache = cache.weeks,
+                    currentMergedCourses = cache.weeks[configPkg.mondayDate.toString()] ?: emptyList(),
                     timeSlots = timeSlots,
                     isSemesterSet = startDate != null,
                     semesterStartDate = startDate,
@@ -377,7 +308,7 @@ class WeeklyScheduleViewModel(
                     floatingSourceWeek = previousState.floatingSourceWeek,
                     wallpaperDimAlpha = configPkg.settings.wallpaperDimAlpha,
                     wallpaperBlurDp = configPkg.settings.wallpaperBlurDp,
-                    examRecordsByCourseId = examRecordsByCourseId,
+                    examRecordsByCourseId = cache.examRecords,
                 )
             }.collect { _uiState.value = it }
         }
@@ -774,15 +705,6 @@ class WeeklyScheduleViewModel(
         }
     }
 
-    /**
-     * 无损展平排版调度引擎（委托至 ScheduleCourseMerger）
-     */
-    fun mergeCourses(
-        courses: List<CourseWithWeeks>,
-        timeSlots: List<TimeSlot>,
-        currentWeek: Int,
-        mode: ScheduleModeProto = ScheduleModeProto.SECTION_MODE
-    ): List<MergedCourseBlock> = mergeScheduleCourses(courses, timeSlots, currentWeek, mode)
 }
 
 private data class ScheduleConfigPackage(

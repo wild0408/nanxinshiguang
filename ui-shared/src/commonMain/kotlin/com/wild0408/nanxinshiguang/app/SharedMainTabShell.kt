@@ -20,7 +20,9 @@ import com.wild0408.nanxinshiguang.feature.portal.ui.SharedPortalPassportCard
 import com.wild0408.nanxinshiguang.feature.schedule.data.DEFAULT_SCHEDULE_COLOR_MAPS
 import com.wild0408.nanxinshiguang.feature.schedule.data.DailyQuote
 import com.wild0408.nanxinshiguang.feature.schedule.data.MultiplatformScheduleState
-import com.wild0408.nanxinshiguang.feature.schedule.data.mergeScheduleCourseItems
+import com.wild0408.nanxinshiguang.feature.exam.data.ExamRecord
+import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleExamDateUtils
+import com.wild0408.nanxinshiguang.feature.schedule.data.buildScheduleWeekCache
 import com.wild0408.nanxinshiguang.feature.schedule.ui.ScheduleGridStyleComposed
 import com.wild0408.nanxinshiguang.feature.schedule.ui.TodayCourseItem
 import com.wild0408.nanxinshiguang.feature.schedule.ui.TodayScheduleActions
@@ -64,6 +66,7 @@ internal fun SharedMainTabShell(
     showWeekends: Boolean,
     showNonCurrentWeek: Boolean,
     showExamsInSchedule: Boolean,
+    exams: List<ExamRecord>,
     startScreen: SharedStartScreen,
     scheduleState: MultiplatformScheduleState,
     layoutItems: List<ServiceLayoutItem>,
@@ -96,42 +99,44 @@ internal fun SharedMainTabShell(
 
     val now = rememberCampusTime()
     val todayDate = now.date
-    val mondayDate = remember(todayDate) {
-        todayDate.minus(todayDate.dayOfWeek.isoDayNumber - 1, DateTimeUnit.DAY)
-    }
-    var pagerMonday by remember { mutableStateOf(mondayDate) }
-
     val activeTable = scheduleState.activeTable
+    val firstDay = DayOfWeek(activeTable?.firstDayOfWeek ?: DayOfWeek.MONDAY.isoDayNumber)
+    val mondayDate = ScheduleExamDateUtils.weekMondayOf(todayDate, firstDay)
+    var pagerMonday by remember(firstDay) { mutableStateOf(mondayDate) }
     val totalWeeks = (activeTable?.totalWeeks ?: 20).coerceAtLeast(1)
-    val semesterStart = remember(activeTable?.semesterStartDateIso, mondayDate) {
-        runCatching { LocalDate.parse(activeTable?.semesterStartDateIso.orEmpty()) }.getOrNull()
-            ?: mondayDate
+    val semesterStart = remember(activeTable?.semesterStartDateIso, mondayDate, firstDay) {
+        val start = runCatching { LocalDate.parse(activeTable?.semesterStartDateIso.orEmpty()) }.getOrNull()
+        start?.let { ScheduleExamDateUtils.weekMondayOf(it, firstDay) } ?: mondayDate
     }
-    val currentWeekNumber = remember(todayDate, semesterStart, totalWeeks) {
-        ((((todayDate.toEpochDays() - semesterStart.toEpochDays()) / 7L).toInt()) + 1).coerceIn(1, totalWeeks)
-    }
-    val pagerWeekNumber = remember(pagerMonday, semesterStart, totalWeeks) {
-        ((((pagerMonday.toEpochDays() - semesterStart.toEpochDays()) / 7L).toInt()) + 1).coerceIn(1, totalWeeks)
-    }
-
+    val currentWeekNumber = (((mondayDate.toEpochDays() - semesterStart.toEpochDays()) / 7).toInt() + 1)
+        .coerceIn(1, totalWeeks)
     val timeSlots = scheduleState.timeSlots
     val activeCourses = scheduleState.activeCourses
-    val mergedWeek = remember(activeCourses, timeSlots, pagerWeekNumber, showNonCurrentWeek) {
-        val visible = if (showNonCurrentWeek) activeCourses else activeCourses.filter { pagerWeekNumber in it.weeks }
-        mergeScheduleCourseItems(courses = visible, timeSlots = timeSlots, currentWeek = pagerWeekNumber)
+    val visibleExams = if (showExamsInSchedule) exams else emptyList()
+    val weekCache = remember(
+        activeCourses, visibleExams, timeSlots, semesterStart, totalWeeks, firstDay,
+        showNonCurrentWeek, scheduleStyle.scheduleMode,
+    ) {
+        buildScheduleWeekCache(
+            activeCourses, visibleExams, timeSlots, semesterStart, totalWeeks, firstDay,
+            showNonCurrentWeek, scheduleStyle.scheduleMode,
+        )
     }
-    val todayCourses = remember(activeCourses, todayDate, currentWeekNumber, timeSlots) {
-        val day = todayDate.dayOfWeek.isoDayNumber
-        activeCourses
-            .filter { it.day == day && (it.weeks.isEmpty() || currentWeekNumber in it.weeks) }
-            .sortedBy { it.startSection ?: 0 }
+    val todayCourses = remember(activeCourses, todayDate, currentWeekNumber, timeSlots, visibleExams) {
+        val courses = activeCourses
+            .filter { it.day == todayDate.dayOfWeek.isoDayNumber && (it.weeks.isEmpty() || currentWeekNumber in it.weeks) }
             .map { c ->
                 TodayCourseItem(
                     course = c,
-                    startTime = timeSlots.firstOrNull { it.number == c.startSection }?.startTime,
-                    endTime = timeSlots.firstOrNull { it.number == c.endSection }?.endTime,
+                    startTime = c.customStartTime ?: timeSlots.firstOrNull { it.number == c.startSection }?.startTime,
+                    endTime = c.customEndTime ?: timeSlots.firstOrNull { it.number == c.endSection }?.endTime,
                 )
             }
+        val examItems = ScheduleExamDateUtils.examsOnDate(visibleExams, todayDate).mapNotNull { exam ->
+            val item = ScheduleExamDateUtils.toVirtualScheduleCourseItem(exam, currentWeekNumber) ?: return@mapNotNull null
+            TodayCourseItem(item, item.customStartTime, item.customEndTime, exam)
+        }
+        (courses + examItems).sortedBy { it.startTime }
     }
 
     var lastAddedCardEvent by remember { mutableStateOf<Pair<String, Long>?>(null) }
@@ -199,8 +204,9 @@ internal fun SharedMainTabShell(
                     showWeekends = showWeekends,
                     totalWeeks = totalWeeks,
                     timeSlots = timeSlots,
-                    courseCache = mapOf(pagerMonday.toString() to mergedWeek),
-                    currentMergedCourses = mergedWeek,
+                    courseCache = weekCache.weeks,
+                    examRecordsByCourseId = weekCache.examRecords,
+                    currentMergedCourses = weekCache.weeks[pagerMonday.toString()].orEmpty(),
                     isSemesterSet = true,
                     semesterStartDate = semesterStart,
                     firstDayOfWeek = activeTable?.firstDayOfWeek ?: DayOfWeek.MONDAY.isoDayNumber,
