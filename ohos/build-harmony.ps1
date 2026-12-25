@@ -123,7 +123,7 @@ try {
         $chain = $leaf + "`n" + (Get-Content "$work\sub-ca.cer" -Raw).Trim() + "`n" + (Get-Content "$work\root-ca.cer" -Raw).Trim() + "`n"
         Set-Content -Path "$work\app-cert-chain.cer" -Value $chain -Encoding ASCII
 
-        $template.'bundle-info'.'bundle-name' = "com.wild0408.nanxinshiguang.ohos"
+        $template.'bundle-info'.'bundle-name' = "com.wild0408.nanxinshiguang"
         $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
         $template.validity.'not-before' = $now - 3600
         $template.validity.'not-after' = $now + 31536000 * 2

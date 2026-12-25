@@ -85,7 +85,7 @@ $em="D:\SDK\HarmonyOS\command-line-tools\bin\Emulator.bat"
 $hdc="D:\SDK\HarmonyOS\command-line-tools\sdk\default\openharmony\toolchains\hdc.exe"
 & $hdc tconn 127.0.0.1:5555
 & $hdc -t 127.0.0.1:5555 install -r build\harmony\nanxinshiguang-v2.17.0-harmonyos-arm64-debug-signed-test.hap
-& $hdc -t 127.0.0.1:5555 shell aa start -a EntryAbility -b com.wild0408.nanxinshiguang.ohos
+& $hdc -t 127.0.0.1:5555 shell aa start -a EntryAbility -b com.wild0408.nanxinshiguang
 ```
 
 已在本机模拟器验证：欢迎页/门户绑定面板、引导页、课表首页、服务页、我的页均可正常渲染。

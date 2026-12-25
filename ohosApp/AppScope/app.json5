@@ -1,6 +1,6 @@
 {
   "app": {
-    "bundleName": "com.wild0408.nanxinshiguang.ohos",
+    "bundleName": "com.wild0408.nanxinshiguang",
     "vendor": "wild0408",
     "versionCode": 35,
     "versionName": "2.17.0",
