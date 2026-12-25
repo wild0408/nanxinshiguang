@@ -108,7 +108,7 @@ data class AppSettingsModel(
     val customDarkPrimary: Long = DEFAULT_THEME_COLOR_ARGB.toLong(),
     val developerModeEnabled: Boolean = false,
     /** NexioUI 玻璃材质档位（默认柔光玻璃） */
-    val materialLevel: NexioMaterialLevel = NexioMaterialLevel.Soft,
+    val materialLevel: NexioMaterialLevel = NexioMaterialLevel.Liquid,
     /** 是否启用真渐进模糊（关闭则降级为假渐进） */
     val trueProgressiveBlur: Boolean = true,
     /** 是否启用预测性返回手势 */

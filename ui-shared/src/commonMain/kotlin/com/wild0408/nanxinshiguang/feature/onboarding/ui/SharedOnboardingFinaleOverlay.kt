@@ -340,15 +340,34 @@ internal fun SharedOnboardingFinaleOverlay(
                     blendMode = BlendMode.Clear,
                 )
 
-                // 传送门扩张光边（随扩张至屏幕外自然淡隐）
-                val edgeAlpha = ((1f - portal) * 0.72f).coerceIn(0f, 1f)
+                // 传送门双层棱镜虹膜光边（主色 + 青绿/紫微错位色散光环，随扩张至屏幕外自然淡隐）
+                val edgeAlpha = ((1f - portal) * 0.85f).coerceIn(0f, 1f)
                 if (edgeAlpha > 0.01f) {
+                    val strokeW = (3.0.dp.toPx() * (1f - portal * 0.45f)).coerceAtLeast(1.1f)
                     drawRoundRect(
                         color = primary.copy(alpha = edgeAlpha),
                         topLeft = topLeft,
                         size = rectSize,
                         cornerRadius = CornerRadius(corner, corner),
-                        style = Stroke(width = (2.6.dp.toPx() * (1f - portal * 0.5f)).coerceAtLeast(1f)),
+                        style = Stroke(width = strokeW),
+                    )
+                    val offsetPx = 4.dp.toPx() * (1f - portal * 0.5f)
+                    drawRoundRect(
+                        color = Color(0xFF19C79B).copy(alpha = edgeAlpha * 0.52f),
+                        topLeft = Offset(topLeft.x - offsetPx, topLeft.y - offsetPx),
+                        size = Size(rectSize.width + offsetPx * 2f, rectSize.height + offsetPx * 2f),
+                        cornerRadius = CornerRadius(corner + offsetPx, corner + offsetPx),
+                        style = Stroke(width = (strokeW * 0.65f).coerceAtLeast(0.8f)),
+                    )
+                    drawRoundRect(
+                        color = Color(0xFF7C6BFF).copy(alpha = edgeAlpha * 0.40f),
+                        topLeft = Offset(topLeft.x + offsetPx, topLeft.y + offsetPx),
+                        size = Size(
+                            (rectSize.width - offsetPx * 2f).coerceAtLeast(1f),
+                            (rectSize.height - offsetPx * 2f).coerceAtLeast(1f),
+                        ),
+                        cornerRadius = CornerRadius((corner - offsetPx).coerceAtLeast(0f), (corner - offsetPx).coerceAtLeast(0f)),
+                        style = Stroke(width = (strokeW * 0.55f).coerceAtLeast(0.8f)),
                     )
                 }
             }

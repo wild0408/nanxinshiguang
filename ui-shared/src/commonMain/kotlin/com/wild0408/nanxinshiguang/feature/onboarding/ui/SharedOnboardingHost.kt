@@ -31,9 +31,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -43,7 +45,11 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -72,13 +78,12 @@ private enum class SharedOnboardingStage(val order: Int) {
 }
 
 /**
- * 跨平台统一欢迎与版本焕新引导主舞台（Android / iOS / HarmonyOS / Desktop 唯一真相源）。
+ * 跨平台统一「液态光域 · Liquid Aura」欢迎与版本焕新引导主舞台（Android / iOS / HarmonyOS / Desktop 唯一真相源）。
  *
- * 流程：
- * 1. `WELCOME`：破晓星轨光学迎宾页（体积极光、星轨高光、可点击冲击波、版本焕新徽章）；
- * 2. `PERMISSIONS`（可选平台插槽）：仅在提供了 [permissionStageSlot] 且非重大更新直达时插入；
- * 3. `SHOWCASE`：3 页活体交互剧场（课表/实况 + 启动页选择、校园 Bento 生态、SoftGlass 材质实验室）；
- * 4. `FINALE`：四核归心 + 双层有机液态涟漪 + G2 真透明传送门扩幕，直透底层满血主页。
+ * 架构：
+ * - 底层 `auroraBackdrop` 承载全屏动态极光丝绸光域，响应指针/触控微视差并随阶段自动切换色域；
+ * - 前景所有液态玻璃浮卡、3D 扇形 Bento 卡与底部胶囊均实时采样 `auroraBackdrop`，呈现真实 GPU 光学折射；
+ * - 终章以「四核归心 + 双层有机液态涟漪 + 棱镜虹膜 G2 真透明传送门」直透底层满血主页。
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -92,7 +97,7 @@ fun SharedOnboardingHost(
     mode: OnboardingExperienceMode = OnboardingExperienceMode.FIRST_RUN,
     themeMode: SharedThemeMode = SharedThemeMode.FOLLOW_SYSTEM,
     onThemeModeChanged: (SharedThemeMode) -> Unit = {},
-    materialLevel: NexioMaterialLevel = NexioMaterialLevel.Soft,
+    materialLevel: NexioMaterialLevel = NexioMaterialLevel.Liquid,
     onMaterialLevelChanged: (NexioMaterialLevel) -> Unit = {},
     isAlreadyBound: Boolean = false,
     onRequestPortalLogin: ((onSuccess: () -> Unit) -> Unit) = {},
@@ -114,6 +119,9 @@ fun SharedOnboardingHost(
     var navigatingForward by remember { mutableStateOf(true) }
     var finalePlaying by remember { mutableStateOf(false) }
     var finaleCurtainOpaque by remember { mutableStateOf(false) }
+    var rootWidthPx by remember { mutableFloatStateOf(1f) }
+    var rootHeightPx by remember { mutableFloatStateOf(1f) }
+    var pointerParallax by remember { mutableStateOf(Offset.Zero) }
 
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { SHARED_SHOWCASE_PAGE_COUNT })
 
@@ -130,8 +138,17 @@ fun SharedOnboardingHost(
         safePadding.calculateBottomPadding(),
     )
 
-    val surfaceColor = NexioTheme.colorScheme.surface
-    val stageBackdrop = rememberLayerBackdrop()
+    val auroraBackdrop = rememberLayerBackdrop()
+
+    val auraMood = when (stage) {
+        SharedOnboardingStage.WELCOME -> OnboardingAuraMood.WELCOME
+        SharedOnboardingStage.PERMISSIONS -> OnboardingAuraMood.SCHEDULE
+        SharedOnboardingStage.SHOWCASE -> when (pagerState.currentPage) {
+            0 -> OnboardingAuraMood.SCHEDULE
+            1 -> OnboardingAuraMood.BENTO
+            else -> OnboardingAuraMood.MATERIAL_LAB
+        }
+    }
 
     fun moveToStage(target: SharedOnboardingStage) {
         navigatingForward = target.order >= stage.order
@@ -191,7 +208,24 @@ fun SharedOnboardingHost(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .zIndex(10f),
+            .zIndex(10f)
+            .onSizeChanged { size ->
+                rootWidthPx = size.width.toFloat().coerceAtLeast(1f)
+                rootHeightPx = size.height.toFloat().coerceAtLeast(1f)
+            }
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val pos = event.changes.firstOrNull()?.position
+                        if (pos != null) {
+                            val nx = ((pos.x / rootWidthPx) * 2f - 1f).coerceIn(-1f, 1f)
+                            val ny = ((pos.y / rootHeightPx) * 2f - 1f).coerceIn(-1f, 1f)
+                            pointerParallax = Offset(nx, ny)
+                        }
+                    }
+                }
+            },
     ) {
         // 引导舞台层：收尾幕布完全铺满后整体透明隐藏，确保 BlendMode.Clear 可直透宿主底层
         Box(
@@ -201,8 +235,10 @@ fun SharedOnboardingHost(
                     alpha = if (finaleCurtainOpaque) 0f else 1f
                 },
         ) {
-            // 1. 底层被采样舞台：严格遵循 NexioUI 规范，background 在 layerBackdrop 之后
-            Box(
+            // 1. 全屏动态极光丝绸光域底座（被所有前景 SoftGlass 液态玻璃卡片实时采样折射）
+            OnboardingKineticAuroraField(
+                mood = auraMood,
+                pointerParallax = pointerParallax,
                 modifier = Modifier
                     .fillMaxSize()
                     .then(
@@ -210,21 +246,25 @@ fun SharedOnboardingHost(
                             Modifier
                         } else {
                             Modifier.layerBackdrop(
-                                backdrop = stageBackdrop,
+                                backdrop = auroraBackdrop,
                                 recordKey = (
-                                    stage.order * 100 +
-                                        pagerState.currentPage * 10 +
-                                        materialLevel.ordinal * 2 +
+                                    auraMood.ordinal * 100 +
+                                        materialLevel.ordinal * 10 +
                                         if (NexioTheme.isDark) 1 else 0
                                     ).toLong(),
                             )
                         },
-                    )
-                    .background(surfaceColor)
+                    ),
+            )
+
+            // 2. 前景引导内容舞台
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
                     .padding(
                         start = safeStart,
                         end = safeEnd,
-                        top = topInset + 54.dp,
+                        top = topInset + 52.dp,
                         bottom = bottomInset,
                     ),
             ) {
@@ -239,6 +279,8 @@ fun SharedOnboardingHost(
                     when (currentStage) {
                         SharedOnboardingStage.WELCOME -> SharedOnboardingWelcomeStage(
                             mode = mode,
+                            auroraBackdrop = auroraBackdrop,
+                            pointerParallax = pointerParallax,
                             isAlreadyBound = isAlreadyBound,
                             boundUserName = userName,
                             onRequestLogin = {
@@ -257,6 +299,7 @@ fun SharedOnboardingHost(
 
                         SharedOnboardingStage.SHOWCASE -> SharedOnboardingShowcaseStage(
                             pagerState = pagerState,
+                            auroraBackdrop = auroraBackdrop,
                             startScreen = startScreen,
                             themeMode = themeMode,
                             materialLevel = materialLevel,
@@ -269,11 +312,12 @@ fun SharedOnboardingHost(
                 }
             }
 
-            // 2. 顶部轻盈状态栏（左侧可选平台同步状态胶囊，右侧中间页显示「跳过」）
+            // 3. 顶部轻盈状态栏（左侧可选平台同步状态胶囊，右侧中间页显示「跳过」）
             Row(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
+                    .widthIn(max = 560.dp)
                     .padding(
                         top = topInset + 12.dp,
                         start = 18.dp + safeStart,
@@ -311,13 +355,13 @@ fun SharedOnboardingHost(
                             text = "跳过",
                             style = NexioTheme.textStyles.footnote1,
                             fontWeight = FontWeight.Medium,
-                            color = NexioTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.78f),
+                            color = NexioTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.82f),
                         )
                     }
                 }
             }
 
-            // 3. 底部悬浮操作栏（权限页与介绍页显示；欢迎页自带主按钮）
+            // 4. 底部悬浮操作栏（权限页与介绍页显示；宽屏自动居中约束 520dp）
             AnimatedVisibility(
                 visible = stage != SharedOnboardingStage.WELCOME && !finalePlaying,
                 enter = fadeIn(tween(260)) + slideInVertically(
@@ -337,94 +381,101 @@ fun SharedOnboardingHost(
                         bottom = maxOf(bottomInset + 16.dp, 24.dp),
                     ),
             ) {
-                Column(
+                Box(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    StepCapsuleIndicator(
-                        totalSteps = totalSteps,
-                        activeIndex = activeStepIndex,
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 480.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        IconButton(
-                            onClick = { handleBack() },
-                            backdrop = stageBackdrop,
-                            icon = NexioIcons.ChevronBackward,
-                            contentDescription = "上一步",
+                        StepCapsuleIndicator(
+                            totalSteps = totalSteps,
+                            activeIndex = activeStepIndex,
                         )
 
-                        Spacer(modifier = Modifier.width(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            IconButton(
+                                onClick = { handleBack() },
+                                backdrop = auroraBackdrop,
+                                icon = NexioIcons.ChevronBackward,
+                                contentDescription = "上一步",
+                            )
 
-                        val actionLabel = when {
-                            isLastShowcasePage && mode == OnboardingExperienceMode.MAJOR_UPDATE -> "立即开启焕新"
-                            isLastShowcasePage -> "进入南信拾光"
-                            else -> "下一步"
-                        }
-                        val primaryShape = remember { ContinuousRoundedRectangle(24.dp) }
-                        Box(
-                            modifier = Modifier
-                                .animateContentSize(
-                                    animationSpec = spring(dampingRatio = 0.82f, stiffness = 320f),
-                                )
-                                .then(
-                                    if (isLastShowcasePage) Modifier.weight(1f) else Modifier,
-                                )
-                                .height(50.dp)
-                                .clip(primaryShape)
-                                .background(NexioTheme.colorScheme.primary)
-                                .pressSpringClickable(
-                                    pressedScale = 0.95f,
-                                    hapticOnClick = true,
-                                    onClick = {
-                                        when (stage) {
-                                            SharedOnboardingStage.WELCOME -> advanceFromWelcome()
-                                            SharedOnboardingStage.PERMISSIONS -> moveToStage(SharedOnboardingStage.SHOWCASE)
-                                            SharedOnboardingStage.SHOWCASE -> {
-                                                if (pagerState.currentPage < SHARED_SHOWCASE_PAGE_COUNT - 1) {
-                                                    scope.launch {
-                                                        pagerState.animateScrollToPage(
-                                                            pagerState.currentPage + 1,
-                                                        )
+                            Spacer(modifier = Modifier.width(12.dp))
+
+                            val actionLabel = when {
+                                isLastShowcasePage && mode == OnboardingExperienceMode.MAJOR_UPDATE -> "立即开启焕新"
+                                isLastShowcasePage -> "进入南信拾光"
+                                else -> "下一步"
+                            }
+                            val primaryShape = remember { ContinuousRoundedRectangle(24.dp) }
+                            Box(
+                                modifier = Modifier
+                                    .animateContentSize(
+                                        animationSpec = spring(dampingRatio = 0.82f, stiffness = 320f),
+                                    )
+                                    .then(
+                                        if (isLastShowcasePage) Modifier.weight(1f) else Modifier,
+                                    )
+                                    .height(50.dp)
+                                    .clip(primaryShape)
+                                    .background(NexioTheme.colorScheme.primary)
+                                    .pressSpringClickable(
+                                        pressedScale = 0.95f,
+                                        hapticOnClick = true,
+                                        onClick = {
+                                            when (stage) {
+                                                SharedOnboardingStage.WELCOME -> advanceFromWelcome()
+                                                SharedOnboardingStage.PERMISSIONS -> moveToStage(SharedOnboardingStage.SHOWCASE)
+                                                SharedOnboardingStage.SHOWCASE -> {
+                                                    if (pagerState.currentPage < SHARED_SHOWCASE_PAGE_COUNT - 1) {
+                                                        scope.launch {
+                                                            pagerState.animateScrollToPage(
+                                                                pagerState.currentPage + 1,
+                                                            )
+                                                        }
+                                                    } else {
+                                                        beginFinale()
                                                     }
-                                                } else {
-                                                    beginFinale()
                                                 }
                                             }
-                                        }
-                                    },
-                                )
-                                .padding(horizontal = 28.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            AnimatedContent(
-                                targetState = actionLabel,
-                                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
-                                label = "sharedPrimaryActionLabel",
-                            ) { label ->
-                                NexioText(
-                                    text = label,
-                                    style = NexioTheme.textStyles.button,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = NexioTheme.colorScheme.onPrimary,
-                                    maxLines = 1,
-                                )
+                                        },
+                                    )
+                                    .padding(horizontal = 28.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                AnimatedContent(
+                                    targetState = actionLabel,
+                                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                                    label = "sharedPrimaryActionLabel",
+                                ) { label ->
+                                    NexioText(
+                                        text = label,
+                                        style = NexioTheme.textStyles.button,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = NexioTheme.colorScheme.onPrimary,
+                                        maxLines = 1,
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
 
-            // 4. 可选平台内嵌弹窗插槽（例如 Android 端 PortalBindScreen Sheet）
+            // 5. 可选平台内嵌弹窗插槽（例如 Android 端 PortalBindScreen Sheet）
             overlaySheetSlot?.invoke()
         }
 
-        // 5. 终章收尾：四核归心 → 徽标重现 → 透明传送门扩幕，动画结束回调 onComplete
+        // 6. 终章收尾：四核归心 → 徽标重现 → 棱镜虹膜透明传送门扩幕，动画结束回调 onComplete
         if (finalePlaying) {
             SharedOnboardingFinaleOverlay(
                 userName = userName,
@@ -450,7 +501,7 @@ private fun StepCapsuleIndicator(
         for (index in 0 until totalSteps) {
             val selected = index == activeIndex
             val width by animateDpAsState(
-                targetValue = if (selected) 22.dp else 6.dp,
+                targetValue = if (selected) 24.dp else 6.dp,
                 animationSpec = spring(dampingRatio = 0.72f, stiffness = 360f),
                 label = "sharedOnboardingStepWidth",
             )
@@ -458,7 +509,7 @@ private fun StepCapsuleIndicator(
                 targetValue = if (selected) {
                     NexioTheme.colorScheme.primary
                 } else {
-                    NexioTheme.colorScheme.onSurface.copy(alpha = 0.18f)
+                    NexioTheme.colorScheme.onSurface.copy(alpha = 0.22f)
                 },
                 animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                 label = "sharedOnboardingStepColor",

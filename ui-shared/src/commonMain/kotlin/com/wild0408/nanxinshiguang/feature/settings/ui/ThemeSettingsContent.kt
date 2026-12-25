@@ -70,7 +70,7 @@ import com.haooz.softglass.shape.ContinuousCapsule
 @Immutable
 data class ThemeSettingsUiState(
     val themeMode: SharedThemeMode = SharedThemeMode.FOLLOW_SYSTEM,
-    val materialLevel: NexioMaterialLevel = NexioMaterialLevel.Soft,
+    val materialLevel: NexioMaterialLevel = NexioMaterialLevel.Liquid,
     val trueProgressiveBlur: Boolean = true,
     val predictiveBackEnabled: Boolean = true,
     val hapticFeedbackEnabled: Boolean = true,

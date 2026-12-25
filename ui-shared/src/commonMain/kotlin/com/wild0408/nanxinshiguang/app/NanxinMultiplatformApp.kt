@@ -133,7 +133,7 @@ private fun MultiplatformAppPrefs.toThemeMode(): SharedThemeMode =
     SharedThemeMode.entries.firstOrNull { it.name == themeModeName } ?: SharedThemeMode.LIGHT
 
 private fun MultiplatformAppPrefs.toMaterialLevel(): NexioMaterialLevel =
-    NexioMaterialLevel.entries.firstOrNull { it.name == materialLevelName } ?: NexioMaterialLevel.Soft
+    NexioMaterialLevel.entries.firstOrNull { it.name == materialLevelName } ?: NexioMaterialLevel.Liquid
 
 private fun MultiplatformAppPrefs.toStartScreen(): SharedStartScreen =
     SharedStartScreen.entries.firstOrNull { it.name == startScreenName } ?: SharedStartScreen.COURSE_SCHEDULE

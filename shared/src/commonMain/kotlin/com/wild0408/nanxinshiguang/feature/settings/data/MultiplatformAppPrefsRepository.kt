@@ -21,7 +21,7 @@ private const val PREFS_FILE = "app_prefs_kmp_v1.json"
 @Serializable
 data class MultiplatformAppPrefs(
     val themeModeName: String = "LIGHT",
-    val materialLevelName: String = "Soft",
+    val materialLevelName: String = "Liquid",
     val trueProgressiveBlur: Boolean = true,
     val showWeekends: Boolean = false,
     val showNonCurrentWeek: Boolean = false,

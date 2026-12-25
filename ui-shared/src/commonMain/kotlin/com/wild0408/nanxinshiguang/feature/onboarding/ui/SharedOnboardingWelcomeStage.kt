@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,8 +36,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -48,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
@@ -55,24 +60,23 @@ import com.wild0408.nanxinshiguang.feature.onboarding.OnboardingExperienceMode
 import com.wild0408.nanxinshiguang.feature.onboarding.OnboardingReleaseConfig
 import com.wild0408.nanxinshiguang.uishared.resources.Res
 import com.wild0408.nanxinshiguang.uishared.resources.app_name
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * 阶段 1 · 破晓星轨光学迎宾舞台（四端统一实现）。
+ * 阶段 1 · 破晓光学聚焦 · 液态玻璃迎宾舞台（四端统一实现）。
  *
- * 视觉编排：
- * - 底层体积极光光场（3 枚呼吸极光团沿李萨如轨道缓慢游走，暗色呈深空星云、浅色呈晨光折射）；
- * - 精密光学星轨环 + 旋转扫光高光弧环绕中央 G2 连续曲率品牌徽标；
- * - 轻触徽标触发同心光学冲击波（Shockwave）、弹性回弹与四周浮岛径向涟漪；
- * - 自动适配「首次安装 / 重大版本焕新 / 手动重播」三种模式，重大更新时老用户自动呈现版本徽章与亮点浮岛。
+ * - 开场 1.2 秒电影级入场：斜向棱镜扫光 + 中央 112dp 品牌徽标光学对焦（Blur 18dp → 0dp）+ 同心色散冲击波；
+ * - 3 块真正的 SoftGlass 液态玻璃微缩活体卡片悬浮环绕，实时折射后方极光丝绸光带；
+ * - 响应指针/触控视差偏移，点击中央徽标释放三色色散冲击波与浮岛径向回弹；
+ * - 宽屏自动居中约束于 520dp 黄金舞台。
  */
 @Composable
 internal fun SharedOnboardingWelcomeStage(
     mode: OnboardingExperienceMode,
+    auroraBackdrop: GlassBackdrop?,
+    pointerParallax: Offset,
     isAlreadyBound: Boolean,
     boundUserName: String?,
     onRequestLogin: () -> Unit,
@@ -81,372 +85,349 @@ internal fun SharedOnboardingWelcomeStage(
     modifier: Modifier = Modifier,
 ) {
     val isMajorUpdate = mode == OnboardingExperienceMode.MAJOR_UPDATE
-    var emblemEntered by remember { mutableStateOf(false) }
     var rippleToken by remember { mutableIntStateOf(0) }
     var rippleActive by remember { mutableStateOf(false) }
+
+    val focusProgress = remember { Animatable(0f) }
+    val openingSweep = remember { Animatable(0f) }
     val shockwave = remember { Animatable(1f) }
 
     LaunchedEffect(Unit) {
-        emblemEntered = true
-        delay(280L)
-        shockwave.snapTo(0f)
-        shockwave.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(durationMillis = 1200, easing = CubicBezierEasing(0.16f, 0.88f, 0.24f, 1f)),
-        )
+        launch {
+            openingSweep.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 1050, easing = CubicBezierEasing(0.22f, 0.85f, 0.30f, 1f)),
+            )
+        }
+        launch {
+            delay(100L)
+            focusProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(dampingRatio = 0.74f, stiffness = 170f),
+            )
+        }
+        launch {
+            delay(360L)
+            shockwave.snapTo(0f)
+            shockwave.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 1250, easing = CubicBezierEasing(0.14f, 0.88f, 0.22f, 1f)),
+            )
+        }
     }
+
     LaunchedEffect(rippleToken) {
         if (rippleToken > 0) {
             rippleActive = true
             shockwave.snapTo(0f)
             shockwave.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 920, easing = CubicBezierEasing(0.14f, 0.86f, 0.22f, 1f)),
+                animationSpec = tween(durationMillis = 980, easing = CubicBezierEasing(0.14f, 0.86f, 0.22f, 1f)),
             )
             rippleActive = false
         }
     }
 
-    val infinite = rememberInfiniteTransition(label = "welcomeOpticalField")
+    val infinite = rememberInfiniteTransition(label = "welcomeHeroOptical")
     val orbitAngle by infinite.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 18000, easing = LinearEasing),
+            animation = tween(durationMillis = 16000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "welcomeOrbitAngle",
     )
-    val breathPhase by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = (2.0 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 9000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "welcomeBreathPhase",
-    )
     val ctaSheen by infinite.animateFloat(
-        initialValue = -0.4f,
-        targetValue = 1.4f,
+        initialValue = -0.45f,
+        targetValue = 1.45f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3600, delayMillis = 1400, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 3200, delayMillis = 1100, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "welcomeCtaSheen",
     )
     val livePulse by infinite.animateFloat(
-        initialValue = 0.45f,
+        initialValue = 0.4f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1400, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 1300, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse,
         ),
         label = "welcomeLivePulse",
     )
 
-    val emblemScale by animateFloatAsState(
-        targetValue = if (!emblemEntered) 0.72f else if (rippleActive) 0.93f else 1f,
-        animationSpec = SharedOnboardingMotion.HeroPopSpring,
-        label = "sharedOnboardingEmblemScale",
-    )
     val islandSpread by animateFloatAsState(
-        targetValue = if (rippleActive) 1.09f else 1f,
-        animationSpec = spring(dampingRatio = 0.56f, stiffness = 250f),
-        label = "sharedOnboardingIslandSpread",
+        targetValue = if (rippleActive) 1.11f else 1f,
+        animationSpec = spring(dampingRatio = 0.54f, stiffness = 240f),
+        label = "welcomeIslandSpread",
     )
 
     val isDark = NexioTheme.isDark
     val primary = NexioTheme.colorScheme.primary
-    val secondaryGlow = if (isDark) Color(0xFF2ED58A) else Color(0xFF1EB980)
-    val tertiaryGlow = if (isDark) Color(0xFF8B7CFF) else Color(0xFF6C63FF)
-    val gridDotColor = NexioTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.065f else 0.045f)
-    val orbitRingColor = NexioTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.08f else 0.06f)
-    val emblemShape = remember { ContinuousRoundedRectangle(30.dp) }
+    val emerald = Color(0xFF19C79B)
+    val violet = Color(0xFF7C6BFF)
+    val ringBase = NexioTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.10f else 0.07f)
+    val emblemShape = remember { ContinuousRoundedRectangle(32.dp) }
 
     val badgeLabel = when (mode) {
         OnboardingExperienceMode.MAJOR_UPDATE -> OnboardingReleaseConfig.releaseBadge
         OnboardingExperienceMode.MANUAL_REPLAY -> "重温 · ${OnboardingReleaseConfig.releaseBadge}"
-        OnboardingExperienceMode.FIRST_RUN -> "南信大校园数字伴侣"
+        OnboardingExperienceMode.FIRST_RUN -> "南信大校园数字伴侣 · Liquid Glass"
     }
     val highlights = OnboardingReleaseConfig.releaseHighlights
-    val chip1Label = if (isMajorUpdate) highlights.getOrElse(0) { "液态玻璃 · 光学重构" } else "今日 · 3 节课"
-    val chip2Label = if (isMajorUpdate) highlights.getOrElse(1) { "Bento 卡片 · 形变转场" } else "实况 · 剩 28 分"
-    val chip3Label = if (isMajorUpdate) highlights.getOrElse(2) { "四端统一 · 校园 VPN 隧道" } else "一卡通 · 场馆 · 电费 · 自动隧道"
+    val chip1Title = if (isMajorUpdate) "液态玻璃" else "今日课表"
+    val chip1Sub = if (isMajorUpdate) highlights.getOrElse(0) { "光学折射重构" } else "3 节课 · 明德楼"
+    val chip2Title = if (isMajorUpdate) "形变转场" else "实时实况"
+    val chip2Sub = if (isMajorUpdate) highlights.getOrElse(1) { "Bento 卡片直达" } else "剩 28 分 · 高数 A"
+    val chip3Label = if (isMajorUpdate) {
+        highlights.getOrElse(2) { "四端统一 · 校园 VPN 自动隧道" }
+    } else {
+        "一卡通 · 场馆预约 · 电费 · 校园 VPN 隧道"
+    }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        // 1. 体积极光 + 精密光学刻度 + 冲击波纹背景画布（纯绘制层，120Hz 零重组）
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        // 1. 全屏开场棱镜扫光 + 中央星轨环 + 三色色散冲击波
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val cx = size.width * 0.5f
-            val cy = size.height * 0.34f
+            val cx = size.width * 0.5f + pointerParallax.x * 16.dp.toPx()
+            val cy = size.height * 0.36f + pointerParallax.y * 12.dp.toPx()
             val minDim = minOf(size.width, size.height)
 
-            // 极光三原色漫射团（李萨如缓慢漂移）
-            val alphaScale = if (isDark) 1f else 0.62f
-            val drift1 = Offset(
-                x = cx + cos(breathPhase.toDouble()).toFloat() * minDim * 0.14f,
-                y = cy - minDim * 0.06f + sin(breathPhase.toDouble() * 0.8).toFloat() * minDim * 0.07f,
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(primary.copy(alpha = 0.28f * alphaScale), Color.Transparent),
-                    center = drift1,
-                    radius = minDim * 0.56f,
-                ),
-                radius = minDim * 0.56f,
-                center = drift1,
-            )
-
-            val drift2 = Offset(
-                x = cx - cos(breathPhase.toDouble() * 0.9 + 1.2).toFloat() * minDim * 0.18f,
-                y = cy + minDim * 0.08f + sin(breathPhase.toDouble()).toFloat() * minDim * 0.06f,
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(secondaryGlow.copy(alpha = 0.20f * alphaScale), Color.Transparent),
-                    center = drift2,
-                    radius = minDim * 0.48f,
-                ),
-                radius = minDim * 0.48f,
-                center = drift2,
-            )
-
-            val drift3 = Offset(
-                x = cx + sin(breathPhase.toDouble() * 0.7 + 2.4).toFloat() * minDim * 0.15f,
-                y = cy - minDim * 0.12f,
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(tertiaryGlow.copy(alpha = 0.16f * alphaScale), Color.Transparent),
-                    center = drift3,
-                    radius = minDim * 0.42f,
-                ),
-                radius = minDim * 0.42f,
-                center = drift3,
-            )
-
-            // 精密点阵刻度
-            val step = 30.dp.toPx()
-            val dotR = 1.05.dp.toPx()
-            var y = step
-            while (y < size.height * 0.66f) {
-                var x = step
-                while (x < size.width) {
-                    val dist = kotlin.math.hypot((x - cx).toDouble(), (y - cy).toDouble()).toFloat()
-                    val fade = (1f - (dist / (minDim * 0.75f))).coerceIn(0.15f, 1f)
-                    drawCircle(
-                        color = gridDotColor.copy(alpha = gridDotColor.alpha * fade),
-                        radius = dotR,
-                        center = Offset(x, y),
-                    )
-                    x += step
-                }
-                y += step
+            // 开场斜向光学扫光束
+            val sweep = openingSweep.value
+            if (sweep > 0.001f && sweep < 0.999f) {
+                val sx = -size.width * 0.3f + size.width * 1.6f * sweep
+                val alpha = kotlin.math.sin(sweep * kotlin.math.PI).toFloat() * (if (isDark) 0.24f else 0.36f)
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color.Transparent, Color.White.copy(alpha = alpha), Color.Transparent),
+                        start = Offset(sx - 120.dp.toPx(), 0f),
+                        end = Offset(sx + 120.dp.toPx(), size.height),
+                    ),
+                )
             }
 
-            // 双层同心光学星轨环 + 旋转扫光弧
-            val innerOrbit = 82.dp.toPx()
-            val outerOrbit = 122.dp.toPx()
-            drawCircle(
-                color = orbitRingColor,
-                radius = innerOrbit,
-                center = Offset(cx, cy),
-                style = Stroke(width = 1.dp.toPx()),
-            )
-            drawCircle(
-                color = orbitRingColor.copy(alpha = orbitRingColor.alpha * 0.65f),
-                radius = outerOrbit,
-                center = Offset(cx, cy),
-                style = Stroke(width = 0.8.dp.toPx()),
-            )
+            // 双层旋转星轨高光环
+            val innerR = 86.dp.toPx()
+            val outerR = 132.dp.toPx()
+            drawCircle(color = ringBase, radius = innerR, center = Offset(cx, cy), style = Stroke(1.dp.toPx()))
+            drawCircle(color = ringBase.copy(alpha = ringBase.alpha * 0.65f), radius = outerR, center = Offset(cx, cy), style = Stroke(0.8.dp.toPx()))
+
             rotate(degrees = orbitAngle, pivot = Offset(cx, cy)) {
                 drawArc(
                     brush = Brush.sweepGradient(
                         0.0f to Color.Transparent,
-                        0.18f to primary.copy(alpha = 0.55f),
-                        0.28f to Color.White.copy(alpha = if (isDark) 0.75f else 0.9f),
-                        0.36f to Color.Transparent,
+                        0.16f to primary.copy(alpha = 0.72f),
+                        0.26f to Color.White.copy(alpha = if (isDark) 0.9f else 0.96f),
+                        0.34f to Color.Transparent,
                         1.0f to Color.Transparent,
                         center = Offset(cx, cy),
                     ),
                     startAngle = 0f,
                     sweepAngle = 360f,
                     useCenter = false,
-                    topLeft = Offset(cx - innerOrbit, cy - innerOrbit),
-                    size = androidx.compose.ui.geometry.Size(innerOrbit * 2f, innerOrbit * 2f),
-                    style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round),
+                    topLeft = Offset(cx - innerR, cy - innerR),
+                    size = Size(innerR * 2f, innerR * 2f),
+                    style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
                 )
             }
-            rotate(degrees = -orbitAngle * 0.65f + 120f, pivot = Offset(cx, cy)) {
+            rotate(degrees = -orbitAngle * 0.7f + 140f, pivot = Offset(cx, cy)) {
                 drawArc(
                     brush = Brush.sweepGradient(
                         0.0f to Color.Transparent,
-                        0.12f to secondaryGlow.copy(alpha = 0.42f),
-                        0.22f to Color.Transparent,
+                        0.12f to emerald.copy(alpha = 0.58f),
+                        0.22f to violet.copy(alpha = 0.45f),
+                        0.30f to Color.Transparent,
                         1.0f to Color.Transparent,
                         center = Offset(cx, cy),
                     ),
                     startAngle = 0f,
                     sweepAngle = 360f,
                     useCenter = false,
-                    topLeft = Offset(cx - outerOrbit, cy - outerOrbit),
-                    size = androidx.compose.ui.geometry.Size(outerOrbit * 2f, outerOrbit * 2f),
-                    style = Stroke(width = 1.2.dp.toPx(), cap = StrokeCap.Round),
+                    topLeft = Offset(cx - outerR, cy - outerR),
+                    size = Size(outerR * 2f, outerR * 2f),
+                    style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round),
                 )
             }
 
-            // 交互冲击波纹（开屏初现 & 点击徽标触发）
+            // 三色色散冲击波（开屏释放 & 点击徽标触发）
             val sw = shockwave.value
             if (sw > 0.001f && sw < 0.999f) {
-                val swRadius = 52.dp.toPx() + minDim * 0.46f * sw
-                val swAlpha = ((1f - sw) * (1f - sw) * 0.65f).coerceIn(0f, 1f)
+                val baseRadius = 56.dp.toPx() + minDim * 0.50f * sw
+                val fade = ((1f - sw) * (1f - sw)).coerceIn(0f, 1f)
                 drawCircle(
-                    color = primary.copy(alpha = swAlpha),
-                    radius = swRadius,
+                    color = primary.copy(alpha = fade * 0.72f),
+                    radius = baseRadius,
                     center = Offset(cx, cy),
-                    style = Stroke(width = (2.6.dp.toPx() * (1f - sw * 0.5f)).coerceAtLeast(0.8.dp.toPx())),
+                    style = Stroke(width = (3.dp.toPx() * (1f - sw * 0.5f)).coerceAtLeast(1f)),
                 )
-                val swInner = (sw - 0.14f).coerceAtLeast(0f)
-                if (swInner > 0.001f) {
-                    drawCircle(
-                        color = secondaryGlow.copy(alpha = ((1f - swInner) * (1f - swInner) * 0.42f).coerceIn(0f, 1f)),
-                        radius = 48.dp.toPx() + minDim * 0.36f * swInner,
-                        center = Offset(cx, cy),
-                        style = Stroke(width = 1.3.dp.toPx()),
-                    )
-                }
+                drawCircle(
+                    color = emerald.copy(alpha = fade * 0.48f),
+                    radius = (baseRadius - 8.dp.toPx()).coerceAtLeast(10f),
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 1.6.dp.toPx()),
+                )
+                drawCircle(
+                    color = violet.copy(alpha = fade * 0.36f),
+                    radius = baseRadius + 9.dp.toPx(),
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 1.2.dp.toPx()),
+                )
             }
         }
 
+        // 2. 居中聚光前景舞台（宽屏约束 520dp）
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .widthIn(max = 520.dp)
                 .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(modifier = Modifier.weight(0.55f))
+            Spacer(modifier = Modifier.weight(0.45f))
 
-            // 顶部版本 / 焕新光晕胶囊
+            // 顶部液态玻璃版本徽章
             Row(
                 modifier = Modifier
-                    .onboardingStaggeredEntrance(delayMillis = 60, offsetY = 10.dp)
-                    .clip(ContinuousCapsule)
-                    .background(
-                        if (isMajorUpdate) primary.copy(alpha = if (isDark) 0.22f else 0.12f)
-                        else NexioTheme.colorScheme.surfaceContainer.copy(alpha = 0.82f),
-                    )
-                    .border(
-                        width = 0.75.dp,
-                        color = if (isMajorUpdate) primary.copy(alpha = 0.42f)
-                        else NexioTheme.colorScheme.outline.copy(alpha = 0.22f),
+                    .onboardingStaggeredEntrance(delayMillis = 80, offsetY = 12.dp)
+                    .onboardingLiquidGlass(
+                        backdrop = auroraBackdrop,
                         shape = ContinuousCapsule,
+                        borderAlpha = if (isMajorUpdate) 0.52f else 0.34f,
                     )
-                    .padding(horizontal = 13.dp, vertical = 6.dp),
+                    .padding(horizontal = 15.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Box(
                     modifier = Modifier
-                        .size(7.dp)
+                        .size(7.5.dp)
                         .graphicsLayer { alpha = livePulse }
                         .clip(ContinuousCapsule)
-                        .background(if (isMajorUpdate) secondaryGlow else primary),
+                        .background(if (isMajorUpdate) emerald else primary),
                 )
                 NexioText(
                     text = badgeLabel,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (isMajorUpdate) primary else NexioTheme.colorScheme.onSurface,
+                    color = NexioTheme.colorScheme.onSurface,
                 )
             }
 
-            Spacer(modifier = Modifier.weight(0.45f))
+            Spacer(modifier = Modifier.weight(0.38f))
 
-            // 中央光学舞台：旋转高光边框品牌徽标 + 3 枚悬浮玻璃浮岛
+            // 中央液态光学舞台：112dp 光学对焦徽标 + 3 块真实 SoftGlass 液态玻璃活体浮卡
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(256.dp),
+                    .height(282.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                FloatingPreviewChip(
-                    dotColor = primary,
-                    label = chip1Label,
+                // 左上液态玻璃微缩卡
+                LiquidGlassMiniCard(
+                    backdrop = auroraBackdrop,
+                    accent = primary,
+                    title = chip1Title,
+                    subtitle = chip1Sub,
                     pulseAlpha = livePulse,
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .offset(x = 8.dp, y = 20.dp)
-                        .onboardingStaggeredEntrance(delayMillis = 150, offsetY = 14.dp)
-                        .onboardingGentleFloating(
-                            amplitude = 4.5.dp,
-                            durationMillis = 3200,
-                            initialDirection = 1f,
-                        )
+                        .offset(x = 2.dp, y = 10.dp)
+                        .onboardingStaggeredEntrance(delayMillis = 180, offsetY = 18.dp)
+                        .onboardingGentleFloating(amplitude = 5.dp, durationMillis = 3300, initialDirection = 1f)
                         .graphicsLayer {
-                            translationX = -(islandSpread - 1f) * 150f
-                            translationY = -(islandSpread - 1f) * 95f
+                            translationX = -(islandSpread - 1f) * 165f - pointerParallax.x * 14f
+                            translationY = -(islandSpread - 1f) * 95f - pointerParallax.y * 10f
+                            rotationZ = -2.5f + pointerParallax.x * 2f
                         },
                 )
 
-                FloatingPreviewChip(
-                    dotColor = secondaryGlow,
-                    label = chip2Label,
+                // 右上液态玻璃实况卡
+                LiquidGlassMiniCard(
+                    backdrop = auroraBackdrop,
+                    accent = emerald,
+                    title = chip2Title,
+                    subtitle = chip2Sub,
                     pulseAlpha = livePulse,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .offset(x = (-6).dp, y = 42.dp)
-                        .onboardingStaggeredEntrance(delayMillis = 230, offsetY = 14.dp)
-                        .onboardingGentleFloating(
-                            amplitude = 5.dp,
-                            durationMillis = 3700,
-                            initialDirection = -1f,
-                        )
+                        .offset(x = (-2).dp, y = 38.dp)
+                        .onboardingStaggeredEntrance(delayMillis = 260, offsetY = 18.dp)
+                        .onboardingGentleFloating(amplitude = 5.5.dp, durationMillis = 3800, initialDirection = -1f)
                         .graphicsLayer {
-                            translationX = (islandSpread - 1f) * 150f
-                            translationY = -(islandSpread - 1f) * 75f
+                            translationX = (islandSpread - 1f) * 165f + pointerParallax.x * 16f
+                            translationY = -(islandSpread - 1f) * 80f - pointerParallax.y * 12f
+                            rotationZ = 2.2f - pointerParallax.x * 2f
                         },
                 )
 
-                FloatingPreviewChip(
-                    dotColor = tertiaryGlow,
-                    label = chip3Label,
-                    pulseAlpha = 1f,
+                // 下方液态玻璃服务光轨条
+                Row(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .offset(y = (-10).dp)
-                        .onboardingStaggeredEntrance(delayMillis = 300, offsetY = 16.dp)
-                        .onboardingGentleFloating(
-                            amplitude = 3.5.dp,
-                            durationMillis = 4100,
-                            initialDirection = 1f,
-                        )
+                        .offset(y = (-6).dp)
+                        .onboardingStaggeredEntrance(delayMillis = 340, offsetY = 20.dp)
+                        .onboardingGentleFloating(amplitude = 3.5.dp, durationMillis = 4200, initialDirection = 1f)
                         .graphicsLayer {
-                            translationY = (islandSpread - 1f) * 130f
-                        },
-                )
+                            translationY = (islandSpread - 1f) * 135f + pointerParallax.y * 10f
+                            translationX = pointerParallax.x * 8f
+                        }
+                        .onboardingLiquidGlass(
+                            backdrop = auroraBackdrop,
+                            shape = ContinuousCapsule,
+                            borderAlpha = 0.44f,
+                        )
+                        .padding(horizontal = 15.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(ContinuousCapsule)
+                            .background(violet),
+                    )
+                    NexioText(
+                        text = chip3Label,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = NexioTheme.colorScheme.onSurface,
+                    )
+                }
 
-                // 中央主角：3D 悬浮感 G2 品牌徽标（可点击触发冲击波）
+                // 中央主角：光学对焦（Blur 16dp → 0dp）+ 3D 视差悬浮品牌徽标
+                val fp = focusProgress.value.coerceIn(0f, 1f)
+                val blurRadius = ((1f - fp) * 16f).dp
+                val emblemCurrentScale = (1.30f - 0.30f * fp) * (if (rippleActive) 0.92f else 1f)
+
                 Box(
                     modifier = Modifier
-                        .size(104.dp)
+                        .size(112.dp)
                         .graphicsLayer {
-                            scaleX = emblemScale
-                            scaleY = emblemScale
+                            scaleX = emblemCurrentScale
+                            scaleY = emblemCurrentScale
+                            alpha = fp.coerceIn(0.15f, 1f)
+                            translationX = pointerParallax.x * 10f
+                            translationY = pointerParallax.y * 10f
                         }
+                        .then(if (blurRadius > 0.3.dp) Modifier.blur(blurRadius) else Modifier)
                         .clip(emblemShape)
                         .border(
-                            width = 1.25.dp,
+                            width = 1.5.dp,
                             brush = Brush.linearGradient(
                                 colors = listOf(
-                                    Color.White.copy(alpha = if (isDark) 0.42f else 0.85f),
-                                    primary.copy(alpha = 0.45f),
-                                    secondaryGlow.copy(alpha = 0.35f),
+                                    Color.White.copy(alpha = if (isDark) 0.55f else 0.92f),
+                                    primary.copy(alpha = 0.65f),
+                                    emerald.copy(alpha = 0.55f),
                                 ),
                             ),
                             shape = emblemShape,
                         )
                         .pressSpringClickable(
-                            pressedScale = 0.91f,
+                            pressedScale = 0.90f,
                             hapticOnClick = true,
                             onClick = { rippleToken++ },
                         ),
@@ -454,34 +435,35 @@ internal fun SharedOnboardingWelcomeStage(
                 ) {
                     SharedOnboardingBrandEmblem(
                         modifier = Modifier.fillMaxSize(),
-                        cornerRadius = 30.dp,
+                        cornerRadius = 32.dp,
                         borderColor = Color.Transparent,
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // 品牌主标题与副标题
+            // 电影感大标题与副标题
             val heroTitle = when {
                 isMajorUpdate && !boundUserName.isNullOrBlank() -> "欢迎回来，$boundUserName"
-                isMajorUpdate -> "${stringResource(Res.string.app_name)} · 焕新而来"
+                isMajorUpdate -> "${stringResource(Res.string.app_name)} · 液态视界"
                 else -> stringResource(Res.string.app_name)
             }
             val heroSubtitle = when {
                 isMajorUpdate -> OnboardingReleaseConfig.releaseSubtitle
                 isAlreadyBound && !boundUserName.isNullOrBlank() ->
-                    "欢迎回来，$boundUserName · 准备好重温校园日常了吗"
-                else -> "为南信大打造，克制而流畅的课表与校园日常"
+                    "欢迎回来，$boundUserName · 准备好沉浸于全新液态视界了吗"
+                else -> "为南信大打造，以液态玻璃重塑课表与校园日常"
             }
 
             NexioText(
                 text = heroTitle,
-                style = NexioTheme.textStyles.title1,
+                fontSize = 32.sp,
+                lineHeight = 38.sp,
                 fontWeight = FontWeight.Bold,
                 color = NexioTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.onboardingStaggeredEntrance(delayMillis = 240, offsetY = 18.dp),
+                modifier = Modifier.onboardingStaggeredEntrance(delayMillis = 220, offsetY = 20.dp),
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -492,32 +474,41 @@ internal fun SharedOnboardingWelcomeStage(
                 color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
-                    .padding(horizontal = 10.dp)
-                    .onboardingStaggeredEntrance(delayMillis = 310, offsetY = 16.dp),
+                    .padding(horizontal = 12.dp)
+                    .onboardingStaggeredEntrance(delayMillis = 300, offsetY = 18.dp),
             )
 
-            Spacer(modifier = Modifier.weight(1.1f))
+            Spacer(modifier = Modifier.weight(1.05f))
 
-            // 底部操作区：带扫光流辉的主按钮 + 极轻次要入口
+            // 底部流辉主按钮 + 液态次要入口
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .onboardingStaggeredEntrance(delayMillis = 380, offsetY = 22.dp),
+                    .onboardingStaggeredEntrance(delayMillis = 380, offsetY = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                val primaryButtonShape = remember { ContinuousRoundedRectangle(18.dp) }
+                val primaryButtonShape = remember { ContinuousRoundedRectangle(20.dp) }
                 val primaryBtnText = when {
                     isMajorUpdate -> "探索本次焕新"
-                    isAlreadyBound -> "开启新版体验"
+                    isAlreadyBound -> "开启液态视界"
                     else -> "登录统一门户"
                 }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp)
+                        .height(56.dp)
                         .clip(primaryButtonShape)
-                        .background(primary)
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(primary, Color(0xFF2B9BFF)),
+                            ),
+                        )
+                        .border(
+                            width = 1.dp,
+                            color = Color.White.copy(alpha = 0.35f),
+                            shape = primaryButtonShape,
+                        )
                         .pressSpringClickable(
                             pressedScale = 0.96f,
                             hapticOnClick = true,
@@ -531,15 +522,14 @@ internal fun SharedOnboardingWelcomeStage(
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    // 细腻扫光高光带
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val sheenX = size.width * ctaSheen
-                        val band = size.width * 0.36f
+                        val band = size.width * 0.34f
                         drawRect(
                             brush = Brush.linearGradient(
                                 colors = listOf(
                                     Color.Transparent,
-                                    Color.White.copy(alpha = 0.22f),
+                                    Color.White.copy(alpha = 0.28f),
                                     Color.Transparent,
                                 ),
                                 start = Offset(sheenX - band, 0f),
@@ -551,7 +541,7 @@ internal fun SharedOnboardingWelcomeStage(
                         text = primaryBtnText,
                         style = NexioTheme.textStyles.button,
                         fontWeight = FontWeight.SemiBold,
-                        color = NexioTheme.colorScheme.onPrimary,
+                        color = Color.White,
                     )
                 }
 
@@ -592,40 +582,64 @@ internal fun SharedOnboardingWelcomeStage(
 }
 
 @Composable
-private fun FloatingPreviewChip(
-    dotColor: Color,
-    label: String,
+private fun LiquidGlassMiniCard(
+    backdrop: GlassBackdrop?,
+    accent: Color,
+    title: String,
+    subtitle: String,
     pulseAlpha: Float,
     modifier: Modifier = Modifier,
 ) {
-    val isDark = NexioTheme.isDark
-    val bgColor = NexioTheme.colorScheme.surfaceContainer.copy(alpha = if (isDark) 0.78f else 0.88f)
-    val borderColor = if (isDark) {
-        Color.White.copy(alpha = 0.14f)
-    } else {
-        NexioTheme.colorScheme.outline.copy(alpha = 0.20f)
-    }
-    Row(
+    val shape = remember { ContinuousRoundedRectangle(18.dp) }
+    Column(
         modifier = modifier
-            .clip(ContinuousCapsule)
-            .background(bgColor)
-            .border(width = 0.75.dp, color = borderColor, shape = ContinuousCapsule)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
+            .widthIn(min = 136.dp, max = 186.dp)
+            .onboardingLiquidGlass(
+                backdrop = backdrop,
+                shape = shape,
+                borderAlpha = 0.48f,
+            )
+            .padding(horizontal = 13.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .graphicsLayer { alpha = pulseAlpha }
+                    .clip(ContinuousCapsule)
+                    .background(accent),
+            )
+            NexioText(
+                text = title,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = NexioTheme.colorScheme.onSurface,
+            )
+        }
+        NexioText(
+            text = subtitle,
+            fontSize = 11.sp,
+            color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+            maxLines = 1,
+        )
         Box(
             modifier = Modifier
-                .size(7.dp)
-                .graphicsLayer { alpha = pulseAlpha }
+                .fillMaxWidth()
+                .height(3.dp)
                 .clip(ContinuousCapsule)
-                .background(dotColor),
-        )
-        NexioText(
-            text = label,
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.Medium,
-            color = NexioTheme.colorScheme.onSurface,
-        )
+                .background(accent.copy(alpha = 0.22f)),
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(56.dp)
+                    .height(3.dp)
+                    .clip(ContinuousCapsule)
+                    .background(accent),
+            )
+        }
     }
 }

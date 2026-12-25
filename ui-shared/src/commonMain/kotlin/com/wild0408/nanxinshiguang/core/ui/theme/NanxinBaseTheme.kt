@@ -31,7 +31,7 @@ fun NanxinBaseTheme(
     darkTheme: Boolean,
     systemDarkTheme: Boolean = isSystemInDarkTheme(),
     hasWallpaper: Boolean = false,
-    materialLevel: NexioMaterialLevel = NexioMaterialLevel.Soft,
+    materialLevel: NexioMaterialLevel = NexioMaterialLevel.Liquid,
     trueProgressiveBlur: Boolean = true,
     predictiveBackEnabled: Boolean = true,
     content: @Composable () -> Unit,
