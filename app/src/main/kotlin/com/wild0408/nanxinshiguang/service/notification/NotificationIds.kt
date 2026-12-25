@@ -12,6 +12,9 @@ object NotificationIds {
     /** 校园公告订阅通知 ID（单条或 Inbox 汇总） */
     const val BULLETIN_SUMMARY = 61024
 
+    /** 每日静默同步检测到课表/考试/成绩变动通知 ID */
+    const val ACADEMIC_CHANGE = 61030
+
     /** 7MA 骑行中实时常驻通知 ID */
     const val SEVENMA_RIDING_ACTIVE = 62050
 

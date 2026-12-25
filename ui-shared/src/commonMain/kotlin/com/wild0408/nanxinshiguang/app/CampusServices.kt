@@ -14,6 +14,8 @@ import com.wild0408.nanxinshiguang.feature.grade.ui.GradeCenterUiState
 import com.wild0408.nanxinshiguang.feature.grade.ui.GradeSyncUiState
 import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniAuthState
 import com.wild0408.nanxinshiguang.feature.portal.data.*
+import com.wild0408.nanxinshiguang.feature.schedule.data.AcademicChangeItem
+import com.wild0408.nanxinshiguang.feature.schedule.data.AcademicDataChangeDetector
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -377,6 +379,56 @@ class CampusServices(val runtime: MultiplatformRuntime, val account: String?) {
                 errorMessage = if (grades.records.isNotEmpty()) null else friendlyErrorMessage(error, "成绩同步失败"),
             )
         }
+    }
+
+    /** 每日静默同步考试安排并返回与本地缓存的变动摘要。 */
+    suspend fun syncExamsForDiff(): Pair<Boolean, AcademicChangeItem?> {
+        val prevSnapshot = exams.snapshot ?: cache?.readExam()?.snapshot
+        val result = portal.fetchExamSchedule()
+        val now = currentTimeMillis()
+        var succeeded = false
+        var change: AcademicChangeItem? = null
+        result.onSuccess { snapshot ->
+            val keepPrevious = snapshot.exams.isEmpty() && prevSnapshot?.exams?.isNotEmpty() == true
+            val nextSnapshot = if (keepPrevious) prevSnapshot ?: snapshot else snapshot
+            exams = ExamScheduleState(
+                snapshot = nextSnapshot,
+                loading = false,
+                status = if (nextSnapshot.exams.isEmpty()) ExamScheduleStatus.Empty else ExamScheduleStatus.Success,
+            )
+            examsUpdatedAt = now
+            cacheWrite { cache?.writeExam(CachedExamPayload(now, nextSnapshot)) }
+            succeeded = true
+            change = AcademicDataChangeDetector.diffExams(
+                previous = prevSnapshot?.exams.orEmpty(),
+                incoming = nextSnapshot.exams,
+                hadPreviousSnapshot = prevSnapshot != null,
+            )
+        }
+        return succeeded to change
+    }
+
+    /** 每日静默同步成绩并返回与本地缓存的变动摘要。 */
+    suspend fun syncGradesForDiff(): Pair<Boolean, AcademicChangeItem?> {
+        val prevRecords = grades.records.ifEmpty { cache?.readGrades()?.records.orEmpty() }
+        val result = portal.fetchGrades()
+        val now = currentTimeMillis()
+        var succeeded = false
+        var change: AcademicChangeItem? = null
+        result.onSuccess { records ->
+            if (records.isNotEmpty()) {
+                grades = gradeCenterFromRecords(records)
+                gradesUpdatedAt = now
+                gradeSync = GradeSyncUiState()
+                cacheWrite { cache?.writeGrades(CachedGradesPayload(now, records)) }
+                succeeded = true
+                change = AcademicDataChangeDetector.diffGrades(
+                    previous = prevRecords,
+                    incoming = records,
+                )
+            }
+        }
+        return succeeded to change
     }
 
     suspend fun loadLabor(force: Boolean = false) {

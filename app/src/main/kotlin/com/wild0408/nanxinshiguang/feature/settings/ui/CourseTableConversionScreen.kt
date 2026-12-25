@@ -226,7 +226,7 @@ fun CourseTableConversionScreen(
                         onCheckedChange = viewModel::onDailyAutoSyncChanged,
                         title = "每日自动更新课表",
                         summary = buildString {
-                            append("每天打开应用时在后台静默同步，失败不提示并在下次打开重试")
+                            append("每天打开应用时在后台静默同步课表、考试与成绩，有新增或变动时发送提醒")
                             if (uiState.lastScheduleAutoSyncDate.isNotBlank()) {
                                 append("（上次同步：")
                                 append(uiState.lastScheduleAutoSyncDate)

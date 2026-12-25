@@ -66,6 +66,8 @@ import com.wild0408.nanxinshiguang.feature.portal.ui.SharedPortalAccountContent
 import com.wild0408.nanxinshiguang.feature.portal.ui.SharedPortalBindSheet
 import com.wild0408.nanxinshiguang.feature.portal.ui.SharedPortalQrScanSheet
 import com.wild0408.nanxinshiguang.feature.portal.ui.SharedVerifyBadgeState
+import com.wild0408.nanxinshiguang.feature.schedule.data.AcademicChangeItem
+import com.wild0408.nanxinshiguang.feature.schedule.data.AcademicDataChangeDetector
 import com.wild0408.nanxinshiguang.feature.schedule.data.CourseReminderPlanner
 import com.wild0408.nanxinshiguang.feature.schedule.data.DEFAULT_SCHEDULE_COLOR_MAPS
 import com.wild0408.nanxinshiguang.feature.schedule.data.DailyQuote
@@ -401,6 +403,70 @@ fun NanxinMultiplatformRoot(
     var dailyQuote by remember { mutableStateOf(fallbackQuote) }
     LaunchedEffect(resolvedRuntime) {
         resolvedRuntime.dailyQuoteRepository.current()?.let { dailyQuote = it }
+    }
+
+    // 每日打开应用自动静默同步课表、考试与成绩，有新增或变动时发送系统本地通知（iOS / 鸿蒙 / 桌面统一）
+    var dailyAutoSyncRunning by remember { mutableStateOf(false) }
+    LaunchedEffect(prefsLoaded, prefs.dailyAutoSyncSchedule, portalBound) {
+        if (!prefsLoaded || !prefs.dailyAutoSyncSchedule || !portalBound || dailyAutoSyncRunning) {
+            return@LaunchedEffect
+        }
+        val todayIso = Instant.fromEpochMilliseconds(currentTimeMillis())
+            .toLocalDateTime(TimeZone.currentSystemDefault())
+            .date
+            .toString()
+        if (prefs.lastScheduleAutoSyncDate == todayIso) return@LaunchedEffect
+
+        dailyAutoSyncRunning = true
+        try {
+            kotlinx.coroutines.delay(1500L)
+            val changes = mutableListOf<AcademicChangeItem>()
+            var anySucceeded = false
+
+            val prevCourses = resolvedRuntime.scheduleRepository.state.value.activeCourses
+            resolvedRuntime.portalSession.fetchCurrentCourseSchedule()
+                .onSuccess { synced ->
+                    if (synced.courses.isNotEmpty()) {
+                        resolvedRuntime.scheduleRepository.importPortalSchedule(
+                            semesterName = synced.semesterName,
+                            semesterStartDateIso = synced.semesterStartDateIso,
+                            totalWeeks = synced.totalWeeks,
+                            timeSlots = synced.timeSlots,
+                            courses = synced.courses,
+                        )
+                        anySucceeded = true
+                        AcademicDataChangeDetector.diffSchedule(
+                            previous = prevCourses,
+                            incoming = synced.courses,
+                        )?.let { changes += it }
+                    }
+                }
+
+            runCatching {
+                val (examOk, examChange) = services.syncExamsForDiff()
+                if (examOk) anySucceeded = true
+                if (examChange != null) changes += examChange
+            }
+
+            runCatching {
+                val (gradeOk, gradeChange) = services.syncGradesForDiff()
+                if (gradeOk) anySucceeded = true
+                if (gradeChange != null) changes += gradeChange
+            }
+
+            if (anySucceeded) {
+                resolvedRuntime.prefsRepository.update {
+                    it.copy(lastScheduleAutoSyncDate = todayIso)
+                }
+            }
+
+            AcademicDataChangeDetector.buildNotification(changes)?.let { notice ->
+                platformHost.sendLocalNotification(notice.title, notice.body)
+                ToastManager.show("${notice.title}：${notice.body}")
+            }
+        } finally {
+            dailyAutoSyncRunning = false
+        }
     }
 
     val bulletinSubscription by resolvedRuntime.bulletinRepository.subscription.collectAsState()
@@ -1001,6 +1067,15 @@ fun NanxinMultiplatformRoot(
                             portalBound = portalBound,
                             syncing = portalSyncingSchedule,
                             supportsFileTransfer = platformHost.capabilities.supportsKeyFileTransfer,
+                            dailyAutoSyncSchedule = prefs.dailyAutoSyncSchedule,
+                            lastScheduleAutoSyncDate = prefs.lastScheduleAutoSyncDate,
+                            onDailyAutoSyncChanged = { enabled ->
+                                scope.launch {
+                                    resolvedRuntime.prefsRepository.update {
+                                        it.copy(dailyAutoSyncSchedule = enabled)
+                                    }
+                                }
+                            },
                             onSyncFromPortal = { syncPortalSchedule(openPortalOnMissing = true) },
                             onOpenPortalAccount = { push(SharedRoute.PortalAccount) },
                             onExportJson = {
