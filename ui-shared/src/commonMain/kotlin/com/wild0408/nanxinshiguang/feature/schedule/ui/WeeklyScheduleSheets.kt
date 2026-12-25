@@ -101,6 +101,8 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.tanh
+import com.wild0408.nanxinshiguang.core.platform.PlatformKind
+import com.wild0408.nanxinshiguang.core.platform.currentPlatformKind
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
 import com.wild0408.nanxinshiguang.core.ui.components.NexioNumberPickerDialog
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
@@ -175,25 +177,49 @@ internal fun WeeklyScheduleQuickMenuActions(
         ),
     )
 
+    val useAndroidMeltWorkaround = remember { currentPlatformKind() == PlatformKind.ANDROID }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        WeeklyMeltIconButton(
-            onClick = { actions.onOpenAddCourse(null) },
-            backdrop = contentBackdrop,
-            icon = NexioIcons.Add,
-            contentDescription = stringResource(Res.string.action_add),
-            backdropAlpha = backdropAlpha,
-            shadowAlpha = shadowAlpha,
-        )
-        Box {
+        if (useAndroidMeltWorkaround) {
             WeeklyMeltIconButton(
-                onClick = { onShowQuickMenuChange(true) },
+                onClick = { actions.onOpenAddCourse(null) },
                 backdrop = contentBackdrop,
-                icon = NexioIcons.More,
-                contentDescription = stringResource(Res.string.action_more),
+                icon = NexioIcons.Add,
+                contentDescription = stringResource(Res.string.action_add),
                 backdropAlpha = backdropAlpha,
-                shadowAlpha = if (menuFullyDismissed) shadowAlpha else 0f,
-                contentAlpha = if (menuFullyDismissed) 1f else 0f,
+                shadowAlpha = shadowAlpha,
             )
+        } else {
+            IconButton(
+                onClick = { actions.onOpenAddCourse(null) },
+                backdrop = contentBackdrop,
+                icon = NexioIcons.Add,
+                contentDescription = stringResource(Res.string.action_add),
+                backdropAlpha = backdropAlpha,
+                shadowAlpha = shadowAlpha,
+            )
+        }
+        Box {
+            if (useAndroidMeltWorkaround) {
+                WeeklyMeltIconButton(
+                    onClick = { onShowQuickMenuChange(true) },
+                    backdrop = contentBackdrop,
+                    icon = NexioIcons.More,
+                    contentDescription = stringResource(Res.string.action_more),
+                    backdropAlpha = backdropAlpha,
+                    shadowAlpha = if (menuFullyDismissed) shadowAlpha else 0f,
+                    contentAlpha = if (menuFullyDismissed) 1f else 0f,
+                )
+            } else {
+                IconButton(
+                    onClick = { onShowQuickMenuChange(true) },
+                    backdrop = contentBackdrop,
+                    icon = NexioIcons.More,
+                    contentDescription = stringResource(Res.string.action_more),
+                    backdropAlpha = backdropAlpha,
+                    shadowAlpha = if (menuFullyDismissed) shadowAlpha else 0f,
+                    contentAlpha = if (menuFullyDismissed) 1f else 0f,
+                )
+            }
             OverlayPopup(
                 show = showQuickMenu,
                 alignment = PopupAlignment.End,
