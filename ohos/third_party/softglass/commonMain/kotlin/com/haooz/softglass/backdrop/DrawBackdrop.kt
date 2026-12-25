@@ -1,6 +1,7 @@
 package com.haooz.softglass.backdrop
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -92,12 +93,22 @@ fun Modifier.drawBackdrop(
     // layerBlock 既是采样层的逆变换来源，也是节点自身的图层变换（按钮随滚动渐显靠 alpha、
     // 按压拉伸靠 scaleX/scaleY）。包一层玻璃几何时钟：图层块每跑一次（拖拽改 scale 时逐帧），
     // 就通知所有融球节点按最新 boundsInRoot 重算邻居。
+    val meltAlpha = remember { mutableFloatStateOf(1f) }
     val base = if (layerBlock != null) {
         val tracker = remember { GlassTransformTracker() }
         graphicsLayer {
             layerBlock()
-            if (binding != null && tracker.update(this)) {
-                binding.notifyGeometryChanged(tracker.positionChanged)
+            if (binding != null) {
+                val targetAlpha = alpha
+                if (meltAlpha.floatValue != targetAlpha) {
+                    meltAlpha.floatValue = targetAlpha
+                }
+                // 融球节点需要向节点外绘制桥面，避免外层 0 < alpha < 1 的 graphicsLayer 按节点尺寸裁切；
+                // 将透明度移交给 DrawBackdropNode 自身带 padding 的离屏 GraphicsLayer 承载。
+                alpha = 1f
+                if (tracker.update(this)) {
+                    binding.notifyGeometryChanged(tracker.positionChanged)
+                }
             }
         }
     } else this
@@ -112,6 +123,7 @@ fun Modifier.drawBackdrop(
         onDrawSurface = onDrawSurface,
         onDrawBackdrop = onDrawBackdrop,
         meltBinding = binding,
+        meltAlpha = if (binding != null && layerBlock != null) meltAlpha else null,
         bud = bud,
         pressLight = pressLight,
         ownsBinding = ownsBinding,
@@ -126,13 +138,14 @@ private class DrawBackdropElement(
     val onDrawSurface: (DrawScope.() -> Unit)?,
     val onDrawBackdrop: (DrawScope.(DrawScope.() -> Unit) -> Unit)?,
     val meltBinding: GlassMeltBinding?,
+    val meltAlpha: MutableFloatState?,
     val bud: GlassBudState?,
     val pressLight: GlassPressLightState?,
     val ownsBinding: Boolean,
 ) : ModifierNodeElement<DrawBackdropNode>() {
 
     override fun create(): DrawBackdropNode = DrawBackdropNode(
-        backdrop, shapeProvider, effects, layerBlock, onDrawSurface, onDrawBackdrop, meltBinding, bud, pressLight, ownsBinding,
+        backdrop, shapeProvider, effects, layerBlock, onDrawSurface, onDrawBackdrop, meltBinding, meltAlpha, bud, pressLight, ownsBinding,
     )
     override fun update(node: DrawBackdropNode) {
         node.backdrop = backdrop
@@ -141,6 +154,7 @@ private class DrawBackdropElement(
         node.layerBlock = layerBlock
         node.onDrawSurface = onDrawSurface
         node.onDrawBackdrop = onDrawBackdrop
+        node.meltAlpha = meltAlpha
         val bindingChanged = node.meltBinding !== meltBinding
         if (bindingChanged) {
             if (node.ownsBinding) node.meltBinding?.detach()
@@ -179,6 +193,7 @@ private class DrawBackdropElement(
         if (onDrawSurface != other.onDrawSurface) return false
         if (onDrawBackdrop != other.onDrawBackdrop) return false
         if (meltBinding !== other.meltBinding) return false
+        if (meltAlpha !== other.meltAlpha) return false
         if (bud !== other.bud) return false
         if (pressLight !== other.pressLight) return false
         return true
@@ -191,6 +206,7 @@ private class DrawBackdropElement(
         result = 31 * result + (onDrawSurface?.hashCode() ?: 0)
         result = 31 * result + (onDrawBackdrop?.hashCode() ?: 0)
         result = 31 * result + (meltBinding?.hashCode() ?: 0)
+        result = 31 * result + (meltAlpha?.hashCode() ?: 0)
         result = 31 * result + (bud?.hashCode() ?: 0)
         result = 31 * result + (pressLight?.hashCode() ?: 0)
         return result
@@ -205,6 +221,7 @@ private class DrawBackdropNode(
     var onDrawSurface: (DrawScope.() -> Unit)?,
     var onDrawBackdrop: (DrawScope.(DrawScope.() -> Unit) -> Unit)?,
     var meltBinding: GlassMeltBinding?,
+    var meltAlpha: MutableFloatState?,
     var bud: GlassBudState?,
     var pressLight: GlassPressLightState?,
     var ownsBinding: Boolean,
@@ -247,6 +264,8 @@ private class DrawBackdropNode(
         if (pad != 0f) canvas.translate(-pad, -pad)
     }
     private val drawBackdropLayer: DrawScope.() -> Unit = drawBackdropLayer@{
+        val targetAlpha = meltAlpha?.floatValue?.coerceIn(0f, 1f) ?: 1f
+        if (targetAlpha <= 0.001f) return@drawBackdropLayer
         val layer = graphicsLayer
         val padding = padding
 
@@ -270,6 +289,7 @@ private class DrawBackdropNode(
             ),
             block = recordBackdropBlock,
         )
+        layer.alpha = targetAlpha
         layer.topLeft = if (padding != 0f) IntOffset(-padding.toInt(), -padding.toInt()) else IntOffset.Zero
         drawLayer(layer)
     }
