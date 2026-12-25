@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
@@ -71,6 +72,7 @@ import org.jetbrains.compose.resources.stringResource
 
 data class ServiceHubActions(
     val onNavigate: (ServiceHubTarget) -> Unit,
+    val onNavigateWithMorph: ((ServiceHubTarget, sourceId: String, cardRect: Rect) -> Unit)? = null,
     val onBulletinItemClick: (BulletinItem) -> Unit,
     val onBulletinRetry: () -> Unit,
     val onMarkExpressPickedUp: (String) -> Unit,
@@ -308,6 +310,30 @@ fun ServiceContent(
                                         else -> {
                                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                             actions.onNavigate(targetForCardType(clicked.type))
+                                        }
+                                    }
+                                },
+                                onCardClickWithBounds = { clicked, bounds ->
+                                    when {
+                                        clicked.type.isSectionHeader -> Unit
+                                        clicked.type == ServiceCardType.WEATHER -> {
+                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                            if (renderData.weatherState.snapshot == null) {
+                                                actions.onRefreshWeather()
+                                            }
+                                            showWeatherDetailSheet = true
+                                        }
+                                        clicked.type == ServiceCardType.NOW_ACTION -> {
+                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                            val target = targetForNowChip(renderData.nowBrief.primaryAction)
+                                            actions.onNavigateWithMorph?.invoke(target, clicked.id, bounds)
+                                                ?: actions.onNavigate(target)
+                                        }
+                                        else -> {
+                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                            val target = targetForCardType(clicked.type)
+                                            actions.onNavigateWithMorph?.invoke(target, clicked.id, bounds)
+                                                ?: actions.onNavigate(target)
                                         }
                                     }
                                 },

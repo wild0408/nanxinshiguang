@@ -58,6 +58,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import com.haooz.nexioui.motion.morphSourceExclusion
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -129,6 +133,7 @@ internal fun ServiceBentoGrid(
     onEnterEditMode: () -> Unit,
     onSelectEditItem: (String?) -> Unit,
     onCardClick: (ServiceLayoutItem) -> Unit,
+    onCardClickWithBounds: ((ServiceLayoutItem, Rect) -> Unit)? = null,
     onSectionRenameRequest: (ServiceLayoutItem) -> Unit,
     onOrderChange: (List<ServiceLayoutItem>) -> Unit,
     onResizeItem: (id: String, span: ServiceCardSpan) -> Unit,
@@ -140,6 +145,7 @@ internal fun ServiceBentoGrid(
     val haptic = LocalHapticFeedback.current
     val viewConfig = LocalViewConfiguration.current
     val scope = rememberCoroutineScope()
+    val cardBoundsById = remember { mutableMapOf<String, Rect>() }
 
     val gapPx = with(density) { GRID_GAP_DP.toPx() }
     val dividerHeightTargetPx = with(density) { (if (isEditMode) 44.dp else 32.dp).toPx() }
@@ -421,7 +427,12 @@ internal fun ServiceBentoGrid(
                                     onSelectEditItem(null)
                                 }
                             } else {
-                                onCardClick(item)
+                                val bounds = cardBoundsById[item.id]
+                                if (bounds != null && onCardClickWithBounds != null) {
+                                    onCardClickWithBounds(item, bounds)
+                                } else {
+                                    onCardClick(item)
+                                }
                             }
                         },
                         onDragStart = { startPointerLocalY ->
@@ -514,6 +525,7 @@ internal fun ServiceBentoGrid(
                             onSelectEditItem(null)
                             onRemoveItem(item)
                         },
+                        onBoundsChanged = { rect -> cardBoundsById[item.id] = rect },
                     ) {
                         cardContent(item, isEditMode, isDraggingThis)
                     }
@@ -704,6 +716,7 @@ private fun BentoGridItemContainer(
     onResizeDelta: (Offset) -> Unit,
     onResizeEnd: () -> Unit,
     onRemoveClick: () -> Unit,
+    onBoundsChanged: (Rect) -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
@@ -827,6 +840,10 @@ private fun BentoGridItemContainer(
             .width(widthDp)
             .height(heightDp)
             .zIndex(zIndex)
+            .morphSourceExclusion(item.id)
+            .onGloballyPositioned { coords ->
+                onBoundsChanged(coords.boundsInRoot())
+            }
             .graphicsLayer {
                 val totalScale = enterScale.value * interactiveScaleState.value
                 scaleX = totalScale

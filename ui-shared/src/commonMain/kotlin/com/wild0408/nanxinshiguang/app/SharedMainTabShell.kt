@@ -15,6 +15,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -105,6 +106,7 @@ internal fun SharedMainTabShell(
     onOpenAddCourse: (String?) -> Unit,
     onOpenCampusMap: (String) -> Unit,
     onNavigateSubRoute: (SharedRoute) -> Unit,
+    onOpenServiceMorph: ((SharedRoute, sourceId: String, cardRect: Rect) -> Unit)? = null,
     onOpenBulletinDetail: (BulletinItem) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -298,6 +300,38 @@ internal fun SharedMainTabShell(
                             ServiceHubTarget.ServiceHome -> onSelectTab(2)
                             is ServiceHubTarget.Bulletin -> { services.openSubscribed = target.initialSubscribedTab; onNavigateSubRoute(SharedRoute.Bulletin) }
                         }
+                    },
+                    onNavigateWithMorph = if (onOpenServiceMorph != null) {
+                        { target, sourceId, rect ->
+                            when (target) {
+                                ServiceHubTarget.TodaySchedule -> onSelectTab(0)
+                                ServiceHubTarget.ServiceHome -> onSelectTab(2)
+                                else -> {
+                                    val route = when (target) {
+                                        ServiceHubTarget.CampusCard -> SharedRoute.CampusCard
+                                        ServiceHubTarget.ElectricityCenter -> SharedRoute.Electricity
+                                        ServiceHubTarget.GradeCenter -> SharedRoute.Grade
+                                        ServiceHubTarget.ExamSchedule -> SharedRoute.Exam
+                                        ServiceHubTarget.FreeClassroom -> SharedRoute.Classroom
+                                        ServiceHubTarget.PocketUni -> SharedRoute.PocketUni
+                                        is ServiceHubTarget.SevenMa -> SharedRoute.SevenMa(target.autoOpenScan)
+                                        ServiceHubTarget.ExpressDelivery -> SharedRoute.Express
+                                        is ServiceHubTarget.CampusMap -> SharedRoute.CampusMap(target.initialQuery.orEmpty())
+                                        ServiceHubTarget.BusMap -> SharedRoute.Bus
+                                        ServiceHubTarget.CampusBooking -> SharedRoute.Booking
+                                        ServiceHubTarget.Library -> SharedRoute.Library
+                                        is ServiceHubTarget.Bulletin -> {
+                                            services.openSubscribed = target.initialSubscribedTab
+                                            SharedRoute.Bulletin
+                                        }
+                                        ServiceHubTarget.TodaySchedule, ServiceHubTarget.ServiceHome -> SharedRoute.Shell
+                                    }
+                                    onOpenServiceMorph(route, sourceId, rect)
+                                }
+                            }
+                        }
+                    } else {
+                        null
                     },
                         onBulletinItemClick = { item -> onOpenBulletinDetail(item) },
                     onBulletinRetry = { scope.launch { runtime.bulletinRepository.refreshPreview() } },

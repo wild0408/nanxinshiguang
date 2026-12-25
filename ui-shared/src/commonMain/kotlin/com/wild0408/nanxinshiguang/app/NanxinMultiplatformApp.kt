@@ -11,22 +11,32 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.haooz.nexioui.material.NexioMaterialLevel
+import com.haooz.nexioui.motion.LiveMirroredMorphBackdrop
+import com.haooz.nexioui.motion.LocalMorphSourceExclusions
+import com.haooz.nexioui.motion.MorphOverlayPage
+import com.haooz.nexioui.motion.rememberMorphSourceExclusions
+import com.haooz.nexioui.motion.rememberMorphTransition
+import com.haooz.nexioui.navstack.NavStackDirection
+import com.haooz.nexioui.navstack.NexioNavStack
+import com.haooz.nexioui.navstack.rememberNavTransitionState
+import com.haooz.nexioui.navstack.skipDrawWhen
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.nexioui.window.ScreenCornerRadiiPx
 import com.wild0408.nanxinshiguang.core.app.MultiplatformRuntime
 import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
 import com.wild0408.nanxinshiguang.core.platform.randomUuidV4
@@ -111,11 +121,12 @@ data class MultiplatformHostInfo(
     val versionCode: Int = 36,
 )
 
-/** 保持下层路由组合存活但停止绘制与命中测试，返回时滚动位置与页面数据原样保留。 */
-private fun Modifier.keepComposedHidden(): Modifier = layout { measurable, constraints ->
-    val placeable = measurable.measure(constraints)
-    layout(placeable.width, placeable.height) {}
-}
+/** 正在通过 [MorphOverlayPage] 从服务页 Bento 卡片形变展开的页面记录。 */
+private data class MorphRouteEntry(
+    val route: SharedRoute,
+    val sourceId: String,
+    val cardRect: Rect,
+)
 
 private fun MultiplatformAppPrefs.toThemeMode(): SharedThemeMode =
     SharedThemeMode.entries.firstOrNull { it.name == themeModeName } ?: SharedThemeMode.LIGHT
@@ -228,13 +239,26 @@ fun NanxinMultiplatformRoot(
         SharedThemeMode.DARK -> true
     }
 
-    var routeStack by remember { mutableStateOf(listOf<SharedRoute>(SharedRoute.Shell)) }
-    val topRoute = routeStack.last()
+    var subRoutes by remember { mutableStateOf(emptyList<SharedRoute>()) }
+    var navDirection by remember { mutableStateOf(NavStackDirection.Push) }
+    var lastPoppedRoute by remember { mutableStateOf<SharedRoute?>(null) }
+    var morphEntry by remember { mutableStateOf<MorphRouteEntry?>(null) }
+    var activeMorphClose by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val topRoute = subRoutes.lastOrNull() ?: morphEntry?.route ?: SharedRoute.Shell
+
     fun push(route: SharedRoute) {
-        routeStack = routeStack + route
+        navDirection = NavStackDirection.Push
+        lastPoppedRoute = null
+        subRoutes = subRoutes + route
     }
     fun popRoute() {
-        if (routeStack.size > 1) routeStack = routeStack.dropLast(1)
+        if (subRoutes.isNotEmpty()) {
+            navDirection = NavStackDirection.Pop
+            lastPoppedRoute = subRoutes.last()
+            subRoutes = subRoutes.dropLast(1)
+        } else if (morphEntry != null) {
+            activeMorphClose?.invoke() ?: run { morphEntry = null }
+        }
     }
 
     DisposableEffect(platformHost, resolvedRuntime) {
@@ -242,7 +266,7 @@ fun NanxinMultiplatformRoot(
             scope.launch {
                 resolvedRuntime.warmLoad()
                 val result = resolvedRuntime.expressRepository.importFromSmsText(sharedText)
-                if (routeStack.lastOrNull() != SharedRoute.Express) {
+                if (topRoute != SharedRoute.Express) {
                     push(SharedRoute.Express)
                 }
                 when {
@@ -265,7 +289,8 @@ fun NanxinMultiplatformRoot(
             showPortalBindSheet ||
             showQrScanSheet ||
             showCourseSheet ||
-            routeStack.size > 1,
+            subRoutes.isNotEmpty() ||
+            morphEntry != null,
     ) {
         when {
             showImportKeyPwdDialog -> showImportKeyPwdDialog = false
@@ -423,93 +448,42 @@ fun NanxinMultiplatformRoot(
         }
     }
 
-    CompositionLocalProvider(LocalPlatformUiHost provides platformHost) {
+    val morphExclusions = rememberMorphSourceExclusions()
+    val mainTransition = rememberNavTransitionState(initialValue = 0f)
+    var rootWidthPx by remember { mutableFloatStateOf(0f) }
+    var rootHeightPx by remember { mutableFloatStateOf(0f) }
+
+    CompositionLocalProvider(
+        LocalPlatformUiHost provides platformHost,
+        LocalMorphSourceExclusions provides morphExclusions,
+    ) {
         NanxinBaseTheme(
             darkTheme = darkTheme,
             materialLevel = materialLevel,
             trueProgressiveBlur = prefs.trueProgressiveBlur,
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                val saveableStateHolder = rememberSaveableStateHolder()
-                val layerKeys = routeStack.mapIndexed { index, entry -> "$index:${entry.routeKey()}" }
-                var activeLayerKeys by remember { mutableStateOf(emptyList<String>()) }
-                LaunchedEffect(layerKeys) {
-                    // 二级页面退出（pop）后清除其 Saveable 状态，保证下次重新进入时列表/顶栏回到初始顶部；
-                    // 仍在返回栈内的下层页面保持组合存活，其滚动位置不会被清除。
-                    val removed = activeLayerKeys.filterNot { it in layerKeys }
-                    removed.forEach { saveableStateHolder.removeState(it) }
-                    activeLayerKeys = layerKeys
-                }
-                routeStack.forEachIndexed { layerIndex, entry ->
-                    val isTopLayer = layerIndex == routeStack.lastIndex
-                    val layerKey = "$layerIndex:${entry.routeKey()}"
-                    key(layerKey) {
-                        saveableStateHolder.SaveableStateProvider(layerKey) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .then(if (isTopLayer) Modifier else Modifier.keepComposedHidden()),
-                            ) {
-                                when (entry) {
-                    SharedRoute.Shell -> if (activeTab >= 0) SharedMainTabShell(
-                        selectedTab = activeTab,
-                        onSelectTab = { activeTab = it },
-                        isForeground = isTopLayer,
-                        darkTheme = darkTheme,
-                        themeMode = themeMode,
-                        scheduleStyle = scheduleStyle,
-                        wallpaperBitmap = wallpaperBitmap,
-                        wallpaperBlurDp = prefs.wallpaperBlurDp,
-                        wallpaperDimAlpha = prefs.wallpaperDimAlpha,
-                        showWeekends = prefs.showWeekends,
-                        showNonCurrentWeek = prefs.showNonCurrentWeek,
-                        showExamsInSchedule = prefs.showExamsInSchedule,
-                        exams = services.exams.snapshot?.exams.orEmpty(),
-                        startScreen = startScreen,
-                        scheduleState = scheduleState,
-                        layoutItems = layoutItems,
-                        weatherState = weatherState,
-                        expressState = expressState,
-                        portalState = portalState,
-                        portalProfile = portalProfile,
-                        dailyQuote = dailyQuote,
-                        services = services,
-                        runtime = resolvedRuntime,
-                        onOpenPortalAccount = { push(SharedRoute.PortalAccount) },
-                        onOpenQrScan = { showQrScanSheet = true },
-                        qrScanSheetOpen = showQrScanSheet,
-                        onRefreshDailyQuote = {
-                            scope.launch {
-                                resolvedRuntime.dailyQuoteRepository.refresh()?.let { dailyQuote = it }
-                            }
-                        },
-                        onToggleDark = { isDark ->
-                            val next = if (isDark) SharedThemeMode.DARK else SharedThemeMode.LIGHT
-                            scope.launch {
-                                resolvedRuntime.prefsRepository.update { it.copy(themeModeName = next.name) }
-                            }
-                        },
-                        onShowWeekendsChanged = { v ->
-                            scope.launch { resolvedRuntime.prefsRepository.update { it.copy(showWeekends = v) } }
-                        },
-                        onShowNonCurrentWeekChanged = { v ->
-                            scope.launch { resolvedRuntime.prefsRepository.update { it.copy(showNonCurrentWeek = v) } }
-                        },
-                        onShowExamsInScheduleChanged = { v ->
-                            scope.launch { resolvedRuntime.prefsRepository.update { it.copy(showExamsInSchedule = v) } }
-                        },
-                        onStartScreenChanged = { s ->
-                            scope.launch { resolvedRuntime.prefsRepository.update { it.copy(startScreenName = s.name) } }
-                        },
-                        onOpenAddCourse = { courseId -> openCourseEditor(courseId) },
-                        onOpenCampusMap = { query -> push(SharedRoute.CampusMap(query)) },
-                        onNavigateSubRoute = { push(it) },
-                        onOpenBulletinDetail = { item -> push(SharedRoute.BulletinDetail(item)) },
-                    ) else Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(NexioTheme.colorScheme.surface),
-                    )
+            val activeMorph = morphEntry
+            val cardRect = activeMorph?.cardRect ?: Rect(0f, 0f, rootWidthPx.coerceAtLeast(1f), rootHeightPx.coerceAtLeast(1f))
+            val morph = rememberMorphTransition(
+                cardLeft = cardRect.left,
+                cardTop = cardRect.top,
+                cardWidth = cardRect.width.coerceAtLeast(1f),
+                cardHeight = cardRect.height.coerceAtLeast(1f),
+                screenWidth = rootWidthPx.coerceAtLeast(1f),
+                screenHeight = rootHeightPx.coerceAtLeast(1f),
+                screenCornerRadius = ScreenCornerRadiiPx.Zero,
+                startCornerRadiusDp = 22f,
+                onBackStart = {},
+                onBack = { morphEntry = null },
+                autoStart = activeMorph != null,
+                sourceIds = activeMorph?.let { setOf<Any>(it.sourceId) } ?: emptySet(),
+            )
+            activeMorphClose = { morph.close() }
+
+            @Composable
+            fun renderSubRoute(entry: SharedRoute) {
+                when (entry) {
+                    SharedRoute.Shell -> Unit
 
                     SharedRoute.PortalAccount -> SharedPortalAccountContent(
                         portalState = portalState,
@@ -1115,9 +1089,118 @@ fun NanxinMultiplatformRoot(
                             onBack = { popRoute() },
                         )
                     }
-                                }
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onSizeChanged { size ->
+                        rootWidthPx = size.width.toFloat()
+                        rootHeightPx = size.height.toFloat()
+                    },
+            ) {
+                // 1. 常驻底座：4 主 Tab Shell，由 LiveMirroredMorphBackdrop 承载 Bento 卡片形变背景
+                LiveMirroredMorphBackdrop(
+                    morph = morph,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .skipDrawWhen { subRoutes.isNotEmpty() && mainTransition.value >= 1f },
+                ) {
+                    if (activeTab >= 0) SharedMainTabShell(
+                        selectedTab = activeTab,
+                        onSelectTab = { activeTab = it },
+                        isForeground = subRoutes.isEmpty() && morphEntry == null,
+                        darkTheme = darkTheme,
+                        themeMode = themeMode,
+                        scheduleStyle = scheduleStyle,
+                        wallpaperBitmap = wallpaperBitmap,
+                        wallpaperBlurDp = prefs.wallpaperBlurDp,
+                        wallpaperDimAlpha = prefs.wallpaperDimAlpha,
+                        showWeekends = prefs.showWeekends,
+                        showNonCurrentWeek = prefs.showNonCurrentWeek,
+                        showExamsInSchedule = prefs.showExamsInSchedule,
+                        exams = services.exams.snapshot?.exams.orEmpty(),
+                        startScreen = startScreen,
+                        scheduleState = scheduleState,
+                        layoutItems = layoutItems,
+                        weatherState = weatherState,
+                        expressState = expressState,
+                        portalState = portalState,
+                        portalProfile = portalProfile,
+                        dailyQuote = dailyQuote,
+                        services = services,
+                        runtime = resolvedRuntime,
+                        onOpenPortalAccount = { push(SharedRoute.PortalAccount) },
+                        onOpenQrScan = { showQrScanSheet = true },
+                        qrScanSheetOpen = showQrScanSheet,
+                        onRefreshDailyQuote = {
+                            scope.launch {
+                                resolvedRuntime.dailyQuoteRepository.refresh()?.let { dailyQuote = it }
                             }
-                        }
+                        },
+                        onToggleDark = { isDark ->
+                            val next = if (isDark) SharedThemeMode.DARK else SharedThemeMode.LIGHT
+                            scope.launch {
+                                resolvedRuntime.prefsRepository.update { it.copy(themeModeName = next.name) }
+                            }
+                        },
+                        onShowWeekendsChanged = { v ->
+                            scope.launch { resolvedRuntime.prefsRepository.update { it.copy(showWeekends = v) } }
+                        },
+                        onShowNonCurrentWeekChanged = { v ->
+                            scope.launch { resolvedRuntime.prefsRepository.update { it.copy(showNonCurrentWeek = v) } }
+                        },
+                        onShowExamsInScheduleChanged = { v ->
+                            scope.launch { resolvedRuntime.prefsRepository.update { it.copy(showExamsInSchedule = v) } }
+                        },
+                        onStartScreenChanged = { s ->
+                            scope.launch { resolvedRuntime.prefsRepository.update { it.copy(startScreenName = s.name) } }
+                        },
+                        onOpenAddCourse = { courseId -> openCourseEditor(courseId) },
+                        onOpenCampusMap = { query -> push(SharedRoute.CampusMap(query)) },
+                        onNavigateSubRoute = { push(it) },
+                        onOpenServiceMorph = { route, sourceId, rect ->
+                            if (rootWidthPx > 0f && rootHeightPx > 0f && rect.width > 0f && rect.height > 0f) {
+                                morphEntry = MorphRouteEntry(route, sourceId, rect)
+                            } else {
+                                push(route)
+                            }
+                        },
+                        onOpenBulletinDetail = { item -> push(SharedRoute.BulletinDetail(item)) },
+                    ) else Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(NexioTheme.colorScheme.surface),
+                    )
+                }
+
+                // 2. 服务页 Bento 卡片形变展开页
+                if (activeMorph != null) {
+                    MorphOverlayPage(
+                        morph = morph,
+                        backgroundColor = NexioTheme.colorScheme.surface,
+                    ) {
+                        renderSubRoute(activeMorph.route)
+                    }
+                }
+
+                // 3. NexioNavStack 统一二级页面返回栈（原生转场、预测性返回与 SaveableStateHolder 托管）
+                NexioNavStack(
+                    routes = subRoutes,
+                    current = subRoutes.lastOrNull(),
+                    direction = navDirection,
+                    lastPopped = lastPoppedRoute,
+                    routeKey = { it.routeKey() },
+                    mainTransition = mainTransition,
+                    onBack = { popRoute() },
+                ) { _, entry ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(NexioTheme.colorScheme.surface),
+                    ) {
+                        renderSubRoute(entry)
                     }
                 }
 
