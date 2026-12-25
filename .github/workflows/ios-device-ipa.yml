@@ -5,9 +5,21 @@ name: iOS Device Unsigned IPA
 # 使用自己的 Apple ID 重签名后安装到真机（免费开发者账号 7 天有效期）。
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: '可选：构建完成后直接上传 IPA 至指定 GitHub Release Tag（例如 v2.18.0，留空仅保存为 Artifact）'
+        required: false
+        type: string
+        default: ''
+      existing_run_id:
+        description: '可选：复用已有成功的 iOS CI Run ID，跳过 macOS 编译直接把其 IPA 上传到 release_tag'
+        required: false
+        type: string
+        default: ''
 
 permissions:
-  contents: read
+  contents: write
+  actions: read
 
 concurrency:
   group: ios-device-ipa-${{ github.ref }}
@@ -15,11 +27,19 @@ concurrency:
 
 jobs:
   build-unsigned-ipa:
+    if: ${{ inputs.existing_run_id == '' }}
     runs-on: macos-latest
 
     steps:
       - name: 检出代码 (Checkout)
         uses: actions/checkout@v4
+
+      - name: 读取应用版本号
+        id: version
+        run: |
+          APP_VER=$(grep -E '^APP_VERSION\s*=' iosApp/Configuration/Config.xcconfig | head -n1 | cut -d'=' -f2 | tr -d '[:space:]')
+          echo "app_version=${APP_VER}" >> "$GITHUB_OUTPUT"
+          echo "Detected iOS APP_VERSION=${APP_VER}"
 
       - name: 设置 JDK 21 (Setup JDK)
         uses: actions/setup-java@v4
@@ -86,9 +106,12 @@ jobs:
           lipo -info "$APP_DIR/iosApp"
 
       - name: 打包未签名 IPA
+        env:
+          APP_VERSION: ${{ steps.version.outputs.app_version }}
         run: |
           APP_DIR="iosApp/build/Release-iphoneos/iosApp.app"
           IPA_DIR="build/ios-ipa"
+          IPA_NAME="nanxinshiguang-v${APP_VERSION}-ios-arm64-unsigned.ipa"
           rm -rf "$IPA_DIR"
           mkdir -p "$IPA_DIR/Payload"
           cp -R "$APP_DIR" "$IPA_DIR/Payload/iosApp.app"
@@ -99,22 +122,46 @@ jobs:
           xcrun strip -S -x "$BIN"
           xcrun lipo "$BIN" -verify_arch arm64
           after=$(stat -f%z "$BIN")
-          zip -9qry nanxinshiguang-v2.18.0-ios-arm64-unsigned.ipa Payload
+          zip -9qry "$IPA_NAME" Payload
           {
-            echo "### iOS arm64 Release"
+            echo "### iOS arm64 Release (v${APP_VERSION})"
             echo "Executable bytes before/after strip: $before / $after"
             echo "IPA bytes: $(stat -f%z ./*.ipa)"
             echo '```'
             du -ak Payload | sort -rn | sed -n '1,15p'
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          shasum -a 256 nanxinshiguang-v2.18.0-ios-arm64-unsigned.ipa | tee nanxinshiguang-v2.18.0-ios-arm64-unsigned.ipa.sha256
+          shasum -a 256 "$IPA_NAME" | tee "${IPA_NAME}.sha256"
 
       - name: 上传未签名 IPA 产物
         uses: actions/upload-artifact@v4
         with:
           name: ios-device-unsigned-ipa
           path: |
-            build/ios-ipa/nanxinshiguang-v2.18.0-ios-arm64-unsigned.ipa
-            build/ios-ipa/nanxinshiguang-v2.18.0-ios-arm64-unsigned.ipa.sha256
+            build/ios-ipa/*.ipa
+            build/ios-ipa/*.ipa.sha256
           retention-days: 14
+
+      - name: 上传 IPA 到指定 GitHub Release
+        if: ${{ inputs.release_tag != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          gh release upload "$RELEASE_TAG" build/ios-ipa/*.ipa build/ios-ipa/*.ipa.sha256 --clobber
+
+  attach-existing-ipa:
+    if: ${{ inputs.existing_run_id != '' && inputs.release_tag != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: 从已有 Run 拉取 IPA 并上传至 GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ inputs.existing_run_id }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir -p ios-ipa
+          gh run download "$RUN_ID" -R "$REPO" -n ios-device-unsigned-ipa -D ios-ipa
+          ls -la ios-ipa
+          gh release upload "$RELEASE_TAG" ios-ipa/*.ipa ios-ipa/*.ipa.sha256 -R "$REPO" --clobber
