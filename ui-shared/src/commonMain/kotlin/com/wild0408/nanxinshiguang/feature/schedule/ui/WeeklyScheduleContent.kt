@@ -108,7 +108,6 @@ fun WeeklyScheduleContent(
     actions: WeeklyScheduleActions,
     hasWallpaper: Boolean = false,
     wallpaperContentKey: Any? = null,
-    actionShadow: ((Float) -> Modifier)? = null,
     wallpaperBackground: (@Composable () -> Unit)? = null,
 ) {
     val style = uiState.style
@@ -410,7 +409,6 @@ fun WeeklyScheduleContent(
                                             contentBackdrop = contentBackdrop,
                                             backdropAlpha = backdropAlpha,
                                             shadowAlpha = shadowAlpha,
-                                            actionShadow = actionShadow,
                                             onBackToCurrentWeek = {
                                                 scope.launch { pagerState.animateScrollToPage(initialWeekPage) }
                                             },

@@ -9,10 +9,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -103,7 +99,6 @@ fun WeeklyScheduleScreen(
         contentBackdrop = contentBackdrop,
         actions = actions,
         hasWallpaper = hasWallpaper,
-        actionShadow = ::weeklyActionShadow,
         wallpaperContentKey = listOf(effectiveWallpaperPath, uiState.wallpaperBlurDp, uiState.wallpaperDimAlpha),
         wallpaperBackground = if (hasWallpaper) {
             {
@@ -151,35 +146,4 @@ fun WeeklyScheduleScreen(
             null
         },
     )
-}
-
-// Draw a single soft halo outside both buttons. The transparent bridge between
-// the glass surfaces must never expose two overlapping shadow interiors.
-private fun weeklyActionShadow(progress: Float): Modifier {
-    if (progress <= 0f) return Modifier
-    return Modifier.drawWithCache {
-        val blur = 20.dp.toPx()
-        val radius = size.height / 2f
-        val outer = radius + blur
-        val ink = Color.Black.copy(alpha = 0.065f * progress.coerceIn(0f, 1f))
-        val clear = Color.Transparent
-        val soft = ink.copy(alpha = ink.alpha * 0.25f)
-        fun cap(x: Float) = Brush.radialGradient(
-            0f to clear, radius / outer to clear, radius / outer to ink,
-            (radius + blur / 2f) / outer to soft, 1f to clear,
-            center = Offset(x, radius), radius = outer,
-        )
-        val left = cap(radius)
-        val right = cap(size.width - radius)
-        val top = Brush.verticalGradient(listOf(clear, soft, ink), -blur, 0f)
-        val bottom = Brush.verticalGradient(listOf(ink, soft, clear), size.height, size.height + blur)
-        val edge = Size((size.width - size.height).coerceAtLeast(0f), blur)
-        val diameter = Size(outer * 2f, outer * 2f)
-        onDrawBehind {
-            drawArc(left, 90f, 180f, true, Offset(-blur, -blur), diameter)
-            drawArc(right, -90f, 180f, true, Offset(size.width - size.height - blur, -blur), diameter)
-            drawRect(top, Offset(radius, -blur), edge)
-            drawRect(bottom, Offset(radius, size.height), edge)
-        }
-    }
 }

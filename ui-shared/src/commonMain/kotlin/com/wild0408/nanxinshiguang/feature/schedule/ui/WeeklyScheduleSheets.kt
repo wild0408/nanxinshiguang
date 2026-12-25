@@ -2,6 +2,7 @@ package com.wild0408.nanxinshiguang.feature.schedule.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -22,21 +24,33 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.haooz.nexioui.blurbottomsheet.BlurBottomSheet
 import com.haooz.nexioui.blurbottomsheet.LocalBlurBottomSheetContentExpanded
 import com.haooz.nexioui.blurbottomsheet.LocalSheetContentBackdrop
@@ -44,11 +58,18 @@ import com.haooz.nexioui.blurbottomsheet.LocalSheetTopBarMaterial
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.dropdown.DropdownImpl
 import com.haooz.nexioui.dropdown.DropdownItem
+import com.haooz.nexioui.dropdown.GlassDragPressScale
+import com.haooz.nexioui.dropdown.GlassDragStretchRatio
+import com.haooz.nexioui.dropdown.GlassDragTranslationDamping
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Add
 import com.haooz.nexioui.icon.extended.Close
 import com.haooz.nexioui.icon.extended.More
 import com.haooz.nexioui.iconbutton.IconButton
+import com.haooz.nexioui.iconbutton.IconButtonDefaults
+import com.haooz.nexioui.interaction.InteractiveHighlight
+import com.haooz.nexioui.interaction.ProvideGlassPressLight
+import com.haooz.nexioui.material.NexioGlassStyle
 import com.haooz.nexioui.material.NexioMaterial
 import com.haooz.nexioui.overlaydialog.LocalOverlayDialogBackdrop
 import com.haooz.nexioui.overlaypopup.OverlayPopup
@@ -60,8 +81,26 @@ import com.haooz.nexioui.scrolledge.scrollEdge
 import com.wild0408.nanxinshiguang.core.ui.components.desktopWheelScrollAndBounce
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.backdrop.GlassBackdrop
+import com.haooz.softglass.backdrop.GlassEffectScope
 import com.haooz.softglass.backdrop.backdrops.LayerBackdrop
+import com.haooz.softglass.backdrop.drawBackdrop
+import com.haooz.softglass.backdrop.effects.blur
+import com.haooz.softglass.backdrop.effects.runtimeShaderEffect
+import com.haooz.softglass.backdrop.shadow.glassShadow
+import com.haooz.softglass.glass.BrightTone
+import com.haooz.softglass.glass.SOFT_GLASS_LIVE_SHADER
+import com.haooz.softglass.glass.ThemeFill
+import com.haooz.softglass.glass.applySoftGlass
+import com.haooz.softglass.melt.glassTransform
+import com.haooz.softglass.melt.rememberGlassMeltBinding
+import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.tanh
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
 import com.wild0408.nanxinshiguang.core.ui.components.NexioNumberPickerDialog
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
@@ -96,7 +135,6 @@ internal fun WeeklyScheduleQuickMenuActions(
     contentBackdrop: LayerBackdrop,
     backdropAlpha: Float,
     shadowAlpha: Float,
-    actionShadow: ((Float) -> Modifier)?,
     onBackToCurrentWeek: () -> Unit,
     actions: WeeklyScheduleActions,
 ) {
@@ -137,30 +175,24 @@ internal fun WeeklyScheduleQuickMenuActions(
         ),
     )
 
-    val glassShadowAlpha = if (actionShadow == null) shadowAlpha else 0f
-    Row(
-        modifier = actionShadow?.invoke(if (menuFullyDismissed) shadowAlpha else 0f) ?: Modifier,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        IconButton(
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        WeeklyMeltIconButton(
             onClick = { actions.onOpenAddCourse(null) },
             backdrop = contentBackdrop,
             icon = NexioIcons.Add,
             contentDescription = stringResource(Res.string.action_add),
             backdropAlpha = backdropAlpha,
-            shadowAlpha = glassShadowAlpha,
+            shadowAlpha = shadowAlpha,
         )
         Box {
-            IconButton(
+            WeeklyMeltIconButton(
                 onClick = { onShowQuickMenuChange(true) },
                 backdrop = contentBackdrop,
                 icon = NexioIcons.More,
                 contentDescription = stringResource(Res.string.action_more),
                 backdropAlpha = backdropAlpha,
-                shadowAlpha = glassShadowAlpha,
-                modifier = Modifier.graphicsLayer {
-                    alpha = if (menuFullyDismissed) 1f else 0f
-                },
+                shadowAlpha = if (menuFullyDismissed) shadowAlpha else 0f,
+                contentAlpha = if (menuFullyDismissed) 1f else 0f,
             )
             OverlayPopup(
                 show = showQuickMenu,
@@ -493,6 +525,175 @@ internal fun WeeklyScheduleCourseDetailSheet(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+private const val WEEKLY_MELT_ICON_BUTTON_GLASS_KEY = "NexioSoftGlassLiveIconButton"
+
+/**
+ * 与 NexioUI `IconButton` 保持完全一致的 SoftGlass 融球玻璃与投影，唯一修正：
+ * 在 `drawBackdrop` 的 `layerBlock` 中设置 `CompositingStrategy.ModulateAlpha`。
+ *
+ * 原因：Android HWUI 对 `0 < alpha < 1` 且默认 `CompositingStrategy.Auto` 的 `RenderNode`
+ * 会按节点布局尺寸（42dp×42dp）分配离屏层并硬裁剪，导致两颗相邻按钮在顶栏材质淡入的
+ * 前几帧融球连接桥被竖直截断，直到 `alpha == 1f` 才突然恢复（Skiko/鸿蒙端无此裁剪）。
+ */
+@Composable
+private fun WeeklyMeltIconButton(
+    onClick: () -> Unit,
+    backdrop: GlassBackdrop,
+    icon: ImageVector,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    backdropAlpha: Float = 1f,
+    shadowAlpha: Float = 1f,
+    contentAlpha: Float = 1f,
+    buttonHeight: Dp = IconButtonDefaults.ButtonHeight,
+    iconSize: Dp = IconButtonDefaults.IconSize,
+) {
+    val animationScope = rememberCoroutineScope()
+    val hapticFeedback = LocalHapticFeedback.current
+    val colorScheme = NexioTheme.colorScheme
+    val isLightTheme = !NexioTheme.isDark
+    val glassEffectsOn = NexioMaterial.glassEffectsEnabled()
+    val meltBinding = rememberGlassMeltBinding(enabled = glassEffectsOn)
+    val interactiveHighlight = remember(animationScope) {
+        InteractiveHighlight(
+            animationScope = animationScope,
+            isDark = { !isLightTheme },
+            radiusScale = { 1f },
+            pressFrozen = { false },
+            useGlassLight = { NexioMaterial.glassEffectsEnabled() },
+        )
+    }
+    val resolvedContainerColor = if (isLightTheme) {
+        Color(0xFFFAFAFA).copy(alpha = NexioMaterial.glassSurfaceAlpha(0.76f, true))
+    } else {
+        colorScheme.surfaceContainer.copy(alpha = NexioMaterial.glassSurfaceAlpha(0.84f, false))
+    }
+    val iconTint = if (isLightTheme) {
+        Color.Black.copy(alpha = 0.85f)
+    } else {
+        Color.White.copy(alpha = 0.85f)
+    }
+    val interactionSource = remember { MutableInteractionSource() }
+    val glassBlur = NexioMaterial.glassBlurDp()
+    val buttonShapeBlock: () -> Shape = remember { { ContinuousCapsule() } }
+    val buttonGlassStyle = NexioMaterial.chromeGlassStyle(
+        base = NexioGlassStyle,
+        isDark = !isLightTheme,
+        fill = ThemeFill,
+        tone = BrightTone,
+    )
+    val buttonEffects: GlassEffectScope.() -> Unit = remember(glassBlur, glassEffectsOn, buttonGlassStyle) {
+        {
+            if (glassEffectsOn) {
+                blur(glassBlur.dp.toPx())
+                runtimeShaderEffect(
+                    key = WEEKLY_MELT_ICON_BUTTON_GLASS_KEY,
+                    shaderString = SOFT_GLASS_LIVE_SHADER,
+                    uniformShaderName = "content",
+                ) {
+                    applySoftGlass(
+                        style = buttonGlassStyle,
+                        width = size.width,
+                        height = size.height,
+                    )
+                }
+            }
+        }
+    }
+    val buttonOnDrawSurface: DrawScope.() -> Unit = remember(resolvedContainerColor) {
+        { drawRect(resolvedContainerColor) }
+    }
+
+    ProvideGlassPressLight(interactiveHighlight) {
+        Box(
+            modifier = modifier
+                .wrapContentSize()
+                .size(buttonHeight)
+                .glassTransform(meltBinding) {
+                    clip = false
+                    val selfH = size.height.coerceAtLeast(1f)
+                    val minDim = minOf(size.width, selfH).coerceAtLeast(1f)
+                    val pressScaleFactor = 1f + GlassDragPressScale * interactiveHighlight.pressProgress.coerceAtLeast(0f)
+                    val offset = interactiveHighlight.offset
+                    val angle = atan2(offset.y, offset.x)
+                    val penaltyX = (size.width / selfH).coerceAtMost(0.97f)
+                    val penaltyY = (selfH / size.width.coerceAtLeast(1f)).coerceAtMost(0.97f)
+                    scaleX = pressScaleFactor + GlassDragStretchRatio * abs(cos(angle) * offset.x / minDim) * penaltyX
+                    scaleY = pressScaleFactor + GlassDragStretchRatio * abs(sin(angle) * offset.y / minDim) * penaltyY
+                    translationX = minDim * tanh(GlassDragTranslationDamping * offset.x / minDim)
+                    translationY = minDim * tanh(GlassDragTranslationDamping * offset.y / minDim)
+                }
+                .glassShadow(
+                    binding = meltBinding,
+                    glassShape = buttonShapeBlock,
+                    radius = 24.dp * shadowAlpha.coerceIn(0f, 1f),
+                    color = Color.Black.copy(alpha = if (shadowAlpha > 0.01f) 0.1f else 0f),
+                    offset = DpOffset.Zero,
+                    spread = 2.dp * shadowAlpha.coerceIn(0f, 1f),
+                    padding = 36.dp,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(buttonHeight)
+                    .drawBackdrop(
+                        backdrop = backdrop,
+                        shadow = null,
+                        shape = buttonShapeBlock,
+                        effects = buttonEffects,
+                        layerBlock = {
+                            compositingStrategy = CompositingStrategy.ModulateAlpha
+                            alpha = backdropAlpha * contentAlpha
+                        },
+                        onDrawSurface = if (glassEffectsOn) null else buttonOnDrawSurface,
+                        melt = glassEffectsOn,
+                        meltBinding = meltBinding,
+                    )
+                    .zIndex(0f),
+            )
+            Box(
+                modifier = Modifier
+                    .size(buttonHeight)
+                    .clip(ContinuousCapsule())
+                    .graphicsLayer { alpha = contentAlpha }
+                    .then(interactiveHighlight.modifier)
+                    .then(interactiveHighlight.gestureModifier)
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = {
+                            hapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)
+                            onClick()
+                        },
+                    )
+                    .then(
+                        if (contentDescription != null) {
+                            Modifier.semantics { this.contentDescription = contentDescription }
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .zIndex(1f),
+            )
+            Box(
+                modifier = Modifier
+                    .graphicsLayer { alpha = contentAlpha }
+                    .zIndex(2f),
+                contentAlignment = Alignment.Center,
+            ) {
+                NexioIcon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(iconSize),
+                )
             }
         }
     }
