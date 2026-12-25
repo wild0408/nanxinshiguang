@@ -639,6 +639,8 @@ fun rememberMorphTransition(
     /** 退出被续开时回调。 */
     onReopen: () -> Unit = {},
     interceptBack: () -> Boolean = { false },
+    /** 是否允许本形变层接管系统返回；当上层还有普通页面栈覆盖时应传 false 让上层先返回。 */
+    backEnabled: Boolean = true,
     embedded: Boolean = false,
     autoStart: Boolean = true,
     autoStartSignal: (() -> Boolean)? = null,
@@ -1276,7 +1278,7 @@ fun rememberMorphTransition(
     )
     // 仅层序最高的参与者处理返回，避免下层或退出中的会话抢占。
     navigationBackState.handler(
-        enabled = !embedded && exclusions.isTopParticipant(participant),
+        enabled = backEnabled && !embedded && exclusions.isTopParticipant(participant),
         onBackCancelled = { settleBack() },
         onBackCompleted = {
             when {

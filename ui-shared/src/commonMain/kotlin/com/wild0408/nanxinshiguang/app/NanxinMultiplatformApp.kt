@@ -487,6 +487,7 @@ fun NanxinMultiplatformRoot(
                 startCornerRadiusDp = 22f,
                 onBackStart = {},
                 onBack = { morphEntry = null },
+                backEnabled = activeMorph != null && subRoutes.isEmpty(),
                 autoStart = activeMorph != null,
                 speed = 0.72f,
                 sourceIds = activeMorph?.let { setOf<Any>(it.sourceId) } ?: emptySet(),

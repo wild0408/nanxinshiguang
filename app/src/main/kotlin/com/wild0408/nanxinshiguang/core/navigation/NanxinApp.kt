@@ -320,6 +320,7 @@ fun NanxinApp(
                                         activeMorphTransitions.remove(entry.id)
                                         morphEntries.removeAll { it.id == entry.id }
                                     },
+                                    backEnabled = !router.hasOverlay,
                                     autoStart = true,
                                     speed = 0.72f,
                                     sourceIds = setOf<Any>(entry.sourceId),
