@@ -137,6 +137,8 @@ data class AppSettingsModel(
     val cachedFoundUpdateJson: String = "",
     /** 是否已完成初次启动引导流 */
     val hasCompletedOnboarding: Boolean = false,
+    /** 已完成或已阅览的最高引导版本号（与 OnboardingReleaseConfig.CURRENT_ONBOARDING_VERSION 对比） */
+    val completedOnboardingVersion: Int = 0,
 ) {
     companion object {
         val KEY_CURRENT_COURSE_TABLE_ID = stringPreferencesKey("current_course_table_id")
@@ -170,6 +172,7 @@ data class AppSettingsModel(
         val KEY_LAST_PROMPTED_UPDATE_VERSION = stringPreferencesKey("last_prompted_update_version")
         val KEY_CACHED_FOUND_UPDATE_JSON = stringPreferencesKey("cached_found_update_json")
         val KEY_HAS_COMPLETED_ONBOARDING = booleanPreferencesKey("has_completed_onboarding")
+        val KEY_COMPLETED_ONBOARDING_VERSION = intPreferencesKey("completed_onboarding_version")
 
         fun fromPreferences(prefs: Preferences, fallbackTableId: String): AppSettingsModel {
             val d = AppSettingsModel()
@@ -207,6 +210,7 @@ data class AppSettingsModel(
                 lastPromptedUpdateVersion = prefs[KEY_LAST_PROMPTED_UPDATE_VERSION] ?: d.lastPromptedUpdateVersion,
                 cachedFoundUpdateJson = prefs[KEY_CACHED_FOUND_UPDATE_JSON] ?: d.cachedFoundUpdateJson,
                 hasCompletedOnboarding = prefs[KEY_HAS_COMPLETED_ONBOARDING] ?: d.hasCompletedOnboarding,
+                completedOnboardingVersion = prefs[KEY_COMPLETED_ONBOARDING_VERSION] ?: d.completedOnboardingVersion,
             )
         }
     }

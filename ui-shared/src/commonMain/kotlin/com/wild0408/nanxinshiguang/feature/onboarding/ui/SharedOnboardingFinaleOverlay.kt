@@ -33,6 +33,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.wild0408.nanxinshiguang.feature.onboarding.OnboardingExperienceMode
+import com.wild0408.nanxinshiguang.feature.onboarding.OnboardingReleaseConfig
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -60,6 +62,7 @@ internal fun SharedOnboardingFinaleOverlay(
     onCurtainOpaque: () -> Unit,
     onFinaleComplete: () -> Unit,
     modifier: Modifier = Modifier,
+    mode: OnboardingExperienceMode = OnboardingExperienceMode.FIRST_RUN,
     onTriggerHomeArrival: () -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
@@ -387,16 +390,33 @@ internal fun SharedOnboardingFinaleOverlay(
                 },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                val headline = when {
+                    mode == OnboardingExperienceMode.MAJOR_UPDATE && !userName.isNullOrBlank() ->
+                        "焕新就绪，$userName"
+                    mode == OnboardingExperienceMode.MAJOR_UPDATE ->
+                        "全新视界已就绪"
+                    !userName.isNullOrBlank() ->
+                        "一切就绪，$userName"
+                    else ->
+                        "一切就绪，开启拾光"
+                }
+                val subline = when {
+                    mode == OnboardingExperienceMode.MAJOR_UPDATE ->
+                        OnboardingReleaseConfig.releaseBadge
+                    courseCount > 0 ->
+                        "已为你载入 $courseCount 门课程与校园服务"
+                    else -> null
+                }
                 NexioText(
-                    text = if (!userName.isNullOrBlank()) "一切就绪，$userName" else "一切就绪，开启拾光",
+                    text = headline,
                     style = NexioTheme.textStyles.title4,
                     fontWeight = FontWeight.SemiBold,
                     color = NexioTheme.colorScheme.onSurface,
                 )
-                if (courseCount > 0) {
+                if (!subline.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(5.dp))
                     NexioText(
-                        text = "已为你载入 $courseCount 门课程与校园服务",
+                        text = subline,
                         style = NexioTheme.textStyles.footnote1,
                         color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                     )

@@ -114,13 +114,22 @@ class AppSettingsRepository(
             prefs[AppSettingsModel.KEY_LAST_PROMPTED_UPDATE_VERSION] = newSettings.lastPromptedUpdateVersion
             prefs[AppSettingsModel.KEY_CACHED_FOUND_UPDATE_JSON] = newSettings.cachedFoundUpdateJson
             prefs[AppSettingsModel.KEY_HAS_COMPLETED_ONBOARDING] = newSettings.hasCompletedOnboarding
+            prefs[AppSettingsModel.KEY_COMPLETED_ONBOARDING_VERSION] = newSettings.completedOnboardingVersion
         }
     }
 
-    /** 原子标记是否已完成初次启动引导。 */
-    suspend fun setHasCompletedOnboarding(completed: Boolean) {
+    /** 原子标记是否已完成初次启动引导，并记录已阅览的引导版本号。 */
+    suspend fun setHasCompletedOnboarding(
+        completed: Boolean,
+        onboardingVersion: Int = if (completed) {
+            com.wild0408.nanxinshiguang.feature.onboarding.OnboardingReleaseConfig.CURRENT_ONBOARDING_VERSION
+        } else {
+            0
+        },
+    ) {
         dataStore.edit { prefs ->
             prefs[AppSettingsModel.KEY_HAS_COMPLETED_ONBOARDING] = completed
+            prefs[AppSettingsModel.KEY_COMPLETED_ONBOARDING_VERSION] = onboardingVersion
         }
     }
 

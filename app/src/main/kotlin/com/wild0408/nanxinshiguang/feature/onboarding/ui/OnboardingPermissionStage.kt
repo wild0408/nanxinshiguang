@@ -149,7 +149,7 @@ fun OnboardingPermissionStage(
             style = NexioTheme.textStyles.title2,
             fontWeight = FontWeight.Bold,
             color = NexioTheme.colorScheme.onSurface,
-            modifier = Modifier.staggeredEntrance(delayMillis = 40, offsetY = 14.dp),
+            modifier = Modifier.onboardingStaggeredEntrance(delayMillis = 40, offsetY = 14.dp),
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -158,7 +158,7 @@ fun OnboardingPermissionStage(
             text = "授予以下可选权限，即可享受准时课前提醒、实况胶囊与后台公告推送，随时可在设置中调整。",
             style = NexioTheme.textStyles.body2,
             color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-            modifier = Modifier.staggeredEntrance(delayMillis = 90, offsetY = 14.dp),
+            modifier = Modifier.onboardingStaggeredEntrance(delayMillis = 90, offsetY = 14.dp),
         )
 
         Spacer(modifier = Modifier.height(20.dp))
@@ -170,7 +170,7 @@ fun OnboardingPermissionStage(
                 granted = notifGranted,
                 actionText = "允许",
                 onClick = { requestNotification() },
-                modifier = Modifier.staggeredEntrance(delayMillis = 130, offsetY = 18.dp),
+                modifier = Modifier.onboardingStaggeredEntrance(delayMillis = 130, offsetY = 18.dp),
             )
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -180,7 +180,7 @@ fun OnboardingPermissionStage(
                     granted = exactAlarmGranted,
                     actionText = "去开启",
                     onClick = { NotificationDeliveryGuard.openExactAlarmSettings(context) },
-                    modifier = Modifier.staggeredEntrance(delayMillis = 190, offsetY = 18.dp),
+                    modifier = Modifier.onboardingStaggeredEntrance(delayMillis = 190, offsetY = 18.dp),
                 )
             }
 
@@ -191,7 +191,7 @@ fun OnboardingPermissionStage(
                     granted = promotedGranted,
                     actionText = "去设置",
                     onClick = { NotificationDeliveryGuard.openPromotedNotificationSettings(context) },
-                    modifier = Modifier.staggeredEntrance(delayMillis = 250, offsetY = 18.dp),
+                    modifier = Modifier.onboardingStaggeredEntrance(delayMillis = 250, offsetY = 18.dp),
                 )
             }
 
@@ -206,7 +206,7 @@ fun OnboardingPermissionStage(
                         ToastManager.show("请按路径操作：${romInfo.batteryGuideHint}")
                     }
                 },
-                modifier = Modifier.staggeredEntrance(delayMillis = 310, offsetY = 18.dp),
+                modifier = Modifier.onboardingStaggeredEntrance(delayMillis = 310, offsetY = 18.dp),
             )
         }
 

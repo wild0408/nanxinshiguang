@@ -48,6 +48,8 @@ data class MultiplatformAppPrefs(
     val skippedDates: Set<String> = emptySet(),
     /** 是否已完成首次欢迎引导（共享根 iOS / 鸿蒙 / 桌面宿主复用）。 */
     val hasCompletedOnboarding: Boolean = false,
+    /** 已完成或已阅览的最高引导版本号（与 OnboardingReleaseConfig.CURRENT_ONBOARDING_VERSION 对比）。 */
+    val completedOnboardingVersion: Int = 0,
 )
 
 class MultiplatformAppPrefsRepository(

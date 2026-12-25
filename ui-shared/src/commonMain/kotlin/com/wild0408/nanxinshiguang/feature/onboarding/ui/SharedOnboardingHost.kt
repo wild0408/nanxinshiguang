@@ -39,7 +39,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -50,49 +52,35 @@ import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.material.NexioMaterial
+import com.haooz.nexioui.material.NexioMaterialLevel
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
+import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
+import com.wild0408.nanxinshiguang.feature.onboarding.OnboardingExperienceMode
 import com.wild0408.nanxinshiguang.feature.settings.ui.SharedStartScreen
+import com.wild0408.nanxinshiguang.feature.settings.ui.SharedThemeMode
 import kotlinx.coroutines.launch
-import com.haooz.softglass.shape.ContinuousCapsule
 
 private enum class SharedOnboardingStage(val order: Int) {
     WELCOME(0),
-    SHOWCASE(1),
+    PERMISSIONS(1),
+    SHOWCASE(2),
 }
 
-private const val SHOWCASE_PAGE_COUNT = 2
-
 /**
- * 跨平台共享欢迎引导主舞台（Desktop / iOS / HarmonyOS / Android 共享根均可挂载）。
+ * 跨平台统一欢迎与版本焕新引导主舞台（Android / iOS / HarmonyOS / Desktop 唯一真相源）。
  *
  * 流程：
- * 1. WELCOME：破晓迎宾页（应用名「南信拾光」、品牌徽标、浮岛动效与「开始体验」按钮）；
- * 2. SHOWCASE：活体功能展示与自定义（2 页 Pager：课表/实况 + 默认启动主页选择、校园 Bento 卡片）；
- * 3. FINALE：点击「进入南信拾光」后播放四核归心 / 徽标重现 / 透明传送门收尾动画；
- *    动画结束后回调 [onComplete]；若 [playFinale] 为 false 则点击完成按钮时立即回调 [onComplete]。
- *
- * 使用约定：
- * - 放在共享根全屏 `Box` 的最上层即可作为全屏覆盖层，状态栏 / 底部安全区自动避让；
- * - 内部使用 `zIndex(10f)`，可覆盖共享根悬浮底栏等高层级内容；
- * - `show = false` 时立即返回、不渲染任何内容，同时释放内部状态；
- * - 需要「重播引导」时只需将 `show` 由 false 置回 true，阶段 / 翻页 / 收尾状态均会自动重置；
- * - 收尾动画的透明传送门会透出宿主底层内容，请确保引导覆盖层下方已挂载共享根主界面。
- *
- * @param show 是否显示引导覆盖层；为 false 时完全不渲染。
- * @param startScreen 当前默认启动主页（周课表 / 今日）。
- * @param onStartScreenChanged 用户在展示页切换默认启动主页时回调，宿主应持久化该偏好。
- * @param onComplete 引导完成回调（点击「跳过」未单独提供 [onDismiss] 时也走此回调）。
- * @param onDismiss 跳过 / 关闭引导回调，默认与 [onComplete] 一致。
- * @param modifier 外部修饰符（默认无，内部会追加 `fillMaxSize`）。
- * @param userName 可选用户名；提供后欢迎页与收尾文案会显示温情问候。
- * @param courseCount 可选已载入课程数；大于 0 时收尾页展示「已为你载入 N 门课程」。
- * @param playFinale 是否播放收尾启幕动画；默认 true。
+ * 1. `WELCOME`：破晓星轨光学迎宾页（体积极光、星轨高光、可点击冲击波、版本焕新徽章）；
+ * 2. `PERMISSIONS`（可选平台插槽）：仅在提供了 [permissionStageSlot] 且非重大更新直达时插入；
+ * 3. `SHOWCASE`：3 页活体交互剧场（课表/实况 + 启动页选择、校园 Bento 生态、SoftGlass 材质实验室）；
+ * 4. `FINALE`：四核归心 + 双层有机液态涟漪 + G2 真透明传送门扩幕，直透底层满血主页。
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun SharedOnboardingHost(
     show: Boolean,
@@ -101,25 +89,34 @@ fun SharedOnboardingHost(
     onComplete: () -> Unit,
     onDismiss: () -> Unit = onComplete,
     modifier: Modifier = Modifier,
+    mode: OnboardingExperienceMode = OnboardingExperienceMode.FIRST_RUN,
+    themeMode: SharedThemeMode = SharedThemeMode.FOLLOW_SYSTEM,
+    onThemeModeChanged: (SharedThemeMode) -> Unit = {},
+    materialLevel: NexioMaterialLevel = NexioMaterialLevel.Soft,
+    onMaterialLevelChanged: (NexioMaterialLevel) -> Unit = {},
     isAlreadyBound: Boolean = false,
     onRequestPortalLogin: ((onSuccess: () -> Unit) -> Unit) = {},
+    onWelcomeContinue: () -> Unit = {},
+    topLeftStatusSlot: (@Composable () -> Unit)? = null,
+    permissionStageSlot: (@Composable () -> Unit)? = null,
+    overlaySheetSlot: (@Composable () -> Unit)? = null,
     userName: String? = null,
     courseCount: Int = 0,
     playFinale: Boolean = true,
+    onTriggerHomeArrival: () -> Unit = {},
 ) {
-    // 严格保证 show=false 时不渲染任何内容；下次 show=true 时内部状态自然全新初始化（重播重置）
     if (!show) return
 
     val scope = rememberCoroutineScope()
+    val includePermissionStage = permissionStageSlot != null && mode != OnboardingExperienceMode.MAJOR_UPDATE
 
     var stage by remember { mutableStateOf(SharedOnboardingStage.WELCOME) }
     var navigatingForward by remember { mutableStateOf(true) }
     var finalePlaying by remember { mutableStateOf(false) }
     var finaleCurtainOpaque by remember { mutableStateOf(false) }
 
-    val pagerState = rememberPagerState(initialPage = 0, pageCount = { SHOWCASE_PAGE_COUNT })
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { SHARED_SHOWCASE_PAGE_COUNT })
 
-    // 安全区避让：Android 取 statusBars / navigationBars，桌面与 iOS 取 safeDrawing（无系统栏时为 0）
     val safePadding = WindowInsets.safeDrawing.asPaddingValues()
     val layoutDirection = LocalLayoutDirection.current
     val safeStart = safePadding.calculateStartPadding(layoutDirection)
@@ -141,17 +138,31 @@ fun SharedOnboardingHost(
         stage = target
     }
 
+    fun advanceFromWelcome() {
+        onWelcomeContinue()
+        moveToStage(
+            if (includePermissionStage) SharedOnboardingStage.PERMISSIONS else SharedOnboardingStage.SHOWCASE,
+        )
+    }
+
     fun handleBack() {
         when (stage) {
             SharedOnboardingStage.WELCOME -> Unit
+            SharedOnboardingStage.PERMISSIONS -> moveToStage(SharedOnboardingStage.WELCOME)
             SharedOnboardingStage.SHOWCASE -> {
                 if (pagerState.currentPage > 0) {
                     scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
                 } else {
-                    moveToStage(SharedOnboardingStage.WELCOME)
+                    moveToStage(
+                        if (includePermissionStage) SharedOnboardingStage.PERMISSIONS else SharedOnboardingStage.WELCOME,
+                    )
                 }
             }
         }
+    }
+
+    BackHandler(enabled = stage != SharedOnboardingStage.WELCOME && !finalePlaying) {
+        handleBack()
     }
 
     fun beginFinale() {
@@ -159,18 +170,24 @@ fun SharedOnboardingHost(
             finaleCurtainOpaque = false
             finalePlaying = true
         } else {
+            onTriggerHomeArrival()
             onComplete()
         }
     }
 
     val isLastShowcasePage = stage == SharedOnboardingStage.SHOWCASE &&
-        pagerState.currentPage == SHOWCASE_PAGE_COUNT - 1
-    // 迎宾页底部自有操作区、介绍最后一页底部已是「进入南信拾光」，均隐藏顶部跳过，保持画面干净
-    val showSubtleSkip = stage == SharedOnboardingStage.SHOWCASE &&
+        pagerState.currentPage == SHARED_SHOWCASE_PAGE_COUNT - 1
+    val showSubtleSkip = stage != SharedOnboardingStage.WELCOME &&
         !isLastShowcasePage &&
         !finalePlaying
 
-    // 外层不绘制背景色：收尾幕布铺满后通过透明传送门透出底层共享根页面
+    val totalSteps = (if (includePermissionStage) 1 else 0) + SHARED_SHOWCASE_PAGE_COUNT
+    val activeStepIndex = when (stage) {
+        SharedOnboardingStage.WELCOME -> 0
+        SharedOnboardingStage.PERMISSIONS -> 0
+        SharedOnboardingStage.SHOWCASE -> (if (includePermissionStage) 1 else 0) + pagerState.currentPage
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -197,6 +214,7 @@ fun SharedOnboardingHost(
                                 recordKey = (
                                     stage.order * 100 +
                                         pagerState.currentPage * 10 +
+                                        materialLevel.ordinal * 2 +
                                         if (NexioTheme.isDark) 1 else 0
                                     ).toLong(),
                             )
@@ -220,24 +238,38 @@ fun SharedOnboardingHost(
                 ) { currentStage ->
                     when (currentStage) {
                         SharedOnboardingStage.WELCOME -> SharedOnboardingWelcomeStage(
+                            mode = mode,
                             isAlreadyBound = isAlreadyBound,
                             boundUserName = userName,
                             onRequestLogin = {
-                                onRequestPortalLogin { moveToStage(SharedOnboardingStage.SHOWCASE) }
+                                onRequestPortalLogin { advanceFromWelcome() }
                             },
-                            onContinueWithoutLogin = { moveToStage(SharedOnboardingStage.SHOWCASE) },
+                            onContinueWithoutLogin = { advanceFromWelcome() },
+                            onSkipDirectToHome = {
+                                onTriggerHomeArrival()
+                                onDismiss()
+                            },
                         )
+
+                        SharedOnboardingStage.PERMISSIONS -> {
+                            permissionStageSlot?.invoke()
+                        }
 
                         SharedOnboardingStage.SHOWCASE -> SharedOnboardingShowcaseStage(
                             pagerState = pagerState,
                             startScreen = startScreen,
+                            themeMode = themeMode,
+                            materialLevel = materialLevel,
+                            courseCount = courseCount,
                             onStartScreenChanged = onStartScreenChanged,
+                            onThemeModeChanged = onThemeModeChanged,
+                            onMaterialLevelChanged = onMaterialLevelChanged,
                         )
                     }
                 }
             }
 
-            // 2. 顶部轻盈状态栏：中间介绍页右侧仅放无框极轻文字「跳过」
+            // 2. 顶部轻盈状态栏（左侧可选平台同步状态胶囊，右侧中间页显示「跳过」）
             Row(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -248,8 +280,14 @@ fun SharedOnboardingHost(
                         end = 18.dp + safeEnd,
                     ),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (stage != SharedOnboardingStage.WELCOME) {
+                        topLeftStatusSlot?.invoke()
+                    }
+                }
+
                 AnimatedVisibility(
                     visible = showSubtleSkip,
                     enter = fadeIn(tween(220)),
@@ -261,7 +299,10 @@ fun SharedOnboardingHost(
                             .pressSpringClickable(
                                 pressedScale = 0.92f,
                                 hapticOnClick = true,
-                                onClick = onDismiss,
+                                onClick = {
+                                    onTriggerHomeArrival()
+                                    onDismiss()
+                                },
                             )
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         contentAlignment = Alignment.Center,
@@ -276,9 +317,9 @@ fun SharedOnboardingHost(
                 }
             }
 
-            // 3. 底部悬浮操作栏（仅介绍阶段显示；欢迎页自带主按钮）
+            // 3. 底部悬浮操作栏（权限页与介绍页显示；欢迎页自带主按钮）
             AnimatedVisibility(
-                visible = stage == SharedOnboardingStage.SHOWCASE && !finalePlaying,
+                visible = stage != SharedOnboardingStage.WELCOME && !finalePlaying,
                 enter = fadeIn(tween(260)) + slideInVertically(
                     animationSpec = SharedOnboardingMotion.StageSlideSpring,
                     initialOffsetY = { it / 2 },
@@ -301,10 +342,9 @@ fun SharedOnboardingHost(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    // 连续弹性胶囊步骤指示器（对应 2 页展示内容）
                     StepCapsuleIndicator(
-                        totalSteps = SHOWCASE_PAGE_COUNT,
-                        activeIndex = pagerState.currentPage,
+                        totalSteps = totalSteps,
+                        activeIndex = activeStepIndex,
                     )
 
                     Row(
@@ -321,7 +361,11 @@ fun SharedOnboardingHost(
 
                         Spacer(modifier = Modifier.width(12.dp))
 
-                        val actionLabel = if (isLastShowcasePage) "进入南信拾光" else "下一步"
+                        val actionLabel = when {
+                            isLastShowcasePage && mode == OnboardingExperienceMode.MAJOR_UPDATE -> "立即开启焕新"
+                            isLastShowcasePage -> "进入南信拾光"
+                            else -> "下一步"
+                        }
                         val primaryShape = remember { ContinuousRoundedRectangle(24.dp) }
                         Box(
                             modifier = Modifier
@@ -338,14 +382,20 @@ fun SharedOnboardingHost(
                                     pressedScale = 0.95f,
                                     hapticOnClick = true,
                                     onClick = {
-                                        if (pagerState.currentPage < SHOWCASE_PAGE_COUNT - 1) {
-                                            scope.launch {
-                                                pagerState.animateScrollToPage(
-                                                    pagerState.currentPage + 1,
-                                                )
+                                        when (stage) {
+                                            SharedOnboardingStage.WELCOME -> advanceFromWelcome()
+                                            SharedOnboardingStage.PERMISSIONS -> moveToStage(SharedOnboardingStage.SHOWCASE)
+                                            SharedOnboardingStage.SHOWCASE -> {
+                                                if (pagerState.currentPage < SHARED_SHOWCASE_PAGE_COUNT - 1) {
+                                                    scope.launch {
+                                                        pagerState.animateScrollToPage(
+                                                            pagerState.currentPage + 1,
+                                                        )
+                                                    }
+                                                } else {
+                                                    beginFinale()
+                                                }
                                             }
-                                        } else {
-                                            beginFinale()
                                         }
                                     },
                                 )
@@ -369,14 +419,19 @@ fun SharedOnboardingHost(
                     }
                 }
             }
+
+            // 4. 可选平台内嵌弹窗插槽（例如 Android 端 PortalBindScreen Sheet）
+            overlaySheetSlot?.invoke()
         }
 
-        // 4. 终章收尾：四核归心 → 徽标重现 → 透明传送门扩幕，动画结束回调 onComplete
+        // 5. 终章收尾：四核归心 → 徽标重现 → 透明传送门扩幕，动画结束回调 onComplete
         if (finalePlaying) {
             SharedOnboardingFinaleOverlay(
                 userName = userName,
                 courseCount = courseCount,
+                mode = mode,
                 onCurtainOpaque = { finaleCurtainOpaque = true },
+                onTriggerHomeArrival = onTriggerHomeArrival,
                 onFinaleComplete = onComplete,
             )
         }

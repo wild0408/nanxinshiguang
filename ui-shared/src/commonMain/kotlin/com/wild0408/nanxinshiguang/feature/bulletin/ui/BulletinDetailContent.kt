@@ -75,6 +75,7 @@ fun BulletinDetailContent(
     imageBytes: Map<String, ByteArray> = emptyMap(),
     failedImageUrls: Set<String> = emptySet(),
     isVpnConnecting: Boolean = false,
+    onSaveImageBytes: ((fileName: String, bytes: ByteArray, onResult: (Boolean) -> Unit) -> Unit)? = null,
 ) {
     val detail = uiState.detail
     val platformHost = LocalPlatformUiHost.current
@@ -122,7 +123,7 @@ fun BulletinDetailContent(
                     backdrop = backdrop,
                     canSave = currentUrl != null &&
                         currentBytes != null &&
-                        platformHost.capabilities.supportsImageSave,
+                        (onSaveImageBytes != null || platformHost.capabilities.supportsImageSave),
                     onSave = { onResult ->
                         val url = currentUrl
                         val bytes = currentBytes
@@ -134,10 +135,14 @@ fun BulletinDetailContent(
                                 bytes = bytes,
                                 timestamp = currentTimeMillis(),
                             )
-                            val started = platformHost.saveFileBytes(fileName, bytes) { ok ->
-                                onResult(ok)
+                            if (onSaveImageBytes != null) {
+                                onSaveImageBytes(fileName, bytes, onResult)
+                            } else {
+                                val started = platformHost.saveFileBytes(fileName, bytes) { ok ->
+                                    onResult(ok)
+                                }
+                                if (!started) onResult(false)
                             }
-                            if (!started) onResult(false)
                         }
                     },
                     onDismiss = { imageFocusVisible = false },

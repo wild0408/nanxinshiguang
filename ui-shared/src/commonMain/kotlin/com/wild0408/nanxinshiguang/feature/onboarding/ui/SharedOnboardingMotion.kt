@@ -104,7 +104,7 @@ object SharedOnboardingMotion {
 /**
  * 阶梯弹簧入场修饰符：仅在 `graphicsLayer` 期消费进度，组合期零逐帧重组。
  */
-internal fun Modifier.onboardingStaggeredEntrance(
+fun Modifier.onboardingStaggeredEntrance(
     delayMillis: Int = 0,
     offsetY: Dp = 20.dp,
     initialScale: Float = 0.96f,

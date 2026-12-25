@@ -54,6 +54,7 @@ import com.wild0408.nanxinshiguang.feature.booking.ui.LiveBooking
 import com.wild0408.nanxinshiguang.feature.express.ui.ExpressActions
 import com.wild0408.nanxinshiguang.feature.express.ui.ExpressContent
 import com.wild0408.nanxinshiguang.feature.express.ui.ExpressContentUiState
+import com.wild0408.nanxinshiguang.feature.onboarding.OnboardingReleaseConfig
 import com.wild0408.nanxinshiguang.feature.onboarding.ui.SharedOnboardingHost
 import com.wild0408.nanxinshiguang.feature.pocketuni.ui.LivePocketUni
 import com.wild0408.nanxinshiguang.feature.portal.data.KtorPortalLoginOutcome
@@ -214,7 +215,16 @@ fun NanxinMultiplatformRoot(
     val themeMode = prefs.toThemeMode()
     val materialLevel = prefs.toMaterialLevel()
     val startScreen = prefs.toStartScreen()
-    val showOnboarding = prefsLoaded && (!prefs.hasCompletedOnboarding || onboardingReplay)
+    val showOnboarding = prefsLoaded && OnboardingReleaseConfig.shouldShowOnboarding(
+        hasCompletedLegacy = prefs.hasCompletedOnboarding,
+        completedOnboardingVersion = prefs.completedOnboardingVersion,
+        forceReplay = onboardingReplay,
+    )
+    val onboardingMode = OnboardingReleaseConfig.resolveMode(
+        hasCompletedLegacy = prefs.hasCompletedOnboarding,
+        completedOnboardingVersion = prefs.completedOnboardingVersion,
+        forceReplay = onboardingReplay,
+    )
     val scheduleStyle = prefs.toScheduleStyle()
     var wallpaperBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(prefs.wallpaperFileName) {
@@ -1345,22 +1355,45 @@ fun NanxinMultiplatformRoot(
 
                 SharedOnboardingHost(
                     show = showOnboarding,
+                    mode = onboardingMode,
                     startScreen = startScreen,
                     onStartScreenChanged = { screen ->
                         scope.launch {
                             resolvedRuntime.prefsRepository.update { it.copy(startScreenName = screen.name) }
                         }
                     },
+                    themeMode = themeMode,
+                    onThemeModeChanged = { nextTheme ->
+                        scope.launch {
+                            resolvedRuntime.prefsRepository.update { it.copy(themeModeName = nextTheme.name) }
+                        }
+                    },
+                    materialLevel = materialLevel,
+                    onMaterialLevelChanged = { nextLevel ->
+                        scope.launch {
+                            resolvedRuntime.prefsRepository.update { it.copy(materialLevelName = nextLevel.name) }
+                        }
+                    },
                     onComplete = {
                         onboardingReplay = false
                         scope.launch {
-                            resolvedRuntime.prefsRepository.update { it.copy(hasCompletedOnboarding = true) }
+                            resolvedRuntime.prefsRepository.update {
+                                it.copy(
+                                    hasCompletedOnboarding = true,
+                                    completedOnboardingVersion = OnboardingReleaseConfig.CURRENT_ONBOARDING_VERSION,
+                                )
+                            }
                         }
                     },
                     onDismiss = {
                         onboardingReplay = false
                         scope.launch {
-                            resolvedRuntime.prefsRepository.update { it.copy(hasCompletedOnboarding = true) }
+                            resolvedRuntime.prefsRepository.update {
+                                it.copy(
+                                    hasCompletedOnboarding = true,
+                                    completedOnboardingVersion = OnboardingReleaseConfig.CURRENT_ONBOARDING_VERSION,
+                                )
+                            }
                         }
                     },
                     isAlreadyBound = portalBound,

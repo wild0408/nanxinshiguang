@@ -45,9 +45,9 @@ import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.wild0408.nanxinshiguang.app.MainTabScaffold
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.core.ui.theme.NanxinTheme
-import com.wild0408.nanxinshiguang.feature.onboarding.ui.OnboardingFinaleOverlay
+import com.wild0408.nanxinshiguang.feature.onboarding.OnboardingReleaseConfig
 import com.wild0408.nanxinshiguang.feature.onboarding.ui.OnboardingHost
-import com.wild0408.nanxinshiguang.feature.onboarding.ui.OnboardingMotion
+import com.wild0408.nanxinshiguang.feature.onboarding.ui.SharedOnboardingMotion
 import com.wild0408.nanxinshiguang.feature.schedule.ui.TodayScheduleScreen
 import com.wild0408.nanxinshiguang.feature.schedule.ui.WeeklyScheduleScreen
 import com.wild0408.nanxinshiguang.feature.servicehub.ui.ServiceScreen
@@ -84,16 +84,21 @@ fun NanxinApp(
     val appScope = rememberCoroutineScope()
     var autoInstallOnReady by remember { mutableStateOf(false) }
 
-    val needsOnboarding = uiState.isReady && (!uiState.appSettings.hasCompletedOnboarding || replayOnboarding)
+    val needsOnboarding = uiState.isReady && OnboardingReleaseConfig.shouldShowOnboarding(
+        hasCompletedLegacy = uiState.appSettings.hasCompletedOnboarding,
+        completedOnboardingVersion = uiState.appSettings.completedOnboardingVersion,
+        forceReplay = replayOnboarding,
+    )
+    val onboardingMode = OnboardingReleaseConfig.resolveMode(
+        hasCompletedLegacy = uiState.appSettings.hasCompletedOnboarding,
+        completedOnboardingVersion = uiState.appSettings.completedOnboardingVersion,
+        forceReplay = replayOnboarding,
+    )
     var showOnboardingOverlay by remember { mutableStateOf(false) }
-    var onboardingExiting by remember { mutableStateOf(false) }
-    var showFinaleOverlay by remember { mutableStateOf(false) }
     // 三段式首页立体进场动画进度：常态恒为 1f（零开销），引导退场/传送门展开时按节拍依次展开
     val homeContentReveal = remember { Animatable(1f) }
     val bottomBarReveal = remember { Animatable(1f) }
     val haptic = LocalHapticFeedback.current
-    val onboardingSyncSnap by settingsViewModel.onboardingSyncSnapshot.collectAsStateWithLifecycle()
-    val portalProfile by settingsViewModel.portalProfile.collectAsStateWithLifecycle()
     val newExamCount by settingsViewModel.newExamCount.collectAsStateWithLifecycle()
 
     LaunchedEffect(newExamCount) {
@@ -104,8 +109,7 @@ fun NanxinApp(
     }
 
     LaunchedEffect(needsOnboarding) {
-        if (needsOnboarding && !showOnboardingOverlay && !showFinaleOverlay) {
-            onboardingExiting = false
+        if (needsOnboarding && !showOnboardingOverlay) {
             homeContentReveal.snapTo(0f)
             bottomBarReveal.snapTo(0f)
             showOnboardingOverlay = true
@@ -117,14 +121,14 @@ fun NanxinApp(
             launch {
                 homeContentReveal.animateTo(
                     targetValue = 1f,
-                    animationSpec = OnboardingMotion.HomeArrivalSpring,
+                    animationSpec = SharedOnboardingMotion.HomeArrivalSpring,
                 )
             }
             launch {
                 delay(240L)
                 bottomBarReveal.animateTo(
                     targetValue = 1f,
-                    animationSpec = OnboardingMotion.BottomBarPopSpring,
+                    animationSpec = SharedOnboardingMotion.BottomBarPopSpring,
                 )
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             }
@@ -226,7 +230,7 @@ fun NanxinApp(
                             .fillMaxSize()
                             .graphicsLayer {
                                 val p = homeContentReveal.value
-                                if (showOnboardingOverlay || showFinaleOverlay || p < 0.999f) {
+                                if (showOnboardingOverlay || p < 0.999f) {
                                     val s = 0.92f + 0.08f * p
                                     scaleX = s
                                     scaleY = s
@@ -304,7 +308,7 @@ fun NanxinApp(
                     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                     UpdateFoundBottomSheet(
-                        show = autoPromptUpdate != null && !showOnboardingOverlay && !showFinaleOverlay,
+                        show = autoPromptUpdate != null && !showOnboardingOverlay,
                         update = autoPromptUpdate,
                         downloadState = updateDownloadState,
                         statusBarTop = statusBarTop,
@@ -343,60 +347,28 @@ fun NanxinApp(
                         },
                     )
 
-                    // 一镜到底初次启动引导舞台
-                    if (showOnboardingOverlay) {
-                        OnboardingHost(
-                            settings = uiState.appSettings,
-                            isExiting = onboardingExiting,
-                            onStartScreenChanged = settingsViewModel::onStartScreenChanged,
-                            onMaterialLevelChanged = settingsViewModel::onMaterialLevelChanged,
-                            onThemeModeChanged = settingsViewModel::onThemeModeChanged,
-                            onEnableReminder = { settingsViewModel.onReminderEnabledChanged(true) },
-                            onRequestEnterHome = { playFinale ->
-                                if (onboardingExiting || showFinaleOverlay) return@OnboardingHost
-                                val targetTab = when (uiState.appSettings.startScreen) {
-                                    StartScreen.TODAY_SCHEDULE -> Destination.TodaySchedule
-                                    StartScreen.COURSE_SCHEDULE -> Destination.CourseSchedule
-                                }
-                                router.selectTab(targetTab)
-                                onboardingExiting = true
-                                if (playFinale) {
-                                    // 点「进入南信拾光」：衔接四核归心 + 徽标涟漪 + G2 透明传送门扩幕
-                                    showFinaleOverlay = true
-                                } else {
-                                    // 点「跳过」：保持利落直接进入三段式立体进场
-                                    appScope.launch {
-                                        delay(70L)
-                                        triggerHomeThreeBeatArrival()
-                                        delay(300L)
-                                        showOnboardingOverlay = false
-                                        onboardingExiting = false
-                                        settingsViewModel.completeOnboarding()
-                                    }
-                                }
-                            },
-                        )
-                    }
-
-                    // 终章启幕过场：四核归心 -> 徽标破光双环涟漪 -> G2 真透明传送门扩幕 -> 接力首页立体进场
-                    if (showFinaleOverlay) {
-                        OnboardingFinaleOverlay(
-                            userName = onboardingSyncSnap.userName ?: portalProfile?.name,
-                            courseCount = onboardingSyncSnap.courseCount,
-                            onCurtainOpaque = {
-                                // 终章幕布已完全盖稳，安全卸载静态引导层，为透明传送门直露底层主页让道
-                                showOnboardingOverlay = false
-                                onboardingExiting = false
-                            },
-                            onTriggerHomeArrival = {
-                                triggerHomeThreeBeatArrival()
-                            },
-                            onFinaleComplete = {
-                                showFinaleOverlay = false
-                                settingsViewModel.completeOnboarding()
-                            },
-                        )
-                    }
+                    // 统一跨端一镜到底欢迎与版本焕新引导舞台（内置终章四核归心 + G2 真透明传送门）
+                    OnboardingHost(
+                        show = showOnboardingOverlay,
+                        mode = onboardingMode,
+                        settings = uiState.appSettings,
+                        onStartScreenChanged = settingsViewModel::onStartScreenChanged,
+                        onMaterialLevelChanged = settingsViewModel::onMaterialLevelChanged,
+                        onThemeModeChanged = settingsViewModel::onThemeModeChanged,
+                        onEnableReminder = { settingsViewModel.onReminderEnabledChanged(true) },
+                        onTriggerHomeArrival = {
+                            val targetTab = when (uiState.appSettings.startScreen) {
+                                StartScreen.TODAY_SCHEDULE -> Destination.TodaySchedule
+                                StartScreen.COURSE_SCHEDULE -> Destination.CourseSchedule
+                            }
+                            router.selectTab(targetTab)
+                            triggerHomeThreeBeatArrival()
+                        },
+                        onComplete = {
+                            showOnboardingOverlay = false
+                            settingsViewModel.completeOnboarding()
+                        },
+                    )
                 }
             }
         }
