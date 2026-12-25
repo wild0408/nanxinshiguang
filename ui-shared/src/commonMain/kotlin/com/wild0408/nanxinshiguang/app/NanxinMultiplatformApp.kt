@@ -19,6 +19,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
@@ -28,10 +29,9 @@ import androidx.compose.ui.zIndex
 import com.haooz.nexioui.material.NexioMaterialLevel
 import com.haooz.nexioui.motion.LiveMirroredMorphBackdrop
 import com.haooz.nexioui.motion.LocalMorphSourceExclusions
-import com.haooz.nexioui.motion.MorphOverlayPage
 import com.haooz.nexioui.motion.TransitionLayerSnapshot
+import com.haooz.nexioui.motion.morphDimAlpha
 import com.haooz.nexioui.motion.rememberMorphSourceExclusions
-import com.haooz.nexioui.motion.rememberMorphTransition
 import com.haooz.nexioui.navstack.NavStackDirection
 import com.haooz.nexioui.navstack.NexioNavStack
 import com.haooz.nexioui.navstack.rememberNavTransitionState
@@ -42,7 +42,9 @@ import com.wild0408.nanxinshiguang.core.app.MultiplatformRuntime
 import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
 import com.wild0408.nanxinshiguang.core.platform.randomUuidV4
 import com.wild0408.nanxinshiguang.core.ui.components.NexioInputDialog
+import com.wild0408.nanxinshiguang.core.ui.components.ConcurrentMorphOverlayHost
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
+import com.wild0408.nanxinshiguang.core.ui.components.rememberConcurrentMorphController
 import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
 import com.wild0408.nanxinshiguang.core.ui.platform.PlatformUiHost
 import com.wild0408.nanxinshiguang.core.ui.platform.ScheduledCourseReminder
@@ -121,16 +123,8 @@ import kotlinx.datetime.toLocalDateTime
 @Immutable
 data class MultiplatformHostInfo(
     val platformLabel: String,
-    val versionName: String = "2.18.0",
-    val versionCode: Int = 36,
-)
-
-/** 正在通过 [MorphOverlayPage] 从服务页 Bento 卡片形变展开的页面记录。 */
-private data class MorphRouteEntry(
-    val route: SharedRoute,
-    val sourceId: String,
-    val cardRect: Rect,
-    val snapshot: TransitionLayerSnapshot? = null,
+    val versionName: String = "2.19.0",
+    val versionCode: Int = 37,
 )
 
 private fun MultiplatformAppPrefs.toThemeMode(): SharedThemeMode =
@@ -256,9 +250,8 @@ fun NanxinMultiplatformRoot(
     var subRoutes by remember { mutableStateOf(emptyList<SharedRoute>()) }
     var navDirection by remember { mutableStateOf(NavStackDirection.Push) }
     var lastPoppedRoute by remember { mutableStateOf<SharedRoute?>(null) }
-    var morphEntry by remember { mutableStateOf<MorphRouteEntry?>(null) }
-    var activeMorphClose by remember { mutableStateOf<(() -> Unit)?>(null) }
-    val topRoute = subRoutes.lastOrNull() ?: morphEntry?.route ?: SharedRoute.Shell
+    val morphController = rememberConcurrentMorphController<SharedRoute>()
+    val topRoute = subRoutes.lastOrNull() ?: morphController.topRoute ?: SharedRoute.Shell
 
     fun push(route: SharedRoute) {
         navDirection = NavStackDirection.Push
@@ -270,33 +263,18 @@ fun NanxinMultiplatformRoot(
             navDirection = NavStackDirection.Pop
             lastPoppedRoute = subRoutes.last()
             subRoutes = subRoutes.dropLast(1)
-        } else if (morphEntry != null) {
-            activeMorphClose?.invoke() ?: run { morphEntry = null }
+        } else if (morphController.hasOpenEntry) {
+            morphController.closeTop()
         }
     }
 
-    DisposableEffect(platformHost, resolvedRuntime) {
-        val unsubscribe = platformHost.registerInboundSharedTextListener { sharedText ->
-            scope.launch {
-                resolvedRuntime.warmLoad()
-                val result = resolvedRuntime.expressRepository.importFromSmsText(sharedText)
-                if (topRoute != SharedRoute.Express) {
-                    push(SharedRoute.Express)
-                }
-                when {
-                    result.addedCount > 0 && result.duplicateCount > 0 ->
-                        ToastManager.show("已从分享短信导入 ${result.addedCount} 条取件码（跳过 ${result.duplicateCount} 条重复）")
-                    result.addedCount > 0 ->
-                        ToastManager.show("已从分享短信导入 ${result.addedCount} 条取件码")
-                    result.duplicateCount > 0 ->
-                        ToastManager.show("分享短信中的取件码已在待取列表中")
-                    else ->
-                        ToastManager.show("未在分享文本中识别到取件码，可在快递页粘贴或手动添加")
-                }
-            }
-        }
-        onDispose { unsubscribe() }
-    }
+    MultiplatformInboundSharedTextEffect(
+        platformHost = platformHost,
+        runtime = resolvedRuntime,
+        scope = scope,
+        currentTopRoute = { topRoute },
+        onNavigateExpress = { push(SharedRoute.Express) },
+    )
 
     BackHandler(
         enabled = showImportKeyPwdDialog ||
@@ -304,7 +282,7 @@ fun NanxinMultiplatformRoot(
             showQrScanSheet ||
             showCourseSheet ||
             subRoutes.isNotEmpty() ||
-            morphEntry != null,
+            morphController.hasOpenEntry,
     ) {
         when {
             showImportKeyPwdDialog -> showImportKeyPwdDialog = false
@@ -405,126 +383,24 @@ fun NanxinMultiplatformRoot(
         resolvedRuntime.dailyQuoteRepository.current()?.let { dailyQuote = it }
     }
 
-    // 每日打开应用自动静默同步课表、考试与成绩，有新增或变动时发送系统本地通知（iOS / 鸿蒙 / 桌面统一）
-    var dailyAutoSyncRunning by remember { mutableStateOf(false) }
-    LaunchedEffect(prefsLoaded, prefs.dailyAutoSyncSchedule, portalBound) {
-        if (!prefsLoaded || !prefs.dailyAutoSyncSchedule || !portalBound || dailyAutoSyncRunning) {
-            return@LaunchedEffect
-        }
-        val todayIso = Instant.fromEpochMilliseconds(currentTimeMillis())
-            .toLocalDateTime(TimeZone.currentSystemDefault())
-            .date
-            .toString()
-        if (prefs.lastScheduleAutoSyncDate == todayIso) return@LaunchedEffect
-
-        dailyAutoSyncRunning = true
-        try {
-            kotlinx.coroutines.delay(1500L)
-            val changes = mutableListOf<AcademicChangeItem>()
-            var anySucceeded = false
-
-            val prevCourses = resolvedRuntime.scheduleRepository.state.value.activeCourses
-            resolvedRuntime.portalSession.fetchCurrentCourseSchedule()
-                .onSuccess { synced ->
-                    if (synced.courses.isNotEmpty()) {
-                        resolvedRuntime.scheduleRepository.importPortalSchedule(
-                            semesterName = synced.semesterName,
-                            semesterStartDateIso = synced.semesterStartDateIso,
-                            totalWeeks = synced.totalWeeks,
-                            timeSlots = synced.timeSlots,
-                            courses = synced.courses,
-                        )
-                        anySucceeded = true
-                        AcademicDataChangeDetector.diffSchedule(
-                            previous = prevCourses,
-                            incoming = synced.courses,
-                        )?.let { changes += it }
-                    }
-                }
-
-            runCatching {
-                val (examOk, examChange) = services.syncExamsForDiff()
-                if (examOk) anySucceeded = true
-                if (examChange != null) changes += examChange
-            }
-
-            runCatching {
-                val (gradeOk, gradeChange) = services.syncGradesForDiff()
-                if (gradeOk) anySucceeded = true
-                if (gradeChange != null) changes += gradeChange
-            }
-
-            if (anySucceeded) {
-                resolvedRuntime.prefsRepository.update {
-                    it.copy(lastScheduleAutoSyncDate = todayIso)
-                }
-            }
-
-            AcademicDataChangeDetector.buildNotification(changes)?.let { notice ->
-                platformHost.sendLocalNotification(notice.title, notice.body)
-                ToastManager.show("${notice.title}：${notice.body}")
-            }
-        } finally {
-            dailyAutoSyncRunning = false
-        }
-    }
+    MultiplatformDailyAutoSyncEffect(
+        prefsLoaded = prefsLoaded,
+        prefs = prefs,
+        portalBound = portalBound,
+        runtime = resolvedRuntime,
+        services = services,
+        platformHost = platformHost,
+    )
 
     val bulletinSubscription by resolvedRuntime.bulletinRepository.subscription.collectAsState()
     var scheduledReminderCount by remember { mutableStateOf(0) }
-    LaunchedEffect(
-        prefs.reminderEnabled,
-        prefs.remindBeforeMinutes,
-        prefs.skippedDates,
-        prefs.showExamsInSchedule,
-        scheduleState.activeTable,
-        scheduleState.activeCourses,
-        scheduleState.timeSlots,
-        services.exams.snapshot,
-    ) {
-        if (!prefs.reminderEnabled || !platformHost.capabilities.supportsLocalNotifications) {
-            platformHost.cancelCourseReminders()
-            scheduledReminderCount = 0
-        } else {
-            val startDate = scheduleState.activeTable?.semesterStartDateIso
-                ?.takeIf { it.isNotBlank() }
-                ?.let { raw -> runCatching { LocalDate.parse(raw) }.getOrNull() }
-            val timeSlots = scheduleState.timeSlots
-            val baseCourses = scheduleState.activeCourses
-            val examCourses = if (prefs.showExamsInSchedule && startDate != null) {
-                services.exams.snapshot?.exams.orEmpty().mapNotNull { exam ->
-                    val examDate = ScheduleExamDateUtils.parseExamDate(exam) ?: return@mapNotNull null
-                    val diff = (examDate.toEpochDays() - startDate.toEpochDays()).toInt()
-                    if (diff < 0) return@mapNotNull null
-                    ScheduleExamDateUtils.toVirtualScheduleCourseItem(exam, weekNumber = diff / 7 + 1)
-                }
-            } else {
-                emptyList()
-            }
-            val nowMs = currentTimeMillis()
-            val todayDate = Instant.fromEpochMilliseconds(nowMs)
-                .toLocalDateTime(TimeZone.currentSystemDefault()).date
-            val planned = CourseReminderPlanner.planUpcoming(
-                courses = baseCourses + examCourses,
-                timeSlots = timeSlots,
-                semesterStartDate = startDate,
-                today = todayDate,
-                nowEpochMillis = nowMs,
-                remindBeforeMinutes = prefs.remindBeforeMinutes,
-                skippedDates = prefs.skippedDates,
-            )
-            scheduledReminderCount = planned.size
-            platformHost.scheduleCourseReminders(
-                planned.map {
-                    ScheduledCourseReminder(
-                        id = it.id,
-                        title = it.title,
-                        body = it.body,
-                        triggerEpochMillis = it.triggerEpochMillis,
-                    )
-                },
-            )
-        }
-    }
+    MultiplatformCourseReminderEffect(
+        prefs = prefs,
+        scheduleState = scheduleState,
+        services = services,
+        platformHost = platformHost,
+        onScheduledCountChanged = { scheduledReminderCount = it },
+    )
 
     val morphExclusions = rememberMorphSourceExclusions()
     val mainTransition = rememberNavTransitionState(initialValue = 0f)
@@ -540,25 +416,6 @@ fun NanxinMultiplatformRoot(
             materialLevel = materialLevel,
             trueProgressiveBlur = prefs.trueProgressiveBlur,
         ) {
-            val activeMorph = morphEntry
-            val cardRect = activeMorph?.cardRect ?: Rect(0f, 0f, rootWidthPx.coerceAtLeast(1f), rootHeightPx.coerceAtLeast(1f))
-            val morph = rememberMorphTransition(
-                cardLeft = cardRect.left,
-                cardTop = cardRect.top,
-                cardWidth = cardRect.width.coerceAtLeast(1f),
-                cardHeight = cardRect.height.coerceAtLeast(1f),
-                screenWidth = rootWidthPx.coerceAtLeast(1f),
-                screenHeight = rootHeightPx.coerceAtLeast(1f),
-                screenCornerRadius = ScreenCornerRadiiPx.Zero,
-                startCornerRadiusDp = 22f,
-                onBackStart = {},
-                onBack = { morphEntry = null },
-                backEnabled = activeMorph != null && subRoutes.isEmpty(),
-                autoStart = activeMorph != null,
-                speed = 0.72f,
-                sourceIds = activeMorph?.let { setOf<Any>(it.sourceId) } ?: emptySet(),
-            )
-            activeMorphClose = { morph.close() }
 
             @Composable
             fun renderSubRoute(entry: SharedRoute) {
@@ -1172,6 +1029,8 @@ fun NanxinMultiplatformRoot(
                 }
             }
 
+            val backdropBlurPx = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.toPx() }
+            val isDarkSurface = NexioTheme.isDark
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1180,9 +1039,14 @@ fun NanxinMultiplatformRoot(
                         rootHeightPx = size.height.toFloat()
                     },
             ) {
-                // 1. 常驻底座：4 主 Tab Shell，由 LiveMirroredMorphBackdrop 承载 Bento 卡片形变背景
+                // 1. 常驻底座：4 主 Tab Shell，由 LiveMirroredMorphBackdrop 承载多卡并发形变背景
                 LiveMirroredMorphBackdrop(
-                    morph = morph,
+                    shrink = { morphController.backdropShrink() },
+                    blurRadiusPx = { morphController.backdropBlurProgress() * backdropBlurPx },
+                    dimAlpha = { morphController.backdropDimRaw().morphDimAlpha(isDarkSurface) },
+                    covered = { morphController.isOpaqueCovered() },
+                    backgroundColor = NexioTheme.colorScheme.surface,
+                    dimColor = if (isDarkSurface) Color(0xFF2C2C2C) else Color.Black,
                     modifier = Modifier
                         .fillMaxSize()
                         .skipDrawWhen { subRoutes.isNotEmpty() && mainTransition.value >= 1f },
@@ -1190,7 +1054,7 @@ fun NanxinMultiplatformRoot(
                     if (activeTab >= 0) SharedMainTabShell(
                         selectedTab = activeTab,
                         onSelectTab = { activeTab = it },
-                        isForeground = subRoutes.isEmpty() && morphEntry == null,
+                        isForeground = subRoutes.isEmpty() && !morphController.hasOpenEntry,
                         darkTheme = darkTheme,
                         themeMode = themeMode,
                         scheduleStyle = scheduleStyle,
@@ -1244,14 +1108,21 @@ fun NanxinMultiplatformRoot(
                         },
                         onOpenAddCourse = { courseId -> openCourseEditor(courseId) },
                         onOpenCampusMap = { query -> push(SharedRoute.CampusMap(query)) },
-                        onNavigateSubRoute = { push(it) },
+                        onNavigateSubRoute = {
+                            if (morphController.hasOpenEntry || subRoutes.isNotEmpty()) return@SharedMainTabShell
+                            push(it)
+                        },
                         onOpenServiceMorph = { route, sourceId, rect, snapshot ->
-                            if (morphEntry != null) return@SharedMainTabShell
-                            if (rootWidthPx > 0f && rootHeightPx > 0f && rect.width > 0f && rect.height > 0f) {
-                                morphEntry = MorphRouteEntry(route, sourceId, rect, snapshot)
-                            } else {
-                                push(route)
-                            }
+                            val handled = morphController.open(
+                                route = route,
+                                sourceId = sourceId,
+                                cardRect = rect,
+                                snapshot = snapshot,
+                                rootWidthPx = rootWidthPx,
+                                rootHeightPx = rootHeightPx,
+                                hasHigherOverlay = subRoutes.isNotEmpty(),
+                            )
+                            if (!handled) push(route)
                         },
                         onOpenBulletinDetail = { item -> push(SharedRoute.BulletinDetail(item)) },
                     ) else Box(
@@ -1261,19 +1132,15 @@ fun NanxinMultiplatformRoot(
                     )
                 }
 
-                // 2. 服务页 Bento 卡片形变展开页（独立容器隔离内部 zIndex，永不遮挡上方 NexioNavStack）
-                Box(modifier = Modifier.fillMaxSize()) {
-                    if (activeMorph != null) {
-                        val morphCardShape = remember { com.haooz.softglass.shape.ContinuousRoundedRectangle(22.dp) }
-                        MorphOverlayPage(
-                            morph = morph,
-                            snapshot = activeMorph.snapshot,
-                            sourceShape = morphCardShape,
-                            backgroundColor = NexioTheme.colorScheme.surface,
-                        ) {
-                            renderSubRoute(activeMorph.route)
-                        }
-                    }
+                // 2. 四端共享并发多卡形变容器（独立隔离内部 zIndex，永不遮挡上方 NexioNavStack）
+                ConcurrentMorphOverlayHost(
+                    controller = morphController,
+                    rootWidthPx = rootWidthPx,
+                    rootHeightPx = rootHeightPx,
+                    screenCornerRadius = ScreenCornerRadiiPx.Zero,
+                    hasHigherOverlay = subRoutes.isNotEmpty(),
+                ) { route, _ ->
+                    renderSubRoute(route)
                 }
 
                 // 3. NexioNavStack 统一二级页面返回栈（zIndex 50f 确保从形变页跳转的子页始终位于最顶层）

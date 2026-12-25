@@ -29,7 +29,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Dmg, TargetFormat.Deb)
             packageName = "NanxinShiguang"
-            packageVersion = "2.19.0"
+            packageVersion = project.findProperty("nanxin.versionName") as String
             description = "NanxinShiguang - NUIST Schedule and Campus Services"
             vendor = "wild0408"
             modules(
