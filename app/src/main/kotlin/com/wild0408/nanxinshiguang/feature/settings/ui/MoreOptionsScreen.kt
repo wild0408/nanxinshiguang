@@ -101,10 +101,10 @@ fun MoreOptionsScreen(
 
     val appIconBitmap = remember(context) {
         runCatching {
-            context.packageManager.getApplicationIcon(context.packageName)
-                .toBitmap(width = 256, height = 256)
-                .asImageBitmap()
-        }.getOrNull()
+            context.packageManager.getApplicationIcon(context.applicationInfo)
+        }.getOrElse {
+            context.packageManager.defaultActivityIcon
+        }.toBitmap(width = 256, height = 256).asImageBitmap()
     }
 
     val diagnosticsText = remember {
