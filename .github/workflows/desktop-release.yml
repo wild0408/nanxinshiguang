@@ -8,6 +8,11 @@ on:
         required: false
         type: string
         default: ''
+      target_platform:
+        description: '目标平台（all / windows-x64 / macos-arm64 / linux-x64）'
+        required: false
+        type: string
+        default: 'all'
 
 permissions:
   contents: write
@@ -38,6 +43,7 @@ jobs:
             out_dir: desktopApp/build/compose/binaries/main/deb
             ext: deb
 
+    if: ${{ inputs.target_platform == 'all' || inputs.target_platform == matrix.name }}
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -72,7 +78,11 @@ jobs:
         shell: bash
         run: |
           chmod +x ./gradlew
-          ./gradlew :desktopApp:${{ matrix.task }} --no-configuration-cache --stacktrace
+          ./gradlew :desktopApp:${{ matrix.task }} --no-configuration-cache --stacktrace || {
+            echo "=== jpackage / jlink logs ==="
+            find desktopApp/build/compose/logs -type f -exec head -n 100 {} + 2>/dev/null || true
+            exit 1
+          }
 
       - name: 规范化产物文件名
         id: pkg
