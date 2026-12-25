@@ -107,8 +107,8 @@ import kotlinx.datetime.toLocalDateTime
 @Immutable
 data class MultiplatformHostInfo(
     val platformLabel: String,
-    val versionName: String = "2.17.0",
-    val versionCode: Int = 35,
+    val versionName: String = "2.18.0",
+    val versionCode: Int = 36,
 )
 
 /** 保持下层路由组合存活但停止绘制与命中测试，返回时滚动位置与页面数据原样保留。 */

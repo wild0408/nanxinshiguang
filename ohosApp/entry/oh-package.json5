@@ -1,6 +1,6 @@
 {
   "name": "entry",
-  "version": "2.17.0",
+  "version": "2.18.0",
   "description": "南信拾光鸿蒙主 HAP 宿主模块",
   "main": "",
   "dependencies": {

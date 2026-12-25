@@ -121,7 +121,7 @@ try {
     }
     $outDir = Join-Path $root "build\harmony"
     New-Item -ItemType Directory -Force -Path $outDir | Out-Null
-    $baseName = "nanxinshiguang-v2.17.0-harmonyos-$abiLabel-$Mode"
+    $baseName = "nanxinshiguang-v2.18.0-harmonyos-$abiLabel-$Mode"
     if ($KeepSymbols) { $baseName += "-symbols" }
     Copy-Item -Force $unsigned (Join-Path $outDir "$baseName-unsigned.hap")
 

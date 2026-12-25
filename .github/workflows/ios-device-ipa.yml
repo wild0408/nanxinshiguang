@@ -99,7 +99,7 @@ jobs:
           xcrun strip -S -x "$BIN"
           xcrun lipo "$BIN" -verify_arch arm64
           after=$(stat -f%z "$BIN")
-          zip -9qry nanxinshiguang-v2.17.0-ios-arm64-unsigned.ipa Payload
+          zip -9qry nanxinshiguang-v2.18.0-ios-arm64-unsigned.ipa Payload
           {
             echo "### iOS arm64 Release"
             echo "Executable bytes before/after strip: $before / $after"
@@ -108,13 +108,13 @@ jobs:
             du -ak Payload | sort -rn | sed -n '1,15p'
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          shasum -a 256 nanxinshiguang-v2.17.0-ios-arm64-unsigned.ipa | tee nanxinshiguang-v2.17.0-ios-arm64-unsigned.ipa.sha256
+          shasum -a 256 nanxinshiguang-v2.18.0-ios-arm64-unsigned.ipa | tee nanxinshiguang-v2.18.0-ios-arm64-unsigned.ipa.sha256
 
       - name: 上传未签名 IPA 产物
         uses: actions/upload-artifact@v4
         with:
           name: ios-device-unsigned-ipa
           path: |
-            build/ios-ipa/nanxinshiguang-v2.17.0-ios-arm64-unsigned.ipa
-            build/ios-ipa/nanxinshiguang-v2.17.0-ios-arm64-unsigned.ipa.sha256
+            build/ios-ipa/nanxinshiguang-v2.18.0-ios-arm64-unsigned.ipa
+            build/ios-ipa/nanxinshiguang-v2.18.0-ios-arm64-unsigned.ipa.sha256
           retention-days: 14

@@ -4,6 +4,32 @@
 
 > 版本号遵循 `主版本.次版本.修订号`；`versionCode` 单调递增。
 
+## v2.18.0 — 2026-12-25
+
+### 🌐 全平台能力对齐（Android · HarmonyOS NEXT · iOS · Desktop）
+
+- **HarmonyOS NEXT 完整原生能力打通**：
+  - **校园网 VPN 隧道**：接入 POSIX 本地回环代理、`@kit.NetworkKit` `TLSSocket` + `NetConnection` 监听与 Ktor Curl 代理，校外访问纯内网校务/公告/图书馆服务无需手动连 VPN。
+  - **Share Kit 取件短信分享导入**：在系统「信息」长按取件短信 → 分享 → 选择「南信时光」，即可自动解析驿站与取件码并入库跳转快递页（零受限权限，完全合规过华为 AGC 审核）。
+  - **系统返回手势与页面栈修复**：修复 ArkUI `onBackPress()` 生命周期接线并在跨端根容器接入 `BackHandler`，侧滑返回逐级退出弹层、服务页编辑态与二级页面，不再误退桌面。
+  - **应用内附件预览与自定义课表壁纸**：接入 `@kit.PreviewKit` 预览 PDF/Office 附件，四端统一支持课表壁纸选图、模糊度/遮罩压暗调节与周课表渲染。
+- **多套作息与 WebDAV 跨端同步**：共享端全面对齐多套/组合作息管理、WebDAV 云端备份恢复与服务页 7MA 快捷扫码入口，桌面端同步补齐系统默认查看器预览公告附件。
+- **公告内嵌网页组件**：新增 `PlatformEmbeddedWebView`，Android（`WebView`）与 iOS（`WKWebView`）原生内嵌渲染外链公告页面。
+
+### 🔔 后台通知可靠性与四端课程提醒对齐
+
+- **根治 ColorOS 后台未打开应用不弹通知**：
+  - 修复 `BulletinSubscriptionWorker` / `ScheduleMaintenanceWorker` 冷启动未调用 `ensureLoaded()` 导致公告巡检被跳过或误取消的问题，并新增 `AlarmManager` 周期唤醒兜底；
+  - 针对 ColorOS 自动启用系统闹钟白名单通道 `setAlarmClock(...)`，为 `CourseAlarmReceiver` 补齐 15 秒临时 `PARTIAL_WAKE_LOCK`；
+  - 补全 Android 11+ 厂商电池/自启动包可见性 `<queries>` 与 ColorOS 自启动配置指引。
+- **iOS / 鸿蒙 / 桌面端课程提醒排程与设置页对齐**：新增跨端未来 7 天课程/考试提醒排程器 `CourseReminderPlanner`（iOS 接入 `UNUserNotificationCenter`，鸿蒙接入 `@kit.NotificationKit`，桌面接入 `SystemTray`），并对齐提前提醒时间、节假日跳过、权限状态与本地测试通知。
+
+### ✨ 交互与视觉修复
+
+- **服务页右上角统一编辑入口**：登录态与非登录态服务页右上角统一改为编辑按钮，点击直接进入 Bento 布局编辑态。
+- **修复课程提醒页底部悬浮按钮残缺**：为 `DocumentPageScaffold` 补齐导航栏底部避让，并以标准 `CircleShape` + `drawBackdrop` 封装 `FloatingGlassPillButton` 替代上游在 Android HWUI 上产生底部弧线缺口的熔融胶囊。
+- **修复桌面端窗口缩放回弹崩溃**：对 `AdaptiveNavigationBar` 弹簧过冲预留边距做非负钳制。
+
 ## v2.17.0 — 2026-12-22
 
 ### 🌤️ 校园天气置顶小组件 & 专业气象观测站

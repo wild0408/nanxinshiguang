@@ -39,16 +39,15 @@
 - **冷启动秒开与本地优先**：应用启动阶段并发预热设置、样式、壁纸与 Room 课表数据，首帧即完整课表；课表、成绩、考试、电费与双创数据均本地持久化（敏感数据加密存储）。
 - **开源协议**：GNU Affero General Public License v3.0（AGPL-3.0，见 [`LICENSE`](LICENSE)），上游归属与修改声明见 [`NOTICE`](NOTICE)。
 
-当前版本 **2.17.0（versionCode 35）**，要求 Android 8.0（API 26）及以上，提供 `arm64-v8a`、`armeabi-v7a`、`x86_64` 三个 ABI 的独立 APK（附 `SHA256SUMS.txt`）。
+当前版本 **2.18.0（versionCode 36）**，要求 Android 8.0（API 26）及以上，提供 `arm64-v8a`、`armeabi-v7a`、`x86_64` 三个 ABI 的独立 APK（附 `SHA256SUMS.txt`），并同步提供 HarmonyOS NEXT、iOS 与桌面端多平台产物。
 
-## v2.17.0 更新重点
+## v2.18.0 更新重点
 
-- **校园天气置顶小组件与专业气象观测站**：直连 Open-Meteo（南信大盘城校区坐标）与 RainViewer 降水雷达（20 分钟本地缓存 + 64 瓦片 LRU），服务页默认置顶且支持 `1×1`、`2×1`、`2×2`、`4×1`、`4×2` 五档形态与 6 类实时动态天幕/矢量天气图标；点击进入原生 `BlurBottomSheet` 气象详情，提供温度滚轮跳变、24 小时逐时预报、7 天温差条、可播放/暂停的校园降水雷达图、日出日落太阳弧线以及体感/湿度/风向风速/气压/能见度/紫外线观测面板。
-- **此刻行动（课程 × 天气 × 出行 × 快递）跨模块智能卡**：纯本地规则引擎实时融合课前/课中导航、雨雪打伞提醒、7MA 骑行/待付订单、待取快递与低电费预警，支持 `2×1`、`2×2`、`4×1`、`4×2` 四档呈现并一键直达目标功能。
-- **卡片库重塑、一键布局预设与布局分享码**：卡片库顶部新增 4 套带微型线框预览的官方布局预设（均衡推荐 / 一屏极简墙 / 全数据看板 / 考试周冲刺），支持 `NXSG1:` 布局码一键导出复制与导入恢复；分类筛选胶囊配合虚拟化 `LazyColumn` 与高对比点阵桌面预览舞台，点击即可实时预览各比例真机效果并调整/移除。
-- **全局渲染性能深度优化（彻底根治长时间停留与编辑态掉帧）**：自研必收敛纯 GPU 绘制的 `NexioSwitch` / `NexioSwitchPreference` 替换全应用 10 处上游开关，消除 600dpi 设备上 `CouiSwitchMotion` 无限重启与 `54 MB` `SW Path Mask` 缓存泄漏（并加入架构边界守卫）；为全部 4 个主 Tab 与底栏补齐 `layerBackdrop(recordKey)` 消除后台 120fps 全屏毛玻璃自重绘；编辑态抖动卡片启用硬件离屏纹理缓存，真机 `Janky frames` 降至 `0%`。
+- **HarmonyOS NEXT 原生能力全面打通**：接入鸿蒙校园网 VPN 隧道（POSIX 回环代理 + `@kit.NetworkKit` TLS）、Share Kit 系统短信分享自动识别取件码、`@kit.PreviewKit` 应用内附件预览、`@kit.NotificationKit` 通知权限与提醒，以及 ArkUI `onBackPress` + 跨端 `BackHandler` 返回栈修复。
+- **ColorOS 后台通知根治与四端课程提醒对齐**：修复 ColorOS 冷启动后台不弹通知的 4 项根因（公告 Worker 冷启动 `ensureLoaded`、ColorOS `setAlarmClock` 白名单通道、广播 `PARTIAL_WAKE_LOCK`、厂商省电/自启动 `<queries>`），并为 iOS / 鸿蒙 / 桌面端补齐未来 7 天课程与考试提醒排程及对齐版通知设置页。
+- **跨端体验补齐与细节打磨**：四端统一支持自定义课表壁纸（选图/模糊/压暗）、多套/组合作息管理、WebDAV 云端备份恢复、公告内嵌网页（Android/iOS）与桌面端附件预览；服务页右上角统一改为一键进入编辑态；修复安卓课程提醒页底部悬浮按钮残缺与桌面端窗口缩放回弹异常。
 
-[查看 v2.17.0 发布说明与下载](https://github.com/wild0408/nanxinshiguang/releases/tag/v2.17.0)
+[查看 v2.18.0 发布说明与下载](https://github.com/wild0408/nanxinshiguang/releases/tag/v2.18.0)
 
 ---
 
@@ -109,7 +108,7 @@
 前往 [GitHub Releases](https://github.com/wild0408/nanxinshiguang/releases) 或 [Gitee Releases（国内镜像）](https://gitee.com/anonymous-001/nanxinshiguang/releases) 下载与设备 ABI 对应的 APK（主流安卓手机优先选 `arm64-v8a`）。
 
 ```powershell
-adb install -r nanxinshiguang-v2.17.0-arm64-v8a-release.apk
+adb install -r nanxinshiguang-v2.18.0-arm64-v8a-release.apk
 ```
 
 - `-r` 仅适用于同包名且签名兼容的已安装版本。Debug 与 Release 使用不同证书，不能互相覆盖；如需切换签名，请先导出备份课表与通行密钥，**不要为了安装而直接卸载现有应用**。
