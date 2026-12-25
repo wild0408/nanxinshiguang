@@ -270,6 +270,23 @@ fun NanxinApp(
                                     isMorphOpen = topOpenMorphId != null,
                                     onNavigate = navigateWithSheet,
                                     onNavigateWithMorph = { dest, sourceId, rect, snapshot ->
+                                        // 展开中或已展开时忽略新点击，防止展开途中误触同卡/他卡导致二次展开
+                                        if (morphEntries.any { !it.isClosing }) {
+                                            return@MainShell
+                                        }
+                                        // 若点击的是正在收起的同一张卡，直接中途续开而不是叠加新层
+                                        val closingSameIdx = morphEntries.indexOfLast {
+                                            it.isClosing && it.sourceId == sourceId
+                                        }
+                                        if (closingSameIdx >= 0) {
+                                            val existing = morphEntries[closingSameIdx]
+                                            val existingMorph = activeMorphTransitions[existing.id]
+                                            if (existingMorph != null && existingMorph.canReopen) {
+                                                morphEntries[closingSameIdx] = existing.copy(isClosing = false)
+                                                existingMorph.reopen()
+                                                return@MainShell
+                                            }
+                                        }
                                         if (rootWidthPx > 0f && rootHeightPx > 0f && rect.width > 0f && rect.height > 0f) {
                                             val newId = nextMorphId++
                                             morphEntries.add(
@@ -320,6 +337,12 @@ fun NanxinApp(
                                         activeMorphTransitions.remove(entry.id)
                                         morphEntries.removeAll { it.id == entry.id }
                                     },
+                                    onReopen = {
+                                        val idx = morphEntries.indexOfFirst { it.id == entry.id }
+                                        if (idx >= 0 && morphEntries[idx].isClosing) {
+                                            morphEntries[idx] = morphEntries[idx].copy(isClosing = false)
+                                        }
+                                    },
                                     backEnabled = !router.hasOverlay,
                                     autoStart = true,
                                     speed = 0.72f,
@@ -334,6 +357,7 @@ fun NanxinApp(
                                     snapshot = entry.snapshot,
                                     sourceShape = morphCardShape,
                                     backgroundColor = NexioTheme.colorScheme.surface,
+                                    exitPassthrough = entry.isClosing,
                                 ) {
                                     SecondaryScreenHost(
                                         destination = entry.destination,

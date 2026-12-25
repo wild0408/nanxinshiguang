@@ -1175,6 +1175,7 @@ fun NanxinMultiplatformRoot(
                         onOpenCampusMap = { query -> push(SharedRoute.CampusMap(query)) },
                         onNavigateSubRoute = { push(it) },
                         onOpenServiceMorph = { route, sourceId, rect, snapshot ->
+                            if (morphEntry != null) return@SharedMainTabShell
                             if (rootWidthPx > 0f && rootHeightPx > 0f && rect.width > 0f && rect.height > 0f) {
                                 morphEntry = MorphRouteEntry(route, sourceId, rect, snapshot)
                             } else {
