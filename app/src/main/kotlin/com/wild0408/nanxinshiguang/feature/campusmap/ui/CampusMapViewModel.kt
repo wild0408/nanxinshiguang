@@ -122,7 +122,7 @@ class CampusMapViewModel(
                         val pins = snapshot.vehicles.mapNotNull { v ->
                             val (wgsLng, wgsLat) = CampusMapProjection.gcj02ToWgs84(v.longitude, v.latitude)
                             val pt = CampusMapProjection.wgs84ToPixel(wgsLng, wgsLat) ?: return@mapNotNull null
-                            CampusOverlayBusPin(id = v.id, online = v.online, x = pt.x, y = pt.y)
+                            CampusOverlayBusPin(id = v.id, online = v.online, x = pt.x, y = pt.y, heading = v.heading)
                         }
                         _uiState.update { it.copy(busOverlayPins = pins) }
                     }

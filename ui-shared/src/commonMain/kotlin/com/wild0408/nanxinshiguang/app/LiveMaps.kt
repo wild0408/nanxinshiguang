@@ -178,7 +178,7 @@ fun LiveCampusMap(
                 val pins = snapshot.vehicles.mapNotNull { v ->
                     val (lng, lat) = CampusMapProjection.gcj02ToWgs84(v.longitude, v.latitude)
                     val point = CampusMapProjection.wgs84ToPixel(lng, lat) ?: return@mapNotNull null
-                    CampusOverlayBusPin(v.id, v.online, point.x, point.y)
+                    CampusOverlayBusPin(v.id, v.online, point.x, point.y, v.heading)
                 }
                 uiState = uiState.copy(busOverlayPins = pins)
             }.onFailure { uiState = uiState.copy(showBusLayer = false, toastMessage = "公交位置加载失败") }

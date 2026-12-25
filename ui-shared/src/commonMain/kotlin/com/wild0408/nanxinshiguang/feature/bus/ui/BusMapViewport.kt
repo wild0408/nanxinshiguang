@@ -35,12 +35,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -60,9 +64,12 @@ import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapProjection
 import com.wild0408.nanxinshiguang.feature.campusmap.data.TileCoord
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.sin
 import kotlin.math.roundToInt
 import kotlin.time.Instant
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
@@ -398,6 +405,8 @@ fun BusMapViewport(
                     labelBackground = if (vehicle.online) palette.vehicleOnlineBackground else palette.labelBackground,
                     labelTextColor = if (vehicle.online) palette.vehicleOnlineTint else palette.labelText,
                     contentDescription = vehicle.id,
+                    headingDegrees = vehicle.heading,
+                    showHeadingCone = vehicle.online,
                     onClick = { onVehicleClick(vehicle) },
                 )
             }
@@ -468,6 +477,8 @@ private fun BusHdMapMarker(
     labelBackground: Color,
     labelTextColor: Color,
     contentDescription: String,
+    headingDegrees: Double? = null,
+    showHeadingCone: Boolean = false,
     onClick: (() -> Unit)?,
 ) {
     val density = LocalDensity.current
@@ -489,6 +500,65 @@ private fun BusHdMapMarker(
         Box(
             modifier = Modifier
                 .size(markerSize)
+                .drawBehind {
+                    if (headingDegrees != null && headingDegrees.isFinite()) {
+                        val screenAngleDeg = CampusMapProjection.compassAzimuthToScreenAngleDeg(headingDegrees.toFloat())
+                        val rad = screenAngleDeg * PI / 180.0
+                        val cosA = cos(rad).toFloat()
+                        val sinA = sin(rad).toFloat()
+                        val perpX = -sinA
+                        val perpY = cosA
+                        val markerRadius = size.minDimension * 0.5f
+
+                        // 在线车辆额外绘制柔和行驶方向扇形光束，一眼看清行进方向
+                        if (showHeadingCone) {
+                            val coneRadius = markerRadius + 22.dp.toPx()
+                            val sweep = 52f
+                            drawArc(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        background.copy(alpha = 0.42f),
+                                        background.copy(alpha = 0.14f),
+                                        Color.Transparent,
+                                    ),
+                                    center = center,
+                                    radius = coneRadius,
+                                ),
+                                startAngle = screenAngleDeg - sweep * 0.5f,
+                                sweepAngle = sweep,
+                                useCenter = true,
+                                topLeft = Offset(center.x - coneRadius, center.y - coneRadius),
+                                size = androidx.compose.ui.geometry.Size(coneRadius * 2f, coneRadius * 2f),
+                            )
+                        }
+
+                        // 外圈实体方向三角箭头（带白边），保持车标正向易读同时清晰指示朝向
+                        val tipDist = markerRadius + 8.5.dp.toPx()
+                        val baseDist = markerRadius - 1.dp.toPx()
+                        val halfBase = 5.5.dp.toPx()
+                        val tip = Offset(center.x + cosA * tipDist, center.y + sinA * tipDist)
+                        val left = Offset(
+                            center.x + cosA * baseDist + perpX * halfBase,
+                            center.y + sinA * baseDist + perpY * halfBase,
+                        )
+                        val right = Offset(
+                            center.x + cosA * baseDist - perpX * halfBase,
+                            center.y + sinA * baseDist - perpY * halfBase,
+                        )
+                        val arrowPath = Path().apply {
+                            moveTo(tip.x, tip.y)
+                            lineTo(left.x, left.y)
+                            lineTo(right.x, right.y)
+                            close()
+                        }
+                        drawPath(arrowPath, color = background)
+                        drawPath(
+                            arrowPath,
+                            color = Color.White.copy(alpha = 0.92f),
+                            style = Stroke(width = 1.4.dp.toPx()),
+                        )
+                    }
+                }
                 .shadow(3.dp, ContinuousCapsule)
                 .clip(ContinuousCapsule)
                 .background(background)
@@ -517,6 +587,14 @@ private fun BusHdMapMarker(
             )
         }
     }
+}
+
+/** 将 GPS 航向角（0°=正北，顺时针）格式化为中文八方位描述。 */
+fun formatBusHeadingDirection(degrees: Double): String {
+    val normalized = ((degrees % 360.0) + 360.0) % 360.0
+    val labels = arrayOf("正北", "东北", "正东", "东南", "正南", "西南", "正西", "西北")
+    val index = ((normalized + 22.5) / 45.0).toInt() % 8
+    return labels[index]
 }
 
 /** 速度保留一位小数，整数值不显示多余的 .0。 */

@@ -43,9 +43,12 @@ import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapProjection
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusPoi
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusWalkRoute
 import com.wild0408.nanxinshiguang.feature.campusmap.data.TileCoord
+import kotlin.math.PI
 import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.hypot
+import kotlin.math.sin
 
 const val MIN_PPP = 0.85f
 const val MAX_PPP = 20f
@@ -333,9 +336,25 @@ internal fun CampusMapTileCanvas(
             state.busOverlayPins.forEach { bus ->
                 val pos = camera.mapToScreen(bus.x, bus.y)
                 val busColor = if (bus.online) Color(0xFF7B5CE6) else Color(0xFF94A3B8)
+                val screenAngleDeg = CampusMapProjection.compassAzimuthToScreenAngleDeg(bus.heading.toFloat())
+                val rad = screenAngleDeg * PI / 180.0
+                val cosA = cos(rad).toFloat()
+                val sinA = sin(rad).toFloat()
+                val perpX = -sinA
+                val perpY = cosA
                 if (bus.online) {
                     drawCircle(busColor.copy(alpha = 0.24f), radius = 22f, center = pos)
                 }
+                val tip = Offset(pos.x + cosA * 22f, pos.y + sinA * 22f)
+                val left = Offset(pos.x + cosA * 10f + perpX * 8f, pos.y + sinA * 10f + perpY * 8f)
+                val right = Offset(pos.x + cosA * 10f - perpX * 8f, pos.y + sinA * 10f - perpY * 8f)
+                val arrow = Path().apply {
+                    moveTo(tip.x, tip.y)
+                    lineTo(left.x, left.y)
+                    lineTo(right.x, right.y)
+                    close()
+                }
+                drawPath(arrow, color = busColor)
                 drawCircle(Color.White, radius = 13f, center = pos)
                 drawCircle(busColor, radius = 9.5f, center = pos)
             }

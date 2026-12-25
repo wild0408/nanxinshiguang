@@ -330,7 +330,7 @@ fun BusMapContent(
                 )
                 BusDetailRow(
                     label = stringResource(Res.string.bus_vehicle_heading),
-                    value = stringResource(Res.string.bus_vehicle_heading_value, v.heading.roundToInt()),
+                    value = "${stringResource(Res.string.bus_vehicle_heading_value, v.heading.roundToInt())} · ${formatBusHeadingDirection(v.heading)}",
                 )
                 BusDetailRow(
                     label = "坐标",

@@ -22,6 +22,7 @@ data class CampusOverlayBusPin(
     val online: Boolean,
     val x: Float,
     val y: Float,
+    val heading: Double = 0.0,
 )
 
 @Immutable
