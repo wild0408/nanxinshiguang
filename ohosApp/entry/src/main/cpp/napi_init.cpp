@@ -97,6 +97,10 @@ extern "C" void nanxin_bridge_copy_text(const char* label, const char* text) {
     BridgeCall2("copyText", label, text);
 }
 
+extern "C" void nanxin_bridge_share_text(const char* text, const char* title) {
+    BridgeCall2("shareText", text, title);
+}
+
 extern "C" void nanxin_bridge_show_toast(const char* message) {
     BridgeCall1("showToast", message);
 }
@@ -147,6 +151,94 @@ extern "C" int nanxin_bridge_file(int id, const char* name, const void* data, in
     bool started = false;
     return napi_call_function(env, object, fn, 3, args, &result) == napi_ok &&
         napi_get_value_bool(env, result, &started) == napi_ok && started;
+}
+
+extern "C" int nanxin_bridge_preview_file(int id, const char* name, const char* mime_type, const void* data, int size) {
+    napi_env env = g_bridgeEnv;
+    napi_value fn = BridgeGetMethod("previewFile");
+    napi_value object = nullptr;
+    if (!fn || size <= 0 || !data || size > 32 * 1024 * 1024 ||
+        napi_get_reference_value(env, g_bridgeRef, &object) != napi_ok) return 0;
+    napi_value args[4];
+    void* buffer = nullptr;
+    if (napi_create_int32(env, id, &args[0]) != napi_ok ||
+        napi_create_string_utf8(env, name ? name : "", NAPI_AUTO_LENGTH, &args[1]) != napi_ok ||
+        napi_create_string_utf8(env, mime_type ? mime_type : "", NAPI_AUTO_LENGTH, &args[2]) != napi_ok ||
+        napi_create_arraybuffer(env, size, &buffer, &args[3]) != napi_ok) return 0;
+    std::memcpy(buffer, data, size);
+    napi_value result = nullptr;
+    bool started = false;
+    return napi_call_function(env, object, fn, 4, args, &result) == napi_ok &&
+        napi_get_value_bool(env, result, &started) == napi_ok && started;
+}
+
+extern "C" int nanxin_bridge_start_location() {
+    napi_env env = g_bridgeEnv;
+    napi_value fn = BridgeGetMethod("startLocation");
+    napi_value object = nullptr;
+    if (!fn || napi_get_reference_value(env, g_bridgeRef, &object) != napi_ok) return 0;
+    napi_value result = nullptr;
+    bool started = false;
+    return napi_call_function(env, object, fn, 0, nullptr, &result) == napi_ok &&
+        napi_get_value_bool(env, result, &started) == napi_ok && started;
+}
+
+extern "C" void nanxin_bridge_stop_location() {
+    napi_env env = g_bridgeEnv;
+    napi_value fn = BridgeGetMethod("stopLocation");
+    napi_value object = nullptr;
+    if (!fn || napi_get_reference_value(env, g_bridgeRef, &object) != napi_ok) return;
+    napi_value result = nullptr;
+    napi_call_function(env, object, fn, 0, nullptr, &result);
+}
+
+static napi_value DeliverPreviewResult(napi_env env, napi_callback_info info) {
+    size_t argc = 2;
+    napi_value args[2];
+    int32_t id = 0;
+    bool ok = false;
+    if (napi_get_cb_info(env, info, &argc, args, nullptr, nullptr) != napi_ok ||
+        argc < 2 || napi_get_value_int32(env, args[0], &id) != napi_ok ||
+        napi_get_value_bool(env, args[1], &ok) != napi_ok) return nullptr;
+    nanxin_preview_result(id, ok ? 1 : 0);
+    return nullptr;
+}
+
+static napi_value DeliverLocationUpdate(napi_env env, napi_callback_info info) {
+    size_t argc = 3;
+    napi_value args[3];
+    double lng = 0.0;
+    double lat = 0.0;
+    int32_t accuracy = -1;
+    if (napi_get_cb_info(env, info, &argc, args, nullptr, nullptr) != napi_ok ||
+        argc < 3 ||
+        napi_get_value_double(env, args[0], &lng) != napi_ok ||
+        napi_get_value_double(env, args[1], &lat) != napi_ok ||
+        napi_get_value_int32(env, args[2], &accuracy) != napi_ok) return nullptr;
+    nanxin_location_update(lng, lat, accuracy);
+    return nullptr;
+}
+
+static napi_value DeliverLocationError(napi_env env, napi_callback_info info) {
+    size_t argc = 1;
+    napi_value args[1];
+    if (napi_get_cb_info(env, info, &argc, args, nullptr, nullptr) != napi_ok || argc < 1) {
+        nanxin_location_error(nullptr);
+        return nullptr;
+    }
+    size_t length = 0;
+    if (napi_get_value_string_utf8(env, args[0], nullptr, 0, &length) != napi_ok) {
+        nanxin_location_error(nullptr);
+        return nullptr;
+    }
+    std::string buffer(length + 1, '\0');
+    size_t copied = 0;
+    if (napi_get_value_string_utf8(env, args[0], &buffer[0], length + 1, &copied) != napi_ok) {
+        nanxin_location_error(nullptr);
+        return nullptr;
+    }
+    nanxin_location_error(const_cast<char*>(buffer.c_str()));
+    return nullptr;
 }
 
 static napi_value DeliverFileResult(napi_env env, napi_callback_info info) {
@@ -204,6 +296,9 @@ static napi_value Init(napi_env env, napi_value exports) {
         {"MainArkUIViewController", nullptr, MainArkUIViewController, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"installBridge", nullptr, InstallBridge, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"deliverFileResult", nullptr, DeliverFileResult, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"deliverPreviewResult", nullptr, DeliverPreviewResult, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"deliverLocationUpdate", nullptr, DeliverLocationUpdate, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"deliverLocationError", nullptr, DeliverLocationError, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"deliverQrResult", nullptr, DeliverQrResult, nullptr, nullptr, nullptr, napi_default, nullptr},
     };
     napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);

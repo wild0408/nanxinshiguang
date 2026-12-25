@@ -7,10 +7,14 @@ extern "C" {
 
 void nanxin_bridge_open_url(const char* url);
 void nanxin_bridge_copy_text(const char* label, const char* text);
+void nanxin_bridge_share_text(const char* text, const char* title);
 void nanxin_bridge_show_toast(const char* message);
 void nanxin_bridge_haptic(const char* kind);
 int nanxin_bridge_scan_qr_code(void);
 int nanxin_bridge_file(int id, const char* name, const void* data, int size);
+int nanxin_bridge_preview_file(int id, const char* name, const char* mime_type, const void* data, int size);
+int nanxin_bridge_start_location(void);
+void nanxin_bridge_stop_location(void);
 
 #ifdef __cplusplus
 }

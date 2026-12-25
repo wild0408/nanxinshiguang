@@ -44,6 +44,9 @@ internal object OhosNativeBridge {
     private val copyTextFn: CPointer<CFunction<(CPointer<ByteVar>?, CPointer<ByteVar>?) -> Unit>>? by lazy {
         sym("nanxin_bridge_copy_text")?.reinterpret()
     }
+    private val shareTextFn: CPointer<CFunction<(CPointer<ByteVar>?, CPointer<ByteVar>?) -> Unit>>? by lazy {
+        sym("nanxin_bridge_share_text")?.reinterpret()
+    }
     private val showToastFn: CPointer<CFunction<(CPointer<ByteVar>?) -> Unit>>? by lazy {
         sym("nanxin_bridge_show_toast")?.reinterpret()
     }
@@ -56,6 +59,15 @@ internal object OhosNativeBridge {
 
     private val fileFn: CPointer<CFunction<(Int, CPointer<ByteVar>?, CPointer<ByteVar>?, Int) -> Int>>? by lazy {
         sym("nanxin_bridge_file")?.reinterpret()
+    }
+    private val previewFileFn: CPointer<CFunction<(Int, CPointer<ByteVar>?, CPointer<ByteVar>?, CPointer<ByteVar>?, Int) -> Int>>? by lazy {
+        sym("nanxin_bridge_preview_file")?.reinterpret()
+    }
+    private val startLocationFn: CPointer<CFunction<() -> Int>>? by lazy {
+        sym("nanxin_bridge_start_location")?.reinterpret()
+    }
+    private val stopLocationFn: CPointer<CFunction<() -> Unit>>? by lazy {
+        sym("nanxin_bridge_stop_location")?.reinterpret()
     }
 
     fun file(id: Int, name: String?, data: ByteArray?): Boolean {
@@ -76,6 +88,30 @@ internal object OhosNativeBridge {
     fun copyText(label: String, text: String) {
         val fn = copyTextFn ?: return
         memScoped { fn.invoke(label.cstr.ptr, text.cstr.ptr) }
+    }
+
+    fun shareText(text: String, title: String?) {
+        val fn = shareTextFn ?: return
+        memScoped { fn.invoke(text.cstr.ptr, (title ?: "").cstr.ptr) }
+    }
+
+    fun previewFile(id: Int, name: String, mimeType: String, data: ByteArray): Boolean {
+        val fn = previewFileFn ?: return false
+        if (data.isEmpty()) return false
+        return memScoped {
+            data.usePinned { pinned ->
+                fn.invoke(id, name.cstr.ptr, mimeType.cstr.ptr, pinned.addressOf(0), data.size) != 0
+            }
+        }
+    }
+
+    fun startLocation(): Boolean {
+        val fn = startLocationFn ?: return false
+        return fn.invoke() != 0
+    }
+
+    fun stopLocation() {
+        stopLocationFn?.invoke()
     }
 
     fun showToast(message: String) {

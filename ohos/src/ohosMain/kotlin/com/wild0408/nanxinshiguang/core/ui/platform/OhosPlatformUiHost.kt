@@ -31,8 +31,8 @@ class OhosPlatformUiHost(
         supportsInAppApkUpdate = false,
         supportsKeyFileTransfer = true,
         supportsImageSave = true,
-        // 尚未接入系统分享（Share Kit / systemShare），先保持 false 让共享层自动隐藏分享入口。
-        supportsSystemShare = false,
+        supportsSystemShare = true,
+        supportsInAppFilePreview = true,
     )
 
     override fun openUrl(url: String) {
@@ -46,6 +46,10 @@ class OhosPlatformUiHost(
     }
 
     override fun readClipboardText(): String? = bridgeProvider()?.readClipboardText()
+
+    override fun shareText(text: String, title: String?) {
+        OhosNativeBridge.shareText(text, title)
+    }
 
     override fun showToast(message: String) {
         val bridge = bridgeProvider()
@@ -64,11 +68,36 @@ class OhosPlatformUiHost(
         OhosFileBridge.start(null, null, onResult)
 
     override fun saveFileBytes(suggestedFileName: String, bytes: ByteArray, onResult: (Boolean) -> Unit): Boolean {
-        val name = suggestedFileName.substringAfterLast('/').substringAfterLast('\\')
-            .filterNot { it.isISOControl() }.trim().trim('.').ifBlank { "export" }
+        val name = sanitizeFileName(suggestedFileName, fallback = "export")
         return OhosFileBridge.start(name, bytes) { onResult(it != null) }
+    }
+
+    override fun previewFileBytes(
+        suggestedFileName: String,
+        bytes: ByteArray,
+        mimeType: String?,
+        onResult: (Boolean) -> Unit,
+    ): Boolean {
+        val name = sanitizeFileName(suggestedFileName, fallback = "preview")
+        return OhosPreviewBridge.start(name, mimeType, bytes, onResult)
+    }
+
+    override fun startLocationUpdates(
+        onLocation: (lng: Double, lat: Double, accuracyMeters: Int?) -> Unit,
+        onError: (String) -> Unit,
+    ): Boolean = OhosLocationBridge.start(onLocation, onError)
+
+    override fun stopLocationUpdates() {
+        OhosLocationBridge.stop()
     }
 
     override fun scanQrCode(onResult: (String?) -> Unit): Boolean =
         OhosQrScanBridge.begin(onResult)
+
+    private fun sanitizeFileName(raw: String, fallback: String): String =
+        raw.substringAfterLast('/').substringAfterLast('\\')
+            .filterNot { it.isISOControl() }
+            .trim()
+            .trim('.')
+            .ifBlank { fallback }
 }

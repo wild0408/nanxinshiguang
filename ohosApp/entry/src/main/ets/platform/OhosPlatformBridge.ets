@@ -1,10 +1,14 @@
-import { fileIo, picker } from '@kit.CoreFileKit';
-import { common, Want } from '@kit.AbilityKit';
+import { fileIo, fileUri, picker } from '@kit.CoreFileKit';
+import { abilityAccessCtrl, common, Permissions, Want } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { promptAction } from '@kit.ArkUI';
 import { vibrator } from '@kit.SensorServiceKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { scanBarcode, scanCore } from '@kit.ScanKit';
+import { geoLocationManager } from '@kit.LocationKit';
+import { filePreview } from '@kit.PreviewKit';
+import { systemShare } from '@kit.ShareKit';
+import { uniformTypeDescriptor } from '@kit.ArkData';
 
 const LOG_DOMAIN = 0x0408;
 const LOG_TAG = 'OhosPlatformBridge';
@@ -24,12 +28,15 @@ export type OhosHapticKind = 'LIGHT_TAP' | 'CONFIRM' | 'LONG_PRESS' | 'WARNING';
  */
 export class OhosPlatformBridge {
   private static abilityContext: common.UIAbilityContext | null = null;
+  private static locationActive: boolean = false;
+  private static locationListener: ((loc: geoLocationManager.Location) => void) | null = null;
 
   static attachContext(context: common.UIAbilityContext): void {
     OhosPlatformBridge.abilityContext = context;
   }
 
   static detachContext(): void {
+    OhosPlatformBridge.stopLocation();
     OhosPlatformBridge.abilityContext = null;
   }
 
@@ -82,6 +89,30 @@ export class OhosPlatformBridge {
       return data.getPrimaryText() ?? null;
     } catch (_e) {
       return null;
+    }
+  }
+
+  static shareText(text: string, title: string): void {
+    const ctx = OhosPlatformBridge.abilityContext;
+    if (!ctx || !text) {
+      return;
+    }
+    try {
+      const record: systemShare.SharedRecord = {
+        utd: uniformTypeDescriptor.UniformDataType.PLAIN_TEXT,
+        content: text,
+        title: title.length > 0 ? title : undefined,
+      };
+      const data = new systemShare.SharedData(record);
+      const controller = new systemShare.ShareController(data);
+      controller.show(ctx, {
+        selectionMode: systemShare.SelectionMode.SINGLE,
+        previewMode: systemShare.SharePreviewMode.DEFAULT,
+      }).catch((e: Error) => {
+        hilog.warn(LOG_DOMAIN, LOG_TAG, 'shareText failed: %{public}s', String(e));
+      });
+    } catch (e) {
+      hilog.warn(LOG_DOMAIN, LOG_TAG, 'shareText error: %{public}s', String(e));
     }
   }
 
@@ -182,6 +213,172 @@ export class OhosPlatformBridge {
     } catch (e) {
       hilog.warn(LOG_DOMAIN, LOG_TAG, 'scanQrCode error: %{public}s', String(e));
       return false;
+    }
+  }
+
+  static previewFile(
+    name: string,
+    mimeType: string,
+    bytes: ArrayBuffer,
+    done: (ok: boolean) => void,
+  ): boolean {
+    const ctx = OhosPlatformBridge.abilityContext;
+    if (!ctx || bytes.byteLength === 0) {
+      return false;
+    }
+    OhosPlatformBridge.runPreview(ctx, name, mimeType, bytes).then(done, (e: Error) => {
+      hilog.warn(LOG_DOMAIN, LOG_TAG, 'previewFile failed: %{public}s', String(e));
+      done(false);
+    });
+    return true;
+  }
+
+  private static async runPreview(
+    ctx: common.UIAbilityContext,
+    name: string,
+    mimeType: string,
+    bytes: ArrayBuffer,
+  ): Promise<boolean> {
+    const safeName = name.replace(/[\\/:*?"<>|]/g, '_').trim() || 'preview';
+    const dir = `${ctx.cacheDir}/nanxin_preview`;
+    try {
+      fileIo.mkdirSync(dir, true);
+    } catch (_e) {
+      // 目录已存在
+    }
+    const targetPath = `${dir}/${safeName}`;
+    const file = await fileIo.open(
+      targetPath,
+      fileIo.OpenMode.CREATE | fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.TRUNC,
+    );
+    try {
+      let offset = 0;
+      while (offset < bytes.byteLength) {
+        const count = await fileIo.write(file.fd, bytes.slice(offset, offset + 262144));
+        if (count <= 0) return false;
+        offset += count;
+      }
+    } finally {
+      await fileIo.close(file);
+    }
+    const uri = fileUri.getUriFromPath(targetPath);
+    const resolvedMime = mimeType.trim().length > 0
+      ? mimeType.trim()
+      : OhosPlatformBridge.guessMimeType(safeName);
+    const canOpen = await filePreview.canPreview(ctx, uri);
+    if (!canOpen) {
+      return false;
+    }
+    await filePreview.openPreview(ctx, {
+      title: safeName,
+      uri,
+      mimeType: resolvedMime,
+    });
+    return true;
+  }
+
+  private static guessMimeType(name: string): string {
+    const ext = name.includes('.') ? name.substring(name.lastIndexOf('.') + 1).toLowerCase() : '';
+    switch (ext) {
+      case 'pdf':
+        return 'application/pdf';
+      case 'doc':
+        return 'application/msword';
+      case 'docx':
+        return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+      case 'xls':
+        return 'application/vnd.ms-excel';
+      case 'xlsx':
+        return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+      case 'ppt':
+        return 'application/vnd.ms-powerpoint';
+      case 'pptx':
+        return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+      case 'txt':
+        return 'text/plain';
+      case 'png':
+        return 'image/png';
+      case 'jpg':
+      case 'jpeg':
+        return 'image/jpeg';
+      case 'webp':
+        return 'image/webp';
+      default:
+        return 'application/octet-stream';
+    }
+  }
+
+  static startLocation(
+    onLocation: (lng: number, lat: number, accuracyMeters: number) => void,
+    onError: (message: string) => void,
+  ): boolean {
+    const ctx = OhosPlatformBridge.abilityContext;
+    if (!ctx) {
+      return false;
+    }
+    OhosPlatformBridge.stopLocation();
+    OhosPlatformBridge.locationActive = true;
+    const permissions: Array<Permissions> = [
+      'ohos.permission.APPROXIMATELY_LOCATION',
+      'ohos.permission.LOCATION',
+    ];
+    const atManager = abilityAccessCtrl.createAtManager();
+    atManager.requestPermissionsFromUser(ctx, permissions).then((grant) => {
+      if (!OhosPlatformBridge.locationActive) {
+        return;
+      }
+      const granted = grant.authResults.some((code: number) => code === 0);
+      if (!granted) {
+        OhosPlatformBridge.locationActive = false;
+        onError('未授予定位权限');
+        return;
+      }
+      try {
+        if (!geoLocationManager.isLocationEnabled()) {
+          OhosPlatformBridge.locationActive = false;
+          onError('请先开启系统定位服务');
+          return;
+        }
+        const listener = (loc: geoLocationManager.Location) => {
+          if (!OhosPlatformBridge.locationActive) {
+            return;
+          }
+          const acc = typeof loc.accuracy === 'number' && loc.accuracy >= 0 ? Math.round(loc.accuracy) : -1;
+          onLocation(loc.longitude, loc.latitude, acc);
+        };
+        OhosPlatformBridge.locationListener = listener;
+        const request: geoLocationManager.ContinuousLocationRequest = {
+          interval: 2,
+          locationScenario: geoLocationManager.UserActivityScenario.NAVIGATION,
+        };
+        geoLocationManager.on('locationChange', request, listener);
+      } catch (e) {
+        OhosPlatformBridge.locationActive = false;
+        OhosPlatformBridge.locationListener = null;
+        hilog.warn(LOG_DOMAIN, LOG_TAG, 'startLocation failed: %{public}s', String(e));
+        onError('定位失败，请检查系统定位服务');
+      }
+    }, (e: Error) => {
+      if (!OhosPlatformBridge.locationActive) {
+        return;
+      }
+      OhosPlatformBridge.locationActive = false;
+      hilog.warn(LOG_DOMAIN, LOG_TAG, 'requestPermissionsFromUser failed: %{public}s', String(e));
+      onError('未授予定位权限');
+    });
+    return true;
+  }
+
+  static stopLocation(): void {
+    OhosPlatformBridge.locationActive = false;
+    const listener = OhosPlatformBridge.locationListener;
+    OhosPlatformBridge.locationListener = null;
+    if (listener) {
+      try {
+        geoLocationManager.off('locationChange', listener);
+      } catch (_e) {
+        // 忽略已解绑或定位服务关闭状态
+      }
     }
   }
 }

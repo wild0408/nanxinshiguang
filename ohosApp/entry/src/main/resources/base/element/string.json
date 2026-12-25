@@ -7,6 +7,10 @@
     {
       "name": "entry_ability_desc",
       "value": "南信拾光主界面入口"
+    },
+    {
+      "name": "location_permission_reason",
+      "value": "用于在校园地图中显示当前位置并提供步行导航"
     }
   ]
 }

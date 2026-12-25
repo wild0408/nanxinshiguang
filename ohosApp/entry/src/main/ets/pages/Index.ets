@@ -23,10 +23,18 @@ struct Index {
       nativeApi.installBridge({
         openUrl: (url: string) => OhosPlatformBridge.openUrl(url),
         copyText: (label: string, text: string) => OhosPlatformBridge.copyText(label, text),
+        shareText: (text: string, title: string) => OhosPlatformBridge.shareText(text, title),
         showToast: (message: string) => OhosPlatformBridge.showToast(message),
         performHaptic: (kind: string) => OhosPlatformBridge.performHaptic(kind as 'LIGHT_TAP' | 'CONFIRM' | 'LONG_PRESS' | 'WARNING'),
         fileDialog: (id: number, name: string, bytes: ArrayBuffer) =>
           OhosPlatformBridge.fileDialog(name, bytes, (result: ArrayBuffer | null) => nativeApi.deliverFileResult(id, result)),
+        previewFile: (id: number, name: string, mimeType: string, bytes: ArrayBuffer) =>
+          OhosPlatformBridge.previewFile(name, mimeType, bytes, (ok: boolean) => nativeApi.deliverPreviewResult(id, ok)),
+        startLocation: () => OhosPlatformBridge.startLocation(
+          (lng: number, lat: number, accuracy: number) => nativeApi.deliverLocationUpdate(lng, lat, accuracy),
+          (message: string) => nativeApi.deliverLocationError(message),
+        ),
+        stopLocation: () => OhosPlatformBridge.stopLocation(),
         scanQrCode: () => OhosPlatformBridge.scanQrCode((text: string | null) => nativeApi.deliverQrResult(text)),
       });
       const state = this.controller ? 'created' : 'not_created';
