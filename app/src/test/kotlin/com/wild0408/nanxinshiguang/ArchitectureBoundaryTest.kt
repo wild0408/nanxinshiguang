@@ -844,6 +844,43 @@ class ArchitectureBoundaryTest {
         )
     }
 
+    /**
+     * 统一多端设计系统单一真相源守卫：
+     * - NexioUI 与 SoftGlass 必须统一内联在根目录 `third_party/{nexioui,softglass}` 并通过本地 Gradle 模块接入；
+     * - 严禁在 `settings.gradle.kts` 重新引入远程 `jitpack.io` / `HaoZai000/NexioUI/maven-repo` 坐标；
+     * - 严禁在 `ohos/third_party` 维护重复的副本目录。
+     */
+    @Test
+    fun unifiedThirdPartyDesignSystemMustStayLocalAndSingleSource() {
+        val repoRoot = listOf(File(".."), File("."))
+            .firstOrNull { File(it, "settings.gradle.kts").isFile }
+            ?: fail("Could not locate repository root containing settings.gradle.kts")
+
+        assertTrue(
+            File(repoRoot, "third_party/softglass/build.gradle.kts").isFile,
+            "Missing unified local SoftGlass module: third_party/softglass/build.gradle.kts",
+        )
+        assertTrue(
+            File(repoRoot, "third_party/nexioui/build.gradle.kts").isFile,
+            "Missing unified local NexioUI module: third_party/nexioui/build.gradle.kts",
+        )
+        assertFalse(
+            File(repoRoot, "ohos/third_party").exists(),
+            "Duplicate ohos/third_party directory must not exist; ohos/build.gradle.kts must share root third_party/.",
+        )
+
+        val settingsText = File(repoRoot, "settings.gradle.kts").readText()
+        assertTrue(
+            settingsText.contains("""include(":third_party:softglass")""") &&
+                settingsText.contains("""include(":third_party:nexioui")"""),
+            "settings.gradle.kts must include :third_party:softglass and :third_party:nexioui.",
+        )
+        assertFalse(
+            settingsText.contains("jitpack.io") || settingsText.contains("HaoZai000/NexioUI"),
+            "settings.gradle.kts must not declare remote NexioUI/SoftGlass Maven repositories.",
+        )
+    }
+
     private data class SourceFile(
         val relativePath: String,
         val file: File,

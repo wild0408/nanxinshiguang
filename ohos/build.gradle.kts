@@ -85,8 +85,8 @@ kotlin {
             kotlin.srcDirs(
                 "../shared/src/commonMain/kotlin",
                 "../ui-shared/src/commonMain/kotlin",
-                "third_party/nexioui/commonMain/kotlin",
-                "third_party/softglass/commonMain/kotlin",
+                "../third_party/nexioui/src/commonMain/kotlin",
+                "../third_party/softglass/src/commonMain/kotlin",
             )
             dependencies {
                 api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0-0.1.0")
@@ -117,8 +117,8 @@ kotlin {
             dependsOn(commonMain)
             kotlin.srcDirs(
                 "src/ohosMain/kotlin",
-                "third_party/nexioui/skikoMain/kotlin",
-                "third_party/softglass/skikoMain/kotlin",
+                "../third_party/nexioui/src/skikoMain/kotlin",
+                "../third_party/softglass/src/skikoMain/kotlin",
             )
             dependencies {
                 api("org.jetbrains.compose.export:export:$composeVersion")

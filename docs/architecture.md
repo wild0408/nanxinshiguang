@@ -12,13 +12,31 @@
 
 | 维度 | 选型与基线 | 说明 |
 |---|---|---|
-| 模块形态 | KMP 业务层与 Compose 共享 UI | `:app` 和 `:desktopApp` 依赖 `:ui-shared`，iOS 链接静态框架，鸿蒙独立构建复用同一份源码 |
+| 模块形态 | 6 模块根 Gradle 工程 + iOS/鸿蒙原生宿主 | `:third_party:softglass` → `:third_party:nexioui` → `:shared` → `:ui-shared` → `:app` / `:desktopApp`；`iosApp/` 链接 `:ui-shared` 静态框架，`ohos/` 独立构建直接复用根 `shared/`、`ui-shared/` 与 `third_party/` 同一份源码 |
 | 编译环境 | AGP 9.5.3 / Kotlin 2.5.0 / Gradle 9.9.3 / Java 21 / `minSdk 26` / `compileSdk 37.1` / `targetSdk 37` | 启用 R8 混淆压缩与分 ABI 打包（`armeabi-v7a`、`arm64-v8a`、`x86_64`） |
-| UI 与动效 | Jetpack Compose + **NexioUI** + **SoftGlass** | 100% NexioUI 视觉体系与 `NexioIcon` 基础原语，**零 `androidx.compose.material3` 依赖与导入** |
+| UI 与动效 | Jetpack Compose + 本地统一 **NexioUI (0.2.1)** + **SoftGlass (0.1.12)** | 源码统一收敛至 `third_party/{nexioui,softglass}`（含 `commonMain` / `androidMain` / `skikoMain`），四端单一真相源、零远程 JitPack/maven-repo 依赖 |
 | 依赖注入 | Koin 4.2.2 + Koin Annotations (`koin-compiler`) | 唯一根 `@ComponentScan`，构造器注入，数据/核心层零服务定位器 |
-| 网络与序列化 | Ktor 3.5.2 (CIO) + `kotlinx.serialization` + `HttpClientFactory` + `CampusRequest` | 统一直连工厂、纯 `suspend`（零 `runBlocking`）校园隧道路由与纯 Kotlin VPN 隧道 |
+| 网络与序列化 | Ktor 3.5.2 (CIO/Darwin/Curl) + `kotlinx.serialization` + `HttpClientFactory` + `CampusRequest` | 统一直连工厂、纯 `suspend`（零 `runBlocking`）校园隧道路由与四端校园 VPN 隧道 |
 | 本地持久化 | Room 3.0.2 (`androidx.room3`) / Jetpack DataStore（Wire Proto + Preferences） / `JsonFileStore<T>` / `SecureCrypto` | 分级持久化、原子落盘、`core/data` 层零 `SharedPreferences` |
 | 后台与系统集成 | WorkManager (`KoinWorkerFactory`) / AppWidget / Quick Settings Tile / CameraX + ZXing | 薄壳入口，通过 `WidgetRefreshTrigger` 等端口解耦，业务逻辑收敛在 `feature/*` 与 `core/*` |
+
+### 1.1.1 仓库顶层模块拓扑（规范化目录）
+
+```text
+nanxinshiguang/
+├── third_party/                         # 四端共享设计系统与玻璃渲染引擎（单一真相源）
+│   ├── softglass/                       # :third_party:softglass (SoftGlass 0.1.12 + 融球透明层补丁)
+│   └── nexioui/                         # :third_party:nexioui   (NexioUI 0.2.1，依赖 :third_party:softglass)
+├── shared/                              # :shared — 纯 Kotlin 跨平台领域模型、协议客户端、VPN 隧道与持久化
+├── ui-shared/                           # :ui-shared — Compose Multiplatform 41 个共享业务页与 PlatformUiHost 端口
+├── app/                                 # :app — Android 原生主端（Room/WorkManager/Widget/Tile/ColorOS 适配）
+├── desktopApp/                          # :desktopApp — Windows/macOS/Linux Compose Desktop 宿主与原生安装包配置
+├── iosApp/                              # iOS SwiftUI 宿主（XcodeGen，链接 :ui-shared 静态框架）
+├── ohos/                                # 鸿蒙 Kotlin/Native 编译桥接（直接复用根 shared/ui-shared/third_party）
+├── ohosApp/                             # HarmonyOS NEXT Stage 模型 ArkTS + N-API 宿主
+├── docs/                                # 架构主规范、多端宿主规范与协议审计文档
+└── tools/                               # 本地发布、图标生成与 Gitee 镜像同步脚本
+```
 
 ### 1.2 Core + Feature-First 实际目录结构
 

@@ -8,10 +8,8 @@ kotlin = "2.5.0"
 composeMultiplatform = "1.13.0"
 ksp = "2.3.10"
 
-# Jetpack Compose & NexioUI / SoftGlass
+# Jetpack Compose & NexioUI / SoftGlass（源码内联于 :third_party:nexioui 与 :third_party:softglass）
 composeBom = "2026.05.01"
-nexioui = "0.1.14"
-softglass = "0.1.12"
 navigationevent = "1.1.2"
 jetbrainsLifecycle = "2.11.0"
 
@@ -58,15 +56,12 @@ androidx-compose-animation = { group = "androidx.compose.animation", name = "ani
 androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
 androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
 
-# NexioUI & SoftGlass（Apache-2.0，上游 maven-repo 分支，含 iOS 变体的 KMP 多平台制品）
-nexioui = { module = "com.github.HaoZai000.NexioUI:nexioui", version.ref = "nexioui" }
-softglass = { module = "com.github.HaoZai000.SoftGlass:softglass", version.ref = "softglass" }
+# Compose Multiplatform（供 :third_party:nexioui、:third_party:softglass、:ui-shared 与 :desktopApp 共用）
 androidx-navigationevent-compose = { group = "androidx.navigationevent", name = "navigationevent-compose", version.ref = "navigationevent" }
-
-# Compose Multiplatform（供 :ui-shared 与 :desktopApp 共用）
 compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "composeMultiplatform" }
 compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "composeMultiplatform" }
 compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "composeMultiplatform" }
+compose-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "composeMultiplatform" }
 compose-ui-backhandler = { module = "org.jetbrains.compose.ui:ui-backhandler", version.ref = "composeMultiplatform" }
 compose-animation = { module = "org.jetbrains.compose.animation:animation", version.ref = "composeMultiplatform" }
 compose-components-resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "composeMultiplatform" }
