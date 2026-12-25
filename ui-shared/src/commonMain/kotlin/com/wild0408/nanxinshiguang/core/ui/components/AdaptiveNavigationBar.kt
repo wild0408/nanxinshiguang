@@ -91,7 +91,7 @@ fun adaptiveNavBottomReserve(): Dp {
         ),
         label = "adaptiveNavBottomReserve",
     )
-    return reserve
+    return reserve.coerceAtLeast(0.dp)
 }
 
 /** 当前导航形态下的内容左侧避让（在安全区横向 padding 之内）。 */
@@ -107,7 +107,7 @@ fun adaptiveNavContentStartReserve(): Dp {
         ),
         label = "adaptiveNavStartReserve",
     )
-    return reserve
+    return reserve.coerceAtLeast(0.dp)
 }
 
 /**
