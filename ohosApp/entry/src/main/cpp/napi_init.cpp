@@ -5,6 +5,15 @@
 #include <dlfcn.h>
 #include <string>
 #include <cstring>
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <deque>
+#include <memory>
+#include <mutex>
+#include <unordered_map>
+#include <vector>
 
 #ifndef LOG_DOMAIN
 #define LOG_DOMAIN 0x0000
@@ -16,6 +25,101 @@ static napi_value MainArkUIViewController(napi_env env, napi_callback_info info)
 
 static napi_env g_bridgeEnv = nullptr;
 static napi_ref g_bridgeRef = nullptr;
+static napi_threadsafe_function g_vpnTsfn = nullptr;
+
+struct VpnTlsChannel {
+    std::mutex mu;
+    std::condition_variable cv;
+    bool connectDone = false;
+    bool connectOk = false;
+    bool writeDone = false;
+    bool writeOk = false;
+    bool closed = false;
+    std::deque<uint8_t> readBuf;
+};
+
+static std::mutex g_vpnMapMu;
+static std::unordered_map<int, std::shared_ptr<VpnTlsChannel>> g_vpnChannels;
+static std::atomic<int> g_vpnNextHandle{1};
+
+enum class VpnCmdKind { Connect, Send, Close };
+
+struct VpnCmd {
+    VpnCmdKind kind;
+    int handle;
+    std::string host;
+    int port = 0;
+    std::vector<uint8_t> data;
+};
+
+static napi_value BridgeGetMethodOnEnv(napi_env env, const char* name) {
+    if (env == nullptr || g_bridgeRef == nullptr) return nullptr;
+    napi_value object = nullptr;
+    if (napi_get_reference_value(env, g_bridgeRef, &object) != napi_ok || object == nullptr) return nullptr;
+    napi_value function = nullptr;
+    if (napi_get_named_property(env, object, name, &function) != napi_ok) return nullptr;
+    napi_valuetype type = napi_undefined;
+    napi_typeof(env, function, &type);
+    return type == napi_function ? function : nullptr;
+}
+
+static void VpnTsfnCallJs(napi_env env, napi_value /*js_cb*/, void* /*context*/, void* rawData) {
+    std::unique_ptr<VpnCmd> cmd(static_cast<VpnCmd*>(rawData));
+    if (!env || !cmd || !g_bridgeRef) return;
+    napi_value object = nullptr;
+    if (napi_get_reference_value(env, g_bridgeRef, &object) != napi_ok || !object) return;
+
+    if (cmd->kind == VpnCmdKind::Connect) {
+        napi_value fn = BridgeGetMethodOnEnv(env, "vpnTlsConnect");
+        if (!fn) {
+            std::lock_guard<std::mutex> lk(g_vpnMapMu);
+            auto it = g_vpnChannels.find(cmd->handle);
+            if (it != g_vpnChannels.end()) {
+                std::lock_guard<std::mutex> clk(it->second->mu);
+                it->second->connectDone = true;
+                it->second->connectOk = false;
+                it->second->closed = true;
+                it->second->cv.notify_all();
+            }
+            return;
+        }
+        napi_value args[3];
+        napi_create_int32(env, cmd->handle, &args[0]);
+        napi_create_string_utf8(env, cmd->host.c_str(), NAPI_AUTO_LENGTH, &args[1]);
+        napi_create_int32(env, cmd->port, &args[2]);
+        napi_value res = nullptr;
+        napi_call_function(env, object, fn, 3, args, &res);
+    } else if (cmd->kind == VpnCmdKind::Send) {
+        napi_value fn = BridgeGetMethodOnEnv(env, "vpnTlsSend");
+        if (!fn) {
+            std::lock_guard<std::mutex> lk(g_vpnMapMu);
+            auto it = g_vpnChannels.find(cmd->handle);
+            if (it != g_vpnChannels.end()) {
+                std::lock_guard<std::mutex> clk(it->second->mu);
+                it->second->writeDone = true;
+                it->second->writeOk = false;
+                it->second->cv.notify_all();
+            }
+            return;
+        }
+        napi_value args[2];
+        void* buf = nullptr;
+        napi_create_int32(env, cmd->handle, &args[0]);
+        napi_create_arraybuffer(env, cmd->data.size(), &buf, &args[1]);
+        if (!cmd->data.empty() && buf) {
+            std::memcpy(buf, cmd->data.data(), cmd->data.size());
+        }
+        napi_value res = nullptr;
+        napi_call_function(env, object, fn, 2, args, &res);
+    } else if (cmd->kind == VpnCmdKind::Close) {
+        napi_value fn = BridgeGetMethodOnEnv(env, "vpnTlsClose");
+        if (!fn) return;
+        napi_value args[1];
+        napi_create_int32(env, cmd->handle, &args[0]);
+        napi_value res = nullptr;
+        napi_call_function(env, object, fn, 1, args, &res);
+    }
+}
 
 static napi_value InstallBridge(napi_env env, napi_callback_info info) {
     size_t argc = 1;
@@ -38,6 +142,12 @@ static napi_value InstallBridge(napi_env env, napi_callback_info info) {
         return nullptr;
     }
     g_bridgeEnv = env;
+    if (g_vpnTsfn == nullptr) {
+        napi_value resourceName = nullptr;
+        napi_create_string_utf8(env, "nanxin_vpn_tsfn", NAPI_AUTO_LENGTH, &resourceName);
+        napi_create_threadsafe_function(
+            env, nullptr, nullptr, resourceName, 0, 1, nullptr, nullptr, nullptr, VpnTsfnCallJs, &g_vpnTsfn);
+    }
     return nullptr;
 }
 
@@ -192,6 +302,222 @@ extern "C" void nanxin_bridge_stop_location() {
     napi_call_function(env, object, fn, 0, nullptr, &result);
 }
 
+extern "C" int nanxin_vpn_tls_connect(const char* host, int port, int timeout_ms) {
+    if (!g_vpnTsfn || !host || port <= 0) return 0;
+    int handle = g_vpnNextHandle.fetch_add(1);
+    auto ch = std::make_shared<VpnTlsChannel>();
+    {
+        std::lock_guard<std::mutex> lk(g_vpnMapMu);
+        g_vpnChannels[handle] = ch;
+    }
+    auto* cmd = new VpnCmd{VpnCmdKind::Connect, handle, std::string(host), port, {}};
+    if (napi_call_threadsafe_function(g_vpnTsfn, cmd, napi_tsfn_blocking) != napi_ok) {
+        delete cmd;
+        std::lock_guard<std::mutex> lk(g_vpnMapMu);
+        g_vpnChannels.erase(handle);
+        return 0;
+    }
+    int waitMs = timeout_ms > 0 ? timeout_ms : 15000;
+    std::unique_lock<std::mutex> clk(ch->mu);
+    bool finished = ch->cv.wait_for(clk, std::chrono::milliseconds(waitMs), [&] {
+        return ch->connectDone || ch->closed;
+    });
+    if (!finished || !ch->connectOk) {
+        ch->closed = true;
+        clk.unlock();
+        {
+            std::lock_guard<std::mutex> lk(g_vpnMapMu);
+            g_vpnChannels.erase(handle);
+        }
+        auto* closeCmd = new VpnCmd{VpnCmdKind::Close, handle, {}, 0, {}};
+        if (napi_call_threadsafe_function(g_vpnTsfn, closeCmd, napi_tsfn_nonblocking) != napi_ok) {
+            delete closeCmd;
+        }
+        return 0;
+    }
+    return handle;
+}
+
+extern "C" int nanxin_vpn_tls_read(int handle, void* buf, int max_len) {
+    if (!buf || max_len <= 0) return -1;
+    std::shared_ptr<VpnTlsChannel> ch;
+    {
+        std::lock_guard<std::mutex> lk(g_vpnMapMu);
+        auto it = g_vpnChannels.find(handle);
+        if (it == g_vpnChannels.end()) return -1;
+        ch = it->second;
+    }
+    std::unique_lock<std::mutex> clk(ch->mu);
+    ch->cv.wait(clk, [&] { return !ch->readBuf.empty() || ch->closed; });
+    if (ch->readBuf.empty()) return -1;
+    int count = static_cast<int>(std::min<size_t>(static_cast<size_t>(max_len), ch->readBuf.size()));
+    uint8_t* dst = static_cast<uint8_t*>(buf);
+    for (int i = 0; i < count; ++i) {
+        dst[i] = ch->readBuf.front();
+        ch->readBuf.pop_front();
+    }
+    return count;
+}
+
+extern "C" int nanxin_vpn_tls_write(int handle, const void* buf, int len) {
+    if (!g_vpnTsfn || !buf || len < 0) return 0;
+    if (len == 0) return 1;
+    std::shared_ptr<VpnTlsChannel> ch;
+    {
+        std::lock_guard<std::mutex> lk(g_vpnMapMu);
+        auto it = g_vpnChannels.find(handle);
+        if (it == g_vpnChannels.end()) return 0;
+        ch = it->second;
+    }
+    std::unique_lock<std::mutex> clk(ch->mu);
+    if (ch->closed) return 0;
+    ch->writeDone = false;
+    ch->writeOk = false;
+    const uint8_t* src = static_cast<const uint8_t*>(buf);
+    auto* cmd = new VpnCmd{VpnCmdKind::Send, handle, {}, 0, std::vector<uint8_t>(src, src + len)};
+    clk.unlock();
+    if (napi_call_threadsafe_function(g_vpnTsfn, cmd, napi_tsfn_blocking) != napi_ok) {
+        delete cmd;
+        return 0;
+    }
+    clk.lock();
+    bool finished = ch->cv.wait_for(clk, std::chrono::seconds(15), [&] {
+        return ch->writeDone || ch->closed;
+    });
+    return (finished && ch->writeOk) ? 1 : 0;
+}
+
+extern "C" void nanxin_vpn_tls_close(int handle) {
+    std::shared_ptr<VpnTlsChannel> ch;
+    {
+        std::lock_guard<std::mutex> lk(g_vpnMapMu);
+        auto it = g_vpnChannels.find(handle);
+        if (it != g_vpnChannels.end()) {
+            ch = it->second;
+            g_vpnChannels.erase(it);
+        }
+    }
+    if (ch) {
+        std::lock_guard<std::mutex> clk(ch->mu);
+        ch->closed = true;
+        ch->cv.notify_all();
+    }
+    if (g_vpnTsfn) {
+        auto* cmd = new VpnCmd{VpnCmdKind::Close, handle, {}, 0, {}};
+        if (napi_call_threadsafe_function(g_vpnTsfn, cmd, napi_tsfn_nonblocking) != napi_ok) {
+            delete cmd;
+        }
+    }
+}
+
+static napi_value DeliverVpnTlsConnect(napi_env env, napi_callback_info info) {
+    size_t argc = 2;
+    napi_value args[2];
+    int32_t handle = 0;
+    bool ok = false;
+    if (napi_get_cb_info(env, info, &argc, args, nullptr, nullptr) != napi_ok ||
+        argc < 2 || napi_get_value_int32(env, args[0], &handle) != napi_ok ||
+        napi_get_value_bool(env, args[1], &ok) != napi_ok) return nullptr;
+    std::shared_ptr<VpnTlsChannel> ch;
+    {
+        std::lock_guard<std::mutex> lk(g_vpnMapMu);
+        auto it = g_vpnChannels.find(handle);
+        if (it != g_vpnChannels.end()) ch = it->second;
+    }
+    if (ch) {
+        std::lock_guard<std::mutex> clk(ch->mu);
+        ch->connectDone = true;
+        ch->connectOk = ok;
+        if (!ok) ch->closed = true;
+        ch->cv.notify_all();
+    }
+    return nullptr;
+}
+
+static napi_value DeliverVpnTlsData(napi_env env, napi_callback_info info) {
+    size_t argc = 2;
+    napi_value args[2];
+    int32_t handle = 0;
+    void* bytes = nullptr;
+    size_t length = 0;
+    bool isBuf = false;
+    if (napi_get_cb_info(env, info, &argc, args, nullptr, nullptr) != napi_ok ||
+        argc < 2 || napi_get_value_int32(env, args[0], &handle) != napi_ok ||
+        napi_is_arraybuffer(env, args[1], &isBuf) != napi_ok || !isBuf ||
+        napi_get_arraybuffer_info(env, args[1], &bytes, &length) != napi_ok || !bytes || length == 0) {
+        return nullptr;
+    }
+    std::shared_ptr<VpnTlsChannel> ch;
+    {
+        std::lock_guard<std::mutex> lk(g_vpnMapMu);
+        auto it = g_vpnChannels.find(handle);
+        if (it != g_vpnChannels.end()) ch = it->second;
+    }
+    if (ch) {
+        std::lock_guard<std::mutex> clk(ch->mu);
+        const uint8_t* src = static_cast<const uint8_t*>(bytes);
+        ch->readBuf.insert(ch->readBuf.end(), src, src + length);
+        ch->cv.notify_all();
+    }
+    return nullptr;
+}
+
+static napi_value DeliverVpnTlsWrite(napi_env env, napi_callback_info info) {
+    size_t argc = 2;
+    napi_value args[2];
+    int32_t handle = 0;
+    bool ok = false;
+    if (napi_get_cb_info(env, info, &argc, args, nullptr, nullptr) != napi_ok ||
+        argc < 2 || napi_get_value_int32(env, args[0], &handle) != napi_ok ||
+        napi_get_value_bool(env, args[1], &ok) != napi_ok) return nullptr;
+    std::shared_ptr<VpnTlsChannel> ch;
+    {
+        std::lock_guard<std::mutex> lk(g_vpnMapMu);
+        auto it = g_vpnChannels.find(handle);
+        if (it != g_vpnChannels.end()) ch = it->second;
+    }
+    if (ch) {
+        std::lock_guard<std::mutex> clk(ch->mu);
+        ch->writeDone = true;
+        ch->writeOk = ok;
+        ch->cv.notify_all();
+    }
+    return nullptr;
+}
+
+static napi_value DeliverVpnTlsClose(napi_env env, napi_callback_info info) {
+    size_t argc = 1;
+    napi_value args[1];
+    int32_t handle = 0;
+    if (napi_get_cb_info(env, info, &argc, args, nullptr, nullptr) != napi_ok ||
+        argc < 1 || napi_get_value_int32(env, args[0], &handle) != napi_ok) return nullptr;
+    std::shared_ptr<VpnTlsChannel> ch;
+    {
+        std::lock_guard<std::mutex> lk(g_vpnMapMu);
+        auto it = g_vpnChannels.find(handle);
+        if (it != g_vpnChannels.end()) {
+            ch = it->second;
+            g_vpnChannels.erase(it);
+        }
+    }
+    if (ch) {
+        std::lock_guard<std::mutex> clk(ch->mu);
+        ch->closed = true;
+        ch->cv.notify_all();
+    }
+    return nullptr;
+}
+
+static napi_value NotifyVpnNetworkChanged(napi_env /*env*/, napi_callback_info /*info*/) {
+    nanxin_vpn_network_changed();
+    return nullptr;
+}
+
+static napi_value NotifyVpnAppForeground(napi_env /*env*/, napi_callback_info /*info*/) {
+    nanxin_vpn_app_foreground();
+    return nullptr;
+}
+
 static napi_value DeliverPreviewResult(napi_env env, napi_callback_info info) {
     size_t argc = 2;
     napi_value args[2];
@@ -299,6 +625,12 @@ static napi_value Init(napi_env env, napi_value exports) {
         {"deliverPreviewResult", nullptr, DeliverPreviewResult, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"deliverLocationUpdate", nullptr, DeliverLocationUpdate, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"deliverLocationError", nullptr, DeliverLocationError, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"deliverVpnTlsConnect", nullptr, DeliverVpnTlsConnect, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"deliverVpnTlsData", nullptr, DeliverVpnTlsData, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"deliverVpnTlsWrite", nullptr, DeliverVpnTlsWrite, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"deliverVpnTlsClose", nullptr, DeliverVpnTlsClose, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"notifyVpnNetworkChanged", nullptr, NotifyVpnNetworkChanged, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"notifyVpnAppForeground", nullptr, NotifyVpnAppForeground, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"deliverQrResult", nullptr, DeliverQrResult, nullptr, nullptr, nullptr, napi_default, nullptr},
     };
     napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);

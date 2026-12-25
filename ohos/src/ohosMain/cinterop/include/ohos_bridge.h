@@ -15,6 +15,10 @@ int nanxin_bridge_file(int id, const char* name, const void* data, int size);
 int nanxin_bridge_preview_file(int id, const char* name, const char* mime_type, const void* data, int size);
 int nanxin_bridge_start_location(void);
 void nanxin_bridge_stop_location(void);
+int nanxin_vpn_tls_connect(const char* host, int port, int timeout_ms);
+int nanxin_vpn_tls_read(int handle, void* buf, int max_len);
+int nanxin_vpn_tls_write(int handle, const void* buf, int len);
+void nanxin_vpn_tls_close(int handle);
 
 #ifdef __cplusplus
 }

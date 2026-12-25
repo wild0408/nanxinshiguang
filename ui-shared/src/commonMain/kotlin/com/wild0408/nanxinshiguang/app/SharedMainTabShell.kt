@@ -1,5 +1,9 @@
 package com.wild0408.nanxinshiguang.app
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -7,6 +11,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.iconbutton.IconButton
 import com.wild0408.nanxinshiguang.core.app.MultiplatformRuntime
 import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
@@ -63,6 +73,9 @@ internal fun SharedMainTabShell(
     darkTheme: Boolean,
     themeMode: SharedThemeMode,
     scheduleStyle: ScheduleGridStyleComposed,
+    wallpaperBitmap: ImageBitmap?,
+    wallpaperBlurDp: Float,
+    wallpaperDimAlpha: Float,
     showWeekends: Boolean,
     showNonCurrentWeek: Boolean,
     showExamsInSchedule: Boolean,
@@ -215,6 +228,29 @@ internal fun SharedMainTabShell(
                     currentSectionIndex = 1,
                 ),
                 contentBackdrop = backdrop,
+                hasWallpaper = wallpaperBitmap != null,
+                wallpaperContentKey = listOf(wallpaperBitmap != null, wallpaperBlurDp, wallpaperDimAlpha),
+                wallpaperBackground = if (wallpaperBitmap != null) {
+                    {
+                        Image(
+                            bitmap = wallpaperBitmap,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(if (wallpaperBlurDp > 0.5f) Modifier.blur(wallpaperBlurDp.dp) else Modifier),
+                        )
+                        if (wallpaperDimAlpha > 0.005f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = wallpaperDimAlpha.coerceIn(0f, 0.85f))),
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
                 actions = WeeklyScheduleActions(
                     onUpdatePagerDate = { pagerMonday = it },
                     onOpenAddCourse = { onOpenAddCourse(it) },

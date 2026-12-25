@@ -2,7 +2,9 @@ package com.wild0408.nanxinshiguang.core.network
 
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
+import io.ktor.client.engine.ProxyBuilder
 import io.ktor.client.engine.curl.Curl
+import io.ktor.client.engine.http
 import com.wild0408.nanxinshiguang.core.storage.defaultPlatformCacheDir
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.cstr
@@ -33,6 +35,9 @@ internal actual fun createPlatformHttpClient(
 ): HttpClient = HttpClient(Curl) {
     configure()
     engine {
+        if (proxyPort != null) {
+            proxy = ProxyBuilder.http("http://127.0.0.1:$proxyPort")
+        }
         // 显式指定 HarmonyOS 系统 CA（部分 libcurl OHOS 静态构建默认 CA 路径失效，
         // 会导致 HTTPS 全部报 CURLE_PEER_FAILED_VERIFICATION）。
         val caChoice = ohosCurlCaConfig

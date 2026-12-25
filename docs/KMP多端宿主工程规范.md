@@ -77,7 +77,10 @@ nanxinshiguang/
 | --- | --- | --- | --- | --- |
 | 根入口 | `MainActivity` → `NanxinApp` | `MainKt` → `NanxinMultiplatformRoot` | `iOSApp.swift` → `MainViewController()` | `EntryAbility.ets` → `Index.ets` (`XComponent`) → `NanxinOhosRoot()` |
 | `PlatformUiHost` | `AndroidPlatformUiHost` | `DesktopPlatformUiHost` | `IosPlatformUiHost` (UIKit) | `OhosPlatformUiHost` → `OhosPlatformBridge.ets` |
-| HTTP 引擎 | Ktor CIO | Ktor CIO | Ktor Darwin | `HttpClientFactory.ohos.kt`（Curl） |
+| HTTP 引擎 | Ktor CIO | Ktor CIO | Ktor Darwin | `HttpClientFactory.ohos.kt`（Curl + 本地 VPN 代理支持） |
+| 校园 VPN | `VpnPlatform.jvm.kt`（OkHttp/SSLSocket + 本地代理） | `VpnPlatform.jvm.kt`（本地代理） | `VpnPlatform.ios.kt`（NWConnection TLS + 本地代理） | `VpnPlatform.ohos.kt`（POSIX 回环 + `OhosVpnTlsBridge.ets` `TLSSocket`） |
+| 应用内附件预览 | 系统 FileProvider / 默认查看器 | `Desktop.getDesktop().open` | `QLPreviewController`（QuickLook） | `@kit.PreviewKit`（`filePreview.openPreview`） |
+| 公告内嵌网页 | `PlatformEmbeddedWebView`（`WebView`） | 外部浏览器卡片 | `PlatformEmbeddedWebView`（`WKWebView`） | 外部浏览器卡片 |
 | AES-GCM / 口令加密 | `javax.crypto` (`jvmMain`) | `javax.crypto` (`jvmMain`) | Swift CryptoKit 桥接（`IosSecurityBridgeRegistration.swift`） | `OhosSecurityBridge`（`OhosCryptoBridge.ets`） |
 | AES-128-CBC | `javax.crypto` (`jvmMain`) | `javax.crypto` (`jvmMain`) | `CommonCrypto` (`iosMain`) | `OhosCryptoBridge`（`OhosCryptoBridge.ets`） |
 | 文件导入与导出 | AndroidDocuments / 系统文档选择器 | JFileChooser | UIDocumentPicker / 系统分享面板 | DocumentViewPicker / CoreFileKit |
@@ -130,4 +133,4 @@ cd iosApp && xcodegen generate
 
 ### 待补齐的功能
 
-Android 的通知设置、微件管理、短信快递监听和相机权限依赖系统专属能力。跨端根入口已全面对齐调课、按周批量删除、多套/组合作息管理与编辑、与 Android 协议互通的 WebDAV 云端备份恢复（`Backup/meta.json` + `Backup/course.cbor`，配置经 `SecureVault` 加密持久化）；鸿蒙端已补齐定位（LocationKit）、应用内附件预览（PreviewKit）、系统分享（ShareKit）、扫码（ScanKit + `canIUse` 守卫）与文件导入导出。
+Android 的通知设置、微件管理、短信快递监听和相机权限依赖系统专属能力。跨端根入口已全面对齐调课、按周批量删除、多套/组合作息管理与编辑、自定义课表壁纸（选图 / 模糊度 / 遮罩 / 移除）、与 Android 协议互通的 WebDAV 云端备份恢复（`Backup/meta.json` + `Backup/course.cbor`，配置经 `SecureVault` 加密持久化）、公告内嵌网页（Android `WebView` + iOS `WKWebView`）、桌面端附件打开；鸿蒙端已补齐定位（LocationKit）、应用内附件预览（PreviewKit）、系统分享（ShareKit）、扫码（ScanKit + `canIUse` 守卫）、文件导入导出与校园 VPN（`VpnPlatform.ohos.kt` + `OhosVpnTlsBridge.ets` + `HttpClientFactory.ohos.kt` Curl 本地代理）。

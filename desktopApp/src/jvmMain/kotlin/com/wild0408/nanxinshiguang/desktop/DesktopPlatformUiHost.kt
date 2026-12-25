@@ -38,6 +38,7 @@ class DesktopPlatformUiHost(
         supportsSystemShare = false,
         supportsKeyFileTransfer = !GraphicsEnvironment.isHeadless(),
         supportsImageSave = !GraphicsEnvironment.isHeadless(),
+        supportsInAppFilePreview = !GraphicsEnvironment.isHeadless() && Desktop.isDesktopSupported(),
     )
 
     override fun openUrl(url: String) {
@@ -82,6 +83,32 @@ class DesktopPlatformUiHost(
     ): Boolean = chooseFile(suggestedFileName, false, onResult) { file ->
         Files.write(file.toPath(), bytes, StandardOpenOption.CREATE_NEW)
         true
+    }
+
+    override fun previewFileBytes(
+        suggestedFileName: String,
+        bytes: ByteArray,
+        mimeType: String?,
+        onResult: (Boolean) -> Unit,
+    ): Boolean {
+        if (GraphicsEnvironment.isHeadless() || !Desktop.isDesktopSupported() || bytes.isEmpty()) return false
+        val safeName = suggestedFileName.substringAfterLast('/').substringAfterLast('\\')
+            .filterNot { it.isISOControl() || it in setOf(':', '*', '?', '"', '<', '>', '|') }
+            .trim()
+            .trim('.')
+            .ifBlank { "preview" }
+        CompletableFuture.supplyAsync {
+            runCatching {
+                val dir = File(System.getProperty("java.io.tmpdir"), "nanxin_preview").apply { mkdirs() }
+                val target = File(dir, safeName)
+                Files.write(target.toPath(), bytes)
+                Desktop.getDesktop().open(target)
+                true
+            }.getOrDefault(false)
+        }.whenComplete { ok, err ->
+            EventQueue.invokeLater { onResult(err == null && ok == true) }
+        }
+        return true
     }
 
     private fun <T> chooseFile(

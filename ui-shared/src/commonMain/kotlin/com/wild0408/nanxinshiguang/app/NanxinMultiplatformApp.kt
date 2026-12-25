@@ -18,6 +18,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -30,6 +31,10 @@ import com.wild0408.nanxinshiguang.core.ui.components.NexioInputDialog
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
 import com.wild0408.nanxinshiguang.core.ui.platform.PlatformUiHost
+import com.wild0408.nanxinshiguang.core.ui.platform.decodeImageBitmap
+import kotlinx.coroutines.withContext
+import okio.FileSystem
+import okio.SYSTEM
 import com.wild0408.nanxinshiguang.core.ui.theme.NanxinBaseTheme
 import com.wild0408.nanxinshiguang.feature.booking.ui.LiveBooking
 import com.wild0408.nanxinshiguang.feature.express.ui.ExpressActions
@@ -186,6 +191,22 @@ fun NanxinMultiplatformRoot(
     val startScreen = prefs.toStartScreen()
     val showOnboarding = prefsLoaded && (!prefs.hasCompletedOnboarding || onboardingReplay)
     val scheduleStyle = prefs.toScheduleStyle()
+    var wallpaperBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(prefs.wallpaperFileName) {
+        val fileName = prefs.wallpaperFileName
+        if (fileName.isBlank()) {
+            wallpaperBitmap = null
+        } else {
+            wallpaperBitmap = withContext(resolvedRuntime.dispatchers.io) {
+                runCatching {
+                    val path = resolvedRuntime.filesDir / "wallpaper" / fileName
+                    if (!FileSystem.SYSTEM.exists(path)) return@runCatching null
+                    val bytes = FileSystem.SYSTEM.read(path) { readByteArray() }
+                    decodeImageBitmap(bytes)
+                }.getOrNull()
+            }
+        }
+    }
     val systemDark = isSystemInDarkTheme()
     val darkTheme = when (themeMode) {
         SharedThemeMode.FOLLOW_SYSTEM -> systemDark
@@ -327,6 +348,9 @@ fun NanxinMultiplatformRoot(
                         darkTheme = darkTheme,
                         themeMode = themeMode,
                         scheduleStyle = scheduleStyle,
+                        wallpaperBitmap = wallpaperBitmap,
+                        wallpaperBlurDp = prefs.wallpaperBlurDp,
+                        wallpaperDimAlpha = prefs.wallpaperDimAlpha,
                         showWeekends = prefs.showWeekends,
                         showNonCurrentWeek = prefs.showNonCurrentWeek,
                         showExamsInSchedule = prefs.showExamsInSchedule,
@@ -584,11 +608,64 @@ fun NanxinMultiplatformRoot(
 
                     SharedRoute.StyleSettings -> StyleSettingsContent(
                         style = scheduleStyle,
-                        savedWallpaperDim = 0f,
-                        savedWallpaperBlur = 0f,
-                        wallpaperBitmap = null,
-                        showWallpaperSection = false,
+                        savedWallpaperDim = prefs.wallpaperDimAlpha,
+                        savedWallpaperBlur = prefs.wallpaperBlurDp,
+                        wallpaperBitmap = wallpaperBitmap,
+                        showWallpaperSection = true,
                         actions = StyleSettingsContentActions(
+                            onPickWallpaper = {
+                                val started = platformHost.pickFileBytes { bytes ->
+                                    if (bytes == null) return@pickFileBytes
+                                    scope.launch {
+                                        val decoded = withContext(resolvedRuntime.dispatchers.io) {
+                                            decodeImageBitmap(bytes)
+                                        }
+                                        if (decoded == null) {
+                                            ToastManager.show("无法解析图片文件，请选择 PNG/JPG/WebP 图片")
+                                            return@launch
+                                        }
+                                        val fileName = "wallpaper_${currentTimeMillis()}.img"
+                                        val savedOk = withContext(resolvedRuntime.dispatchers.io) {
+                                            runCatching {
+                                                val dir = resolvedRuntime.filesDir / "wallpaper"
+                                                FileSystem.SYSTEM.createDirectories(dir)
+                                                val old = prefs.wallpaperFileName
+                                                FileSystem.SYSTEM.write(dir / fileName) { write(bytes) }
+                                                if (old.isNotBlank() && old != fileName) {
+                                                    runCatching { FileSystem.SYSTEM.delete(dir / old) }
+                                                }
+                                                true
+                                            }.getOrDefault(false)
+                                        }
+                                        if (savedOk) {
+                                            wallpaperBitmap = decoded
+                                            resolvedRuntime.prefsRepository.update { it.copy(wallpaperFileName = fileName) }
+                                            ToastManager.show("已更新课表壁纸")
+                                        } else {
+                                            ToastManager.show("壁纸保存失败")
+                                        }
+                                    }
+                                }
+                                if (!started) ToastManager.show("当前平台暂不支持选择图片")
+                            },
+                            onRemoveWallpaper = {
+                                scope.launch {
+                                    val old = prefs.wallpaperFileName
+                                    if (old.isNotBlank()) {
+                                        withContext(resolvedRuntime.dispatchers.io) {
+                                            runCatching { FileSystem.SYSTEM.delete(resolvedRuntime.filesDir / "wallpaper" / old) }
+                                        }
+                                    }
+                                    wallpaperBitmap = null
+                                    resolvedRuntime.prefsRepository.update { it.copy(wallpaperFileName = "") }
+                                }
+                            },
+                            onUpdateWallpaperDimAlpha = { v ->
+                                scope.launch { resolvedRuntime.prefsRepository.update { it.copy(wallpaperDimAlpha = v) } }
+                            },
+                            onUpdateWallpaperBlurDp = { v ->
+                                scope.launch { resolvedRuntime.prefsRepository.update { it.copy(wallpaperBlurDp = v) } }
+                            },
                             onUpdateSectionHeight = { v ->
                                 scope.launch { resolvedRuntime.prefsRepository.update { it.copy(sectionHeightDp = v) } }
                             },

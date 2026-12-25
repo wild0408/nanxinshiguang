@@ -2,6 +2,7 @@ import { ArkUIViewController, Compose } from '@cpf-kmp-cmp/compose';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import nativeApi from 'libentry.so';
 import { OhosPlatformBridge } from '../platform/OhosPlatformBridge';
+import { OhosVpnTlsBridge } from '../platform/OhosVpnTlsBridge';
 
 const DOMAIN = 0x0408;
 
@@ -35,8 +36,23 @@ struct Index {
           (message: string) => nativeApi.deliverLocationError(message),
         ),
         stopLocation: () => OhosPlatformBridge.stopLocation(),
+        vpnTlsConnect: (handle: number, host: string, port: number) => OhosVpnTlsBridge.connect(
+          handle,
+          host,
+          port,
+          (ok: boolean) => nativeApi.deliverVpnTlsConnect(handle, ok),
+          (buf: ArrayBuffer) => nativeApi.deliverVpnTlsData(handle, buf),
+          () => nativeApi.deliverVpnTlsClose(handle),
+        ),
+        vpnTlsSend: (handle: number, data: ArrayBuffer) => OhosVpnTlsBridge.send(
+          handle,
+          data,
+          (ok: boolean) => nativeApi.deliverVpnTlsWrite(handle, ok),
+        ),
+        vpnTlsClose: (handle: number) => OhosVpnTlsBridge.close(handle),
         scanQrCode: () => OhosPlatformBridge.scanQrCode((text: string | null) => nativeApi.deliverQrResult(text)),
       });
+      OhosVpnTlsBridge.startNetworkMonitor(() => nativeApi.notifyVpnNetworkChanged());
       const state = this.controller ? 'created' : 'not_created';
       hilog.info(DOMAIN, 'NanxinCompose', 'controller init state: %{public}s', state);
       if (!this.controller) {
@@ -78,6 +94,9 @@ struct Index {
   onPageShow() {
     if (this.controller) {
       this.controller.onPageShow();
+    }
+    if (nativeApi !== undefined) {
+      nativeApi.notifyVpnAppForeground();
     }
   }
 

@@ -49,6 +49,7 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.wild0408.nanxinshiguang.core.ui.components.CampusTunnelConnectingHintCard
 import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
+import com.wild0408.nanxinshiguang.core.ui.components.PlatformEmbeddedWebView
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinAttachment
@@ -558,39 +559,50 @@ private fun BulletinEmbeddedPageCard(
     url: String,
     onOpen: () -> Unit,
 ) {
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(NexioTheme.colorScheme.secondaryContainer)
-            .clickable(onClick = onOpen)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+            .background(NexioTheme.colorScheme.secondaryContainer),
     ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onOpen)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                NexioText(
+                    text = "内嵌页面",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = NexioTheme.colorScheme.onSurface,
+                )
+                NexioText(
+                    text = url,
+                    fontSize = 11.sp,
+                    color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             NexioText(
-                text = "内嵌页面",
-                fontSize = 13.sp,
+                text = "浏览器打开",
+                fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = NexioTheme.colorScheme.onSurface,
-            )
-            NexioText(
-                text = url,
-                fontSize = 11.sp,
-                color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+                color = NexioTheme.colorScheme.primary,
             )
         }
-        NexioText(
-            text = "打开",
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = NexioTheme.colorScheme.primary,
+        PlatformEmbeddedWebView(
+            url = url,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(320.dp),
         )
     }
 }

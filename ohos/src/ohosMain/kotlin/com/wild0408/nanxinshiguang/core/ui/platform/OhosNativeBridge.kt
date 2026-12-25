@@ -69,6 +69,18 @@ internal object OhosNativeBridge {
     private val stopLocationFn: CPointer<CFunction<() -> Unit>>? by lazy {
         sym("nanxin_bridge_stop_location")?.reinterpret()
     }
+    private val vpnTlsConnectFn: CPointer<CFunction<(CPointer<ByteVar>?, Int, Int) -> Int>>? by lazy {
+        sym("nanxin_vpn_tls_connect")?.reinterpret()
+    }
+    private val vpnTlsReadFn: CPointer<CFunction<(Int, CPointer<ByteVar>?, Int) -> Int>>? by lazy {
+        sym("nanxin_vpn_tls_read")?.reinterpret()
+    }
+    private val vpnTlsWriteFn: CPointer<CFunction<(Int, CPointer<ByteVar>?, Int) -> Int>>? by lazy {
+        sym("nanxin_vpn_tls_write")?.reinterpret()
+    }
+    private val vpnTlsCloseFn: CPointer<CFunction<(Int) -> Unit>>? by lazy {
+        sym("nanxin_vpn_tls_close")?.reinterpret()
+    }
 
     fun file(id: Int, name: String?, data: ByteArray?): Boolean {
         val fn = fileFn ?: return false
@@ -112,6 +124,31 @@ internal object OhosNativeBridge {
 
     fun stopLocation() {
         stopLocationFn?.invoke()
+    }
+
+    fun vpnTlsConnect(host: String, port: Int, timeoutMs: Int): Int {
+        val fn = vpnTlsConnectFn ?: return 0
+        return memScoped { fn.invoke(host.cstr.ptr, port, timeoutMs) }
+    }
+
+    fun vpnTlsRead(handle: Int, buffer: ByteArray): Int {
+        val fn = vpnTlsReadFn ?: return -1
+        if (buffer.isEmpty()) return 0
+        return buffer.usePinned { pinned ->
+            fn.invoke(handle, pinned.addressOf(0), buffer.size)
+        }
+    }
+
+    fun vpnTlsWrite(handle: Int, data: ByteArray): Boolean {
+        val fn = vpnTlsWriteFn ?: return false
+        if (data.isEmpty()) return true
+        return data.usePinned { pinned ->
+            fn.invoke(handle, pinned.addressOf(0), data.size) != 0
+        }
+    }
+
+    fun vpnTlsClose(handle: Int) {
+        vpnTlsCloseFn?.invoke(handle)
     }
 
     fun showToast(message: String) {

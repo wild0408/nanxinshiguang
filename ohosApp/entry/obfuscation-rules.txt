@@ -15,6 +15,9 @@ fileDialog
 previewFile
 startLocation
 stopLocation
+vpnTlsConnect
+vpnTlsSend
+vpnTlsClose
 scanQrCode
 filesDir
 cacheDir

@@ -37,6 +37,9 @@ data class MultiplatformAppPrefs(
     val hideLocation: Boolean = false,
     val hideTeacher: Boolean = false,
     val textAlignCenterHorizontal: Boolean = false,
+    val wallpaperFileName: String = "",
+    val wallpaperBlurDp: Float = 0f,
+    val wallpaperDimAlpha: Float = 0.25f,
     /** 是否已完成首次欢迎引导（共享根 iOS / 鸿蒙 / 桌面宿主复用）。 */
     val hasCompletedOnboarding: Boolean = false,
 )
@@ -103,6 +106,9 @@ class MultiplatformAppPrefsRepository(
                 hideLocation = defaults.hideLocation,
                 hideTeacher = defaults.hideTeacher,
                 textAlignCenterHorizontal = defaults.textAlignCenterHorizontal,
+                wallpaperFileName = defaults.wallpaperFileName,
+                wallpaperBlurDp = defaults.wallpaperBlurDp,
+                wallpaperDimAlpha = defaults.wallpaperDimAlpha,
             )
         }
     }
