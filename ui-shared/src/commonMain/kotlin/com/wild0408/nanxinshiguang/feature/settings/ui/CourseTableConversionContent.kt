@@ -14,7 +14,6 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
-import com.wild0408.nanxinshiguang.core.ui.components.NexioSwitchPreference
 import com.wild0408.nanxinshiguang.uishared.resources.Res
 import com.wild0408.nanxinshiguang.uishared.resources.item_course_table_conversion
 import org.jetbrains.compose.resources.stringResource
@@ -26,9 +25,6 @@ fun CourseTableConversionContent(
     portalBound: Boolean,
     syncing: Boolean,
     supportsFileTransfer: Boolean,
-    dailyAutoSyncSchedule: Boolean = false,
-    lastScheduleAutoSyncDate: String = "",
-    onDailyAutoSyncChanged: (Boolean) -> Unit = {},
     onSyncFromPortal: () -> Unit,
     onOpenPortalAccount: () -> Unit,
     onExportJson: () -> Unit,
@@ -69,19 +65,6 @@ fun CourseTableConversionContent(
                             onClick = onOpenPortalAccount,
                         )
                     }
-                    NexioSwitchPreference(
-                        checked = dailyAutoSyncSchedule,
-                        onCheckedChange = onDailyAutoSyncChanged,
-                        title = "每日自动更新课表",
-                        summary = buildString {
-                            append("每天打开应用时在后台静默同步课表、考试与成绩，有新增或变动时发送提醒")
-                            if (lastScheduleAutoSyncDate.isNotBlank()) {
-                                append("（上次同步：")
-                                append(lastScheduleAutoSyncDate)
-                                append("）")
-                            }
-                        },
-                    )
                 }
             }
             if (supportsFileTransfer) {

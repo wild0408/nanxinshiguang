@@ -100,6 +100,7 @@ internal fun sharedStartScreenLabel(screen: SharedStartScreen): String = when (s
 @Immutable
 data class SettingsContentUiState(
     val dailyAutoSyncSchedule: Boolean = false,
+    val lastScheduleAutoSyncDate: String = "",
     val showWeekends: Boolean = false,
     val showNonCurrentWeekCourses: Boolean = false,
     val showExamsInSchedule: Boolean = true,
@@ -126,6 +127,7 @@ data class SettingsContentActions(
     val onShowWeekendsChanged: (Boolean) -> Unit = {},
     val onShowNonCurrentWeekChanged: (Boolean) -> Unit = {},
     val onShowExamsInScheduleChanged: (Boolean) -> Unit = {},
+    val onDailyAutoSyncChanged: (Boolean) -> Unit = {},
     val onOpenThemeSettings: () -> Unit = {},
     val onOpenStyleSettings: () -> Unit = {},
     val onStartScreenChanged: (SharedStartScreen) -> Unit = {},
@@ -221,7 +223,7 @@ fun SettingsContent(
                         if (uiState.showCourseTableConversionEntry) {
                             ArrowPreference(
                                 title = stringResource(Res.string.item_course_table_conversion),
-                                summary = if (uiState.dailyAutoSyncSchedule) "已开启每日自动更新" else "教务一键导入、JSON/ICS 与日历同步",
+                                summary = "教务一键导入、JSON/ICS 与日历同步",
                                 onClick = actions.onOpenCourseTableConversion,
                             )
                         }
@@ -326,6 +328,19 @@ fun SettingsContent(
                                     onClick = actions.onOpenNotificationSettings,
                                 )
                             }
+                            NexioSwitchPreference(
+                                checked = uiState.dailyAutoSyncSchedule,
+                                onCheckedChange = actions.onDailyAutoSyncChanged,
+                                title = "每日自动同步与变动提醒",
+                                summary = buildString {
+                                    append("每天打开应用后台静默更新课表、考试与成绩，有新增或变动时推送提醒")
+                                    if (uiState.lastScheduleAutoSyncDate.isNotBlank()) {
+                                        append("（上次同步：")
+                                        append(uiState.lastScheduleAutoSyncDate)
+                                        append("）")
+                                    }
+                                },
+                            )
                             if (uiState.showWidgetEntry) {
                                 ArrowPreference(
                                     title = stringResource(Res.string.item_add_widget),

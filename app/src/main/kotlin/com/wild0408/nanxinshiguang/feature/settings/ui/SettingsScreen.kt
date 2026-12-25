@@ -66,6 +66,7 @@ fun SettingsScreen(
 
     val contentState = SettingsContentUiState(
         dailyAutoSyncSchedule = settings.dailyAutoSyncSchedule,
+        lastScheduleAutoSyncDate = settings.lastScheduleAutoSyncDate,
         showWeekends = config?.showWeekends ?: false,
         showNonCurrentWeekCourses = settings.showNonCurrentWeekCourses,
         showExamsInSchedule = settings.showExamsInSchedule,
@@ -85,6 +86,7 @@ fun SettingsScreen(
             onShowWeekendsChanged = viewModel::onShowWeekendsChanged,
             onShowNonCurrentWeekChanged = viewModel::onShowNonCurrentWeekChanged,
             onShowExamsInScheduleChanged = viewModel::onShowExamsInScheduleChanged,
+            onDailyAutoSyncChanged = viewModel::onDailyAutoSyncChanged,
             onOpenThemeSettings = { onNavigate(Destination.ThemeSettings) },
             onOpenStyleSettings = { onNavigate(Destination.StyleSettings) },
             onStartScreenChanged = { viewModel.onStartScreenChanged(it.toAppStartScreen()) },

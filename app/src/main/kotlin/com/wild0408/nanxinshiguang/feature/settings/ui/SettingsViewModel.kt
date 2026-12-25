@@ -22,6 +22,7 @@ import com.wild0408.nanxinshiguang.feature.settings.data.AppSettingsRepository
 import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleRepository
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalCredentialRepository
 import com.wild0408.nanxinshiguang.feature.schedule.data.CourseTableRepository
+import com.wild0408.nanxinshiguang.feature.schedule.data.DailyScheduleAutoSync
 import com.wild0408.nanxinshiguang.feature.schedule.data.TimeScheduleRepository
 import com.wild0408.nanxinshiguang.core.sync.AppStartupPreloader
 import com.wild0408.nanxinshiguang.feature.settings.data.UpdateCoordinator
@@ -75,6 +76,7 @@ class SettingsViewModel(
     private val campusVpnGateway: CampusVpnGateway,
     private val courseTableRepository: CourseTableRepository,
     private val timeScheduleRepository: TimeScheduleRepository,
+    private val dailyScheduleAutoSync: DailyScheduleAutoSync,
 ) : ViewModel() {
 
     val updateStatus: StateFlow<UpdateStatus> = updateCoordinator.updateStatus
@@ -211,6 +213,18 @@ class SettingsViewModel(
     fun onShowExamsInScheduleChanged(enabled: Boolean) {
         viewModelScope.launch {
             appSettingsRepository.setShowExamsInSchedule(enabled)
+        }
+    }
+
+    /**
+     * 每日打开应用时后台静默同步课表、考试与成绩，并在有变动时发送提醒
+     */
+    fun onDailyAutoSyncChanged(enabled: Boolean) {
+        viewModelScope.launch {
+            appSettingsRepository.setDailyAutoSyncSchedule(enabled)
+            if (enabled) {
+                dailyScheduleAutoSync.triggerIfDue()
+            }
         }
     }
 

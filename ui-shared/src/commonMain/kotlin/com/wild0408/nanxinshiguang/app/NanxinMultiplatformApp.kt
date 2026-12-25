@@ -1067,15 +1067,6 @@ fun NanxinMultiplatformRoot(
                             portalBound = portalBound,
                             syncing = portalSyncingSchedule,
                             supportsFileTransfer = platformHost.capabilities.supportsKeyFileTransfer,
-                            dailyAutoSyncSchedule = prefs.dailyAutoSyncSchedule,
-                            lastScheduleAutoSyncDate = prefs.lastScheduleAutoSyncDate,
-                            onDailyAutoSyncChanged = { enabled ->
-                                scope.launch {
-                                    resolvedRuntime.prefsRepository.update {
-                                        it.copy(dailyAutoSyncSchedule = enabled)
-                                    }
-                                }
-                            },
                             onSyncFromPortal = { syncPortalSchedule(openPortalOnMissing = true) },
                             onOpenPortalAccount = { push(SharedRoute.PortalAccount) },
                             onExportJson = {
@@ -1209,6 +1200,8 @@ fun NanxinMultiplatformRoot(
                         showWeekends = prefs.showWeekends,
                         showNonCurrentWeek = prefs.showNonCurrentWeek,
                         showExamsInSchedule = prefs.showExamsInSchedule,
+                        dailyAutoSyncSchedule = prefs.dailyAutoSyncSchedule,
+                        lastScheduleAutoSyncDate = prefs.lastScheduleAutoSyncDate,
                         exams = services.exams.snapshot?.exams.orEmpty(),
                         startScreen = startScreen,
                         scheduleState = scheduleState,
@@ -1242,6 +1235,9 @@ fun NanxinMultiplatformRoot(
                         },
                         onShowExamsInScheduleChanged = { v ->
                             scope.launch { resolvedRuntime.prefsRepository.update { it.copy(showExamsInSchedule = v) } }
+                        },
+                        onDailyAutoSyncChanged = { v ->
+                            scope.launch { resolvedRuntime.prefsRepository.update { it.copy(dailyAutoSyncSchedule = v) } }
                         },
                         onStartScreenChanged = { s ->
                             scope.launch { resolvedRuntime.prefsRepository.update { it.copy(startScreenName = s.name) } }

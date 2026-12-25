@@ -84,6 +84,8 @@ internal fun SharedMainTabShell(
     showWeekends: Boolean,
     showNonCurrentWeek: Boolean,
     showExamsInSchedule: Boolean,
+    dailyAutoSyncSchedule: Boolean,
+    lastScheduleAutoSyncDate: String,
     exams: List<ExamRecord>,
     startScreen: SharedStartScreen,
     scheduleState: MultiplatformScheduleState,
@@ -103,6 +105,7 @@ internal fun SharedMainTabShell(
     onShowWeekendsChanged: (Boolean) -> Unit,
     onShowNonCurrentWeekChanged: (Boolean) -> Unit,
     onShowExamsInScheduleChanged: (Boolean) -> Unit,
+    onDailyAutoSyncChanged: (Boolean) -> Unit,
     onStartScreenChanged: (SharedStartScreen) -> Unit,
     onOpenAddCourse: (String?) -> Unit,
     onOpenCampusMap: (String) -> Unit,
@@ -393,7 +396,8 @@ internal fun SharedMainTabShell(
 
             else -> SettingsContent(
                 uiState = SettingsContentUiState(
-                    dailyAutoSyncSchedule = false,
+                    dailyAutoSyncSchedule = dailyAutoSyncSchedule,
+                    lastScheduleAutoSyncDate = lastScheduleAutoSyncDate,
                     showWeekends = showWeekends,
                     showNonCurrentWeekCourses = showNonCurrentWeek,
                     showExamsInSchedule = showExamsInSchedule,
@@ -433,6 +437,7 @@ internal fun SharedMainTabShell(
                     onShowWeekendsChanged = onShowWeekendsChanged,
                     onShowNonCurrentWeekChanged = onShowNonCurrentWeekChanged,
                     onShowExamsInScheduleChanged = onShowExamsInScheduleChanged,
+                    onDailyAutoSyncChanged = onDailyAutoSyncChanged,
                     onOpenThemeSettings = { onNavigateSubRoute(SharedRoute.ThemeSettings) },
                     onStartScreenChanged = onStartScreenChanged,
                     onOpenNotificationSettings = { onNavigateSubRoute(SharedRoute.NotificationSettings) },

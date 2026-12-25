@@ -221,19 +221,6 @@ fun CourseTableConversionScreen(
                         enabled = !uiState.isLoading,
                         onClick = { viewModel.onNuistImportClick() },
                     )
-                    NexioSwitchPreference(
-                        checked = uiState.dailyAutoSyncSchedule,
-                        onCheckedChange = viewModel::onDailyAutoSyncChanged,
-                        title = "每日自动更新课表",
-                        summary = buildString {
-                            append("每天打开应用时在后台静默同步课表、考试与成绩，有新增或变动时发送提醒")
-                            if (uiState.lastScheduleAutoSyncDate.isNotBlank()) {
-                                append("（上次同步：")
-                                append(uiState.lastScheduleAutoSyncDate)
-                                append("）")
-                            }
-                        },
-                    )
                     ArrowPreference(
                         title = "统一门户账号管理",
                         summary = "如未绑定或凭据过期，请前往绑定",
