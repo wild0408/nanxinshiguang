@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -93,6 +92,7 @@ import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Clock
+import com.haooz.softglass.shape.ContinuousCapsule
 
 internal val OngoingGreen = Color(0xFF2E9E5B)
 internal val TodayExamAccentLight = Color(0xFFD97706)
@@ -660,7 +660,7 @@ private fun NowFocusSpotlightCard(
                     Box(
                         modifier = Modifier
                             .size(7.dp)
-                            .clip(CircleShape)
+                            .clip(ContinuousCapsule)
                             .background(statusColor),
                     )
                     NexioText(
@@ -751,14 +751,14 @@ private fun NowFocusSpotlightCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(4.dp)
-                        .clip(CircleShape)
+                        .clip(ContinuousCapsule)
                         .background(statusColor.copy(alpha = 0.16f)),
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(animatedProgress)
                             .height(4.dp)
-                            .clip(CircleShape)
+                            .clip(ContinuousCapsule)
                             .background(statusColor),
                     )
                 }

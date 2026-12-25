@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,6 +35,7 @@ import com.wild0408.nanxinshiguang.uishared.resources.action_confirm
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.number
 import org.jetbrains.compose.resources.stringResource
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
 
 /**
  * NexioUI 原生三列滚轮日期选择弹窗（OverlayDialog + NumberPicker）。
@@ -82,7 +82,7 @@ fun NexioDatePickerDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(ContinuousRoundedRectangle(12.dp))
                         .background(NexioTheme.colorScheme.surfaceContainer),
                 )
                 Row(
@@ -214,7 +214,7 @@ fun NexioTimeRangePickerDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(42.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(ContinuousRoundedRectangle(12.dp))
                         .background(NexioTheme.colorScheme.surfaceContainer),
                 )
                 Row(
@@ -264,7 +264,7 @@ fun NexioTimeRangePickerDialog(
                 listOf(45, 50, 90).forEach { mins ->
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(ContinuousRoundedRectangle(10.dp))
                             .background(NexioTheme.colorScheme.surfaceContainer)
                             .pressSpringClickable(
                                 pressedScale = 0.94f,
@@ -349,7 +349,7 @@ fun NexioNumberPickerDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(42.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(ContinuousRoundedRectangle(12.dp))
                         .background(NexioTheme.colorScheme.surfaceContainer),
                 )
                 NumberPicker(

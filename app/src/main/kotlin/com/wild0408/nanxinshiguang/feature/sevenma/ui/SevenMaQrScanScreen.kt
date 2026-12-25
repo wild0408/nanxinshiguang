@@ -37,7 +37,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -98,6 +97,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import com.haooz.softglass.shape.ContinuousCapsule
 
 @Composable
 fun SevenMaQrScanOverlay(
@@ -280,7 +280,7 @@ fun SevenMaQrScanOverlay(
                     Box(
                         modifier = Modifier
                             .size(60.dp)
-                            .clip(CircleShape)
+                            .clip(ContinuousCapsule)
                             .background(NexioTheme.colorScheme.primary.copy(alpha = 0.14f)),
                         contentAlignment = Alignment.Center,
                     ) {

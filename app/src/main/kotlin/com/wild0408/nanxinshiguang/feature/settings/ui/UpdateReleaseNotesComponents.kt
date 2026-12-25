@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -29,6 +27,8 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 import java.util.Locale
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.haooz.softglass.shape.ContinuousCapsule
 
 @Composable
 internal fun StructuredChangelogCard(blocks: List<ChangelogBlock>) {
@@ -131,7 +131,7 @@ private fun ChangelogBulletRow(
             modifier = Modifier
                 .padding(top = 7.dp)
                 .size(if (indented) 4.dp else 5.dp)
-                .clip(CircleShape)
+                .clip(ContinuousCapsule)
                 .background(if (indented) summaryColor.copy(alpha = 0.55f) else primary.copy(alpha = 0.85f)),
         )
         NexioText(
@@ -178,7 +178,7 @@ private fun DockTextAction(
 ) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(ContinuousRoundedRectangle(8.dp))
             .pressSpringClickable(
                 pressedScale = 0.94f,
                 hapticOnClick = true,
@@ -203,7 +203,7 @@ internal fun UpdateMetaBadge(
 ) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(ContinuousRoundedRectangle(8.dp))
             .background(
                 if (highlight) NexioTheme.colorScheme.primary.copy(alpha = 0.12f)
                 else NexioTheme.colorScheme.surfaceContainer,

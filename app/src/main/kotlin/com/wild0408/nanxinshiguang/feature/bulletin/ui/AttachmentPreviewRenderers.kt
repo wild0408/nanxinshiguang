@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -32,6 +31,7 @@ import coil3.compose.AsyncImage
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
 
 /** 附件内容主体渲染：按解析结果类型分派。 */
 @Composable
@@ -85,7 +85,7 @@ private fun ImageFileContent(content: AttachmentContent.ImageFile) {
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 200.dp, max = 720.dp)
-            .clip(RoundedCornerShape(10.dp)),
+            .clip(ContinuousRoundedRectangle(10.dp)),
     )
 }
 
@@ -110,7 +110,7 @@ private fun PdfPageImage(page: ImageBitmap, index: Int) {
             contentScale = ContentScale.FillWidth,
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
+                .clip(ContinuousRoundedRectangle(10.dp))
                 .background(NexioTheme.colorScheme.secondaryContainer),
         )
         Spacer(Modifier.height(4.dp))
@@ -188,7 +188,7 @@ private fun TableGrid(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(horizontal)
-            .clip(RoundedCornerShape(8.dp)),
+            .clip(ContinuousRoundedRectangle(8.dp)),
     ) {
         rows.forEachIndexed { rowIndex, row ->
             val isHeader = firstRowAsHeader && rowIndex == 0
@@ -322,7 +322,7 @@ private fun HintCard(reason: String, onOpenExternal: () -> Unit) {
                 fontWeight = FontWeight.SemiBold,
                 color = NexioTheme.colorScheme.primary,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(ContinuousRoundedRectangle(10.dp))
                     .background(NexioTheme.colorScheme.secondaryContainer)
                     .clickable(onClick = onOpenExternal)
                     .padding(horizontal = 16.dp, vertical = 10.dp),

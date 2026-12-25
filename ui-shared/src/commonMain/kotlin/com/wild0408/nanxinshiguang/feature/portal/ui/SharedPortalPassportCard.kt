@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +30,7 @@ import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalUserProfile
+import com.haooz.softglass.shape.ContinuousCapsule
 
 private val SharedPassportGreen = Color(0xFF2E9E5B)
 
@@ -82,7 +81,7 @@ fun SharedPortalPassportCard(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(CircleShape)
+                    .clip(ContinuousCapsule)
                     .background(primary.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -113,7 +112,7 @@ fun SharedPortalPassportCard(
                     Box(
                         modifier = Modifier
                             .size(7.dp)
-                            .clip(CircleShape)
+                            .clip(ContinuousCapsule)
                             .background(
                                 if (bound != null) SharedPassportGreen
                                 else NexioTheme.colorScheme.outline.copy(alpha = 0.5f),
@@ -122,7 +121,7 @@ fun SharedPortalPassportCard(
                     if (!statusPillText.isNullOrBlank()) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
+                                .clip(ContinuousCapsule)
                                 .background(SharedPassportGreen.copy(alpha = 0.13f))
                                 .padding(horizontal = 7.dp, vertical = 2.dp),
                         ) {

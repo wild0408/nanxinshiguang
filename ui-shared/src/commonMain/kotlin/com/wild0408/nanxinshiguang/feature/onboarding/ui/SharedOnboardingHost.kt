@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +58,7 @@ import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 import com.wild0408.nanxinshiguang.feature.settings.ui.SharedStartScreen
 import kotlinx.coroutines.launch
+import com.haooz.softglass.shape.ContinuousCapsule
 
 private enum class SharedOnboardingStage(val order: Int) {
     WELCOME(0),
@@ -412,7 +412,7 @@ private fun StepCapsuleIndicator(
                 modifier = Modifier
                     .width(width)
                     .height(6.dp)
-                    .clip(CircleShape)
+                    .clip(ContinuousCapsule)
                     .background(color),
             )
         }

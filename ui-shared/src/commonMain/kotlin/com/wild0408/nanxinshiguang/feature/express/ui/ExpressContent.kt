@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -123,6 +122,7 @@ import com.wild0408.nanxinshiguang.uishared.resources.location_on_24px
 import com.wild0408.nanxinshiguang.uishared.resources.service_action_retry
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
+import com.haooz.softglass.shape.ContinuousCapsule
 
 private val ExpressAmber = Color(0xFFCF7A1E)
 private val ExpressGreen = Color(0xFF2E9E5B)
@@ -390,7 +390,7 @@ fun ExpressContent(
                                         )
                                         Box(
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(999.dp))
+                                                .clip(ContinuousCapsule)
                                                 .background(Color(0xFFD93F3C).copy(alpha = 0.11f))
                                                 .clickable { showClearConfirm = true }
                                                 .padding(horizontal = 11.dp, vertical = 5.dp),
@@ -654,7 +654,7 @@ private fun ExpressOemSmsBannerCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(ContinuousCapsule)
                         .background(accent.copy(alpha = 0.16f))
                         .clickable(onClick = onPrimaryAction)
                         .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -668,7 +668,7 @@ private fun ExpressOemSmsBannerCard(
                 }
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(ContinuousCapsule)
                         .clickable(onClick = onDismiss)
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                 ) {
@@ -833,7 +833,7 @@ private fun ExpressOverviewCard(
                 } else {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(ContinuousCapsule)
                             .background(ExpressAmber.copy(alpha = 0.13f))
                             .clickable(onClick = onOpenPaste)
                             .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -862,7 +862,7 @@ private fun ExpressOverviewCard(
                             val selected = days == scanDays
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
+                                    .clip(ContinuousCapsule)
                                     .background(
                                         if (selected) {
                                             NexioTheme.colorScheme.primary.copy(alpha = 0.14f)
@@ -890,7 +890,7 @@ private fun ExpressOverviewCard(
 
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(ContinuousCapsule)
                             .background(ExpressAmber.copy(alpha = 0.13f))
                             .clickable(onClick = onOpenPaste)
                             .padding(horizontal = 11.dp, vertical = 5.dp),
@@ -934,7 +934,7 @@ private fun StationFilterChip(
     )
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
+            .clip(ContinuousCapsule)
             .background(bgColor)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 7.dp),
@@ -1100,7 +1100,7 @@ private fun ExpressParcelCard(
 
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(ContinuousCapsule)
                         .background(
                             if (parcel.isPickedUp) {
                                 NexioTheme.colorScheme.secondaryContainer

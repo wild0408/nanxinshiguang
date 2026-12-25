@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -41,6 +40,7 @@ import com.wild0408.nanxinshiguang.uishared.resources.Res
 import com.wild0408.nanxinshiguang.uishared.resources.service_express_pending_badge
 import com.wild0408.nanxinshiguang.uishared.resources.service_now_card_title
 import org.jetbrains.compose.resources.stringResource
+import com.haooz.softglass.shape.ContinuousCapsule
 
 internal fun nowBriefAccent(tone: NowBriefTone): Color = when (tone) {
     NowBriefTone.URGENT -> BentoAlertRed
@@ -132,7 +132,7 @@ private fun NowCardTwoByOne(
             Box(
                 modifier = Modifier
                     .size(7.dp)
-                    .clip(CircleShape)
+                    .clip(ContinuousCapsule)
                     .background(accent),
             )
             NexioText(
@@ -244,7 +244,7 @@ private fun NowCardFourByOne(
         Box(
             modifier = Modifier
                 .size(10.dp)
-                .clip(CircleShape)
+                .clip(ContinuousCapsule)
                 .background(accent),
         )
         Column(
@@ -314,7 +314,7 @@ private fun NowCardFourByTwo(
                 Box(
                     modifier = Modifier
                         .size(8.dp)
-                        .clip(CircleShape)
+                        .clip(ContinuousCapsule)
                         .background(accent),
                 )
                 NexioText(

@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -59,6 +58,7 @@ import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniUserProfile
 import com.wild0408.nanxinshiguang.uishared.resources.Res
 import com.wild0408.nanxinshiguang.uishared.resources.person_24px
 import org.jetbrains.compose.resources.vectorResource
+import com.haooz.softglass.shape.ContinuousCapsule
 
 internal val PuGreen = Color(0xFF2E9E5B)
 internal val PuRed = Color(0xFFE05252)
@@ -493,7 +493,7 @@ internal fun PocketUniFilterPill(
     Box(
         modifier = Modifier
             .heightIn(min = 32.dp)
-            .clip(RoundedCornerShape(999.dp))
+            .clip(ContinuousCapsule)
             .background(bg)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),

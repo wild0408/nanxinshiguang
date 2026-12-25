@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,6 +62,7 @@ import kotlinx.datetime.number
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Instant
+import com.haooz.softglass.shape.ContinuousCapsule
 
 internal val BookingGreen = Color(0xFF2E9E5B)
 internal val BookingAmber = Color(0xFFD9822B)
@@ -394,7 +394,7 @@ private fun VenueCatalogCard(
                         else NexioTheme.colorScheme.onSurfaceVariantSummary
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
+                                .clip(ContinuousCapsule)
                                 .background(tagBg)
                                 .padding(horizontal = 7.dp, vertical = 2.dp),
                         ) {
@@ -426,7 +426,7 @@ private fun VenueCatalogCard(
                 }
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(ContinuousCapsule)
                         .background(pBg)
                         .padding(horizontal = 9.dp, vertical = 4.dp),
                 ) {
@@ -471,7 +471,7 @@ internal fun BookingFilterPill(
     Box(
         modifier = Modifier
             .heightIn(min = 32.dp)
-            .clip(RoundedCornerShape(999.dp))
+            .clip(ContinuousCapsule)
             .background(bg)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),

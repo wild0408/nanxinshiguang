@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -60,6 +59,7 @@ import com.wild0408.nanxinshiguang.core.ui.platform.rememberPlatformTopSystemBar
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinCategory
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinItem
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinSubscriptionConfig
+import com.haooz.softglass.shape.ContinuousCapsule
 
 private val SuggestedKeywords = listOf("选课", "奖学金", "放假", "四六级", "体测", "补考", "竞赛")
 private val IntervalOptions = listOf(30 to "30分钟", 60 to "1小时", 120 to "2小时", 240 to "4小时")
@@ -147,14 +147,14 @@ fun BulletinSkeletonCard() {
                 modifier = Modifier
                     .fillMaxWidth(0.92f)
                     .height(15.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(ContinuousRoundedRectangle(6.dp))
                     .background(shimmer),
             )
             Box(
                 modifier = Modifier
                     .fillMaxWidth(0.56f)
                     .height(12.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(ContinuousRoundedRectangle(6.dp))
                     .background(shimmer.copy(alpha = 0.7f)),
             )
         }
@@ -275,7 +275,7 @@ fun BulletinSubscriptionSheet(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(ContinuousRoundedRectangle(12.dp))
                                     .background(NexioTheme.colorScheme.error.copy(alpha = 0.10f))
                                     .padding(horizontal = 12.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -295,7 +295,7 @@ fun BulletinSubscriptionSheet(
                                 Spacer(Modifier.width(8.dp))
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(ContinuousRoundedRectangle(8.dp))
                                         .background(NexioTheme.colorScheme.error.copy(alpha = 0.14f))
                                         .clickable(onClick = onFixNotificationDelivery)
                                         .padding(horizontal = 10.dp, vertical = 5.dp),
@@ -320,7 +320,7 @@ fun BulletinSubscriptionSheet(
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .clip(RoundedCornerShape(10.dp))
+                                            .clip(ContinuousRoundedRectangle(10.dp))
                                             .background(
                                                 if (selected) NexioTheme.colorScheme.primary.copy(alpha = 0.14f)
                                                 else NexioTheme.colorScheme.secondaryContainer,
@@ -353,7 +353,7 @@ fun BulletinSubscriptionSheet(
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(ContinuousRoundedRectangle(10.dp))
                                         .background(NexioTheme.colorScheme.secondaryContainer)
                                         .clickable {
                                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -377,7 +377,7 @@ fun BulletinSubscriptionSheet(
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(ContinuousRoundedRectangle(10.dp))
                                         .background(NexioTheme.colorScheme.primary.copy(alpha = 0.12f))
                                         .clickable {
                                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -410,7 +410,7 @@ fun BulletinSubscriptionSheet(
                     val selected = category.id in config.categoryIds
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(ContinuousCapsule)
                             .background(
                                 if (selected) NexioTheme.colorScheme.primary
                                 else NexioTheme.colorScheme.secondaryContainer,
@@ -452,7 +452,7 @@ fun BulletinSubscriptionSheet(
                 }
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(ContinuousRoundedRectangle(14.dp))
                         .background(NexioTheme.colorScheme.primary)
                         .clickable {
                             if (keywordInput.isNotBlank()) {
@@ -482,7 +482,7 @@ fun BulletinSubscriptionSheet(
                     config.keywords.forEach { kw ->
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
+                                .clip(ContinuousCapsule)
                                 .background(NexioTheme.colorScheme.primary.copy(alpha = 0.14f))
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -527,7 +527,7 @@ fun BulletinSubscriptionSheet(
                         remainingSuggestions.forEach { suggestion ->
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
+                                    .clip(ContinuousCapsule)
                                     .background(NexioTheme.colorScheme.secondaryContainer)
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)

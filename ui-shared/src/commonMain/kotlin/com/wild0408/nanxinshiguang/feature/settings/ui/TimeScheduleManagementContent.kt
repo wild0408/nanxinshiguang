@@ -21,8 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -48,6 +46,8 @@ import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 import com.wild0408.nanxinshiguang.uishared.resources.Res
 import com.wild0408.nanxinshiguang.uishared.resources.item_time_schedule_management
 import org.jetbrains.compose.resources.stringResource
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.haooz.softglass.shape.ContinuousCapsule
 
 enum class SharedScheduleType {
     EXCLUSIVE,
@@ -137,7 +137,7 @@ fun TimeScheduleManagementContent(
                                 stiffness = Spring.StiffnessMediumLow,
                             ),
                         )
-                        .border(1.5.dp, borderColor, RoundedCornerShape(18.dp))
+                        .border(1.5.dp, borderColor, ContinuousRoundedRectangle(18.dp))
                         .pressSpringClickable(
                             pressedScale = 0.985f,
                             hapticOnClick = !item.isSelected,
@@ -156,7 +156,7 @@ fun TimeScheduleManagementContent(
                         Box(
                             modifier = Modifier
                                 .size(24.dp)
-                                .clip(CircleShape)
+                                .clip(ContinuousCapsule)
                                 .background(if (item.isSelected) primary else dotColor.copy(alpha = 0.22f)),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -193,7 +193,7 @@ fun TimeScheduleManagementContent(
                                 )
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
+                                        .clip(ContinuousRoundedRectangle(6.dp))
                                         .background(NexioTheme.colorScheme.surfaceContainer)
                                         .padding(horizontal = 6.dp, vertical = 2.dp),
                                 ) {
@@ -218,7 +218,7 @@ fun TimeScheduleManagementContent(
                         if (item.isEditable) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(ContinuousRoundedRectangle(10.dp))
                                     .background(NexioTheme.colorScheme.surfaceContainer)
                                     .pressSpringClickable(
                                         pressedScale = 0.94f,

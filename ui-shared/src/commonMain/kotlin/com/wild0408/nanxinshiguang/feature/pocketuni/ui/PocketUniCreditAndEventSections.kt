@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +33,8 @@ import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniCreditApplyRe
 import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniCreditCategory
 import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniCreditSummary
 import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniUserProfile
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.haooz.softglass.shape.ContinuousCapsule
 
 @Composable
 internal fun PocketUniCreditHeroCard(
@@ -56,7 +56,7 @@ internal fun PocketUniCreditHeroCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(ContinuousRoundedRectangle(10.dp))
                     .clickable(onClick = onOpenAccount)
                     .padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -70,7 +70,7 @@ internal fun PocketUniCreditHeroCard(
                     Box(
                         modifier = Modifier
                             .size(36.dp)
-                            .clip(CircleShape)
+                            .clip(ContinuousCapsule)
                             .background(primary.copy(alpha = 0.14f)),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -176,7 +176,7 @@ internal fun PocketUniMetricTile(
     Column(
         modifier = modifier
             .semantics(mergeDescendants = true) {}
-            .clip(RoundedCornerShape(12.dp))
+            .clip(ContinuousRoundedRectangle(12.dp))
             .background(accent.copy(alpha = 0.09f))
             .padding(horizontal = 10.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -260,7 +260,7 @@ internal fun PocketUniCreditActivityRecordCard(record: PocketUniCreditActivityRe
                 )
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(ContinuousRoundedRectangle(8.dp))
                         .background(primary.copy(alpha = 0.12f))
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {
@@ -332,7 +332,7 @@ internal fun PocketUniCreditApplyRecordCard(record: PocketUniCreditApplyRecord) 
                 )
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(ContinuousRoundedRectangle(8.dp))
                         .background(statusColor.copy(alpha = 0.14f))
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {
@@ -408,7 +408,7 @@ internal fun PocketUniActivityItemCard(
                 if (item.statusName.isNotBlank()) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(ContinuousRoundedRectangle(8.dp))
                             .background(statusColor.copy(alpha = 0.13f))
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                     ) {
@@ -428,7 +428,7 @@ internal fun PocketUniActivityItemCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(ContinuousRoundedRectangle(6.dp))
                         .background(primary.copy(alpha = 0.11f))
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                 ) {

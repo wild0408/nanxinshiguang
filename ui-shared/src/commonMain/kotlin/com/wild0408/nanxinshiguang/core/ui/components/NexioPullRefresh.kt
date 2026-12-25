@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,6 +40,7 @@ import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.theme.NexioTheme
 import kotlinx.coroutines.launch
 import kotlin.math.exp
+import com.haooz.softglass.shape.ContinuousCapsule
 
 private val RefreshThreshold = 72.dp
 private val MaxPullDistance = 128.dp
@@ -284,9 +284,9 @@ fun NexioPullRefreshBox(
                         alpha = revealAlpha
                     }
                     .size(PillSize)
-                    .shadow(elevation = 6.dp, shape = CircleShape, clip = false)
-                    .background(pillSurface, CircleShape)
-                    .border(0.75.dp, pillBorder, CircleShape),
+                    .shadow(elevation = 6.dp, shape = ContinuousCapsule, clip = false)
+                    .background(pillSurface, ContinuousCapsule)
+                    .border(0.75.dp, pillBorder, ContinuousCapsule),
                 contentAlignment = Alignment.Center,
             ) {
                 if (isRefreshing || !isPulling) {

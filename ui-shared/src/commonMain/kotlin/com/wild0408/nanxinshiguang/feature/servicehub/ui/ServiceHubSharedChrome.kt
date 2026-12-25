@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -17,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.text.NexioText
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
+import com.haooz.softglass.shape.ContinuousCapsule
 
 val BentoBoundGreen = Color(0xFF2E9E5B)
 val BentoAlertRed = Color(0xFFD93F3C)
@@ -39,7 +39,7 @@ fun StatusPill(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(999.dp))
+            .clip(ContinuousCapsule)
             .background(color.copy(alpha = 0.13f))
             .padding(horizontal = 7.dp, vertical = 2.dp),
     ) {
@@ -65,7 +65,7 @@ fun QuickActionPill(
 ) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
+            .clip(ContinuousCapsule)
             .background(color.copy(alpha = 0.14f))
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 5.dp),

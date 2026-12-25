@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,6 +71,7 @@ import com.wild0408.nanxinshiguang.feature.campusmap.data.TileCoord
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.core.ui.components.rememberAdaptiveWindowMetrics
 import kotlin.math.roundToInt
+import com.haooz.softglass.shape.ContinuousCapsule
 
 @Composable
 fun BusMapContent(
@@ -241,7 +241,7 @@ fun BusMapContent(
             Box(
                 modifier = Modifier
                     .size(7.dp)
-                    .clip(CircleShape)
+                    .clip(ContinuousCapsule)
                     .background(dotColor),
             )
             NexioText(

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -65,6 +64,7 @@ import com.wild0408.nanxinshiguang.uishared.resources.service_express_default_su
 import com.wild0408.nanxinshiguang.uishared.resources.service_section_bulletin
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
+import com.haooz.softglass.shape.ContinuousCapsule
 
 @Composable
 internal fun AssetFourByTwoCard(
@@ -175,7 +175,7 @@ internal fun AssetFourByTwoCard(
                 }
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(ContinuousCapsule)
                         .background(meta.accent.copy(alpha = 0.13f))
                         .padding(horizontal = 13.dp, vertical = 7.dp),
                 ) {
@@ -207,14 +207,14 @@ internal fun AssetFourByTwoCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(6.dp)
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(ContinuousCapsule)
                             .background(barColor.copy(alpha = 0.16f)),
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(progress)
                                 .fillMaxHeight()
-                                .clip(RoundedCornerShape(999.dp))
+                                .clip(ContinuousCapsule)
                                 .background(barColor),
                         )
                     }
@@ -350,7 +350,7 @@ internal fun ExpressFourByTwoCard(
                                 modifier = Modifier
                                     .width(3.dp)
                                     .fillMaxHeight(0.7f)
-                                    .clip(RoundedCornerShape(999.dp))
+                                    .clip(ContinuousCapsule)
                                     .background(BentoExpressAmber),
                             )
                             Column(modifier = Modifier.weight(1f)) {
@@ -776,7 +776,7 @@ internal fun BulletinBentoRichCard(
                 }
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(ContinuousCapsule)
                         .clickable(enabled = !isEditMode, onClick = onOpenAll)
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -810,14 +810,14 @@ internal fun BulletinBentoRichCard(
                                     modifier = Modifier
                                         .fillMaxWidth(0.88f)
                                         .height(12.dp)
-                                        .clip(RoundedCornerShape(6.dp))
+                                        .clip(ContinuousRoundedRectangle(6.dp))
                                         .background(NexioTheme.colorScheme.secondaryContainer),
                                 )
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth(0.48f)
                                         .height(9.dp)
-                                        .clip(RoundedCornerShape(6.dp))
+                                        .clip(ContinuousRoundedRectangle(6.dp))
                                         .background(NexioTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)),
                                 )
                             }
@@ -877,7 +877,7 @@ internal fun BulletinBentoRichCard(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(ContinuousRoundedRectangle(8.dp))
                                     .clickable(enabled = !isEditMode) { onItemClick(bulletin) }
                                     .padding(vertical = 4.dp),
                                 verticalArrangement = Arrangement.spacedBy(3.dp),

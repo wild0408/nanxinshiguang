@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -63,6 +62,7 @@ import com.haooz.softglass.glass.SOFT_GLASS_LIVE_SHADER
 import com.haooz.softglass.glass.ThemeFill
 import com.haooz.softglass.glass.applySoftGlass
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.haooz.softglass.shape.ContinuousCapsule
 
 private val SIDEBAR_WIDTH = 88.dp
 private val SIDEBAR_CORNER = 28.dp
@@ -397,12 +397,12 @@ private fun AdaptiveSidebarItem(
                         .align(Alignment.TopEnd)
                         .offset(x = (-5).dp, y = 4.dp)
                         .size(8.dp)
-                        .clip(CircleShape)
+                        .clip(ContinuousCapsule)
                         .background(Color(0xFFFF3B30))
                         .border(
                             width = 1.dp,
                             color = NexioTheme.colorScheme.surface.copy(alpha = 0.85f),
-                            shape = CircleShape,
+                            shape = ContinuousCapsule,
                         ),
                 )
             }

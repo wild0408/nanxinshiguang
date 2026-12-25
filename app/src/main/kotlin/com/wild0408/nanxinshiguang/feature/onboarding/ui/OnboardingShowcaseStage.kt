@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -55,6 +54,7 @@ import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedControl
 import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedOption
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 import kotlin.math.absoluteValue
+import com.haooz.softglass.shape.ContinuousCapsule
 
 private val SamplePreviewCourses = listOf(
     OnboardingPreviewCourse("高等数学 A", "明德楼 N101", "周一 · 第 1-2 节", "张老师"),
@@ -176,7 +176,7 @@ private fun ShowcaseScheduleAndLivePage(
                     Box(
                         modifier = Modifier
                             .size(9.dp)
-                            .clip(CircleShape)
+                            .clip(ContinuousCapsule)
                             .background(NexioTheme.colorScheme.primary),
                     )
                     NexioText(
@@ -190,7 +190,7 @@ private fun ShowcaseScheduleAndLivePage(
                 }
                 Box(
                     modifier = Modifier
-                        .clip(CircleShape)
+                        .clip(ContinuousCapsule)
                         .background(NexioTheme.colorScheme.primary.copy(alpha = 0.24f))
                         .padding(horizontal = 9.dp, vertical = 3.dp),
                 ) {
@@ -208,14 +208,14 @@ private fun ShowcaseScheduleAndLivePage(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(5.dp)
-                    .clip(CircleShape)
+                    .clip(ContinuousCapsule)
                     .background(Color.White.copy(alpha = 0.14f)),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(liveProgress)
                         .fillMaxHeight()
-                        .clip(CircleShape)
+                        .clip(ContinuousCapsule)
                         .background(NexioTheme.colorScheme.primary),
                 )
             }
@@ -325,7 +325,7 @@ private fun ShowcaseScheduleAndLivePage(
                                         modifier = Modifier
                                             .width(3.dp)
                                             .height(28.dp)
-                                            .clip(CircleShape)
+                                            .clip(ContinuousCapsule)
                                             .background(accent),
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
@@ -536,7 +536,7 @@ private fun BentoFeatureCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier
-                    .clip(CircleShape)
+                    .clip(ContinuousCapsule)
                     .background(
                         if (highlighted) NexioTheme.colorScheme.primary.copy(alpha = 0.13f)
                         else NexioTheme.colorScheme.surfaceContainer,
@@ -546,7 +546,7 @@ private fun BentoFeatureCard(
                 Box(
                     modifier = Modifier
                         .size(6.dp)
-                        .clip(CircleShape)
+                        .clip(ContinuousCapsule)
                         .background(accent),
                 )
                 NexioText(

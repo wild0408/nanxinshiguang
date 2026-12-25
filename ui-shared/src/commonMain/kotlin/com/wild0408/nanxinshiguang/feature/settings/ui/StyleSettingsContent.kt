@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -379,7 +378,7 @@ private fun StyleLivePreviewCard(
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "previewRowHeight",
     )
-    val previewShape = RoundedCornerShape(18.dp)
+    val previewShape = ContinuousRoundedRectangle(18.dp)
     val blockCorner = ContinuousRoundedRectangle(cornerRadiusDp.dp)
     val horizontalAlign = if (style.textAlignCenterHorizontal) Alignment.CenterHorizontally else Alignment.Start
     val textAlign = if (style.textAlignCenterHorizontal) TextAlign.Center else TextAlign.Start

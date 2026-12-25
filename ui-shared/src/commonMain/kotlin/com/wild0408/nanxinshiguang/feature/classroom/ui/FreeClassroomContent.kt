@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -80,6 +79,7 @@ import kotlinx.datetime.number
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
 
 private val FreeGreen = Color(0xFF2E9E5B)
 
@@ -374,7 +374,7 @@ private fun ClassroomStatusCard(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(ContinuousRoundedRectangle(8.dp))
                             .background(
                                 if (isFree) FreeGreen.copy(alpha = 0.14f)
                                 else NexioTheme.colorScheme.surfaceContainer,
@@ -424,7 +424,7 @@ private fun FilterPill(
     Box(
         modifier = Modifier
             .heightIn(min = 32.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(ContinuousRoundedRectangle(10.dp))
             .background(bg)
             .pressSpringClickable(
                 pressedScale = 0.94f,

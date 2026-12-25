@@ -28,8 +28,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -282,7 +280,7 @@ internal fun CampusMapTopSearchOverlay(
                                     scaleX = closeScale
                                     scaleY = closeScale
                                 }
-                                .clip(CircleShape)
+                                .clip(ContinuousCapsule)
                                 .clickable(enabled = searchExpanded) {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     keyboardController?.hide()
@@ -313,7 +311,7 @@ internal fun CampusMapTopSearchOverlay(
             ) {
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(ContinuousCapsule)
                         .background(primaryColor.copy(alpha = 0.92f))
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -441,13 +439,13 @@ internal fun CampusMapSelectedPoiBubble(
                 ) {
                     Box(
                         modifier = Modifier
-                            .shadow(6.dp, RoundedCornerShape(999.dp))
-                            .clip(RoundedCornerShape(999.dp))
+                            .shadow(6.dp, ContinuousCapsule)
+                            .clip(ContinuousCapsule)
                             .background(NexioTheme.colorScheme.surfaceContainer.copy(alpha = 0.96f))
                             .border(
                                 width = 0.75.dp,
                                 color = PinRed.copy(alpha = 0.35f),
-                                shape = RoundedCornerShape(999.dp),
+                                shape = ContinuousCapsule,
                             )
                             .padding(horizontal = 11.dp, vertical = 5.dp),
                     ) {

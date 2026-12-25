@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,6 +29,7 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.core.ui.components.withTabularNumbers
+import com.haooz.softglass.shape.ContinuousCapsule
 
 /**
  * 8. 快递取件码（4×2）— 与 `widget_express.xml` + `widget_item_express_node.xml` 保持 1:1 视觉一致。
@@ -76,7 +75,7 @@ internal fun ExpressWidgetPreviewContent() {
             Spacer(modifier = Modifier.width(6.dp))
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(ContinuousCapsule)
                     .background(warnBg)
                     .padding(horizontal = 7.dp, vertical = 2.5.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -85,7 +84,7 @@ internal fun ExpressWidgetPreviewContent() {
                 Box(
                     modifier = Modifier
                         .size(4.5.dp)
-                        .clip(CircleShape)
+                        .clip(ContinuousCapsule)
                         .background(warnColor),
                 )
                 NexioText(
@@ -109,7 +108,7 @@ internal fun ExpressWidgetPreviewContent() {
             Box(
                 modifier = Modifier
                     .size(22.dp)
-                    .clip(CircleShape)
+                    .clip(ContinuousCapsule)
                     .background(surfaceSubtle),
                 contentAlignment = Alignment.Center,
             ) {
@@ -185,7 +184,7 @@ private fun ExpressPreviewParcelRow(
             modifier = Modifier
                 .width(3.dp)
                 .height(26.dp)
-                .clip(CircleShape)
+                .clip(ContinuousCapsule)
                 .background(warnColor),
         )
         Spacer(modifier = Modifier.width(7.dp))
@@ -204,7 +203,7 @@ private fun ExpressPreviewParcelRow(
                 )
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(ContinuousCapsule)
                         .background(neutralPillBg)
                         .padding(horizontal = 5.dp, vertical = 1.5.dp),
                 ) {
@@ -228,7 +227,7 @@ private fun ExpressPreviewParcelRow(
         Spacer(modifier = Modifier.width(6.dp))
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(999.dp))
+                .clip(ContinuousCapsule)
                 .background(okBg)
                 .padding(horizontal = 8.dp, vertical = 4.dp),
         ) {

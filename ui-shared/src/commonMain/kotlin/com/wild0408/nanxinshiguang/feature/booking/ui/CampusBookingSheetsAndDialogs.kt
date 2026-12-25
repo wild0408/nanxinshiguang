@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -65,6 +64,7 @@ import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
 import com.wild0408.nanxinshiguang.feature.booking.data.BookingQrCodeRecord
 import com.wild0408.nanxinshiguang.feature.booking.data.BookingVenueSnapshot
 import kotlinx.coroutines.delay
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
 
 @Composable
 internal fun VenueRulesBottomSheet(
@@ -377,7 +377,7 @@ internal fun BookingMineDetailBottomSheet(
                                         fontWeight = FontWeight.Medium,
                                         color = NexioTheme.colorScheme.primary,
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
+                                            .clip(ContinuousRoundedRectangle(8.dp))
                                             .clickable {
                                                 platformHost.copyText("预约码", mine.bookCode, sensitive = true)
                                                 copiedHint = mine.bookCode
@@ -546,7 +546,7 @@ private fun QrCodeRecordCard(
                 Box(
                     modifier = Modifier
                         .size(200.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(ContinuousRoundedRectangle(14.dp))
                         .background(Color.White)
                         .padding(10.dp),
                     contentAlignment = Alignment.Center,
@@ -576,7 +576,7 @@ private fun QrCodeRecordCard(
                     fontWeight = FontWeight.Medium,
                     color = NexioTheme.colorScheme.primary,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(ContinuousRoundedRectangle(8.dp))
                         .clickable(onClick = onCopy)
                         .padding(horizontal = 6.dp, vertical = 3.dp),
                 )

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.runtime.Composable
@@ -264,7 +263,7 @@ fun BulletinDetailContent(
                                         modifier = Modifier
                                             .fillMaxWidth(if (idx == 4) 0.6f else 1f)
                                             .height(14.dp)
-                                            .clip(RoundedCornerShape(6.dp))
+                                            .clip(ContinuousRoundedRectangle(6.dp))
                                             .background(NexioTheme.colorScheme.secondaryContainer),
                                     )
                                 }
@@ -463,7 +462,7 @@ private fun BulletinActionChipButton(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(ContinuousRoundedRectangle(10.dp))
             .background(NexioTheme.colorScheme.secondaryContainer)
             .clickable(onClick = onClick)
             .padding(vertical = 9.dp),
@@ -497,7 +496,7 @@ private fun BulletinBodyImage(
                 contentScale = ContentScale.FillWidth,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(ContinuousRoundedRectangle(12.dp))
                     .background(NexioTheme.colorScheme.secondaryContainer)
                     .onGloballyPositioned { coordinates ->
                         val position = coordinates.positionInRoot()
@@ -521,7 +520,7 @@ private fun BulletinBodyImage(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(ContinuousRoundedRectangle(12.dp))
                     .background(NexioTheme.colorScheme.secondaryContainer)
                     .clickable(onClick = onOpenOriginal)
                     .padding(vertical = 18.dp, horizontal = 14.dp),
@@ -540,7 +539,7 @@ private fun BulletinBodyImage(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(140.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(ContinuousRoundedRectangle(12.dp))
                     .background(NexioTheme.colorScheme.secondaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
@@ -562,7 +561,7 @@ private fun BulletinEmbeddedPageCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(ContinuousRoundedRectangle(12.dp))
             .background(NexioTheme.colorScheme.secondaryContainer),
     ) {
         Row(
@@ -656,7 +655,7 @@ private fun BulletinAttachmentRow(
         }
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
+                .clip(ContinuousRoundedRectangle(8.dp))
                 .background(NexioTheme.colorScheme.secondaryContainer)
                 .clickable(enabled = !isDownloading, onClick = onShare)
                 .padding(horizontal = 10.dp, vertical = 6.dp),

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +40,7 @@ import com.wild0408.nanxinshiguang.feature.grade.data.InnovationCreditItem
 import com.wild0408.nanxinshiguang.feature.grade.data.InnovationCreditState
 import com.wild0408.nanxinshiguang.feature.grade.data.InnovationCreditStatus
 import com.wild0408.nanxinshiguang.feature.grade.data.InnovationStatusKind
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
 
 private val ApprovedGreen = Color(0xFF2E9E5B)
 private val PendingAmber = Color(0xFFD9822B)
@@ -195,7 +195,7 @@ fun InnovationCreditContent(
                                         if (snapshot.gradeText.isNotBlank()) {
                                             Box(
                                                 modifier = Modifier
-                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .clip(ContinuousRoundedRectangle(10.dp))
                                                     .background(gradeColor.copy(alpha = 0.14f))
                                                     .padding(horizontal = 12.dp, vertical = 5.dp),
                                             ) {
@@ -320,7 +320,7 @@ private fun InnovationCreditItemCard(item: InnovationCreditItem) {
                 if (item.status.isNotBlank()) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(ContinuousRoundedRectangle(8.dp))
                             .background(statusColor.copy(alpha = 0.12f))
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                     ) {

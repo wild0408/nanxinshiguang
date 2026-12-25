@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -66,6 +65,7 @@ import com.wild0408.nanxinshiguang.feature.portal.data.NativeRecheckSubmitResult
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalPasskeyBundle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
 
 private val SharedBindGreen = Color(0xFF2E9E5B)
 
@@ -348,7 +348,7 @@ fun SharedPortalBindSheet(
                                         modifier = Modifier
                                             .width(116.dp)
                                             .height(48.dp)
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .clip(ContinuousRoundedRectangle(12.dp))
                                             .background(NexioTheme.colorScheme.surfaceContainerHigh)
                                             .clickable(enabled = !isPreparing && !isSubmitting) {
                                                 scope.launch { captchaBytes = binder?.refreshCaptcha() }
@@ -545,7 +545,7 @@ fun SharedPortalBindSheet(
                                     modifier = Modifier
                                         .width(116.dp)
                                         .height(48.dp)
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .clip(ContinuousRoundedRectangle(12.dp))
                                         .background(NexioTheme.colorScheme.surfaceContainerHigh)
                                         .clickable(enabled = !recheckSubmitting) {
                                             scope.launch { recheckCaptchaBytes = binder?.refreshRecheckCaptcha() }

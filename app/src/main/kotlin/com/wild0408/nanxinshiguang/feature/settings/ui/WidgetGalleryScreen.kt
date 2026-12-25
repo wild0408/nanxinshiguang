@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -86,6 +85,7 @@ import com.wild0408.nanxinshiguang.widget.list_vertical.ListVerticalNativeProvid
 import com.wild0408.nanxinshiguang.widget.tiny.TinyNativeProvider
 import kotlin.math.abs
 import kotlinx.coroutines.launch
+import com.haooz.softglass.shape.ContinuousCapsule
 
 private enum class WidgetCategory(
     @StringRes val labelFormatRes: Int,
@@ -445,7 +445,7 @@ fun WidgetGalleryScreen(
                             )
                             Box(
                                 modifier = Modifier
-                                    .clip(CircleShape)
+                                    .clip(ContinuousCapsule)
                                     .background(NexioTheme.colorScheme.primary.copy(alpha = 0.13f))
                                     .padding(horizontal = 8.dp, vertical = 2.5.dp),
                                 contentAlignment = Alignment.Center,
@@ -596,9 +596,9 @@ private fun CategoryFilterRow(
 
             Box(
                 modifier = Modifier
-                    .clip(CircleShape)
+                    .clip(ContinuousCapsule)
                     .background(bgColor)
-                    .border(width = 0.6.dp, color = borderColor, shape = CircleShape)
+                    .border(width = 0.6.dp, color = borderColor, shape = ContinuousCapsule)
                     .pressSpringClickable(
                         pressedScale = 0.94f,
                         hapticOnClick = false,
@@ -684,7 +684,7 @@ private fun CapsulePageIndicator(
                 modifier = Modifier
                     .height(7.dp)
                     .width(dotWidth)
-                    .clip(CircleShape)
+                    .clip(ContinuousCapsule)
                     .background(dotColor)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -706,7 +706,7 @@ private fun WidgetFeatureItem(text: String) {
             modifier = Modifier
                 .padding(top = 6.dp)
                 .size(6.dp)
-                .clip(CircleShape)
+                .clip(ContinuousCapsule)
                 .background(NexioTheme.colorScheme.primary.copy(alpha = 0.85f)),
         )
         Spacer(modifier = Modifier.width(10.dp))
@@ -769,7 +769,7 @@ private fun ManualAddGuideCard(
                     Box(
                         modifier = Modifier
                             .size(20.dp)
-                            .clip(CircleShape)
+                            .clip(ContinuousCapsule)
                             .background(NexioTheme.colorScheme.primary.copy(alpha = 0.12f)),
                         contentAlignment = Alignment.Center,
                     ) {

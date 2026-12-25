@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -118,6 +117,7 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
+import com.haooz.softglass.shape.ContinuousCapsule
 
 internal val SevenMaGreen = Color(0xFF2E9E5B)
 internal val SevenMaAmber = Color(0xFFD9822B)
@@ -685,7 +685,7 @@ fun SevenMaSurroundingCarsSheet(
                                         Box(
                                             modifier = Modifier
                                                 .size(30.dp)
-                                                .clip(RoundedCornerShape(999.dp))
+                                                .clip(ContinuousCapsule)
                                                 .background(
                                                     (if (isEbike) SevenMaBlue else SevenMaGreen).copy(alpha = 0.12f),
                                                 )
@@ -777,7 +777,7 @@ private fun SelectedMapCarPreviewCard(
                 Box(
                     modifier = Modifier
                         .padding(start = 10.dp)
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(ContinuousCapsule)
                         .background(accent)
                         .clickable(onClick = onOpenDetail)
                         .padding(horizontal = 13.dp, vertical = 7.dp),
@@ -829,7 +829,7 @@ internal fun SevenMaBadgePill(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(999.dp))
+            .clip(ContinuousCapsule)
             .background(color.copy(alpha = 0.14f))
             .padding(horizontal = 10.dp, vertical = 4.dp),
     ) {

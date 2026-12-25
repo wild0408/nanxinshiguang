@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +57,7 @@ import com.wild0408.nanxinshiguang.uishared.resources.inventory_2_24px
 import com.wild0408.nanxinshiguang.uishared.resources.location_on_24px
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
+import com.haooz.softglass.shape.ContinuousCapsule
 
 private val GroupAmber = Color(0xFFCF7A1E)
 private val GroupGreen = Color(0xFF2E9E5B)
@@ -122,7 +122,7 @@ internal fun ExpressNotificationListenerCard(
             }
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(ContinuousCapsule)
                     .background(accent.copy(alpha = 0.13f))
                     .padding(horizontal = 10.dp, vertical = 5.dp),
             ) {
@@ -213,7 +213,7 @@ internal fun ExpressStationGroupCard(
                     Box(
                         modifier = Modifier
                             .size(28.dp)
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(ContinuousCapsule)
                             .background(GroupBlue.copy(alpha = 0.12f))
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -230,7 +230,7 @@ internal fun ExpressStationGroupCard(
                     }
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(ContinuousCapsule)
                             .background(GroupGreen.copy(alpha = 0.14f))
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -315,7 +315,7 @@ internal fun ExpressStationGroupCard(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(ContinuousRoundedRectangle(8.dp))
                                         .background(GroupAmber.copy(alpha = 0.12f))
                                         .clickable { onCopyCode(parcel) }
                                         .padding(horizontal = 9.dp, vertical = 5.dp),
@@ -330,7 +330,7 @@ internal fun ExpressStationGroupCard(
                                 Box(
                                     modifier = Modifier
                                         .size(30.dp)
-                                        .clip(RoundedCornerShape(999.dp))
+                                        .clip(ContinuousCapsule)
                                         .background(GroupGreen.copy(alpha = 0.14f))
                                         .clickable {
                                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)

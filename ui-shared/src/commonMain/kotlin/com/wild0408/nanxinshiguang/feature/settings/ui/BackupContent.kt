@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -40,6 +39,7 @@ import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.uishared.resources.Res
 import com.wild0408.nanxinshiguang.uishared.resources.item_backup_and_restore
 import org.jetbrains.compose.resources.stringResource
+import com.haooz.softglass.shape.ContinuousCapsule
 
 private val BackupConnectedGreen = Color(0xFF2E9E5B)
 
@@ -111,7 +111,7 @@ fun BackupContent(
                         Box(
                             modifier = Modifier
                                 .size(10.dp)
-                                .clip(CircleShape)
+                                .clip(ContinuousCapsule)
                                 .background(
                                     if (isConfigured) BackupConnectedGreen
                                     else NexioTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.45f),

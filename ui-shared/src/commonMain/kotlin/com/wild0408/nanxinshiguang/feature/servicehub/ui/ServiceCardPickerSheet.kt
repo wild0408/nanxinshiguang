@@ -32,7 +32,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -131,6 +130,7 @@ import com.wild0408.nanxinshiguang.uishared.resources.service_section_bulletin
 import com.wild0408.nanxinshiguang.uishared.resources.service_section_campus_life
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
+import com.haooz.softglass.shape.ContinuousCapsule
 
 private enum class PickerFilterTab {
     ALL,
@@ -324,7 +324,7 @@ internal fun ServiceCardPickerSheet(
                         val active = tab == selectedTab
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
+                                .clip(ContinuousCapsule)
                                 .background(
                                     if (active) NexioTheme.colorScheme.primary
                                     else NexioTheme.colorScheme.surfaceContainerHigh,
@@ -392,7 +392,7 @@ internal fun ServiceCardPickerSheet(
                                 }
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
+                                        .clip(ContinuousCapsule)
                                         .background(NexioTheme.colorScheme.primary.copy(alpha = 0.13f))
                                         .clickable { showCustomSectionDialog = true }
                                         .padding(horizontal = 12.dp, vertical = 7.dp),
@@ -778,7 +778,7 @@ private fun LivePreviewPickerCard(
                 } else {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(ContinuousCapsule)
                             .background(primary)
                             .clickable(onClick = onAdd)
                             .padding(horizontal = 13.dp, vertical = 6.dp),
@@ -892,7 +892,7 @@ private fun LivePreviewPickerCard(
                                 val active = span == selectedSpan
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
+                                        .clip(ContinuousCapsule)
                                         .background(
                                             if (active) primary.copy(alpha = 0.16f)
                                             else NexioTheme.colorScheme.surfaceContainerHigh,
@@ -961,7 +961,7 @@ private fun CompactActionChip(
 ) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
+            .clip(ContinuousCapsule)
             .background(accent.copy(alpha = 0.12f))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 5.dp),
@@ -994,7 +994,7 @@ private fun SectionPresetChip(
     }
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
+            .clip(ContinuousCapsule)
             .background(bg)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 7.dp),

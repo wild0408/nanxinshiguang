@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,6 +37,7 @@ import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTimeRangePickerDialog
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleTimeSlotModel
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
 
 @Composable
 fun SingleScheduleEditContent(
@@ -130,7 +130,7 @@ fun SingleScheduleEditContent(
                         )
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(ContinuousRoundedRectangle(8.dp))
                                 .background(NexioTheme.colorScheme.surfaceContainer)
                                 .padding(horizontal = 10.dp, vertical = 5.dp),
                         ) {

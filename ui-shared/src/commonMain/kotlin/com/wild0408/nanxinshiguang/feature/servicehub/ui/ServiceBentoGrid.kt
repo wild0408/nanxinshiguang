@@ -38,8 +38,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -103,6 +101,7 @@ import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import com.haooz.softglass.shape.ContinuousCapsule
 
 private const val EDIT_HOLD_TO_DRAG_MS = 135L
 private const val DRAG_REORDER_COOLDOWN_MS = 85L
@@ -984,8 +983,8 @@ private fun DeleteBadgeButton(
         Box(
             modifier = Modifier
                 .size(22.dp)
-                .shadow(3.dp, CircleShape)
-                .clip(CircleShape)
+                .shadow(3.dp, ContinuousCapsule)
+                .clip(ContinuousCapsule)
                 .background(bgColor),
             contentAlignment = Alignment.Center,
         ) {
@@ -993,7 +992,7 @@ private fun DeleteBadgeButton(
                 modifier = Modifier
                     .width(10.dp)
                     .height(2.dp)
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(ContinuousCapsule)
                     .background(iconColor),
             )
         }
@@ -1063,10 +1062,10 @@ private fun SpanPickerCapsule(
 
     Row(
         modifier = Modifier
-            .shadow(10.dp, RoundedCornerShape(999.dp))
-            .clip(RoundedCornerShape(999.dp))
+            .shadow(10.dp, ContinuousCapsule)
+            .clip(ContinuousCapsule)
             .background(surface)
-            .border(0.75.dp, outline, RoundedCornerShape(999.dp))
+            .border(0.75.dp, outline, ContinuousCapsule)
             .padding(horizontal = 6.dp, vertical = 5.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1075,7 +1074,7 @@ private fun SpanPickerCapsule(
             val selected = span == activeSpan
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(ContinuousCapsule)
                     .background(if (selected) primary else Color.Transparent)
                     .clickable { onSelectSpan(span) }
                     .padding(horizontal = 10.dp, vertical = 5.dp),
@@ -1136,7 +1135,7 @@ internal fun ServiceBentoEmptyCanvas(
             ) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(ContinuousCapsule)
                         .background(primary)
                         .clickable(onClick = onOpenPicker)
                         .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -1150,7 +1149,7 @@ internal fun ServiceBentoEmptyCanvas(
                 }
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(ContinuousCapsule)
                         .background(NexioTheme.colorScheme.secondaryContainer)
                         .clickable(onClick = onResetDefault)
                         .padding(horizontal = 16.dp, vertical = 8.dp),

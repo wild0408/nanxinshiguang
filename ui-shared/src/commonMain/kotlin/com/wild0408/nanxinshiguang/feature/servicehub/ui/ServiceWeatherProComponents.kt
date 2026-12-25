@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -104,6 +103,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.tan
 import kotlin.time.Clock
+import com.haooz.softglass.shape.ContinuousCapsule
 
 private const val RADAR_ZOOM = 7
 
@@ -283,7 +283,7 @@ fun RainRadarMapCard(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(8.dp)
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(ContinuousCapsule)
                         .background(Color.Black.copy(alpha = 0.48f))
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -298,7 +298,7 @@ fun RainRadarMapCard(
                         modifier = Modifier
                             .width(42.dp)
                             .height(5.dp)
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(ContinuousCapsule)
                             .background(
                                 Brush.horizontalGradient(
                                     listOf(
@@ -321,7 +321,7 @@ fun RainRadarMapCard(
                     Box(
                         modifier = Modifier
                             .align(Alignment.Center)
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(ContinuousCapsule)
                             .background(Color.Black.copy(alpha = 0.5f))
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     ) {
@@ -342,7 +342,7 @@ fun RainRadarMapCard(
                 ) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(ContinuousCapsule)
                             .background(WeatherRainBlue.copy(alpha = 0.14f))
                             .clickable { isPlaying = !isPlaying }
                             .padding(horizontal = 11.dp, vertical = 5.dp),
@@ -369,7 +369,7 @@ fun RainRadarMapCard(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(if (active) 6.dp else 4.dp)
-                                    .clip(RoundedCornerShape(999.dp))
+                                    .clip(ContinuousCapsule)
                                     .background(
                                         if (active) WeatherRainBlue
                                         else NexioTheme.colorScheme.secondaryContainer,
@@ -643,14 +643,14 @@ fun CampusMetStationGrid(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(5.dp)
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(ContinuousCapsule)
                             .background(uvColor.copy(alpha = 0.16f)),
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth((uvVal / 11.0).toFloat().coerceIn(0.08f, 1f))
                                 .height(5.dp)
-                                .clip(RoundedCornerShape(999.dp))
+                                .clip(ContinuousCapsule)
                                 .background(uvColor),
                         )
                     }

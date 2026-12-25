@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -77,6 +76,7 @@ import org.koin.compose.viewmodel.koinViewModel
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
 
 private val PresetRemindMinutes = listOf(5, 10, 15, 20, 30)
 private val HHMM_FORMATTER = DateTimeFormatter.ofPattern("HH:mm")
@@ -424,7 +424,7 @@ fun NotificationSettingsScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .clip(ContinuousRoundedRectangle(14.dp))
                                     .background(NexioTheme.colorScheme.surfaceContainer)
                                     .padding(4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -448,7 +448,7 @@ fun NotificationSettingsScreen(
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .clip(RoundedCornerShape(10.dp))
+                                            .clip(ContinuousRoundedRectangle(10.dp))
                                             .background(bg)
                                             .pressSpringClickable(
                                                 pressedScale = 0.96f,
@@ -558,7 +558,7 @@ fun NotificationSettingsScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(ContinuousRoundedRectangle(12.dp))
                                     .background(NexioTheme.colorScheme.primary.copy(alpha = 0.10f))
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                             ) {
@@ -573,7 +573,7 @@ fun NotificationSettingsScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(ContinuousRoundedRectangle(12.dp))
                                     .background(NexioTheme.colorScheme.primary.copy(alpha = 0.10f))
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                             ) {
@@ -725,7 +725,7 @@ private fun PermissionStatusRow(
         if (!granted) {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(ContinuousRoundedRectangle(10.dp))
                     .background(NexioTheme.colorScheme.surfaceContainer)
                     .pressSpringClickable(
                         pressedScale = 0.94f,
@@ -745,7 +745,7 @@ private fun PermissionStatusRow(
         } else {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(ContinuousRoundedRectangle(10.dp))
                     .background(NexioTheme.colorScheme.surfaceContainer.copy(alpha = 0.5f))
                     .pressSpringClickable(
                         pressedScale = 0.94f,
@@ -793,7 +793,7 @@ private fun PermissionGuideRow(
         }
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(10.dp))
+                .clip(ContinuousRoundedRectangle(10.dp))
                 .background(NexioTheme.colorScheme.surfaceContainer.copy(alpha = 0.7f))
                 .pressSpringClickable(
                     pressedScale = 0.94f,
@@ -839,7 +839,7 @@ private fun RemindPresetPill(
     )
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(ContinuousRoundedRectangle(10.dp))
             .background(bg)
             .pressSpringClickable(
                 pressedScale = 0.94f,

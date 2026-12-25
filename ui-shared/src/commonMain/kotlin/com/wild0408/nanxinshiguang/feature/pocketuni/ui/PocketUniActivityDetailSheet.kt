@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -57,6 +56,7 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.wild0408.nanxinshiguang.core.ui.components.AnimatedCheckmarkBadge
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import kotlinx.coroutines.delay
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
 
 @Composable
 internal fun PocketUniActivityDetailSheet(
@@ -180,7 +180,7 @@ internal fun PocketUniActivityDetailSheet(
                                         if (detail.statusName.isNotBlank()) {
                                             Box(
                                                 modifier = Modifier
-                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clip(ContinuousRoundedRectangle(8.dp))
                                                     .background(primary.copy(alpha = 0.12f))
                                                     .padding(horizontal = 8.dp, vertical = 3.dp),
                                             ) {
@@ -194,7 +194,7 @@ internal fun PocketUniActivityDetailSheet(
                                         }
                                         Box(
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(8.dp))
+                                                .clip(ContinuousRoundedRectangle(8.dp))
                                                 .background(PuGreen.copy(alpha = 0.12f))
                                                 .padding(horizontal = 8.dp, vertical = 3.dp),
                                         ) {

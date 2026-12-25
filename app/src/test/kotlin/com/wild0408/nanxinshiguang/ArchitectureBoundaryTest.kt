@@ -881,6 +881,57 @@ class ArchitectureBoundaryTest {
         )
     }
 
+    /**
+     * NexioUI 组件与 SoftGlass G2 圆角规范守卫（对齐 NexioUI AGENT.md §14 红线）：
+     * - 业务 UI 页面严禁使用 `androidx.compose.foundation.shape.RoundedCornerShape` / `CircleShape`（统一使用 SoftGlass G2 `ContinuousRoundedRectangle` / `ContinuousCapsule`）；
+     * - 业务 UI 页面严禁使用原始 `BasicText`（统一使用 `NexioText`）。
+     */
+    @Test
+    fun nexioUiPagesMustUseSoftGlassG2ShapesAndNexioText() {
+        val repoRoot = listOf(File(".."), File("."))
+            .firstOrNull { File(it, "settings.gradle.kts").isFile }
+            ?: fail("Could not locate repository root containing settings.gradle.kts")
+
+        val allowedFiles = setOf(
+            // HWUI 熔融胶囊规避封装，显式保留 CircleShape
+            "ui-shared/src/commonMain/kotlin/com/wild0408/nanxinshiguang/core/ui/components/FloatingGlassPillButton.kt",
+        )
+        val uiRoots = listOf(
+            File(repoRoot, "ui-shared/src/commonMain/kotlin"),
+            File(repoRoot, "app/src/main/kotlin"),
+        )
+        val forbiddenImports = listOf(
+            "import androidx.compose.foundation.shape.RoundedCornerShape",
+            "import androidx.compose.foundation.shape.CircleShape",
+            "import androidx.compose.foundation.text.BasicText",
+        )
+
+        val violations = linkedMapOf<String, List<String>>()
+        for (root in uiRoots) {
+            if (!root.isDirectory) continue
+            root.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .sortedBy { it.invariantSeparatorsPath }
+                .forEach { file ->
+                    val rel = file.relativeTo(repoRoot).invariantSeparatorsPath
+                    if (rel in allowedFiles) return@forEach
+                    val hits = file.readLines().mapIndexedNotNull { idx, line ->
+                        val trimmed = line.trim()
+                        if (forbiddenImports.any { trimmed == it }) "L${idx + 1}: $trimmed" else null
+                    }
+                    if (hits.isNotEmpty()) {
+                        violations[rel] = hits
+                    }
+                }
+        }
+
+        assertMatchesBaseline(
+            ruleName = "nexioUiPagesMustUseSoftGlassG2ShapesAndNexioText",
+            actualViolations = violations,
+            baselineAllowlist = emptySet(),
+        )
+    }
+
     private data class SourceFile(
         val relativePath: String,
         val file: File,

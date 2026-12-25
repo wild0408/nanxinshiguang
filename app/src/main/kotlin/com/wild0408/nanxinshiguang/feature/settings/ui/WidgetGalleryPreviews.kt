@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
@@ -40,6 +38,8 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.core.ui.components.withTabularNumbers
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.haooz.softglass.shape.ContinuousCapsule
 
 enum class WidgetPreviewKind {
     COMPACT_TODAY,
@@ -122,7 +122,7 @@ internal fun WidgetLivePreviewCard(
 ) {
     val palette = rememberNativeWidgetPalette()
     val isDark = NexioTheme.isDark
-    val cardShape = remember { RoundedCornerShape(20.dp) }
+    val cardShape = remember { ContinuousRoundedRectangle(20.dp) }
 
     Box(
         modifier = modifier
@@ -243,7 +243,7 @@ private fun CommonCourseRow(
             modifier = Modifier
                 .width(3.5.dp)
                 .height(28.dp)
-                .clip(CircleShape)
+                .clip(ContinuousCapsule)
                 .background(barColor),
         )
         Spacer(modifier = Modifier.width(7.dp))
@@ -315,7 +315,7 @@ private fun TinyNextClassPreviewContent(palette: NativeWidgetPalette) {
             modifier = Modifier
                 .width(3.5.dp)
                 .height(36.dp)
-                .clip(CircleShape)
+                .clip(ContinuousCapsule)
                 .background(palette.accentBlue),
         )
         Spacer(modifier = Modifier.width(8.dp))
@@ -590,7 +590,7 @@ private fun ListNodeCourseRow(
             modifier = Modifier
                 .width(3.5.dp)
                 .height(34.dp)
-                .clip(CircleShape)
+                .clip(ContinuousCapsule)
                 .background(barColor),
         )
         Spacer(modifier = Modifier.width(8.dp))
@@ -1025,7 +1025,7 @@ private fun BulletinNodeRow(
                     modifier = Modifier
                         .padding(end = 6.dp)
                         .size(6.dp)
-                        .clip(CircleShape)
+                        .clip(ContinuousCapsule)
                         .background(palette.accentBlue),
                 )
             }
@@ -1097,7 +1097,7 @@ private fun NativePillBadge(
 ) {
     Box(
         modifier = Modifier
-            .clip(CircleShape)
+            .clip(ContinuousCapsule)
             .background(bgColor)
             .padding(horizontal = horizontalPadding, vertical = verticalPadding),
         contentAlignment = Alignment.Center,
@@ -1126,7 +1126,7 @@ private fun NativeStatusDotPill(
 ) {
     Row(
         modifier = Modifier
-            .clip(CircleShape)
+            .clip(ContinuousCapsule)
             .background(bgColor)
             .padding(horizontal = horizontalPadding, vertical = verticalPadding),
         verticalAlignment = Alignment.CenterVertically,
@@ -1134,7 +1134,7 @@ private fun NativeStatusDotPill(
         Box(
             modifier = Modifier
                 .size(dotSize)
-                .clip(CircleShape)
+                .clip(ContinuousCapsule)
                 .background(dotColor),
         )
         Spacer(modifier = Modifier.width(4.dp))
@@ -1158,7 +1158,7 @@ private fun NativeRefreshCircleButton(
     Box(
         modifier = Modifier
             .size(size)
-            .clip(CircleShape)
+            .clip(ContinuousCapsule)
             .background(palette.surfaceSubtle),
         contentAlignment = Alignment.Center,
     ) {
@@ -1177,7 +1177,7 @@ private fun NativeHealthProgressBar(
     fillColor: Color,
     trackColor: Color,
 ) {
-    val barShape = remember { RoundedCornerShape(4.dp) }
+    val barShape = remember { ContinuousRoundedRectangle(4.dp) }
     Box(
         modifier = Modifier
             .fillMaxWidth()

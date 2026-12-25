@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -46,6 +44,7 @@ import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
 import com.wild0408.nanxinshiguang.core.ui.utils.formatDecimal
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CashierPayMethod
 import com.wild0408.nanxinshiguang.feature.campuscard.data.ElecLocationOption
+import com.haooz.softglass.shape.ContinuousCapsule
 
 @Composable
 internal fun CampusCardRechargeSheet(
@@ -213,12 +212,12 @@ private fun CampusCardRechargeAmountStep(
                     Box(
                         modifier = Modifier
                             .size(18.dp)
-                            .clip(CircleShape)
+                            .clip(ContinuousCapsule)
                             .background(if (selected) primary else Color.Transparent)
                             .border(
                                 1.5.dp,
                                 if (selected) primary else NexioTheme.colorScheme.outline.copy(alpha = 0.5f),
-                                CircleShape,
+                                ContinuousCapsule,
                             ),
                     )
                 }
@@ -399,7 +398,7 @@ private fun CampusCardRechargePayMethodStep(
                         if (!tag.isNullOrBlank()) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
+                                    .clip(ContinuousCapsule)
                                     .background(
                                         if (method.isBankCard || method.isCardOrAccount) {
                                             CampusCardIncomeGreen.copy(alpha = 0.14f)
@@ -429,12 +428,12 @@ private fun CampusCardRechargePayMethodStep(
                 Box(
                     modifier = Modifier
                         .size(18.dp)
-                        .clip(CircleShape)
+                        .clip(ContinuousCapsule)
                         .background(if (selected) primary else Color.Transparent)
                         .border(
                             1.5.dp,
                             if (selected) primary else NexioTheme.colorScheme.outline.copy(alpha = 0.5f),
-                            CircleShape,
+                            ContinuousCapsule,
                         ),
                 )
             }

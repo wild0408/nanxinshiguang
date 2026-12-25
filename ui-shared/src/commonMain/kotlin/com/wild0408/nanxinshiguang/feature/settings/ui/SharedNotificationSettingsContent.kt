@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,6 +55,7 @@ import com.wild0408.nanxinshiguang.uishared.resources.item_course_reminder
 import com.wild0408.nanxinshiguang.uishared.resources.item_system_diagnostics
 import com.wild0408.nanxinshiguang.uishared.resources.item_system_diagnostics_summary
 import org.jetbrains.compose.resources.stringResource
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
 
 private val SharedPresetRemindMinutes = listOf(5, 10, 15, 20, 30)
 
@@ -341,7 +341,7 @@ fun SharedNotificationSettingsContent(
                             }
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(ContinuousRoundedRectangle(10.dp))
                                     .background(pillBg)
                                     .pressSpringClickable(
                                         pressedScale = 0.96f,
@@ -436,7 +436,7 @@ private fun SharedRemindPresetPill(
     )
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(ContinuousRoundedRectangle(10.dp))
             .background(bg)
             .pressSpringClickable(
                 pressedScale = 0.96f,

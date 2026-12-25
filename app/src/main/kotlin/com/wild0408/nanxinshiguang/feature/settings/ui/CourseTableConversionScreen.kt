@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -75,6 +74,7 @@ import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
 import org.koin.compose.viewmodel.koinViewModel
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
 
 private val IcsAlarmOptions: List<Pair<String, Int?>> = listOf(
     "不提醒" to null,
@@ -391,7 +391,7 @@ fun CourseTableConversionScreen(
                         if (isCurrent) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(ContinuousRoundedRectangle(8.dp))
                                     .background(NexioTheme.colorScheme.primary.copy(alpha = 0.12f))
                                     .padding(horizontal = 8.dp, vertical = 3.dp),
                             ) {
@@ -564,7 +564,7 @@ fun CourseTableConversionScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(ContinuousRoundedRectangle(14.dp))
                                 .background(bg)
                                 .pressSpringClickable(
                                     pressedScale = 0.98f,
@@ -627,7 +627,7 @@ fun CourseTableConversionScreen(
                             )
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(ContinuousRoundedRectangle(10.dp))
                                     .background(bg)
                                     .pressSpringClickable(
                                         pressedScale = 0.94f,

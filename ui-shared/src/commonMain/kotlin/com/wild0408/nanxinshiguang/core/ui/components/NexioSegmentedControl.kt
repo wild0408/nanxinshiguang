@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -57,6 +56,7 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import com.haooz.softglass.shape.ContinuousCapsule
 
 /**
  * 统一的可拖动弹簧分段控件选项。
@@ -332,7 +332,7 @@ fun NexioSegmentedControl(
                                     Spacer(modifier = Modifier.width(5.dp))
                                     Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(999.dp))
+                                            .clip(ContinuousCapsule)
                                             .background(badgeBg)
                                             .padding(horizontal = 6.dp, vertical = 1.dp),
                                     ) {

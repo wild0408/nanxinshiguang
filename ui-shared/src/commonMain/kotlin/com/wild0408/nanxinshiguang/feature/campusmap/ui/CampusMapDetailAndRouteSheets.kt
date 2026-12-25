@@ -27,8 +27,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -60,6 +58,7 @@ import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapPoint
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapProjection
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusPoi
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusWalkRoute
+import com.haooz.softglass.shape.ContinuousCapsule
 
 @Composable
 internal fun CampusMapLayerToggleRow(
@@ -134,12 +133,12 @@ private fun CampusMapLayerChip(
     }
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
+            .clip(ContinuousCapsule)
             .background(bg)
             .border(
                 width = 0.5.dp,
                 color = if (selected) accent else NexioTheme.colorScheme.outline.copy(alpha = 0.22f),
-                shape = RoundedCornerShape(999.dp),
+                shape = ContinuousCapsule,
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 11.dp, vertical = 6.dp),
@@ -149,7 +148,7 @@ private fun CampusMapLayerChip(
         Box(
             modifier = Modifier
                 .size(6.dp)
-                .clip(CircleShape)
+                .clip(ContinuousCapsule)
                 .background(if (selected) Color.White else accent),
         )
         NexioText(
@@ -193,7 +192,7 @@ internal fun CampusMapRouteStatusCard(
                     Box(
                         modifier = Modifier
                             .size(8.dp)
-                            .clip(CircleShape)
+                            .clip(ContinuousCapsule)
                             .background(RouteGreen),
                     )
                 }
@@ -228,7 +227,7 @@ internal fun CampusMapRouteStatusCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(ContinuousRoundedRectangle(10.dp))
                         .background(Color(0xFF2B8AE2).copy(alpha = 0.12f))
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -263,7 +262,7 @@ internal fun CampusMapRouteStatusCard(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(ContinuousRoundedRectangle(10.dp))
                         .background(
                             if (isNavigating) NexioTheme.colorScheme.secondaryContainer
                             else primaryColor,
@@ -288,7 +287,7 @@ internal fun CampusMapRouteStatusCard(
                 }
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(ContinuousRoundedRectangle(10.dp))
                         .background(NexioTheme.colorScheme.secondaryContainer)
                         .clickable(onClick = onClearRoute)
                         .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -383,7 +382,7 @@ internal fun CampusMapToolsContent(
                     }
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(ContinuousRoundedRectangle(10.dp))
                             .background(primary)
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -439,7 +438,7 @@ internal fun CampusMapToolsContent(
                 val selected = selectedGroup == group
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(ContinuousCapsule)
                         .background(
                             if (selected) primary
                             else NexioTheme.colorScheme.secondaryContainer,
@@ -501,7 +500,7 @@ internal fun CampusMapToolsContent(
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(ContinuousRoundedRectangle(10.dp))
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                         onFocusPoi(poi)
@@ -531,7 +530,7 @@ internal fun CampusMapToolsContent(
                             }
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(ContinuousRoundedRectangle(8.dp))
                                     .background(primary.copy(alpha = 0.12f))
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -749,7 +748,7 @@ private fun SheetSecondaryButton(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(ContinuousRoundedRectangle(12.dp))
             .background(NexioTheme.colorScheme.secondaryContainer)
             .clickable(onClick = onClick)
             .padding(vertical = 12.dp),

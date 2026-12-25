@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -77,6 +76,7 @@ import com.wild0408.nanxinshiguang.core.ui.components.OverlayDropdownMenu
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.haooz.softglass.shape.ContinuousCapsule
 
 internal val StatusGreen = Color(0xFF2E9E5B)
 private val StatusAmber = Color(0xFFE08A1E)
@@ -244,7 +244,7 @@ fun ElectricityCenterContent(
                                     Box(
                                         modifier = Modifier
                                             .size(6.dp)
-                                            .clip(CircleShape)
+                                            .clip(ContinuousCapsule)
                                             .background(statusColor),
                                     )
                                     NexioText(
@@ -382,7 +382,7 @@ fun ElectricityCenterContent(
                                             Box(
                                                 modifier = Modifier
                                                     .size(7.dp)
-                                                    .clip(CircleShape)
+                                                    .clip(ContinuousCapsule)
                                                     .background(
                                                         if (isRecharge) StatusGreen
                                                         else NexioTheme.colorScheme.primary.copy(alpha = 0.5f),

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -88,6 +87,7 @@ import com.wild0408.nanxinshiguang.uishared.resources.campus_card_unbound_desc
 import com.wild0408.nanxinshiguang.uishared.resources.campus_card_unbound_title
 import com.wild0408.nanxinshiguang.uishared.resources.service_action_retry
 import org.jetbrains.compose.resources.stringResource
+import com.haooz.softglass.shape.ContinuousCapsule
 
 internal val CampusCardIncomeGreen = Color(0xFF2E9E5B)
 internal val CampusCardDangerRed = Color(0xFFD93F3C)
@@ -480,7 +480,7 @@ private fun CampusCardHeroSection(
                     }
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(ContinuousCapsule)
                             .background(
                                 when {
                                     isLost -> CampusCardDangerRed.copy(alpha = 0.9f)

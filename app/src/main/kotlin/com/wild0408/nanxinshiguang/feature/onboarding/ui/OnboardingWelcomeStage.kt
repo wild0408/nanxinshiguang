@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,6 +48,7 @@ import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 import kotlinx.coroutines.delay
+import com.haooz.softglass.shape.ContinuousCapsule
 
 /**
  * 阶段 1 · 开屏破晓迎宾页。
@@ -334,7 +334,7 @@ private fun FloatingPreviewChip(
         Box(
             modifier = Modifier
                 .size(7.dp)
-                .clip(CircleShape)
+                .clip(ContinuousCapsule)
                 .background(dotColor),
         )
         NexioText(

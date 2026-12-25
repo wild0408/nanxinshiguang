@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +58,7 @@ import com.wild0408.nanxinshiguang.core.ui.utils.formatDecimal
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardBillItem
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardCategoryStat
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardTrendPoint
+import com.haooz.softglass.shape.ContinuousCapsule
 
 private val CampusCardChartPalette = listOf(
     Color(0xFF2F6FED),
@@ -138,7 +137,7 @@ internal fun CampusCardBillFilterSection(
                 Box(
                     modifier = Modifier
                         .size(28.dp)
-                        .clip(CircleShape)
+                        .clip(ContinuousCapsule)
                         .background(NexioTheme.colorScheme.surfaceContainer)
                         .clickable { onShiftMonth(-1) },
                     contentAlignment = Alignment.Center,
@@ -152,7 +151,7 @@ internal fun CampusCardBillFilterSection(
                 }
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(ContinuousCapsule)
                         .background(
                             if (state.filterByMonth) primary.copy(alpha = 0.12f)
                             else NexioTheme.colorScheme.surfaceContainer,
@@ -174,7 +173,7 @@ internal fun CampusCardBillFilterSection(
                 Box(
                     modifier = Modifier
                         .size(28.dp)
-                        .clip(CircleShape)
+                        .clip(ContinuousCapsule)
                         .background(NexioTheme.colorScheme.surfaceContainer)
                         .clickable(enabled = canGoNextBillMonth) { onShiftMonth(1) },
                     contentAlignment = Alignment.Center,
@@ -234,7 +233,7 @@ private fun FilterChipPill(
 ) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
+            .clip(ContinuousCapsule)
             .background(
                 if (selected) NexioTheme.colorScheme.primary
                 else NexioTheme.colorScheme.surfaceContainer,
@@ -349,7 +348,7 @@ internal fun CampusCardStatsSection(
                 Box(
                     modifier = Modifier
                         .size(28.dp)
-                        .clip(CircleShape)
+                        .clip(ContinuousCapsule)
                         .background(NexioTheme.colorScheme.surfaceContainer)
                         .clickable { onShiftPeriod(-1) },
                     contentAlignment = Alignment.Center,
@@ -374,7 +373,7 @@ internal fun CampusCardStatsSection(
                 Box(
                     modifier = Modifier
                         .size(28.dp)
-                        .clip(CircleShape)
+                        .clip(ContinuousCapsule)
                         .background(NexioTheme.colorScheme.surfaceContainer)
                         .clickable(enabled = canGoNextStats) { onShiftPeriod(1) },
                     contentAlignment = Alignment.Center,
@@ -684,7 +683,7 @@ private fun ExpenseCategoryDonutCard(
                         Box(
                             modifier = Modifier
                                 .size(8.dp)
-                                .clip(CircleShape)
+                                .clip(ContinuousCapsule)
                                 .background(CampusCardChartPalette[idx % CampusCardChartPalette.size]),
                         )
                         NexioText(

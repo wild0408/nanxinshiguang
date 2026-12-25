@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -73,6 +72,7 @@ import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Clock
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
 
 /**
  * 周课表 / 今日课表共用的考试详情底部弹窗（跨平台共享）。
@@ -161,7 +161,7 @@ fun ExamDetailBottomSheet(
                     ) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(ContinuousRoundedRectangle(8.dp))
                                 .background(
                                     if (isFinished) NexioTheme.colorScheme.surfaceContainer
                                     else primary.copy(alpha = 0.14f),
@@ -206,7 +206,7 @@ fun ExamDetailBottomSheet(
                         }
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(ContinuousRoundedRectangle(8.dp))
                                 .background(chipBg)
                                 .padding(horizontal = 10.dp, vertical = 4.dp),
                         ) {

@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -71,6 +69,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.vectorResource
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.haooz.softglass.shape.ContinuousCapsule
 
 private val SharedQrSuccessGreen = Color(0xFF2E9E5B)
 
@@ -304,7 +304,7 @@ fun SharedPortalQrScanSheet(
                             Box(
                                 modifier = Modifier
                                     .size(60.dp)
-                                    .clip(CircleShape)
+                                    .clip(ContinuousCapsule)
                                     .background(NexioTheme.colorScheme.primary.copy(alpha = 0.14f)),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -368,7 +368,7 @@ fun SharedPortalQrScanSheet(
                             Box(
                                 modifier = Modifier
                                     .size(64.dp)
-                                    .clip(CircleShape)
+                                    .clip(ContinuousCapsule)
                                     .background(NexioTheme.colorScheme.primary.copy(alpha = 0.14f)),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -392,7 +392,7 @@ fun SharedPortalQrScanSheet(
                             )
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(ContinuousRoundedRectangle(8.dp))
                                     .background(NexioTheme.colorScheme.secondaryContainer)
                                     .padding(horizontal = 10.dp, vertical = 4.dp),
                             ) {

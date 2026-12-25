@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,6 +20,7 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.wild0408.nanxinshiguang.uishared.resources.Res
 import com.wild0408.nanxinshiguang.uishared.resources.bulletin_tunnel_connecting_hint
 import org.jetbrains.compose.resources.stringResource
+import com.haooz.softglass.shape.ContinuousCapsule
 
 @Composable
 fun CampusTunnelConnectingHintCard(
@@ -42,7 +42,7 @@ fun CampusTunnelConnectingHintCard(
             Box(
                 modifier = Modifier
                     .size(8.dp)
-                    .clip(CircleShape)
+                    .clip(ContinuousCapsule)
                     .background(primary),
             )
             NexioText(

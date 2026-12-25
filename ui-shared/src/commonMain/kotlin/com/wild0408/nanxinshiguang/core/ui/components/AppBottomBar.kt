@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -27,6 +26,7 @@ import com.haooz.nexioui.bottombar.BottomBarItem
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
+import com.haooz.softglass.shape.ContinuousCapsule
 
 private val BOTTOM_BAR_HEIGHT = BottomBarDefaults.Height
 private const val TAB_WIDTH_FRACTION = BottomBarDefaults.TabWidthFraction
@@ -89,9 +89,9 @@ fun AppBottomBar(
                         modifier = Modifier
                             .offset(x = centerX + 9.dp, y = 10.dp)
                             .size(8.dp)
-                            .clip(CircleShape)
+                            .clip(ContinuousCapsule)
                             .background(Color(0xFFFF3B30))
-                            .border(1.dp, ringColor, CircleShape),
+                            .border(1.dp, ringColor, ContinuousCapsule),
                     )
                 }
             }

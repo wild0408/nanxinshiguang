@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -72,6 +70,8 @@ import com.wild0408.nanxinshiguang.uishared.resources.title_course_schedule_sett
 import com.wild0408.nanxinshiguang.uishared.resources.title_reminders_widgets_data
 import com.wild0408.nanxinshiguang.uishared.resources.title_schedule_display_options
 import org.jetbrains.compose.resources.stringResource
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.haooz.softglass.shape.ContinuousCapsule
 
 enum class SharedThemeMode {
     FOLLOW_SYSTEM,
@@ -360,12 +360,12 @@ fun SettingsContent(
                                         Box(
                                             modifier = Modifier
                                                 .size(7.dp)
-                                                .clip(CircleShape)
+                                                .clip(ContinuousCapsule)
                                                 .background(Color(0xFFFF3B30)),
                                         )
                                         Box(
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(8.dp))
+                                                .clip(ContinuousRoundedRectangle(8.dp))
                                                 .background(NexioTheme.colorScheme.primary.copy(alpha = 0.12f))
                                                 .padding(horizontal = 7.dp, vertical = 2.dp),
                                         ) {

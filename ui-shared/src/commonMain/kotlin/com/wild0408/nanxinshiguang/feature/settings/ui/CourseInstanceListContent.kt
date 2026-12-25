@@ -20,8 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -51,6 +49,8 @@ import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
 import com.wild0408.nanxinshiguang.core.ui.components.NexioConfirmDialog
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.haooz.softglass.shape.ContinuousCapsule
 
 private val InstanceChineseDays = listOf("一", "二", "三", "四", "五", "六", "日")
 
@@ -157,7 +157,7 @@ fun CourseInstanceListContent(
                             fadeInSpec = spring(stiffness = Spring.StiffnessMediumLow),
                             placementSpec = spring(stiffness = Spring.StiffnessMediumLow),
                         )
-                        .border(1.5.dp, borderColor, RoundedCornerShape(18.dp))
+                        .border(1.5.dp, borderColor, ContinuousRoundedRectangle(18.dp))
                         .pressSpringClickable(
                             pressedScale = 0.985f,
                             hapticOnClick = true,
@@ -181,7 +181,7 @@ fun CourseInstanceListContent(
                             Box(
                                 modifier = Modifier
                                     .size(22.dp)
-                                    .clip(CircleShape)
+                                    .clip(ContinuousCapsule)
                                     .background(
                                         if (isSelected) primary
                                         else NexioTheme.colorScheme.surfaceContainer,
@@ -213,7 +213,7 @@ fun CourseInstanceListContent(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
+                                        .clip(ContinuousRoundedRectangle(6.dp))
                                         .background(primary.copy(alpha = 0.12f))
                                         .padding(horizontal = 7.dp, vertical = 2.dp),
                                 ) {

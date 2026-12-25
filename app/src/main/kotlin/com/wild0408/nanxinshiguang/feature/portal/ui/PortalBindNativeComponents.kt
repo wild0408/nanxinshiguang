@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -47,6 +46,7 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.wild0408.nanxinshiguang.core.ui.components.NexioPasswordTextField
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import kotlinx.coroutines.delay
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
 
 private val BindSuccessGreen = Color(0xFF2E9E5B)
 
@@ -147,7 +147,7 @@ internal fun PortalNativeLoginStage(
                             modifier = Modifier
                                 .width(116.dp)
                                 .height(48.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(ContinuousRoundedRectangle(12.dp))
                                 .background(NexioTheme.colorScheme.surfaceContainerHigh)
                                 .clickable(enabled = !isPreparing && !isSubmitting) {
                                     onRefreshCaptcha()
@@ -411,7 +411,7 @@ internal fun PortalRecheckStage(
                         modifier = Modifier
                             .width(116.dp)
                             .height(48.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(ContinuousRoundedRectangle(12.dp))
                             .background(NexioTheme.colorScheme.surfaceContainerHigh)
                             .clickable(enabled = !isSubmittingRecheck) {
                                 onRefreshRecheckCaptcha()

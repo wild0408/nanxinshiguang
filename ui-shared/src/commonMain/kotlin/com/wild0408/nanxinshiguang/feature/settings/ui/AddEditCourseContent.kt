@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -75,6 +74,7 @@ import com.wild0408.nanxinshiguang.core.ui.platform.rememberPlatformTopSystemBar
 import com.wild0408.nanxinshiguang.feature.schedule.data.DualColor
 import com.wild0408.nanxinshiguang.feature.schedule.ui.darkColor
 import com.wild0408.nanxinshiguang.feature.schedule.ui.lightColor
+import com.haooz.softglass.shape.ContinuousCapsule
 
 private enum class SchemePanel {
     NONE,
@@ -232,12 +232,12 @@ fun AddEditCourseSheetContent(
                         Box(
                             modifier = Modifier
                                 .size(34.dp)
-                                .clip(CircleShape)
+                                .clip(ContinuousCapsule)
                                 .background(animatedAccent)
                                 .border(
                                     width = if (colorPickerExpanded) 2.dp else 0.dp,
                                     color = if (colorPickerExpanded) NexioTheme.colorScheme.onSurface else Color.Transparent,
-                                    shape = CircleShape,
+                                    shape = ContinuousCapsule,
                                 )
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -289,7 +289,7 @@ fun AddEditCourseSheetContent(
                                                 scaleX = scale
                                                 scaleY = scale
                                             }
-                                            .clip(CircleShape)
+                                            .clip(ContinuousCapsule)
                                             .background(swatch)
                                             .clickable {
                                                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)

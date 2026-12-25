@@ -19,9 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
+import com.haooz.nexioui.text.NexioText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -67,6 +65,8 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlin.time.Instant
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.haooz.softglass.shape.ContinuousCapsule
 
 /** 校园公交站点（GCJ-02 固定坐标，实时投影至南信大 2.5D 高清校园地图）。 */
 data class BusStation(val name: String, val longitude: Double, val latitude: Double)
@@ -489,10 +489,10 @@ private fun BusHdMapMarker(
         Box(
             modifier = Modifier
                 .size(markerSize)
-                .shadow(3.dp, CircleShape)
-                .clip(CircleShape)
+                .shadow(3.dp, ContinuousCapsule)
+                .clip(ContinuousCapsule)
                 .background(background)
-                .border(1.5.dp, Color.White.copy(alpha = 0.9f), CircleShape),
+                .border(1.5.dp, Color.White.copy(alpha = 0.9f), ContinuousCapsule),
             contentAlignment = Alignment.Center,
         ) {
             Image(
@@ -504,13 +504,14 @@ private fun BusHdMapMarker(
             )
         }
         if (label != null) {
-            BasicText(
+            NexioText(
                 text = label,
-                style = labelTextStyle.copy(color = labelTextColor),
+                style = labelTextStyle,
+                color = labelTextColor,
                 modifier = Modifier
                     .padding(start = 4.dp)
-                    .shadow(2.dp, RoundedCornerShape(6.dp))
-                    .background(labelBackground, RoundedCornerShape(6.dp))
+                    .shadow(2.dp, ContinuousRoundedRectangle(6.dp))
+                    .background(labelBackground, ContinuousRoundedRectangle(6.dp))
                     .padding(horizontal = 5.dp, vertical = 2.dp),
                 maxLines = 1,
             )

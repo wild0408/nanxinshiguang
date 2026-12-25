@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
@@ -40,6 +39,7 @@ import com.wild0408.nanxinshiguang.uishared.resources.Res
 import com.wild0408.nanxinshiguang.uishared.resources.action_add
 import com.wild0408.nanxinshiguang.uishared.resources.item_course_management
 import org.jetbrains.compose.resources.stringResource
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
 
 @Immutable
 data class CourseNameSummaryItem(
@@ -142,7 +142,7 @@ fun CourseNameListContent(
                             )
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(ContinuousRoundedRectangle(8.dp))
                                     .background(NexioTheme.colorScheme.surfaceContainer)
                                     .padding(horizontal = 8.dp, vertical = 4.dp),
                             ) {

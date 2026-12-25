@@ -24,8 +24,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +53,8 @@ import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 import java.io.File
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.haooz.softglass.shape.ContinuousCapsule
 
 /**
  * 复用系统安装器拉起与「安装未知应用」权限授权自动续装逻辑（供全局弹窗与更多选项页共用）。
@@ -184,7 +184,7 @@ internal fun UpdateProgressAndVerifyCard(
                                     if (dlState.speedBytesPerSec > 0L) {
                                         Box(
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(10.dp))
+                                                .clip(ContinuousRoundedRectangle(10.dp))
                                                 .background(primary.copy(alpha = 0.11f))
                                                 .padding(horizontal = 10.dp, vertical = 5.dp),
                                         ) {
@@ -202,7 +202,7 @@ internal fun UpdateProgressAndVerifyCard(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(10.dp)
-                                        .clip(CircleShape)
+                                        .clip(ContinuousCapsule)
                                         .background(NexioTheme.colorScheme.surfaceContainerHigh),
                                 ) {
                                     Box(
@@ -211,7 +211,7 @@ internal fun UpdateProgressAndVerifyCard(
                                                 if (dlState.progress != null) animatedProgress.coerceIn(0.03f, 1f) else 0.35f,
                                             )
                                             .fillMaxHeight()
-                                            .clip(CircleShape)
+                                            .clip(ContinuousCapsule)
                                             .background(primary),
                                     )
                                 }
@@ -257,7 +257,7 @@ internal fun UpdateProgressAndVerifyCard(
                                     Box(
                                         modifier = Modifier
                                             .size(38.dp)
-                                            .clip(CircleShape)
+                                            .clip(ContinuousCapsule)
                                             .background(primary.copy(alpha = 0.13f)),
                                         contentAlignment = Alignment.Center,
                                     ) {
@@ -298,7 +298,7 @@ internal fun UpdateProgressAndVerifyCard(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(14.dp))
+                                        .clip(ContinuousRoundedRectangle(14.dp))
                                         .background(NexioTheme.colorScheme.surfaceContainer)
                                         .pressSpringClickable(
                                             pressedScale = 0.98f,
@@ -345,7 +345,7 @@ internal fun UpdateProgressAndVerifyCard(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(14.dp))
+                                        .clip(ContinuousRoundedRectangle(14.dp))
                                         .background(errorColor.copy(alpha = 0.10f))
                                         .padding(14.dp),
                                 ) {
@@ -454,7 +454,7 @@ private fun UpdatePipelineSteps(activeStep: Int) {
                 Box(
                     modifier = Modifier
                         .size(20.dp)
-                        .clip(CircleShape)
+                        .clip(ContinuousCapsule)
                         .background(if (reached) primary else NexioTheme.colorScheme.surfaceContainerHigh),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -478,7 +478,7 @@ private fun UpdatePipelineSteps(activeStep: Int) {
                         .weight(1f)
                         .padding(horizontal = 8.dp)
                         .height(1.5.dp)
-                        .clip(CircleShape)
+                        .clip(ContinuousCapsule)
                         .background(if (index < activeStep) primary.copy(alpha = 0.55f) else track),
                 )
             }
@@ -512,7 +512,7 @@ internal fun UpdateInlineStatusBanner(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 12.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(ContinuousRoundedRectangle(14.dp))
                     .background(primary.copy(alpha = 0.09f))
                     .pressSpringClickable(pressedScale = 0.98f, hapticOnClick = true, onClick = onOpenSheet)
                     .padding(12.dp),
@@ -551,7 +551,7 @@ internal fun UpdateInlineStatusBanner(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(5.dp)
-                        .clip(RoundedCornerShape(3.dp))
+                        .clip(ContinuousRoundedRectangle(3.dp))
                         .background(NexioTheme.colorScheme.surfaceContainerHigh),
                 ) {
                     Box(
@@ -560,7 +560,7 @@ internal fun UpdateInlineStatusBanner(
                                 if (downloadState.progress != null) animatedProgress.coerceIn(0.03f, 1f) else 0.35f,
                             )
                             .fillMaxHeight()
-                            .clip(RoundedCornerShape(3.dp))
+                            .clip(ContinuousRoundedRectangle(3.dp))
                             .background(primary),
                     )
                 }
@@ -572,7 +572,7 @@ internal fun UpdateInlineStatusBanner(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 12.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(ContinuousRoundedRectangle(14.dp))
                     .background(primary.copy(alpha = 0.10f))
                     .pressSpringClickable(
                         pressedScale = 0.98f,
@@ -604,7 +604,7 @@ internal fun UpdateInlineStatusBanner(
                 }
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(ContinuousRoundedRectangle(10.dp))
                         .background(primary)
                         .padding(horizontal = 10.dp, vertical = 5.dp),
                 ) {
@@ -624,7 +624,7 @@ internal fun UpdateInlineStatusBanner(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 12.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(ContinuousRoundedRectangle(14.dp))
                     .background(primary.copy(alpha = 0.09f))
                     .pressSpringClickable(pressedScale = 0.98f, hapticOnClick = true, onClick = onOpenSheet)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -656,7 +656,7 @@ internal fun UpdateInlineStatusBanner(
                 }
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(ContinuousRoundedRectangle(10.dp))
                         .background(primary.copy(alpha = 0.14f))
                         .padding(horizontal = 10.dp, vertical = 5.dp),
                 ) {
@@ -676,7 +676,7 @@ internal fun UpdateInlineStatusBanner(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 12.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(ContinuousRoundedRectangle(14.dp))
                     .background(errorColor.copy(alpha = 0.09f))
                     .pressSpringClickable(
                         pressedScale = 0.98f,
@@ -706,7 +706,7 @@ internal fun UpdateInlineStatusBanner(
                 Spacer(modifier = Modifier.width(2.dp))
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(ContinuousRoundedRectangle(10.dp))
                         .background(errorColor.copy(alpha = 0.14f))
                         .padding(horizontal = 10.dp, vertical = 5.dp),
                 ) {

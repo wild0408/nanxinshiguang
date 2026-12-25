@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +28,8 @@ import com.wild0408.nanxinshiguang.core.ui.components.NexioSkeletonListCard
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 import com.wild0408.nanxinshiguang.feature.booking.data.BookingMineItem
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.haooz.softglass.shape.ContinuousCapsule
 
 @Composable
 internal fun PendingBookingQuickBanner(
@@ -54,7 +54,7 @@ internal fun PendingBookingQuickBanner(
             Box(
                 modifier = Modifier
                     .size(9.dp)
-                    .clip(CircleShape)
+                    .clip(ContinuousCapsule)
                     .background(BookingGreen),
             )
             Column(
@@ -93,7 +93,7 @@ internal fun PendingBookingQuickBanner(
             }
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(ContinuousCapsule)
                     .background(BookingGreen)
                     .padding(horizontal = 11.dp, vertical = 6.dp),
             ) {
@@ -208,7 +208,7 @@ private fun MyBookingCard(
                 )
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(ContinuousRoundedRectangle(8.dp))
                         .background(badgeBg)
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {

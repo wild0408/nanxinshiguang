@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -52,6 +51,7 @@ import com.wild0408.nanxinshiguang.uishared.resources.exam_status_finished
 import com.wild0408.nanxinshiguang.uishared.resources.location_on_24px
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
+import com.haooz.softglass.shape.ContinuousCapsule
 
 @Composable
 internal fun CleanTimelineCourseItem(
@@ -129,14 +129,14 @@ internal fun CleanTimelineCourseItem(
                     Box(
                         modifier = Modifier
                             .size(15.dp)
-                            .clip(CircleShape)
+                            .clip(ContinuousCapsule)
                             .background(ongoingAccent.copy(alpha = 0.2f)),
                     )
                 }
                 Box(
                     modifier = Modifier
                         .size(if (isOngoing) 8.dp else 7.dp)
-                        .clip(CircleShape)
+                        .clip(ContinuousCapsule)
                         .background(nodeColor),
                 )
             }
@@ -336,7 +336,7 @@ internal fun QuietDailyQuoteFooter(
                 modifier = Modifier
                     .width(2.dp)
                     .fillMaxHeight()
-                    .clip(CircleShape)
+                    .clip(ContinuousCapsule)
                     .background(NexioTheme.colorScheme.outline.copy(alpha = 0.35f)),
             )
             Column(

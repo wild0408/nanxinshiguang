@@ -23,8 +23,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -66,6 +64,8 @@ import com.wild0408.nanxinshiguang.uishared.resources.nexio_true_progressive_blu
 import com.wild0408.nanxinshiguang.uishared.resources.nexio_true_progressive_blur_summary
 import com.wild0408.nanxinshiguang.uishared.resources.title_appearance_settings
 import org.jetbrains.compose.resources.stringResource
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.haooz.softglass.shape.ContinuousCapsule
 
 @Immutable
 data class ThemeSettingsUiState(
@@ -211,7 +211,7 @@ private fun ThemePreviewOptionCard(
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "themeCardLabel",
     )
-    val cardShape = RoundedCornerShape(14.dp)
+    val cardShape = ContinuousRoundedRectangle(14.dp)
 
     Column(
         modifier = modifier
@@ -235,7 +235,7 @@ private fun ThemePreviewOptionCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(62.dp)
-                .clip(RoundedCornerShape(10.dp)),
+                .clip(ContinuousRoundedRectangle(10.dp)),
         ) {
             when (mode) {
                 SharedThemeMode.LIGHT -> ThemeMiniMockup(isDark = false, accent = primary)
@@ -258,7 +258,7 @@ private fun ThemePreviewOptionCard(
                         .align(Alignment.TopEnd)
                         .padding(5.dp)
                         .size(18.dp)
-                        .clip(CircleShape)
+                        .clip(ContinuousCapsule)
                         .background(primary),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -303,14 +303,14 @@ private fun ThemeMiniMockup(
             modifier = Modifier
                 .fillMaxWidth(0.55f)
                 .height(6.dp)
-                .clip(RoundedCornerShape(3.dp))
+                .clip(ContinuousRoundedRectangle(3.dp))
                 .background(accent.copy(alpha = 0.85f)),
         )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(ContinuousRoundedRectangle(6.dp))
                 .background(cardBg)
                 .padding(5.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -319,14 +319,14 @@ private fun ThemeMiniMockup(
                 modifier = Modifier
                     .fillMaxWidth(0.85f)
                     .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
+                    .clip(ContinuousRoundedRectangle(2.dp))
                     .background(lineColor),
             )
             Box(
                 modifier = Modifier
                     .fillMaxWidth(0.6f)
                     .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
+                    .clip(ContinuousRoundedRectangle(2.dp))
                     .background(lineColor.copy(alpha = 0.7f)),
             )
         }

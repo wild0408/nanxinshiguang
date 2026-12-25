@@ -21,8 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -103,6 +101,7 @@ import kotlinx.datetime.toInstant
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
+import com.haooz.softglass.shape.ContinuousCapsule
 
 @Composable
 internal fun SevenMaSessionKickedBanner(kickedMessage: String) {
@@ -212,7 +211,7 @@ internal fun SevenMaLoggedOutHeroStage(
                 )
                 features.forEach { label ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(SevenMaBlue))
+                        Box(modifier = Modifier.size(7.dp).clip(ContinuousCapsule).background(SevenMaBlue))
                         NexioText(
                             text = label,
                             style = NexioTheme.textStyles.body2,
@@ -489,7 +488,7 @@ internal fun SevenMaActiveRidingHeroCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(ContinuousRoundedRectangle(8.dp))
                     .clickable(enabled = !isActionLoading, onClick = onRequestFinish)
                     .padding(vertical = 4.dp),
                 contentAlignment = Alignment.Center,
@@ -520,7 +519,7 @@ internal fun SevenMaIdleMobilityHeroCard(
     val creditScore = profile?.creditScore ?: 0
     val points = profile?.points ?: 0
     val activeCardCount = remember(overviewState.cards) { overviewState.cards.count { !isSevenMaCardExpired(it) } }
-    val pillShape = remember { RoundedCornerShape(999.dp) }
+    val pillShape = remember { ContinuousCapsule }
     val actionShape = remember { ContinuousRoundedRectangle(14.dp) }
 
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -658,11 +657,11 @@ private fun SevenMaLiveStatusPill(text: String, color: Color) {
         label = "sevenma_live_dot_alpha",
     )
     Row(
-        modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(color.copy(alpha = 0.14f)).padding(horizontal = 10.dp, vertical = 4.dp),
+        modifier = Modifier.clip(ContinuousCapsule).background(color.copy(alpha = 0.14f)).padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(modifier = Modifier.size(6.dp).alpha(dotAlpha).clip(CircleShape).background(color))
+        Box(modifier = Modifier.size(6.dp).alpha(dotAlpha).clip(ContinuousCapsule).background(color))
         NexioText(text = text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = color)
     }
 }
@@ -682,8 +681,8 @@ private fun SevenMaBatteryProgressRow(percent: Int) {
             fontWeight = FontWeight.Medium,
             color = barColor,
         )
-        Box(modifier = Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(999.dp)).background(barColor.copy(alpha = 0.16f))) {
-            Box(modifier = Modifier.fillMaxWidth(clamped / 100f).fillMaxHeight().clip(RoundedCornerShape(999.dp)).background(barColor))
+        Box(modifier = Modifier.weight(1f).height(6.dp).clip(ContinuousCapsule).background(barColor.copy(alpha = 0.16f))) {
+            Box(modifier = Modifier.fillMaxWidth(clamped / 100f).fillMaxHeight().clip(ContinuousCapsule).background(barColor))
         }
     }
 }

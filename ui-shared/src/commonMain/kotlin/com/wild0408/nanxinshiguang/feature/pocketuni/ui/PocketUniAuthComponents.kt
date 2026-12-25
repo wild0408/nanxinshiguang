@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -56,6 +55,8 @@ import com.wild0408.nanxinshiguang.core.ui.platform.decodeImageBitmap
 import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniAuthState
 import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniConstants
 import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniUserProfile
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.haooz.softglass.shape.ContinuousCapsule
 
 @Composable
 internal fun PocketUniLoginContent(
@@ -102,7 +103,7 @@ internal fun PocketUniLoginContent(
                     )
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(ContinuousCapsule)
                             .background(primary.copy(alpha = 0.12f))
                             .padding(horizontal = 8.dp, vertical = 2.dp),
                     ) {
@@ -291,7 +292,7 @@ internal fun PocketUniLoginContent(
                         Box(
                             modifier = Modifier
                                 .size(204.dp)
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(ContinuousRoundedRectangle(16.dp))
                                 .background(Color.White)
                                 .clickable { actions.onStartQrLogin() }
                                 .padding(10.dp),

@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -55,6 +53,8 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
 import kotlinx.datetime.number
 import kotlinx.datetime.plus
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.haooz.softglass.shape.ContinuousCapsule
 
 enum class SharedTweakMode {
     MERGE,
@@ -195,7 +195,7 @@ fun TweakScheduleContent(
                             Box(
                                 modifier = Modifier
                                     .size(32.dp)
-                                    .clip(CircleShape)
+                                    .clip(ContinuousCapsule)
                                     .background(NexioTheme.colorScheme.primary.copy(alpha = 0.12f)),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -260,7 +260,7 @@ private fun TweakDateStepperRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(ContinuousRoundedRectangle(14.dp))
             .background(NexioTheme.colorScheme.surfaceContainer)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -275,7 +275,7 @@ private fun TweakDateStepperRow(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(ContinuousRoundedRectangle(10.dp))
                 .pressSpringClickable(
                     pressedScale = 0.97f,
                     hapticOnClick = true,
@@ -328,7 +328,7 @@ private fun DateStepperIconButton(
     Box(
         modifier = Modifier
             .size(36.dp)
-            .clip(CircleShape)
+            .clip(ContinuousCapsule)
             .background(NexioTheme.colorScheme.surface)
             .pressSpringClickable(
                 pressedScale = 0.90f,

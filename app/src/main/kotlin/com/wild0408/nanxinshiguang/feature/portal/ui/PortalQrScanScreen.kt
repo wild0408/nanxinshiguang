@@ -46,8 +46,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.progressindicator.ProgressIndicatorDefaults
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
@@ -117,6 +115,7 @@ import kotlinx.coroutines.withContext
 import org.koin.compose.viewmodel.koinViewModel
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import com.haooz.softglass.shape.ContinuousCapsule
 
 private val QrSuccessGreen = Color(0xFF2E9E5B)
 
@@ -348,7 +347,7 @@ fun PortalQrScanBottomSheet(
                                 Box(
                                     modifier = Modifier
                                         .size(60.dp)
-                                        .clip(CircleShape)
+                                        .clip(ContinuousCapsule)
                                         .background(NexioTheme.colorScheme.primary.copy(alpha = 0.14f)),
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -446,7 +445,7 @@ fun PortalQrScanBottomSheet(
                                 Box(
                                     modifier = Modifier
                                         .size(64.dp)
-                                        .clip(CircleShape)
+                                        .clip(ContinuousCapsule)
                                         .background(NexioTheme.colorScheme.primary.copy(alpha = 0.14f)),
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -470,7 +469,7 @@ fun PortalQrScanBottomSheet(
                                 )
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(ContinuousRoundedRectangle(8.dp))
                                         .background(NexioTheme.colorScheme.secondaryContainer)
                                         .padding(horizontal = 10.dp, vertical = 4.dp),
                                 ) {

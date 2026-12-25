@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -35,6 +34,8 @@ import com.wild0408.nanxinshiguang.feature.booking.data.BookingSpaceResource
 import com.wild0408.nanxinshiguang.feature.booking.data.BookingTimeSlot
 import com.wild0408.nanxinshiguang.feature.booking.data.BookingTimeSlotGroup
 import com.wild0408.nanxinshiguang.feature.booking.data.CampusBookingAggregator
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.haooz.softglass.shape.ContinuousCapsule
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -71,7 +72,7 @@ internal fun TimeSlotGroupCard(
                     )
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(ContinuousCapsule)
                             .background(BookingGreen.copy(alpha = 0.14f))
                             .padding(horizontal = 8.dp, vertical = 2.dp),
                     ) {
@@ -91,7 +92,7 @@ internal fun TimeSlotGroupCard(
                         fontWeight = FontWeight.SemiBold,
                         color = primary,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(ContinuousRoundedRectangle(8.dp))
                             .clickable {
                                 onSlotClick(
                                     BookingSlotSelection(
@@ -122,9 +123,9 @@ internal fun TimeSlotGroupCard(
 
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(ContinuousRoundedRectangle(10.dp))
                             .background(pillBg)
-                            .border(1.dp, pillBorder, RoundedCornerShape(10.dp))
+                            .border(1.dp, pillBorder, ContinuousRoundedRectangle(10.dp))
                             .then(
                                 if (detail.canDirectBook) {
                                     Modifier.pressSpringClickable(pressedScale = 0.94f) {
@@ -167,7 +168,7 @@ internal fun UnavailableCollapseBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(ContinuousRoundedRectangle(12.dp))
             .background(NexioTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -341,7 +342,7 @@ internal fun SpaceResourceCard(
                 if (space.capacity > 0) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(ContinuousRoundedRectangle(8.dp))
                             .background(NexioTheme.colorScheme.secondaryContainer)
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                     ) {
@@ -375,7 +376,7 @@ internal fun SpaceResourceCard(
                     space.properties.forEach { prop ->
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(ContinuousRoundedRectangle(6.dp))
                                 .background(NexioTheme.colorScheme.primary.copy(alpha = 0.09f))
                                 .padding(horizontal = 7.dp, vertical = 2.dp),
                         ) {
@@ -458,9 +459,9 @@ private fun SlotTile(
 
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(ContinuousRoundedRectangle(12.dp))
             .background(bgColor)
-            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
+            .border(1.dp, borderColor, ContinuousRoundedRectangle(12.dp))
             .then(
                 if (clickable) Modifier.clickable(onClick = onClick) else Modifier,
             )

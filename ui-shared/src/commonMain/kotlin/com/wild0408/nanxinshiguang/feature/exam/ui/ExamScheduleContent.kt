@@ -41,7 +41,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -78,6 +77,7 @@ import kotlinx.datetime.daysUntil
 import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
 
 @Composable
 fun ExamScheduleContent(
@@ -296,7 +296,7 @@ private fun NextExamHeroCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(ContinuousRoundedRectangle(8.dp))
                         .background(primary.copy(alpha = 0.12f))
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {
@@ -404,7 +404,7 @@ private fun ExamItemCard(
                 modifier = Modifier
                     .width(3.5.dp)
                     .height(42.dp)
-                    .clip(RoundedCornerShape(2.dp))
+                    .clip(ContinuousRoundedRectangle(2.dp))
                     .background(
                         if (finished) NexioTheme.colorScheme.outline.copy(alpha = 0.45f)
                         else primary,
@@ -446,7 +446,7 @@ private fun ExamItemCard(
 
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(ContinuousRoundedRectangle(8.dp))
                     .background(
                         if (finished) NexioTheme.colorScheme.surfaceContainer
                         else primary.copy(alpha = 0.12f),

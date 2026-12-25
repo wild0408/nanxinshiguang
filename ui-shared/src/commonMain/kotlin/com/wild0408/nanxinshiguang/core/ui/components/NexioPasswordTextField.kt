@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -32,6 +31,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
 
 /**
  * 视觉 1:1 对齐 NexioUI [com.haooz.nexioui.textfield.TextField] 的密码输入框。
@@ -50,7 +50,7 @@ fun NexioPasswordTextField(
 ) {
     var passwordVisible by remember { mutableStateOf(false) }
     var isFocused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(cornerRadius)
+    val shape = ContinuousRoundedRectangle(cornerRadius)
     val borderColor by animateColorAsState(
         targetValue = if (isFocused) NexioTheme.colorScheme.primary else Color.Transparent,
         label = "passwordFieldBorder",
@@ -104,7 +104,7 @@ fun NexioPasswordTextField(
                     fontWeight = FontWeight.Medium,
                     color = NexioTheme.colorScheme.primary,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(ContinuousRoundedRectangle(8.dp))
                         .clickable(enabled = enabled) { passwordVisible = !passwordVisible }
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 )

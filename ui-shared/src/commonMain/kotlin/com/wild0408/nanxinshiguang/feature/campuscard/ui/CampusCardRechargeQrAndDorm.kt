@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -44,6 +43,7 @@ import com.wild0408.nanxinshiguang.core.ui.utils.formatDecimal
 import com.wild0408.nanxinshiguang.feature.campuscard.data.ElecLocationOption
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.haooz.softglass.shape.ContinuousCapsule
 
 @Composable
 internal fun CampusCardRechargeQrCodeStep(
@@ -174,7 +174,7 @@ internal fun CampusCardRechargeResultStep(
         Box(
             modifier = Modifier
                 .size(56.dp)
-                .clip(CircleShape)
+                .clip(ContinuousCapsule)
                 .background(
                     if (state.resultSuccess) CampusCardIncomeGreen.copy(alpha = 0.14f)
                     else CampusCardWarnAmber.copy(alpha = 0.14f),

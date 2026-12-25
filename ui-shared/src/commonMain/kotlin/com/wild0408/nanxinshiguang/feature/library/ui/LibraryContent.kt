@@ -68,7 +68,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -118,6 +117,7 @@ import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 import com.wild0408.nanxinshiguang.core.ui.components.CampusTunnelConnectingHintCard
 import com.wild0408.nanxinshiguang.core.ui.platform.decodeImageBitmap
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
 
 private val AvailableGreen = Color(0xFF2E9E5B)
 private val WarningAmber = Color(0xFFD9822B)
@@ -262,7 +262,7 @@ fun LibraryContent(
                                     Box(
                                         modifier = Modifier
                                             .heightIn(min = 32.dp)
-                                            .clip(RoundedCornerShape(10.dp))
+                                            .clip(ContinuousRoundedRectangle(10.dp))
                                             .background(bg)
                                             .clickable {
                                                 if (!selected) {
@@ -530,7 +530,7 @@ private fun LibraryBookCard(
                 if (available != null || total != null) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(ContinuousRoundedRectangle(8.dp))
                             .background(badgeBg)
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                     ) {
@@ -616,7 +616,7 @@ private fun LibraryLoanCard(
                 )
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(ContinuousRoundedRectangle(8.dp))
                         .background(badgeBg)
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {
@@ -751,7 +751,7 @@ private fun LibraryDetailBottomSheet(
                                     modifier = Modifier
                                         .width(82.dp)
                                         .height(114.dp)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(ContinuousRoundedRectangle(10.dp))
                                         .background(NexioTheme.colorScheme.secondaryContainer),
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -892,7 +892,7 @@ private fun LibraryHoldingRow(holding: LibraryHolding) {
             }
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(ContinuousRoundedRectangle(8.dp))
                     .background(badgeBg)
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +46,7 @@ import com.wild0408.nanxinshiguang.feature.portal.data.PortalUserProfile
 import com.wild0408.nanxinshiguang.uishared.resources.Res
 import com.wild0408.nanxinshiguang.uishared.resources.qr_code_scanner_24px
 import org.jetbrains.compose.resources.vectorResource
+import com.haooz.softglass.shape.ContinuousCapsule
 
 private val SharedPasskeyGreen = Color(0xFF2E9E5B)
 
@@ -170,7 +170,7 @@ fun SharedPortalAccountContent(
                                         Box(
                                             modifier = Modifier
                                                 .size(52.dp)
-                                                .clip(CircleShape)
+                                                .clip(ContinuousCapsule)
                                                 .background(primary.copy(alpha = 0.16f)),
                                             contentAlignment = Alignment.Center,
                                         ) {
@@ -206,7 +206,7 @@ fun SharedPortalAccountContent(
                                                     Box(
                                                         modifier = Modifier
                                                             .size(5.dp)
-                                                            .clip(CircleShape)
+                                                            .clip(ContinuousCapsule)
                                                             .background(badgeColor),
                                                     )
                                                     NexioText(

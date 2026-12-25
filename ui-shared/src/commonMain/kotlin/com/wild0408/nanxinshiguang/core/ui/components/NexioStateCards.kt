@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -36,6 +34,8 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.haooz.softglass.shape.ContinuousCapsule
 
 /**
  * OpenType tabular-nums feature tag for aligned numeric metrics, countdowns, and timestamps.
@@ -53,7 +53,7 @@ fun TextStyle.withTabularNumbers(): TextStyle = copy(fontFeatureSettings = Tabul
 @Composable
 fun NexioShimmerBox(
     modifier: Modifier,
-    shape: Shape = RoundedCornerShape(10.dp),
+    shape: Shape = ContinuousRoundedRectangle(10.dp),
 ) {
     val isDark = NexioTheme.isDark
     val baseColor = NexioTheme.colorScheme.surfaceContainerHigh
@@ -118,7 +118,7 @@ fun NexioSkeletonListCard(
                 ) {
                     NexioShimmerBox(
                         modifier = Modifier.size(36.dp),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = ContinuousRoundedRectangle(10.dp),
                     )
                     Column(
                         modifier = Modifier.weight(1f),
@@ -138,20 +138,20 @@ fun NexioSkeletonListCard(
                             modifier = Modifier
                                 .fillMaxWidth(titleFraction)
                                 .height(14.dp),
-                            shape = RoundedCornerShape(6.dp),
+                            shape = ContinuousRoundedRectangle(6.dp),
                         )
                         NexioShimmerBox(
                             modifier = Modifier
                                 .fillMaxWidth(subFraction)
                                 .height(11.dp),
-                            shape = RoundedCornerShape(5.dp),
+                            shape = ContinuousRoundedRectangle(5.dp),
                         )
                     }
                     NexioShimmerBox(
                         modifier = Modifier
                             .width(44.dp)
                             .height(20.dp),
-                        shape = RoundedCornerShape(999.dp),
+                        shape = ContinuousCapsule,
                     )
                 }
             }
@@ -229,7 +229,7 @@ fun NexioErrorRetryCard(
                 Box(
                     modifier = Modifier
                         .size(8.dp)
-                        .clip(CircleShape)
+                        .clip(ContinuousCapsule)
                         .background(NexioTheme.colorScheme.error),
                 )
                 NexioText(
@@ -308,7 +308,7 @@ fun NexioFreshnessChip(
 ) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(999.dp))
+            .clip(ContinuousCapsule)
             .background(NexioTheme.colorScheme.surfaceContainerHigh)
             .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -320,7 +320,7 @@ fun NexioFreshnessChip(
             Box(
                 modifier = Modifier
                     .size(5.dp)
-                    .clip(CircleShape)
+                    .clip(ContinuousCapsule)
                     .background(NexioTheme.colorScheme.primary.copy(alpha = 0.75f)),
             )
         }

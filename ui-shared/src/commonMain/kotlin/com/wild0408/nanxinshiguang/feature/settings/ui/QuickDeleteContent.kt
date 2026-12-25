@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -37,6 +36,7 @@ import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
 import com.wild0408.nanxinshiguang.core.ui.components.NexioConfirmDialog
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
 
 private val QuickDeleteDayLabels = listOf("一", "二", "三", "四", "五", "六", "日")
 
@@ -273,7 +273,7 @@ private fun FilterGridCell(
     )
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(ContinuousRoundedRectangle(10.dp))
             .background(bg)
             .pressSpringClickable(
                 pressedScale = 0.93f,
@@ -299,7 +299,7 @@ private fun CompactFilterChip(
 ) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(ContinuousRoundedRectangle(10.dp))
             .background(NexioTheme.colorScheme.surfaceContainer)
             .pressSpringClickable(
                 pressedScale = 0.94f,

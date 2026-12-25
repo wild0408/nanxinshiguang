@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -41,6 +39,8 @@ import com.wild0408.nanxinshiguang.feature.booking.data.BookingDayPeriod
 import com.wild0408.nanxinshiguang.feature.booking.data.BookingSlotSelection
 import com.wild0408.nanxinshiguang.feature.booking.data.CampusBookingAggregator
 import com.wild0408.nanxinshiguang.feature.booking.data.VenueViewMode
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.haooz.softglass.shape.ContinuousCapsule
 
 internal fun LazyListScope.venueDetailItems(
     uiState: CampusBookingUiState,
@@ -366,7 +366,7 @@ private fun CompactRulesStrip(
             Box(
                 modifier = Modifier
                     .size(7.dp)
-                    .clip(CircleShape)
+                    .clip(ContinuousCapsule)
                     .background(if (canDirectBook) BookingGreen else BookingAmber),
             )
             NexioText(
@@ -443,7 +443,7 @@ private fun NextDayShortcutBanner(
             }
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(ContinuousCapsule)
                     .background(primary)
                     .padding(horizontal = 11.dp, vertical = 6.dp),
             ) {
@@ -531,7 +531,7 @@ private fun DateChip(
 
     Column(
         modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(ContinuousRoundedRectangle(12.dp))
             .background(bg)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),

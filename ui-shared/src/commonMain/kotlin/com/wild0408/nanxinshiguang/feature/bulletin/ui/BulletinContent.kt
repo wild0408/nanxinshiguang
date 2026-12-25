@@ -19,8 +19,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -81,6 +79,8 @@ import com.wild0408.nanxinshiguang.uishared.resources.service_action_retry
 import com.wild0408.nanxinshiguang.uishared.resources.service_bulletin_all
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.haooz.softglass.shape.ContinuousCapsule
 
 private val SubscribedGreen = Color(0xFF2E9E5B)
 
@@ -106,7 +106,7 @@ fun BulletinContent(
             ) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(ContinuousCapsule)
                         .background(
                             if (uiState.subscription.hasRules) {
                                 NexioTheme.colorScheme.primary.copy(alpha = 0.14f)
@@ -128,7 +128,7 @@ fun BulletinContent(
                             Box(
                                 modifier = Modifier
                                     .size(6.dp)
-                                    .clip(CircleShape)
+                                    .clip(ContinuousCapsule)
                                     .background(SubscribedGreen),
                             )
                         }
@@ -223,7 +223,7 @@ fun BulletinContent(
                                                 modifier = Modifier
                                                     .padding(end = 10.dp)
                                                     .size(28.dp)
-                                                    .clip(CircleShape)
+                                                    .clip(ContinuousCapsule)
                                                     .clickable {
                                                         keyboardController?.hide()
                                                         actions.onClearSearch()
@@ -245,7 +245,7 @@ fun BulletinContent(
                             }
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .clip(ContinuousRoundedRectangle(14.dp))
                                     .background(NexioTheme.colorScheme.primary)
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -273,7 +273,7 @@ fun BulletinContent(
                                 val selected = uiState.searchScope == scope
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
+                                        .clip(ContinuousCapsule)
                                         .background(
                                             if (selected) NexioTheme.colorScheme.primary.copy(alpha = 0.14f)
                                             else NexioTheme.colorScheme.secondaryContainer,
@@ -546,7 +546,7 @@ private fun CategoryFilterPill(
     Box(
         modifier = Modifier
             .heightIn(min = 32.dp)
-            .clip(RoundedCornerShape(999.dp))
+            .clip(ContinuousCapsule)
             .background(bgColor)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -560,7 +560,7 @@ private fun CategoryFilterPill(
                 Box(
                     modifier = Modifier
                         .size(6.dp)
-                        .clip(CircleShape)
+                        .clip(ContinuousCapsule)
                         .background(if (selected) NexioTheme.colorScheme.onPrimary else SubscribedGreen),
                 )
             }

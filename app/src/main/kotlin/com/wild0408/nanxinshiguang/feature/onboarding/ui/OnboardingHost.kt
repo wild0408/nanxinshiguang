@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -76,6 +75,7 @@ import com.haooz.nexioui.material.NexioMaterialLevel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
+import com.haooz.softglass.shape.ContinuousCapsule
 
 private enum class OnboardingStage(val order: Int) {
     WELCOME(0),
@@ -445,7 +445,7 @@ private fun LiveSyncStatusPill(snapshot: OnboardingSyncSnapshot) {
         label = "syncPillAccent",
     )
 
-    val shape = CircleShape
+    val shape = ContinuousCapsule
     Row(
         modifier = Modifier
             .clip(shape)
@@ -471,7 +471,7 @@ private fun LiveSyncStatusPill(snapshot: OnboardingSyncSnapshot) {
             Box(
                 modifier = Modifier
                     .size(7.dp)
-                    .clip(CircleShape)
+                    .clip(ContinuousCapsule)
                     .background(accentColor),
             )
         }
@@ -522,7 +522,7 @@ private fun StepCapsuleIndicator(
                 modifier = Modifier
                     .width(width)
                     .height(6.dp)
-                    .clip(CircleShape)
+                    .clip(ContinuousCapsule)
                     .background(color),
             )
         }

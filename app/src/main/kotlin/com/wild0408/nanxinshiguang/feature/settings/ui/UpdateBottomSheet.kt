@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -270,7 +269,7 @@ private fun UpdateVersionHeroCard(
                 Box(
                     modifier = Modifier
                         .size(46.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(ContinuousRoundedRectangle(14.dp))
                         .background(primary.copy(alpha = 0.13f)),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -298,7 +297,7 @@ private fun UpdateVersionHeroCard(
                         )
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(ContinuousRoundedRectangle(8.dp))
                                 .background(primary.copy(alpha = 0.13f))
                                 .padding(horizontal = 8.dp, vertical = 2.dp),
                         ) {

@@ -21,8 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -54,6 +52,8 @@ import com.wild0408.nanxinshiguang.uishared.resources.Res
 import com.wild0408.nanxinshiguang.uishared.resources.action_add
 import com.wild0408.nanxinshiguang.uishared.resources.item_manage_course_tables
 import org.jetbrains.compose.resources.stringResource
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
+import com.haooz.softglass.shape.ContinuousCapsule
 
 @Immutable
 data class CourseTableSummaryItem(
@@ -189,7 +189,7 @@ private fun CourseTableRowCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .border(1.5.dp, borderColor, RoundedCornerShape(18.dp))
+            .border(1.5.dp, borderColor, ContinuousRoundedRectangle(18.dp))
             .pressSpringClickable(
                 pressedScale = 0.985f,
                 hapticOnClick = !isCurrent,
@@ -206,7 +206,7 @@ private fun CourseTableRowCard(
             Box(
                 modifier = Modifier
                     .size(24.dp)
-                    .clip(CircleShape)
+                    .clip(ContinuousCapsule)
                     .background(if (isCurrent) primary else dotColor.copy(alpha = 0.25f)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -275,7 +275,7 @@ private fun CompactTableActionChip(
 ) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(ContinuousRoundedRectangle(10.dp))
             .background(bgColor)
             .pressSpringClickable(
                 pressedScale = 0.94f,

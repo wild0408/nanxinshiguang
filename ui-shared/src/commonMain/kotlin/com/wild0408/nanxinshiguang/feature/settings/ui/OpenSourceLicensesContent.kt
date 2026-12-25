@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
@@ -30,6 +29,7 @@ import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
 import com.wild0408.nanxinshiguang.uishared.resources.Res
 import com.wild0408.nanxinshiguang.uishared.resources.item_open_source_licenses
 import org.jetbrains.compose.resources.stringResource
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
 
 /**
  * 单条第三方开源许可信息，对应 Android 端 `aboutlibraries.json` 中 `libraries` 条目的精简字段。
@@ -277,7 +277,7 @@ private fun OpenSourceLicenseCard(lib: OpenSourceLicenseItem) {
                     Box(
                         modifier = Modifier
                             .padding(start = 8.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(ContinuousRoundedRectangle(8.dp))
                             .background(NexioTheme.colorScheme.surfaceContainer)
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                     ) {

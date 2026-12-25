@@ -20,8 +20,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -77,6 +75,7 @@ import org.jetbrains.compose.resources.vectorResource
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.hypot
+import com.haooz.softglass.shape.ContinuousCapsule
 
 private val NearbyMapBackdropLight = Color(0xFFE9EFE7)
 private val NearbyMapBackdropDark = Color(0xFF1A2029)
@@ -405,9 +404,9 @@ internal fun SevenMaNearbyMapSection(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(10.dp)
-                .clip(RoundedCornerShape(999.dp))
+                .clip(ContinuousCapsule)
                 .background(overlayBg)
-                .border(0.5.dp, overlayBorder, RoundedCornerShape(999.dp))
+                .border(0.5.dp, overlayBorder, ContinuousCapsule)
                 .padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -483,8 +482,8 @@ internal fun SevenMaNearbyMapSection(
         ) {
             Row(
                 modifier = Modifier
-                    .shadow(4.dp, RoundedCornerShape(999.dp))
-                    .clip(RoundedCornerShape(999.dp))
+                    .shadow(4.dp, ContinuousCapsule)
+                    .clip(ContinuousCapsule)
                     .background(NexioTheme.colorScheme.primary)
                     .clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -637,7 +636,7 @@ private fun MapLegendDot(
         Box(
             modifier = Modifier
                 .size(8.dp)
-                .clip(CircleShape)
+                .clip(ContinuousCapsule)
                 .background(color),
         )
         NexioText(
@@ -659,10 +658,10 @@ private fun MapControlButton(
     Box(
         modifier = Modifier
             .size(32.dp)
-            .shadow(2.dp, CircleShape)
-            .clip(CircleShape)
+            .shadow(2.dp, ContinuousCapsule)
+            .clip(ContinuousCapsule)
             .background(background)
-            .border(0.5.dp, border, CircleShape)
+            .border(0.5.dp, border, ContinuousCapsule)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -690,12 +689,12 @@ internal fun SevenMaLowBatteryFilterRow(
     ) {
         Row(
             modifier = Modifier
-                .clip(RoundedCornerShape(999.dp))
+                .clip(ContinuousCapsule)
                 .background(bg)
                 .border(
                     width = 0.5.dp,
                     color = if (enabled) SevenMaAmber.copy(alpha = 0.4f) else NexioTheme.colorScheme.outline.copy(alpha = 0.16f),
-                    shape = RoundedCornerShape(999.dp),
+                    shape = ContinuousCapsule,
                 )
                 .clickable {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -708,7 +707,7 @@ internal fun SevenMaLowBatteryFilterRow(
             Box(
                 modifier = Modifier
                     .size(7.dp)
-                    .clip(CircleShape)
+                    .clip(ContinuousCapsule)
                     .background(if (enabled) SevenMaAmber else NexioTheme.colorScheme.outline.copy(alpha = 0.45f)),
             )
             NexioText(

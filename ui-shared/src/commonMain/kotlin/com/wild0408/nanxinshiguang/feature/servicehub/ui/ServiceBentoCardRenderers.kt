@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -76,6 +75,7 @@ import com.wild0408.nanxinshiguang.uishared.resources.view_agenda_24px
 import com.wild0408.nanxinshiguang.uishared.resources.widget_express_empty_title
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
+import com.haooz.softglass.shape.ContinuousCapsule
 
 @Composable
 internal fun ServiceBentoCardContent(
@@ -308,7 +308,7 @@ private fun OneByOneIconCard(meta: ServiceCardMeta) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(ContinuousCapsule)
                         .background(meta.badgeColor)
                         .padding(horizontal = 5.dp, vertical = 1.dp),
                 ) {
@@ -497,14 +497,14 @@ private fun TwoByTwoRichCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(6.dp)
-                                .clip(RoundedCornerShape(999.dp))
+                                .clip(ContinuousCapsule)
                                 .background(barColor.copy(alpha = 0.16f)),
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth(progress)
                                     .fillMaxHeight()
-                                    .clip(RoundedCornerShape(999.dp))
+                                    .clip(ContinuousCapsule)
                                     .background(barColor),
                             )
                         }

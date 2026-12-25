@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -75,6 +74,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
+import com.haooz.softglass.shape.ContinuousCapsule
 
 @OptIn(ExperimentalEncodingApi::class)
 private fun decodeBase64KeyImage(raw: String): ImageBitmap? = runCatching {
@@ -200,7 +200,7 @@ internal fun SecureNumberKeyboardSheet(
                             Box(
                                 modifier = Modifier
                                     .size(10.dp)
-                                    .clip(CircleShape)
+                                    .clip(ContinuousCapsule)
                                     .background(NexioTheme.colorScheme.onSurface),
                             )
                         }

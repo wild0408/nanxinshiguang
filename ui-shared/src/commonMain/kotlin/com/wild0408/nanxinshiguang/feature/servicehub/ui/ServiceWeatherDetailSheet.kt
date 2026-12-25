@@ -27,7 +27,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -107,6 +106,7 @@ import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
+import com.haooz.softglass.shape.ContinuousCapsule
 
 @Composable
 fun ServiceWeatherDetailSheet(
@@ -395,7 +395,7 @@ fun ServiceWeatherDetailSheet(
                                                 modifier = Modifier
                                                     .weight(1f)
                                                     .height(6.dp)
-                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .clip(ContinuousCapsule)
                                                     .background(NexioTheme.colorScheme.secondaryContainer),
                                             ) {
                                                 Row(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
@@ -410,7 +410,7 @@ fun ServiceWeatherDetailSheet(
                                                                 transformOrigin = TransformOrigin(0f, 0.5f)
                                                                 scaleX = barReveal.value
                                                             }
-                                                            .clip(RoundedCornerShape(999.dp))
+                                                            .clip(ContinuousCapsule)
                                                             .background(
                                                                 Brush.horizontalGradient(
                                                                     listOf(WeatherRainBlue, WeatherSunAmber),
