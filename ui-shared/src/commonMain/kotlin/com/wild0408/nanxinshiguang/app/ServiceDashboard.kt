@@ -1,6 +1,7 @@
 package com.wild0408.nanxinshiguang.app
 
 import androidx.compose.runtime.*
+import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
 import com.wild0408.nanxinshiguang.feature.express.data.ExpressState
 import com.wild0408.nanxinshiguang.feature.schedule.data.MultiplatformScheduleState
 import com.wild0408.nanxinshiguang.feature.servicehub.data.*
@@ -87,7 +88,7 @@ fun serviceDashboard(
         weatherState = weatherState,
         nowBrief = brief.copy(primaryAction = brief.primaryAction.forDashboard(),
             secondaryAction = brief.secondaryAction?.forDashboard()),
-        supportsRideScan = false,
+        supportsRideScan = LocalPlatformUiHost.current.capabilities.supportsCameraQrScanner,
         examHint = when {
             !services.bound -> "登录查看"
             services.exams.loading -> "查询中"

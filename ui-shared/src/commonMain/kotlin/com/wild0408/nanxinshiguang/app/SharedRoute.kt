@@ -7,6 +7,8 @@ internal sealed interface SharedRoute {
     data object Tweak : SharedRoute
     data object QuickDelete : SharedRoute
     data object TimeSlots : SharedRoute
+    data class EditSingleTimeSchedule(val scheduleId: String?, val isPublic: Boolean) : SharedRoute
+    data class EditComboTimeSchedule(val comboId: String?) : SharedRoute
     data object Shell : SharedRoute
     data object PortalAccount : SharedRoute
     data object Exam : SharedRoute
@@ -40,6 +42,8 @@ internal fun SharedRoute.routeKey(): String = when (this) {
     SharedRoute.Tweak -> "Tweak"
     SharedRoute.QuickDelete -> "QuickDelete"
     SharedRoute.TimeSlots -> "TimeSlots"
+    is SharedRoute.EditSingleTimeSchedule -> "EditSingleTimeSchedule:${scheduleId.orEmpty()}:$isPublic"
+    is SharedRoute.EditComboTimeSchedule -> "EditComboTimeSchedule:${comboId.orEmpty()}"
     SharedRoute.Shell -> "shell"
     SharedRoute.PortalAccount -> "portal_account"
     SharedRoute.Exam -> "exam"

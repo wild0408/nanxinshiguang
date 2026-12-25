@@ -34,6 +34,22 @@ data class MultiplatformCourseTable(
 )
 
 @Serializable
+data class MultiplatformTimeSchedulePreset(
+    val id: String,
+    val name: String,
+    val slots: List<ScheduleTimeSlotModel>,
+    val isPublic: Boolean = true,
+)
+
+@Serializable
+data class MultiplatformComboTimeSchedule(
+    val id: String,
+    val name: String,
+    val basePresetId: String,
+    val ruleTargetPresetIds: List<String> = emptyList(),
+)
+
+@Serializable
 data class MultiplatformScheduleState(
     val tables: List<MultiplatformCourseTable> = emptyList(),
     val activeTableId: String = "",
@@ -41,13 +57,31 @@ data class MultiplatformScheduleState(
     val timeSlots: List<ScheduleTimeSlotModel> = defaultNuistTimeSlots(),
     val isLoaded: Boolean = false,
     val timeScheduleName: String = "默认作息",
+    val timeSchedulePresets: List<MultiplatformTimeSchedulePreset> = emptyList(),
+    val comboTimeSchedules: List<MultiplatformComboTimeSchedule> = emptyList(),
+    val activeTimeScheduleId: String = DEFAULT_TIME_SCHEDULE_ID,
+    val activeTimeScheduleType: String = "PUBLIC",
 ) {
     val activeTable: MultiplatformCourseTable?
         get() = tables.firstOrNull { it.id == activeTableId } ?: tables.firstOrNull()
 
     val activeCourses: List<ScheduleCourseItem>
         get() = activeTable?.let { coursesByTable[it.id] }.orEmpty()
+
+    val effectivePresets: List<MultiplatformTimeSchedulePreset>
+        get() = timeSchedulePresets.ifEmpty {
+            listOf(
+                MultiplatformTimeSchedulePreset(
+                    id = DEFAULT_TIME_SCHEDULE_ID,
+                    name = timeScheduleName.ifBlank { "默认作息" },
+                    slots = timeSlots.ifEmpty { defaultNuistTimeSlots() },
+                    isPublic = true,
+                ),
+            )
+        }
 }
+
+const val DEFAULT_TIME_SCHEDULE_ID: String = "default_nuist"
 
 fun defaultNuistTimeSlots(): List<ScheduleTimeSlotModel> = listOf(
     ScheduleTimeSlotModel(1, "08:00", "08:45"),
@@ -421,6 +455,144 @@ class MultiplatformScheduleRepository(
             val next = cur.copy(timeSlots = ordered, timeScheduleName = name?.trim()?.ifBlank { null } ?: cur.timeScheduleName)
             store.write(next)
             _state.value = next
+        }
+    }
+
+    suspend fun selectTimeSchedule(id: String, type: String) {
+        ensureLoaded()
+        mutex.withLock {
+            val cur = _state.value
+            val presets = cur.effectivePresets
+            val (resolvedName, resolvedSlots) = when (type) {
+                "COMBO" -> {
+                    val combo = cur.comboTimeSchedules.firstOrNull { it.id == id }
+                        ?: throw IllegalArgumentException("未找到对应的组合作息")
+                    val base = presets.firstOrNull { it.id == combo.basePresetId } ?: presets.first()
+                    combo.name to base.slots
+                }
+                else -> {
+                    val preset = presets.firstOrNull { it.id == id }
+                        ?: throw IllegalArgumentException("未找到对应的作息方案")
+                    preset.name to preset.slots
+                }
+            }
+            val next = cur.copy(
+                timeSchedulePresets = presets,
+                activeTimeScheduleId = id,
+                activeTimeScheduleType = type,
+                timeScheduleName = resolvedName,
+                timeSlots = resolvedSlots.ifEmpty { defaultNuistTimeSlots() },
+            )
+            store.write(next)
+            _state.value = next
+        }
+    }
+
+    suspend fun saveTimeSchedulePreset(
+        id: String?,
+        name: String,
+        slots: List<ScheduleTimeSlotModel>,
+        isPublic: Boolean = true,
+    ): MultiplatformTimeSchedulePreset {
+        ensureLoaded()
+        val ordered = slots.sortedBy { it.number }
+        require(
+            ordered.isNotEmpty() &&
+                ordered.all { it.startTime < it.endTime } &&
+                ordered.zipWithNext().all { (a, b) -> a.number < b.number && a.endTime <= b.startTime },
+        ) { "请检查节次时间，课程不能重叠" }
+        val cleanName = name.trim().ifBlank { "自定义作息" }
+        return mutex.withLock {
+            val cur = _state.value
+            val existingPresets = cur.effectivePresets
+            val targetId = id?.takeIf { it.isNotBlank() } ?: "preset_${randomUuidV4().take(8)}"
+            val isEditingActive = cur.activeTimeScheduleId == targetId ||
+                (cur.activeTimeScheduleType == "COMBO" &&
+                    cur.comboTimeSchedules.firstOrNull { it.id == cur.activeTimeScheduleId }?.basePresetId == targetId)
+            if (isEditingActive) {
+                val numbers = ordered.map { it.number }.toSet()
+                require(
+                    cur.coursesByTable.values.flatten().none {
+                        !it.isCustomTime && (
+                            it.startSection?.let { n -> n !in numbers } == true ||
+                                it.endSection?.let { n -> n !in numbers } == true
+                            )
+                    },
+                ) { "仍有课程使用被移除的节次" }
+            }
+            val saved = MultiplatformTimeSchedulePreset(
+                id = targetId,
+                name = cleanName,
+                slots = ordered,
+                isPublic = isPublic,
+            )
+            val updatedPresets = if (existingPresets.any { it.id == targetId }) {
+                existingPresets.map { if (it.id == targetId) saved else it }
+            } else {
+                existingPresets + saved
+            }
+            val next = if (cur.activeTimeScheduleId == targetId) {
+                cur.copy(
+                    timeSchedulePresets = updatedPresets,
+                    timeScheduleName = saved.name,
+                    timeSlots = saved.slots,
+                )
+            } else if (isEditingActive) {
+                cur.copy(
+                    timeSchedulePresets = updatedPresets,
+                    timeSlots = saved.slots,
+                )
+            } else {
+                cur.copy(timeSchedulePresets = updatedPresets)
+            }
+            store.write(next)
+            _state.value = next
+            saved
+        }
+    }
+
+    suspend fun saveComboTimeSchedule(
+        id: String?,
+        name: String,
+        basePresetId: String,
+        ruleTargetPresetIds: List<String>,
+    ): MultiplatformComboTimeSchedule {
+        ensureLoaded()
+        val cleanName = name.trim().ifBlank { "组合作息" }
+        return mutex.withLock {
+            val cur = _state.value
+            val presets = cur.effectivePresets
+            val resolvedBaseId = basePresetId.takeIf { bid -> presets.any { it.id == bid } }
+                ?: presets.first().id
+            val targetId = id?.takeIf { it.isNotBlank() } ?: "combo_${randomUuidV4().take(8)}"
+            val saved = MultiplatformComboTimeSchedule(
+                id = targetId,
+                name = cleanName,
+                basePresetId = resolvedBaseId,
+                ruleTargetPresetIds = ruleTargetPresetIds.filter { rid -> presets.any { it.id == rid } },
+            )
+            val updatedCombos = if (cur.comboTimeSchedules.any { it.id == targetId }) {
+                cur.comboTimeSchedules.map { if (it.id == targetId) saved else it }
+            } else {
+                cur.comboTimeSchedules + saved
+            }
+            val baseSlots = presets.firstOrNull { it.id == resolvedBaseId }?.slots ?: cur.timeSlots
+            val next = if (cur.activeTimeScheduleType == "COMBO" && cur.activeTimeScheduleId == targetId) {
+                cur.copy(
+                    timeSchedulePresets = presets,
+                    comboTimeSchedules = updatedCombos,
+                    timeScheduleName = saved.name,
+                    timeSlots = baseSlots,
+                )
+            } else {
+                cur.copy(
+                    timeSchedulePresets = presets,
+                    comboTimeSchedules = updatedCombos,
+                )
+            }
+            store.write(next)
+            _state.value = next
+            saved
         }
     }
 

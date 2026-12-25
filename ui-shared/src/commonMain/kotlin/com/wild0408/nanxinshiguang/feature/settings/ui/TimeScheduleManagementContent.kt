@@ -234,14 +234,54 @@ fun TimeScheduleManagementContent(
                                     .padding(horizontal = 12.dp, vertical = 7.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                NexioText(
-                                    text = "编辑",
-                                    style = NexioTheme.textStyles.footnote1,
-                                    fontWeight = FontWeight.Medium,
-                                    color = NexioTheme.colorScheme.onSurface,
-                                )
+                                    NexioText(
+                                        text = "编辑",
+                                        style = NexioTheme.textStyles.footnote1,
+                                        fontWeight = FontWeight.Medium,
+                                        color = NexioTheme.colorScheme.onSurface,
+                                    )
+                                }
                             }
                         }
+                    }
+                }
+
+                item(key = "create_combo_schedule") {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .pressSpringClickable(
+                            pressedScale = 0.985f,
+                            hapticOnClick = true,
+                            onClick = { onEditComboSchedule(null, null) },
+                        ),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            NexioText(
+                                text = "新建组合作息",
+                                style = NexioTheme.textStyles.body1,
+                                fontWeight = FontWeight.Medium,
+                                color = NexioTheme.colorScheme.primary,
+                            )
+                            NexioText(
+                                text = "按基础作息与规则组合多套作息方案",
+                                style = NexioTheme.textStyles.footnote1,
+                                color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+                        NexioText(
+                            text = "+",
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = NexioTheme.colorScheme.primary,
+                        )
                     }
                 }
             }

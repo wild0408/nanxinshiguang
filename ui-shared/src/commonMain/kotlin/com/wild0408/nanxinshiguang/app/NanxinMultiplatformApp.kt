@@ -825,7 +825,12 @@ fun NanxinMultiplatformRoot(
                         )
                     }
 
-                    SharedRoute.QuickActions, SharedRoute.Tweak, SharedRoute.QuickDelete, SharedRoute.TimeSlots ->
+                    SharedRoute.QuickActions,
+                    SharedRoute.Tweak,
+                    SharedRoute.QuickDelete,
+                    SharedRoute.TimeSlots,
+                    is SharedRoute.EditSingleTimeSchedule,
+                    is SharedRoute.EditComboTimeSchedule ->
                         ScheduleTools(entry, scheduleState, resolvedRuntime.scheduleRepository, { push(it) }, { popRoute() })
                     SharedRoute.CourseManagement -> {
                         val courses = remember(scheduleState.activeCourses) {
