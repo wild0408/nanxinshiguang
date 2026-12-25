@@ -97,7 +97,7 @@ jobs:
           # Only strip the unsigned distribution copy. Preserve the original and dSYM.
           before=$(stat -f%z "$BIN")
           xcrun strip -S -x "$BIN"
-          xcrun lipo -verify_arch arm64 "$BIN"
+          xcrun lipo "$BIN" -verify_arch arm64
           after=$(stat -f%z "$BIN")
           zip -9qry nanxinshiguang-v2.17.0-ios-arm64-unsigned.ipa Payload
           {
