@@ -108,6 +108,7 @@ fun WeeklyScheduleContent(
     actions: WeeklyScheduleActions,
     hasWallpaper: Boolean = false,
     wallpaperContentKey: Any? = null,
+    actionShadow: ((Float) -> Modifier)? = null,
     wallpaperBackground: (@Composable () -> Unit)? = null,
 ) {
     val style = uiState.style
@@ -409,6 +410,7 @@ fun WeeklyScheduleContent(
                                             contentBackdrop = contentBackdrop,
                                             backdropAlpha = backdropAlpha,
                                             shadowAlpha = shadowAlpha,
+                                            actionShadow = actionShadow,
                                             onBackToCurrentWeek = {
                                                 scope.launch { pagerState.animateScrollToPage(initialWeekPage) }
                                             },
@@ -419,7 +421,7 @@ fun WeeklyScheduleContent(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(top = statusBarTop)
+                                        .padding(top = statusBarTop, start = 100.dp, end = 100.dp)
                                         .height(measuredBarHeight),
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -445,6 +447,8 @@ fun WeeklyScheduleContent(
                                         ) { titleText ->
                                             NexioText(
                                                 text = titleText,
+                                                maxLines = 1,
+                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                                 fontSize = 18.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = NexioTheme.colorScheme.onSurface,

@@ -96,6 +96,7 @@ internal fun WeeklyScheduleQuickMenuActions(
     contentBackdrop: LayerBackdrop,
     backdropAlpha: Float,
     shadowAlpha: Float,
+    actionShadow: ((Float) -> Modifier)?,
     onBackToCurrentWeek: () -> Unit,
     actions: WeeklyScheduleActions,
 ) {
@@ -136,14 +137,18 @@ internal fun WeeklyScheduleQuickMenuActions(
         ),
     )
 
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    val glassShadowAlpha = if (actionShadow == null) shadowAlpha else 0f
+    Row(
+        modifier = actionShadow?.invoke(if (menuFullyDismissed) shadowAlpha else 0f) ?: Modifier,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         IconButton(
             onClick = { actions.onOpenAddCourse(null) },
             backdrop = contentBackdrop,
             icon = NexioIcons.Add,
             contentDescription = stringResource(Res.string.action_add),
             backdropAlpha = backdropAlpha,
-            shadowAlpha = shadowAlpha,
+            shadowAlpha = glassShadowAlpha,
         )
         Box {
             IconButton(
@@ -152,7 +157,7 @@ internal fun WeeklyScheduleQuickMenuActions(
                 icon = NexioIcons.More,
                 contentDescription = stringResource(Res.string.action_more),
                 backdropAlpha = backdropAlpha,
-                shadowAlpha = shadowAlpha,
+                shadowAlpha = glassShadowAlpha,
                 modifier = Modifier.graphicsLayer {
                     alpha = if (menuFullyDismissed) 1f else 0f
                 },
