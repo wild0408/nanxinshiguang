@@ -723,7 +723,9 @@ internal class AndroidPortalSession(
     }
 
     private fun JsonObject?.stringValue(key: String): String =
-        this?.get(key)?.jsonPrimitive?.content?.trim().orEmpty()
+        this?.get(key)?.jsonPrimitive?.contentOrNull?.trim()
+            ?.takeUnless { it.equals("null", ignoreCase = true) }
+            .orEmpty()
 
     private class CredentialException(message: String) : IOException(message)
     private class CasRateLimitException(message: String) : IOException(message)

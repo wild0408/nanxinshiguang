@@ -50,8 +50,14 @@ fun SharedPortalPassportCard(
 ) {
     val primary = NexioTheme.colorScheme.primary
     val bound = portalState as? PortalBindingState.Bound
+    val safeProfileName = profile?.name
+        ?.trim()
+        ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+    val safeDepartment = profile?.departmentName
+        ?.trim()
+        ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
     val displayName = when {
-        bound != null -> profile?.name?.ifBlank { bound.bundle.studentId }
+        bound != null -> safeProfileName
             ?: bound.bundle.studentId?.ifBlank { null }
             ?: "南信大统一门户"
         portalState == PortalBindingState.Loading -> "正在加载…"
@@ -60,7 +66,7 @@ fun SharedPortalPassportCard(
     val displaySub = when {
         bound != null -> listOfNotNull(
             bound.bundle.studentId?.takeIf { it.isNotBlank() }?.let { "学号 $it" },
-            profile?.departmentName?.takeIf { it.isNotBlank() },
+            safeDepartment,
         ).joinToString(" · ").ifBlank { "统一身份认证已绑定" }
         portalState == PortalBindingState.Loading -> "正在读取认证状态…"
         else -> "未绑定，点击登录南信大统一门户"

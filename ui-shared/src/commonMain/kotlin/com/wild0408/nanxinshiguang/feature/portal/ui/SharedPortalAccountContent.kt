@@ -148,7 +148,10 @@ fun SharedPortalAccountContent(
 
                             is PortalBindingState.Bound -> {
                                 val displayId = s.bundle.studentId.orEmpty().ifBlank { s.bundle.userId }
-                                val displayName = profile?.name?.ifBlank { displayId } ?: displayId
+                                val displayName = profile?.name
+                                    ?.trim()
+                                    ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                                    ?: displayId
                                 val avatarChar = displayName.firstOrNull()?.uppercaseChar()?.toString() ?: "N"
                                 val (badgeText, badgeColor) = when {
                                     verifying -> "验证中…" to primary
