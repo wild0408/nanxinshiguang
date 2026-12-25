@@ -98,6 +98,7 @@ try {
     if (-not (Test-Path $unsigned)) {
         throw "HAP output not found: $unsigned"
     }
+    Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $archive = [System.IO.Compression.ZipFile]::OpenRead($unsigned)
     try {
@@ -140,27 +141,24 @@ try {
                 Write-Host "[4/4+] Assemble and sign APP pack for Huawei AGC ..."
                 & "$tools\bin\hvigorw.bat" assembleApp --mode project -p product=default -p "buildMode=$buildMode" --no-daemon
                 if ($LASTEXITCODE -ne 0) { throw "hvigor assembleApp failed" }
-                $packInfo = Join-Path $root "ohosApp\build\outputs\default\pack.info"
-                if (-not (Test-Path $packInfo)) {
-                    $appUnsigned = Get-ChildItem (Join-Path $root "ohosApp\build\outputs\default") -Filter "*-unsigned.app" -ErrorAction SilentlyContinue | Select-Object -First 1
-                    if (-not $appUnsigned) { throw "Unsigned .app output not found" }
-                    $packWork = Join-Path $env:TEMP "nanxin-ohos-apppack"
-                    New-Item -ItemType Directory -Force -Path $packWork | Out-Null
-                    $zip = [System.IO.Compression.ZipFile]::OpenRead($appUnsigned.FullName)
-                    try {
-                        $piEntry = $zip.GetEntry("pack.info")
-                        if (-not $piEntry) { throw "pack.info not found in unsigned .app" }
-                        $packInfo = Join-Path $packWork "pack.info"
-                        [System.IO.Compression.ZipFileExtensions]::ExtractToFile($piEntry, $packInfo, $true)
-                    } finally {
-                        $zip.Dispose()
-                    }
-                }
-                $packingTool = "$lib\app_packing_tool.jar"
+                $appUnsigned = Get-ChildItem (Join-Path $root "ohosApp\build\outputs\default") -Filter "*-unsigned.app" -ErrorAction SilentlyContinue | Select-Object -First 1
+                if (-not $appUnsigned) { throw "Unsigned .app output not found" }
                 $appRepacked = Join-Path $outDir "$baseName-unsigned.app"
                 $appOut = Join-Path $outDir "$baseName-signed.app"
-                & java -jar $packingTool --mode app --hap-path $signed --pack-info-path $packInfo --out-path $appRepacked --force true
-                if ($LASTEXITCODE -ne 0) { throw "app_packing_tool failed" }
+                Copy-Item -Force $appUnsigned.FullName $appRepacked
+                $appZip = [System.IO.Compression.ZipFile]::Open($appRepacked, [System.IO.Compression.ZipArchiveMode]::Update)
+                try {
+                    $oldHap = $appZip.GetEntry("entry-default.hap")
+                    if ($oldHap) { $oldHap.Delete() }
+                    [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                        $appZip,
+                        $signed,
+                        "entry-default.hap",
+                        [System.IO.Compression.CompressionLevel]::Optimal
+                    ) | Out-Null
+                } finally {
+                    $appZip.Dispose()
+                }
                 & java -jar $signTool sign-app -mode localSign -keyAlias $KeyAlias -keyPwd $KeyPassword `
                     -appCertFile $CertFile -profileFile $ProfileFile -inFile $appRepacked -inForm zip `
                     -signAlg SHA256withECDSA -keystoreFile $KeystoreFile -keystorePwd $KeyPassword -outFile $appOut `
