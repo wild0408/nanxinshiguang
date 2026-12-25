@@ -1,6 +1,7 @@
 package com.wild0408.nanxinshiguang.feature.portal.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,13 +36,15 @@ import com.haooz.softglass.shape.ContinuousCapsule
 private val SharedPassportGreen = Color(0xFF2E9E5B)
 
 /**
- * 跨平台统一门户数字身份通行证入口卡（供 Desktop / iOS / HarmonyOS 设置页顶部插槽使用）。
+ * 跨平台统一门户数字身份通行证入口卡（供 Android / Desktop / iOS / HarmonyOS 设置页顶部插槽共用）。
  */
 @Composable
 fun SharedPortalPassportCard(
     portalState: PortalBindingState,
     profile: PortalUserProfile?,
     statusPillText: String? = null,
+    statusPillColor: Color = SharedPassportGreen,
+    onStatusPillClick: (() -> Unit)? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -122,14 +125,22 @@ fun SharedPortalPassportCard(
                         Box(
                             modifier = Modifier
                                 .clip(ContinuousCapsule)
-                                .background(SharedPassportGreen.copy(alpha = 0.13f))
+                                .background(statusPillColor.copy(alpha = 0.13f))
+                                .then(
+                                    if (onStatusPillClick != null) {
+                                        Modifier.clickable(onClick = onStatusPillClick)
+                                    } else {
+                                        Modifier
+                                    },
+                                )
                                 .padding(horizontal = 7.dp, vertical = 2.dp),
                         ) {
                             NexioText(
                                 text = statusPillText,
+                                style = TextStyle(fontFeatureSettings = TabularNumberFontFeature),
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = SharedPassportGreen,
+                                color = statusPillColor,
                                 maxLines = 1,
                             )
                         }

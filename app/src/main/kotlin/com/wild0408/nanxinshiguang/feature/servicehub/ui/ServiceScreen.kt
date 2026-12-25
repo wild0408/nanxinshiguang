@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haooz.softglass.backdrop.backdrops.LayerBackdrop
 import com.wild0408.nanxinshiguang.core.navigation.Destination
@@ -27,6 +28,7 @@ import org.koin.compose.viewmodel.koinViewModel
 fun ServiceScreen(
     contentBackdrop: LayerBackdrop,
     onNavigate: (Destination) -> Unit,
+    onNavigateWithMorph: ((Destination, String, Rect) -> Unit)? = null,
     isTabActive: Boolean = true,
     portalViewModel: PortalAccountViewModel = koinViewModel(),
     bulletinViewModel: BulletinViewModel = koinViewModel(),
@@ -125,9 +127,12 @@ fun ServiceScreen(
         bulletinError = bulletinPreview.errorMessage,
         bulletinHasSubscription = bulletinPreview.hasSubscription,
     )
-    val actions = remember(onNavigate, overviewViewModel, bulletinViewModel) {
+    val actions = remember(onNavigate, onNavigateWithMorph, overviewViewModel, bulletinViewModel) {
         ServiceHubActions(
             onNavigate = { target -> onNavigate(target.toDestination()) },
+            onNavigateWithMorph = onNavigateWithMorph?.let { morphNav ->
+                { target, sourceId, rect -> morphNav(target.toDestination(), sourceId, rect) }
+            },
             onBulletinItemClick = { bulletin ->
                 bulletinViewModel.markRead(bulletin.id)
                 onNavigate(

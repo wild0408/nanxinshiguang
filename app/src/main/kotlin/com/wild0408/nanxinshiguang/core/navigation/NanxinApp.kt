@@ -2,6 +2,7 @@ package com.wild0408.nanxinshiguang.core.navigation
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -15,21 +16,31 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.haooz.nexioui.motion.LiveMirroredMorphBackdrop
+import com.haooz.nexioui.motion.LocalMorphSourceExclusions
+import com.haooz.nexioui.motion.MorphOverlayPage
+import com.haooz.nexioui.motion.rememberMorphSourceExclusions
+import com.haooz.nexioui.motion.rememberMorphTransition
+import com.haooz.nexioui.navstack.rememberNavTransitionState
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.scaffold.Scaffold
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.nexioui.window.ScreenCornerRadiiPx
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.wild0408.nanxinshiguang.app.MainTabScaffold
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
@@ -138,6 +149,10 @@ fun NanxinApp(
     }
     val router = rememberAppRouter(initialTab = initialTab)
     val mainTransition = rememberNavTransitionState(initialValue = if (router.hasOverlay) 1f else 0f)
+    val morphExclusions = rememberMorphSourceExclusions()
+    var morphEntry by remember { mutableStateOf<AndroidMorphRouteEntry?>(null) }
+    var rootWidthPx by remember { mutableFloatStateOf(0f) }
+    var rootHeightPx by remember { mutableFloatStateOf(0f) }
 
     val pendingDestination by (targetDestinationFlow?.collectAsStateWithLifecycle()
         ?: remember { MutableStateFlow<Destination?>(null) }.collectAsStateWithLifecycle())
@@ -165,8 +180,32 @@ fun NanxinApp(
         }
     }
 
-    CompositionLocalProvider(LocalAppRouter provides router) {
+    CompositionLocalProvider(
+        LocalAppRouter provides router,
+        LocalMorphSourceExclusions provides morphExclusions,
+    ) {
         NanxinTheme(settings = uiState.appSettings) {
+            val activeMorph = morphEntry
+            val cardRect = activeMorph?.cardRect
+                ?: Rect(0f, 0f, rootWidthPx.coerceAtLeast(1f), rootHeightPx.coerceAtLeast(1f))
+            val morph = rememberMorphTransition(
+                cardLeft = cardRect.left,
+                cardTop = cardRect.top,
+                cardWidth = cardRect.width.coerceAtLeast(1f),
+                cardHeight = cardRect.height.coerceAtLeast(1f),
+                screenWidth = rootWidthPx.coerceAtLeast(1f),
+                screenHeight = rootHeightPx.coerceAtLeast(1f),
+                screenCornerRadius = ScreenCornerRadiiPx.Zero,
+                startCornerRadiusDp = 22f,
+                onBackStart = {},
+                onBack = { morphEntry = null },
+                autoStart = activeMorph != null,
+                sourceIds = activeMorph?.let { setOf<Any>(it.sourceId) } ?: emptySet(),
+            )
+            BackHandler(enabled = activeMorph != null && !router.hasOverlay) {
+                morph.close()
+            }
+
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
                 containerColor = NexioTheme.colorScheme.surface,
@@ -175,7 +214,11 @@ fun NanxinApp(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(NexioTheme.colorScheme.surface),
+                        .background(NexioTheme.colorScheme.surface)
+                        .onSizeChanged { size ->
+                            rootWidthPx = size.width.toFloat()
+                            rootHeightPx = size.height.toFloat()
+                        },
                 ) {
                     // 第 2 拍：首页内容区以圆角景深卡片形态从下方 +44dp、0.92x 舒展铺满全屏
                     Box(
@@ -199,14 +242,41 @@ fun NanxinApp(
                                 }
                             },
                     ) {
-                        MainLayerTransition(state = mainTransition) {
-                            MainShell(
-                                router = router,
-                                onNavigate = navigateWithSheet,
-                                settingsViewModel = settingsViewModel,
-                                hasUpdateBadge = badgeUpdate != null,
-                                bottomBarEntranceProgress = { bottomBarReveal.value },
-                            )
+                        LiveMirroredMorphBackdrop(
+                            morph = morph,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            MainLayerTransition(state = mainTransition) {
+                                MainShell(
+                                    router = router,
+                                    isMorphOpen = activeMorph != null,
+                                    onNavigate = navigateWithSheet,
+                                    onNavigateWithMorph = { dest, sourceId, rect ->
+                                        if (rootWidthPx > 0f && rootHeightPx > 0f && rect.width > 0f && rect.height > 0f) {
+                                            morphEntry = AndroidMorphRouteEntry(dest, sourceId, rect)
+                                        } else {
+                                            navigateWithSheet(dest)
+                                        }
+                                    },
+                                    settingsViewModel = settingsViewModel,
+                                    hasUpdateBadge = badgeUpdate != null,
+                                    bottomBarEntranceProgress = { bottomBarReveal.value },
+                                )
+                            }
+                        }
+
+                        if (activeMorph != null) {
+                            MorphOverlayPage(
+                                morph = morph,
+                                backgroundColor = NexioTheme.colorScheme.surface,
+                            ) {
+                                SecondaryScreenHost(
+                                    destination = activeMorph.destination,
+                                    onNavigate = navigateWithSheet,
+                                    onBack = { morph.close() },
+                                    settingsViewModel = settingsViewModel,
+                                )
+                            }
                         }
 
                         AppNavHost(
@@ -333,10 +403,18 @@ fun NanxinApp(
     }
 }
 
+private data class AndroidMorphRouteEntry(
+    val destination: Destination,
+    val sourceId: String,
+    val cardRect: Rect,
+)
+
 @Composable
 private fun MainShell(
     router: AppRouter,
+    isMorphOpen: Boolean,
     onNavigate: (Destination) -> Unit,
+    onNavigateWithMorph: (Destination, String, Rect) -> Unit,
     settingsViewModel: SettingsViewModel,
     hasUpdateBadge: Boolean,
     bottomBarEntranceProgress: () -> Float = { 1f },
@@ -378,8 +456,9 @@ private fun MainShell(
                 )
                 Destination.Service -> ServiceScreen(
                     contentBackdrop = backdrop,
-                    isTabActive = router.activeTab == Destination.Service && !router.hasOverlay,
+                    isTabActive = router.activeTab == Destination.Service && !router.hasOverlay && !isMorphOpen,
                     onNavigate = onNavigate,
+                    onNavigateWithMorph = onNavigateWithMorph,
                 )
                 Destination.Settings -> SettingsScreen(
                     contentBackdrop = backdrop,

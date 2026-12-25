@@ -1,23 +1,20 @@
 package com.wild0408.nanxinshiguang.core.navigation
 
-import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.animate
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.layout
+import com.haooz.nexioui.navstack.NavTransitionState
+import com.haooz.nexioui.navstack.skipDrawWhen
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -125,35 +122,6 @@ val LocalAppRouter = compositionLocalOf<AppRouter> {
     error("LocalAppRouter not provided")
 }
 
-@Stable
-class NavTransitionState(initialValue: Float = 0f) {
-    private val raw = mutableFloatStateOf(initialValue)
-    val value: Float get() = raw.floatValue
-    private var mutation = 0
-
-    fun snapTo(target: Float) {
-        mutation++
-        raw.floatValue = target.coerceIn(0f, 1f)
-    }
-
-    suspend fun animateTo(target: Float, spec: AnimationSpec<Float>): Boolean {
-        val token = ++mutation
-        animate(
-            initialValue = raw.floatValue,
-            targetValue = target,
-            initialVelocity = 0f,
-            animationSpec = spec,
-        ) { v, _ ->
-            if (token == mutation) raw.floatValue = v
-        }
-        return token == mutation
-    }
-}
-
-@Composable
-fun rememberNavTransitionState(initialValue: Float = 0f): NavTransitionState =
-    remember { NavTransitionState(initialValue) }
-
 /** 主壳视差过渡层：二级页推入时主壳轻微左移并在完全遮挡后跳过绘制以省电。 */
 @Composable
 fun MainLayerTransition(
@@ -176,8 +144,3 @@ fun MainLayerTransition(
         content()
     }
 }
-
-internal fun Modifier.skipDrawWhen(paused: () -> Boolean): Modifier =
-    this.drawWithContent {
-        if (!paused()) drawContent()
-    }

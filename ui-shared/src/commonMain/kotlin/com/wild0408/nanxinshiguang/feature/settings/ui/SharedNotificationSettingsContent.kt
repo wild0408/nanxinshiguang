@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -89,6 +91,13 @@ fun SharedNotificationSettingsContent(
     state: SharedNotificationSettingsState,
     actions: SharedNotificationSettingsActions,
     modifier: Modifier = Modifier,
+    showBulletinSummary: Boolean = true,
+    showDefaultPermissionSection: Boolean = true,
+    reminderSummaryOverride: String? = null,
+    onEnableReminderOverride: (() -> Unit)? = null,
+    onTestNotificationOverride: (() -> Unit)? = null,
+    reminderExtraContent: (@Composable ColumnScope.() -> Unit)? = null,
+    platformExtraSections: (LazyListScope.() -> Unit)? = null,
 ) {
     val host = LocalPlatformUiHost.current
     var permission by remember { mutableStateOf(PlatformNotificationPermission.NOT_DETERMINED) }
@@ -157,7 +166,7 @@ fun SharedNotificationSettingsContent(
         floatingActionButton = { backdrop ->
             FloatingGlassPillButton(
                 text = "测试通知",
-                onClick = { sendTestNotification() },
+                onClick = { onTestNotificationOverride?.invoke() ?: sendTestNotification() },
                 backdrop = backdrop,
                 modifier = Modifier.width(180.dp),
             )
@@ -186,13 +195,14 @@ fun SharedNotificationSettingsContent(
                         checked = state.reminderEnabled,
                         onCheckedChange = { enabled ->
                             if (enabled) {
-                                requestOrOpenSettings(enableReminderAfterGrant = true)
+                                onEnableReminderOverride?.invoke()
+                                    ?: requestOrOpenSettings(enableReminderAfterGrant = true)
                             } else {
                                 actions.onReminderEnabledChanged(false)
                             }
                         },
                         title = "启用上课提醒",
-                        summary = if (state.reminderEnabled) {
+                        summary = reminderSummaryOverride ?: if (state.reminderEnabled) {
                             "课前 ${state.remindBeforeMinutes} 分钟推送提醒 · 已排程未来 ${state.scheduledCount} 节"
                         } else {
                             "关闭后不再发送课程通知"
@@ -256,27 +266,32 @@ fun SharedNotificationSettingsContent(
                                     onClick = { showMinutesDialog = true },
                                 )
                             }
+                            reminderExtraContent?.invoke(this)
                         }
                     }
                 }
             }
 
-            item(key = "bulletin_summary") {
-                SmallTitle(text = "校园公告订阅")
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    ArrowPreference(
-                        title = "公告订阅通知",
-                        summary = if (state.bulletinNotifyEnabled) {
-                            "已开启 · 共 ${state.bulletinRuleCount} 条订阅规则"
-                        } else if (state.bulletinRuleCount > 0) {
-                            "已配置 ${state.bulletinRuleCount} 条规则 · 提醒未开启"
-                        } else {
-                            "前往选择关注的公告分类或关键词"
-                        },
-                        onClick = actions.onOpenBulletinSubscription,
-                    )
+            if (showBulletinSummary) {
+                item(key = "bulletin_summary") {
+                    SmallTitle(text = "校园公告订阅")
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        ArrowPreference(
+                            title = "公告订阅通知",
+                            summary = if (state.bulletinNotifyEnabled) {
+                                "已开启 · 共 ${state.bulletinRuleCount} 条订阅规则"
+                            } else if (state.bulletinRuleCount > 0) {
+                                "已配置 ${state.bulletinRuleCount} 条规则 · 提醒未开启"
+                            } else {
+                                "前往选择关注的公告分类或关键词"
+                            },
+                            onClick = actions.onOpenBulletinSubscription,
+                        )
+                    }
                 }
             }
+
+            platformExtraSections?.invoke(this)
 
             if (state.skippedDatesCount > 0) {
                 item(key = "holidays") {
@@ -294,6 +309,7 @@ fun SharedNotificationSettingsContent(
                 }
             }
 
+            if (showDefaultPermissionSection) {
             item(key = "permission_status") {
                 SmallTitle(text = "权限与系统适配（${state.platformLabel}）")
                 Card(modifier = Modifier.fillMaxWidth()) {
@@ -392,6 +408,7 @@ fun SharedNotificationSettingsContent(
                         onClick = actions.onOpenSystemDiagnostics,
                     )
                 }
+            }
             }
         }
     }

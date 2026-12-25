@@ -11,16 +11,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.backdrops.LayerBackdrop
+import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.core.navigation.Destination
 import com.wild0408.nanxinshiguang.core.navigation.LocalTabReselectFlow
+import com.wild0408.nanxinshiguang.core.network.CampusNetworkState
+import com.wild0408.nanxinshiguang.core.network.CampusVpnGateway
 import com.wild0408.nanxinshiguang.core.platform.AppLocaleManager
 import com.wild0408.nanxinshiguang.core.platform.oem.RomDetector
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
-import com.wild0408.nanxinshiguang.feature.portal.ui.PortalPassportCard
 import com.wild0408.nanxinshiguang.feature.portal.ui.PortalQrScanBottomSheet
+import com.wild0408.nanxinshiguang.feature.portal.ui.SharedPortalPassportCard
 import com.wild0408.nanxinshiguang.feature.settings.data.AppThemeMode
 import com.wild0408.nanxinshiguang.feature.settings.data.StartScreen
 
@@ -108,18 +114,43 @@ fun SettingsScreen(
                 null
             },
             headerCard = {
-                PortalPassportCard(
+                val showNetworkPill = portalBound && (
+                    networkProbing ||
+                        networkState != CampusNetworkState.Unknown ||
+                        vpnState !is CampusVpnGateway.State.Disconnected
+                    )
+                val isOnCampus = networkState == CampusNetworkState.OnCampus
+                val pillText = if (showNetworkPill) {
+                    when {
+                        vpnState is CampusVpnGateway.State.Connecting -> stringResource(R.string.service_net_vpn_connecting)
+                        vpnState is CampusVpnGateway.State.Ready && !isOnCampus -> stringResource(R.string.service_net_vpn_ready)
+                        networkProbing && networkState == CampusNetworkState.Unknown -> stringResource(R.string.service_net_probing)
+                        isOnCampus -> stringResource(R.string.service_net_on_campus)
+                        else -> stringResource(R.string.service_net_off_campus)
+                    }
+                } else {
+                    null
+                }
+                val passportGreen = Color(0xFF2E9E5B)
+                val pillColor = when {
+                    vpnState is CampusVpnGateway.State.Connecting -> NexioTheme.colorScheme.primary
+                    vpnState is CampusVpnGateway.State.Ready && !isOnCampus -> passportGreen
+                    networkProbing && networkState == CampusNetworkState.Unknown ->
+                        NexioTheme.colorScheme.onSurfaceVariantSummary
+                    isOnCampus -> passportGreen
+                    else -> NexioTheme.colorScheme.primary
+                }
+                SharedPortalPassportCard(
                     portalState = portalState,
                     profile = portalProfile,
-                    networkState = networkState,
-                    networkProbing = networkProbing,
-                    vpnState = vpnState,
-                    onOpenPortalAccount = {
+                    statusPillText = pillText,
+                    statusPillColor = pillColor,
+                    onStatusPillClick = { viewModel.refreshNetworkProbe(force = true) },
+                    onClick = {
                         onNavigate(
                             if (portalBound) Destination.PortalAccount else Destination.PortalBind,
                         )
                     },
-                    onRefreshNetworkProbe = { viewModel.refreshNetworkProbe(force = true) },
                 )
             },
         )

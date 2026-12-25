@@ -67,9 +67,6 @@ import com.wild0408.nanxinshiguang.service.notification.NotificationChannels
 import com.wild0408.nanxinshiguang.service.notification.NotificationDeliveryGuard
 import com.wild0408.nanxinshiguang.service.notification.NotificationDeliveryStatus
 import com.wild0408.nanxinshiguang.service.notification.NotificationIds
-import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
-import com.wild0408.nanxinshiguang.core.ui.components.FloatingGlassPillButton
-import com.wild0408.nanxinshiguang.core.ui.components.NexioNumberPickerDialog
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 import org.koin.compose.viewmodel.koinViewModel
@@ -78,7 +75,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 
-private val PresetRemindMinutes = listOf(5, 10, 15, 20, 30)
 private val HHMM_FORMATTER = DateTimeFormatter.ofPattern("HH:mm")
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -89,7 +85,6 @@ fun NotificationSettingsScreen(
     viewModel: NotificationSettingsViewModel = koinViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    var showMinutesDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val romInfo = remember { RomDetector.current() }
@@ -257,130 +252,49 @@ fun NotificationSettingsScreen(
         }
     }
 
-    DocumentPageScaffold(
-        title = stringResource(R.string.item_course_reminder),
-        onBack = onBack,
-        floatingActionButton = { backdrop ->
-            FloatingGlassPillButton(
-                text = "测试通知",
-                onClick = { sendTestNotification() },
-                backdrop = backdrop,
-                modifier = Modifier.width(180.dp),
+    SharedNotificationSettingsContent(
+        state = SharedNotificationSettingsState(
+            platformLabel = romInfo.type.displayName,
+            reminderEnabled = uiState.reminderEnabled,
+            remindBeforeMinutes = uiState.remindBeforeMinutes,
+            skippedDatesCount = 0,
+        ),
+        actions = SharedNotificationSettingsActions(
+            onReminderEnabledChanged = viewModel::updateReminderEnabled,
+            onRemindBeforeMinutesChanged = viewModel::updateRemindBeforeMinutes,
+            onClearSkippedDates = viewModel::clearSkippedDates,
+            onOpenBulletinSubscription = { onNavigate(Destination.Bulletin(initialSubscribedTab = true)) },
+            onOpenSystemDiagnostics = { onNavigate(Destination.SystemDiagnostics) },
+            onBack = onBack,
+        ),
+        showBulletinSummary = false,
+        showDefaultPermissionSection = false,
+        reminderSummaryOverride = if (uiState.reminderEnabled) {
+            "课前 ${uiState.remindBeforeMinutes} 分钟推送提醒"
+        } else {
+            "关闭后不再发送课程通知"
+        },
+        onEnableReminderOverride = { requestNotificationPermission(enableReminderAfterGrant = true) },
+        onTestNotificationOverride = { sendTestNotification() },
+        reminderExtraContent = {
+            NexioSwitchPreference(
+                checked = uiState.compatWearableSync,
+                onCheckedChange = viewModel::updateCompatWearableSync,
+                title = "穿戴设备兼容同步",
+                summary = "关闭实况常驻与分钟刷新，便于手环/手表抓取",
+            )
+            NexioSwitchPreference(
+                checked = uiState.highPriorityAlarmEnabled,
+                onCheckedChange = viewModel::updateHighPriorityAlarmEnabled,
+                title = "高优先级准时提醒（防休眠延迟）",
+                summary = if (romInfo.isChineseOem) {
+                    "使用系统闹钟通道调度，突破 ${romInfo.type.displayName} 深度休眠对齐延迟"
+                } else {
+                    "使用系统闹钟通道调度，锁屏休眠下更准时"
+                },
             )
         },
-        fabAlignment = Alignment.BottomCenter,
-        fabPadding = PaddingValues(bottom = 24.dp),
-    ) { paddingValues, scrollBehavior, _ ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .overScrollVertical()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = paddingValues.calculateTopPadding() + 8.dp,
-                // 为底部悬浮“测试通知”按钮预留足够滚动留白，防止遮挡末尾权限卡片
-                bottom = paddingValues.calculateBottomPadding() + 100.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item(key = "basic_reminder") {
-                SmallTitle(text = stringResource(R.string.item_course_reminder))
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    NexioSwitchPreference(
-                        checked = uiState.reminderEnabled,
-                        onCheckedChange = { enabled ->
-                            if (enabled) {
-                                requestNotificationPermission(enableReminderAfterGrant = true)
-                            } else {
-                                viewModel.updateReminderEnabled(false)
-                            }
-                        },
-                        title = "启用上课提醒",
-                        summary = if (uiState.reminderEnabled) "课前 ${uiState.remindBeforeMinutes} 分钟推送提醒" else "关闭后不再发送课程通知",
-                    )
-
-                    AnimatedVisibility(
-                        visible = uiState.reminderEnabled,
-                        enter = fadeIn(tween(150)) + expandVertically(
-                            spring(
-                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                stiffness = Spring.StiffnessMedium,
-                            ),
-                        ),
-                        exit = fadeOut(tween(100)) + shrinkVertically(
-                            spring(
-                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                stiffness = Spring.StiffnessMedium,
-                            ),
-                        ),
-                    ) {
-                        Column {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    NexioText(
-                                        text = "提前提醒时间",
-                                        style = NexioTheme.textStyles.body2,
-                                        fontWeight = FontWeight.Medium,
-                                        color = NexioTheme.colorScheme.onSurface,
-                                    )
-                                    NexioText(
-                                        text = "${uiState.remindBeforeMinutes} 分钟",
-                                        style = NexioTheme.textStyles.body2,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = NexioTheme.colorScheme.primary,
-                                    )
-                                }
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    PresetRemindMinutes.forEach { mins ->
-                                        RemindPresetPill(
-                                            text = "${mins} 分钟",
-                                            selected = uiState.remindBeforeMinutes == mins,
-                                            onClick = { viewModel.updateRemindBeforeMinutes(mins) },
-                                        )
-                                    }
-                                    val isCustom = uiState.remindBeforeMinutes !in PresetRemindMinutes
-                                    RemindPresetPill(
-                                        text = if (isCustom) "${uiState.remindBeforeMinutes} 分钟 · 自定义" else "自定义",
-                                        selected = isCustom,
-                                        onClick = { showMinutesDialog = true },
-                                    )
-                                }
-                            }
-
-                            NexioSwitchPreference(
-                                checked = uiState.compatWearableSync,
-                                onCheckedChange = viewModel::updateCompatWearableSync,
-                                title = "穿戴设备兼容同步",
-                                summary = "关闭实况常驻与分钟刷新，便于手环/手表抓取",
-                            )
-                            NexioSwitchPreference(
-                                checked = uiState.highPriorityAlarmEnabled,
-                                onCheckedChange = viewModel::updateHighPriorityAlarmEnabled,
-                                title = "高优先级准时提醒（防休眠延迟）",
-                                summary = if (romInfo.isChineseOem) {
-                                    "使用系统闹钟通道调度，突破 ${romInfo.type.displayName} 深度休眠对齐延迟"
-                                } else {
-                                    "使用系统闹钟通道调度，锁屏休眠下更准时"
-                                },
-                            )
-                        }
-                    }
-                }
-            }
+        platformExtraSections = {
 
             item(key = "auto_mode") {
                 SmallTitle(text = "上课自动化")
@@ -676,17 +590,7 @@ fun NotificationSettingsScreen(
                     )
                 }
             }
-        }
-    }
-
-    NexioNumberPickerDialog(
-        show = showMinutesDialog,
-        title = "自定义提前提醒时间",
-        initialValue = uiState.remindBeforeMinutes.coerceIn(1, 120),
-        range = 1..120,
-        label = { "$it 分钟" },
-        onConfirm = { mins -> viewModel.updateRemindBeforeMinutes(mins) },
-        onDismiss = { showMinutesDialog = false },
+        },
     )
 }
 
