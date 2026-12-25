@@ -241,12 +241,12 @@ class ElectricityViewModel(
     private suspend fun refreshNow(initialConfig: ElectricityConfig) {
         runCatching {
             var activeConfig = initialConfig
+            val firstAuth = authenticate(force = false)
+            activeConfig = activeConfig.copy(studentId = firstAuth.studentId, token = firstAuth.token)
             val result = runCatching {
-                val token = activeConfig.token.ifBlank { ensureAuth().token }
-                activeConfig = activeConfig.copy(token = token)
-                repository.query(activeConfig, token)
+                repository.query(activeConfig, firstAuth.token)
             }.getOrElse {
-                val auth = authenticate(force = true)
+                val auth = authenticate(force = true, failedToken = firstAuth.token)
                 activeConfig = activeConfig.copy(studentId = auth.studentId, token = auth.token)
                 repository.query(activeConfig, auth.token)
             }
@@ -275,8 +275,11 @@ class ElectricityViewModel(
         }
     }
 
-    private suspend fun authenticate(force: Boolean = false): ElectricityPortalAuth =
-        repository.authenticateWithPortal(force).also { auth ->
+    private suspend fun authenticate(
+        force: Boolean = false,
+        failedToken: String? = null,
+    ): ElectricityPortalAuth =
+        repository.authenticateWithPortal(force = force, failedToken = failedToken).also { auth ->
             sessionToken = auth.token
             _state.value = _state.value.copy(studentId = auth.studentId)
         }
@@ -293,9 +296,9 @@ class ElectricityViewModel(
     ): T? {
         _state.value = _state.value.copy(isLoadingLocations = true)
         return runCatching {
-            val auth = ensureAuth()
+            val auth = authenticate(force = false)
             runCatching { block(auth.token) }.getOrElse {
-                block(authenticate(force = true).token)
+                block(authenticate(force = true, failedToken = auth.token).token)
             }
         }.onSuccess {
             _state.value = _state.value.copy(isLoggedIn = true, isLoadingLocations = false, errorMessage = null)

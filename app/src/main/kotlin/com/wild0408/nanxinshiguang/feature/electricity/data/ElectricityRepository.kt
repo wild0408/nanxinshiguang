@@ -7,9 +7,9 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.wild0408.nanxinshiguang.core.common.WidgetRefreshTrigger
 import com.wild0408.nanxinshiguang.core.storage.db.main.ElectricityHistory
 import com.wild0408.nanxinshiguang.core.storage.db.main.ElectricityHistoryDao
-import com.wild0408.nanxinshiguang.feature.portal.data.PortalLoginResult
-import com.wild0408.nanxinshiguang.feature.portal.data.PortalService
-import com.wild0408.nanxinshiguang.feature.portal.data.PortalSession
+import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardRepository
+import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
+import com.wild0408.nanxinshiguang.feature.portal.data.PortalCredentialRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -17,8 +17,6 @@ import org.koin.core.annotation.Named
 import org.koin.core.annotation.Single
 import kotlin.time.Clock
 import kotlin.math.abs
-import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
-import com.wild0408.nanxinshiguang.feature.portal.data.PortalCredentialRepository
 
 data class ElectricityConfig(
     val studentId: String,
@@ -47,7 +45,7 @@ class ElectricityRepository(
     private val historyDao: ElectricityHistoryDao,
     private val api: ElectricityApi,
     private val portalCredentialRepository: PortalCredentialRepository,
-    private val portalSession: PortalSession,
+    private val campusCardRepository: CampusCardRepository,
     private val widgetRefreshTrigger: WidgetRefreshTrigger,
 ) {
     private object K {
@@ -96,34 +94,16 @@ class ElectricityRepository(
         return (portalCredentialRepository.state.value as? PortalBindingState.Bound)?.bundle?.studentId
     }
 
-    suspend fun authenticateWithPortal(force: Boolean = false): ElectricityPortalAuth {
+    suspend fun authenticateWithPortal(
+        force: Boolean = false,
+        failedToken: String? = null,
+    ): ElectricityPortalAuth {
         clearLegacyPassword()
-        portalCredentialRepository.load()
-        val bound = portalCredentialRepository.state.value as? PortalBindingState.Bound
-            ?: error("请先绑定统一认证")
-        val studentId = bound.bundle.studentId ?: error("统一认证凭据中缺少学号，请重新绑定")
-
-        var lastMessage = "一卡通统一认证未返回登录票据"
-        for (shouldForce in listOf(force, true).distinct()) {
-            when (val result = if (shouldForce) {
-                portalSession.verifyCredential(PortalService.ICARD)
-            } else {
-                portalSession.ensureLoggedIn(PortalService.ICARD)
-            }) {
-                is PortalLoginResult.Success -> {
-                    val ticket = extractIcardSsoTicket(result.landingUrl)
-                    if (ticket != null) {
-                        return ElectricityPortalAuth(studentId, api.loginWithSsoTicket(ticket))
-                    }
-                    lastMessage = "一卡通统一认证未返回登录票据"
-                }
-                is PortalLoginResult.CredentialInvalid -> error(result.message)
-                is PortalLoginResult.NetworkError -> error(result.message)
-                is PortalLoginResult.LoginError -> error(result.message)
-                is PortalLoginResult.MultiFactorRequired -> error("新设备登录需要短信验证，请先在门户账号页完成一次验证")
-            }
-        }
-        error(lastMessage)
+        val (studentId, token) = campusCardRepository.acquireSharedIcardToken(
+            forceRefresh = force,
+            failedToken = failedToken,
+        )
+        return ElectricityPortalAuth(studentId, token)
     }
 
     suspend fun save(config: ElectricityConfig) {

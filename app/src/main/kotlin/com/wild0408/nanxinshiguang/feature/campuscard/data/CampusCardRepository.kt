@@ -92,6 +92,15 @@ class CampusCardRepository(
         return (portalCredentialRepository.state.value as? PortalBindingState.Bound)?.bundle?.studentId
     }
 
+    /**
+     * 跨模块共享 `icard.nuist.edu.cn` 的 `synjones-auth` JWT（一卡通与宿舍电费共用同一单点会话，
+     * 避免双端各自走 CAS 换票导致服务端互相踢下线、频繁触发 401 重登）。
+     */
+    suspend fun acquireSharedIcardToken(
+        forceRefresh: Boolean = false,
+        failedToken: String? = null,
+    ): Pair<String, String> = ensureToken(forceRefresh = forceRefresh, failedToken = failedToken)
+
     private suspend fun ensureToken(
         forceRefresh: Boolean = false,
         failedToken: String? = null,
