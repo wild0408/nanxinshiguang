@@ -1,3 +1,4 @@
+import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -24,5 +25,33 @@ kotlin {
 compose.desktop {
     application {
         mainClass = "com.wild0408.nanxinshiguang.desktop.MainKt"
+
+        nativeDistributions {
+            targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Dmg, TargetFormat.Deb)
+            packageName = "NanxinShiguang"
+            packageVersion = "2.18.0"
+            description = "南信拾光 — 南京信息工程大学课程表与校园服务"
+            vendor = "wild0408"
+            includeAllModules = true
+
+            windows {
+                iconFile.set(project.file("src/jvmMain/resources/icon.ico"))
+                menuGroup = "南信拾光"
+                shortcut = true
+                dirChooser = true
+                perUserInstall = true
+                upgradeUuid = "8f4b2c1a-7d3e-4e92-a8c1-040820260001"
+            }
+
+            macOS {
+                bundleID = "com.wild0408.nanxinshiguang.desktop"
+            }
+
+            linux {
+                iconFile.set(project.file("src/jvmMain/resources/icon.png"))
+                menuGroup = "Education;Utility;"
+                shortcut = true
+            }
+        }
     }
 }

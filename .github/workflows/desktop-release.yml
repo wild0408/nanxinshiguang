@@ -1,0 +1,106 @@
+name: Desktop Native Installers
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: '可选：构建完成后直接上传安装包至指定 GitHub Release Tag（例如 v2.18.0）'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-installers-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-installer:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows-x64
+            os: windows-latest
+            task: packageMsi
+            out_dir: desktopApp/build/compose/binaries/main/msi
+            ext: msi
+          - name: macos-arm64
+            os: macos-latest
+            task: packageDmg
+            out_dir: desktopApp/build/compose/binaries/main/dmg
+            ext: dmg
+          - name: linux-x64
+            os: ubuntu-latest
+            task: packageDeb
+            out_dir: desktopApp/build/compose/binaries/main/deb
+            ext: deb
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: 检出代码 (Checkout)
+        uses: actions/checkout@v4
+
+      - name: 读取版本号
+        id: ver
+        shell: bash
+        run: |
+          VER=$(grep -E 'packageVersion\s*=' desktopApp/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "Detected Desktop packageVersion=${VER}"
+
+      - name: 设置 JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: 设置 Gradle 缓存
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-desktop-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: 构建原生安装包 (${{ matrix.task }})
+        shell: bash
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :desktopApp:${{ matrix.task }} --no-configuration-cache --stacktrace
+
+      - name: 规范化产物文件名
+        id: pkg
+        shell: bash
+        run: |
+          mkdir -p dist-out
+          SRC=$(find "${{ matrix.out_dir }}" -maxdepth 2 -name "*.${{ matrix.ext }}" | head -n1)
+          if [[ -z "$SRC" ]]; then
+            echo "No .${{ matrix.ext }} installer found in ${{ matrix.out_dir }}"
+            exit 1
+          fi
+          DEST="dist-out/nanxinshiguang-v${{ steps.ver.outputs.version }}-${{ matrix.name }}.${{ matrix.ext }}"
+          cp "$SRC" "$DEST"
+          ls -lh "$DEST"
+          echo "file=$DEST" >> "$GITHUB_OUTPUT"
+
+      - name: 上传 Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.name }}
+          path: ${{ steps.pkg.outputs.file }}
+          retention-days: 14
+
+      - name: 上传安装包至 GitHub Release
+        if: ${{ inputs.release_tag != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        shell: bash
+        run: |
+          gh release upload "$RELEASE_TAG" "${{ steps.pkg.outputs.file }}" --clobber
