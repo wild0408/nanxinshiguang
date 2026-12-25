@@ -63,6 +63,8 @@ import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.backdrops.layerBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
+import com.haooz.softglass.melt.GlassMeltConfig
+import com.haooz.softglass.melt.GlassMeltGroup
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import androidx.compose.ui.graphics.ImageBitmap
 import com.wild0408.nanxinshiguang.core.ui.utils.formatDecimal
@@ -133,11 +135,15 @@ fun BusMapContent(
         listOf(mapIsDark, mapSurfaceColor, windowMetrics.widthDp, windowMetrics.heightDp)
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(mapSurfaceColor),
+    GlassMeltGroup(
+        modifier = Modifier.fillMaxSize(),
+        config = GlassMeltConfig(enabled = false),
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(mapSurfaceColor),
+        ) {
         // 全屏沉浸式校园地图层（供所有悬浮玻璃按钮实时采样）
         Box(
             modifier = Modifier
@@ -290,6 +296,7 @@ fun BusMapContent(
                 backdropAlpha = 1f,
                 shadowAlpha = 1f,
             )
+        }
         }
     }
 

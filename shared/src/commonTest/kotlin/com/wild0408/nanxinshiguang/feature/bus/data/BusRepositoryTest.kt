@@ -63,4 +63,29 @@ class BusRepositoryTest {
         assertEquals("校园公交刷新失败，请稍后重试", message)
         assertTrue(message.length <= 24)
     }
+
+    @Test
+    fun parsePageConfigExtractsDirectJsessionFromHydxflatPage() {
+        val html = """
+            var url = "http://47.96.16.23:8080/StandardApiAction_getDeviceStatus.action?jsession=" + "97c211163cf522a2d62818bb4de79d9f" + "&vehiIdno=NXD1,NXD2,NXD5&toMap=1";
+        """.trimIndent()
+        val config = BusRepository.parsePageConfig(html, "http://www.ns-res.cn/hydxflat/indexelct.html")
+        assertEquals("http://47.96.16.23:8080", config?.apiBase)
+        assertEquals("97c211163cf522a2d62818bb4de79d9f", config?.directSession)
+        assertEquals(listOf("NXD1", "NXD2", "NXD5"), config?.vehicleIds)
+    }
+
+    @Test
+    fun parsePageConfigFallsBackToLoginCredentialsWhenDirectSessionAbsent() {
+        val html = """
+            var url = "http://47.96.16.23:8080/StandardApiAction_login.action?account=njxxgc&password=secret123";
+            var q = "StandardApiAction_getDeviceStatus.action?jsession=" + jsession + "&vehiIdno=NXD1,NXD6&toMap=1";
+        """.trimIndent()
+        val config = BusRepository.parsePageConfig(html, "http://www.ns-res.cn:8080/NanXinDa/indexelct.html")
+        assertEquals("http://47.96.16.23:8080", config?.apiBase)
+        assertEquals(null, config?.directSession)
+        assertEquals("njxxgc", config?.loginAccount)
+        assertEquals("secret123", config?.loginPassword)
+        assertEquals(listOf("NXD1", "NXD6"), config?.vehicleIds)
+    }
 }

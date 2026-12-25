@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.melt.GlassMeltGroup
 import com.haooz.softglass.platform.isRenderEffectSupported
 
 /**
@@ -174,7 +175,8 @@ fun MorphOverlayPage(
         pageModifier.background(resolvedBackground)
     }
     Box(modifier.fillMaxSize().then(surfaceModifier)) {
-        Box(Modifier.fillMaxSize().morphContentAlpha(morph)) {
+        // 独立融球作用域：防止形变叠加页内的悬浮玻璃按钮与底下隐藏主页面的底栏/右上角按钮跨页误融或裁切。
+        GlassMeltGroup(modifier = Modifier.fillMaxSize().morphContentAlpha(morph)) {
             if (exitPassthrough) {
                 ExitPassthrough(
                     active = { morph.animating.value },

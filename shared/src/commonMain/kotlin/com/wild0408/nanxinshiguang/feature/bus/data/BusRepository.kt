@@ -38,16 +38,28 @@ data class BusMapPoint(
     val inBounds: Boolean,
 )
 
+internal data class BusPageConfig(
+    val apiBase: String,
+    val directSession: String? = null,
+    val loginAccount: String? = null,
+    val loginPassword: String? = null,
+    val vehicleIds: List<String>? = null,
+)
+
 class BusRepository(private val client: HttpClient) {
     companion object {
         private val PAGE_URLS = listOf(
+            "http://www.ns-res.cn/hydxflat/indexelct.html",
             "http://www.ns-res.cn:8080/NanXinDa/indexelct.html",
             "http://47.96.16.23:8080/NanXinDa/indexelct.html",
         )
         private const val API_BASE = "http://www.ns-res.cn:8080"
         private const val IP_API_BASE = "http://47.96.16.23:8080"
+        private val DIRECT_SESSION_REGEX = Regex(
+            """(https?://[^/"'\s]+)/StandardApiAction_getDeviceStatus\.action\?jsession=(?:["']\s*\+\s*["'])?([0-9a-fA-F]{16,64})""",
+        )
         private val LOGIN_REGEX = Regex(
-            "StandardApiAction_login\\.action\\?account=([^&\\\"']+)&password=([^\\\"']+)",
+            """(https?://[^/"'\s]+)?/?StandardApiAction_login\.action\?account=([^&"']+)&password=([^"']+)""",
         )
         // Keep this list synchronized with the public campus page. The page
         // currently monitors NXD5 and NXD6; the previous list omitted both,
@@ -56,6 +68,32 @@ class BusRepository(private val client: HttpClient) {
             "NXD1", "NXD2", "NXD3", "NXD5", "NXD6", "NXD7", "NXD8",
             "NXD9", "NXD10", "NXD11", "NXD12", "NXD13",
         )
+
+        internal fun parsePageConfig(page: String, pageUrl: String): BusPageConfig? {
+            val defaultBase = if (pageUrl.contains("47.96.16.23")) IP_API_BASE else API_BASE
+            val vehicles = Regex("vehiIdno=([A-Za-z0-9_,-]+)").find(page)?.groupValues?.getOrNull(1)
+                ?.split(',')?.filter(String::isNotBlank)?.distinct()
+                ?.takeIf { it.isNotEmpty() }
+
+            DIRECT_SESSION_REGEX.find(page)?.let { direct ->
+                return BusPageConfig(
+                    apiBase = direct.groupValues[1].ifBlank { defaultBase },
+                    directSession = direct.groupValues[2],
+                    vehicleIds = vehicles,
+                )
+            }
+
+            LOGIN_REGEX.find(page)?.let { login ->
+                return BusPageConfig(
+                    apiBase = login.groupValues[1].ifBlank { defaultBase },
+                    loginAccount = login.groupValues[2],
+                    loginPassword = login.groupValues[3],
+                    vehicleIds = vehicles,
+                )
+            }
+
+            return null
+        }
     }
 
     private var session: String? = null
@@ -97,28 +135,42 @@ class BusRepository(private val client: HttpClient) {
     }
 
     private suspend fun login(): String {
-        var match: MatchResult? = null
+        var lastError: Throwable? = null
         for (pageUrl in PAGE_URLS) {
-            val page = runCatching { client.get(pageUrl).bodyAsText() }.getOrNull() ?: continue
-            val found = LOGIN_REGEX.find(page) ?: continue
-            match = found
-            apiBase = if (pageUrl.contains("47.96.16.23")) IP_API_BASE else API_BASE
-            Regex("vehiIdno=([A-Za-z0-9_,-]+)").find(page)?.groupValues?.getOrNull(1)
-                ?.split(',')?.filter(String::isNotBlank)?.distinct()
-                ?.takeIf { it.isNotEmpty() }?.let { vehicleIds = it }
-            break
+            val page = runCatching { client.get(pageUrl).bodyAsText() }.getOrElse {
+                lastError = it
+                continue
+            }
+            val config = parsePageConfig(page, pageUrl) ?: continue
+            config.vehicleIds?.let { vehicleIds = it }
+            apiBase = config.apiBase
+
+            config.directSession?.let { token ->
+                session = token
+                return token
+            }
+
+            val account = config.loginAccount ?: continue
+            val password = config.loginPassword ?: continue
+            val tokenResult = runCatching {
+                val root = Json.parseToJsonElement(client.get("$apiBase/StandardApiAction_login.action") {
+                    parameter("account", account)
+                    parameter("password", password)
+                }.bodyAsText()).jsonObject
+                root["jsession"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+                    ?: error(
+                        root["resultTip"]?.jsonPrimitive?.content
+                            ?: root["message"]?.jsonPrimitive?.content
+                            ?: "公交接口登录失败",
+                    )
+            }
+            tokenResult.getOrNull()?.let { token ->
+                session = token
+                return token
+            }
+            lastError = tokenResult.exceptionOrNull()
         }
-        val loginMatch = match ?: error("公交页面未提供登录配置")
-        val account = loginMatch.groupValues[1]
-        val password = loginMatch.groupValues[2]
-        val root = Json.parseToJsonElement(client.get("$apiBase/StandardApiAction_login.action") {
-            parameter("account", account)
-            parameter("password", password)
-        }.bodyAsText()).jsonObject
-        val token = root["jsession"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
-            ?: error(root["resultTip"]?.jsonPrimitive?.content ?: "公交接口登录失败")
-        session = token
-        return token
+        throw lastError ?: IllegalStateException("公交页面未提供登录配置")
     }
 }
 

@@ -24,6 +24,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
+import com.haooz.softglass.melt.GlassMeltConfig
+import com.haooz.softglass.melt.GlassMeltGroup
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.core.ui.components.rememberAdaptiveWindowMetrics
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapGroup
@@ -211,11 +213,15 @@ fun CampusMapContent(
     val halfSheetHeight = screenHeightDp * 0.48f
     val fullSheetHeight = screenHeightDp * 0.86f
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MapCanvasBackdrop),
+    GlassMeltGroup(
+        modifier = Modifier.fillMaxSize(),
+        config = GlassMeltConfig(enabled = false),
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MapCanvasBackdrop),
+        ) {
         CampusMapTileCanvas(
             uiState = uiState,
             tileRevision = tileRevision,
@@ -440,6 +446,7 @@ fun CampusMapContent(
 
                 MapSheetMode.NONE -> Unit
             }
+        }
         }
     }
 }
