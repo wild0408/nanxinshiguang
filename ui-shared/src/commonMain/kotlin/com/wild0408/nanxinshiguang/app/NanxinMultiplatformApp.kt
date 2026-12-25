@@ -53,6 +53,10 @@ import com.wild0408.nanxinshiguang.feature.settings.data.MultiplatformAppPrefs
 import com.wild0408.nanxinshiguang.feature.settings.ui.AddEditCourseContentActions
 import com.wild0408.nanxinshiguang.feature.settings.ui.AddEditCourseContentState
 import com.wild0408.nanxinshiguang.feature.settings.ui.AddEditCourseSheetContent
+import com.wild0408.nanxinshiguang.feature.settings.ui.BackupContent
+import com.wild0408.nanxinshiguang.feature.settings.ui.BackupContentActions
+import com.wild0408.nanxinshiguang.feature.settings.ui.BackupContentUiState
+import com.wild0408.nanxinshiguang.feature.settings.ui.BackupTestStatus
 import com.wild0408.nanxinshiguang.feature.settings.ui.CourseInstanceListContent
 import com.wild0408.nanxinshiguang.feature.settings.ui.CourseInstanceSummaryItem
 import com.wild0408.nanxinshiguang.feature.settings.ui.CourseNameListContent
@@ -623,6 +627,104 @@ fun NanxinMultiplatformRoot(
                         ),
                         onBack = { popRoute() },
                     )
+
+                    SharedRoute.Backup -> {
+                        val webDavConfig by resolvedRuntime.webDavBackupService.config.collectAsState()
+                        var isTesting by remember { mutableStateOf(false) }
+                        var isBusy by remember { mutableStateOf(false) }
+                        var testStatus by remember { mutableStateOf<BackupTestStatus>(BackupTestStatus.Idle) }
+                        LaunchedEffect(resolvedRuntime) {
+                            resolvedRuntime.webDavBackupService.ensureLoaded()
+                        }
+                        BackupContent(
+                            uiState = BackupContentUiState(
+                                baseUrl = webDavConfig?.baseUrl.orEmpty(),
+                                username = webDavConfig?.username.orEmpty(),
+                                rootPath = webDavConfig?.rootPath ?: "ShiguangSchedule",
+                                hasSavedPassword = !webDavConfig?.password.isNullOrBlank(),
+                                isTesting = isTesting,
+                                isBusy = isBusy,
+                                testStatus = testStatus,
+                            ),
+                            actions = BackupContentActions(
+                                onTestConnection = { baseUrl, username, password, rootPath ->
+                                    if (!isTesting && !isBusy) {
+                                        scope.launch {
+                                            isTesting = true
+                                            testStatus = BackupTestStatus.Idle
+                                            val result = resolvedRuntime.webDavBackupService.testAndSave(
+                                                baseUrl = baseUrl,
+                                                username = username,
+                                                password = password,
+                                                rootPath = rootPath,
+                                            )
+                                            isTesting = false
+                                            testStatus = result.fold(
+                                                onSuccess = {
+                                                    ToastManager.show("WebDAV 连接成功并已保存")
+                                                    BackupTestStatus.Success
+                                                },
+                                                onFailure = { e ->
+                                                    BackupTestStatus.Error(e.message ?: "连接失败")
+                                                },
+                                            )
+                                        }
+                                    }
+                                },
+                                onDisconnect = {
+                                    if (!isTesting && !isBusy) {
+                                        scope.launch {
+                                            resolvedRuntime.webDavBackupService.disconnect()
+                                            testStatus = BackupTestStatus.Idle
+                                            ToastManager.show("已断开 WebDAV 配置")
+                                        }
+                                    }
+                                },
+                                onBackupToWebDav = {
+                                    if (!isTesting && !isBusy) {
+                                        scope.launch {
+                                            isBusy = true
+                                            testStatus = BackupTestStatus.Idle
+                                            val result = resolvedRuntime.webDavBackupService.backupToWebDav(
+                                                appVersionCode = hostInfo.versionCode,
+                                                appVersionName = hostInfo.versionName,
+                                            )
+                                            isBusy = false
+                                            testStatus = result.fold(
+                                                onSuccess = { count ->
+                                                    ToastManager.show("已备份 $count 张课表到 WebDAV")
+                                                    BackupTestStatus.Success
+                                                },
+                                                onFailure = { e ->
+                                                    BackupTestStatus.Error(e.message ?: "上传备份失败")
+                                                },
+                                            )
+                                        }
+                                    }
+                                },
+                                onRestoreFromWebDav = {
+                                    if (!isTesting && !isBusy) {
+                                        scope.launch {
+                                            isBusy = true
+                                            testStatus = BackupTestStatus.Idle
+                                            val result = resolvedRuntime.webDavBackupService.restoreFromWebDav()
+                                            isBusy = false
+                                            testStatus = result.fold(
+                                                onSuccess = { count ->
+                                                    ToastManager.show("已从 WebDAV 恢复 $count 张课表")
+                                                    BackupTestStatus.Success
+                                                },
+                                                onFailure = { e ->
+                                                    BackupTestStatus.Error(e.message ?: "恢复备份失败")
+                                                },
+                                            )
+                                        }
+                                    }
+                                },
+                            ),
+                            onBack = { popRoute() },
+                        )
+                    }
 
                     SharedRoute.MoreOptions -> MoreOptionsContent(
                         state = MoreOptionsContentState(

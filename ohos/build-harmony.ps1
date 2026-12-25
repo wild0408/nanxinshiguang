@@ -52,6 +52,8 @@ if ($hasCustomSign) {
 }
 
 if (-not $SkipKotlin) {
+    # Clean stale symbol symlinks left by prior hvigor assembleApp runs so Gradle copy never fails.
+    Remove-Item -Recurse -Force "$root\ohosApp\build\outputs\default\symbol", "$root\ohosApp\entry\build\default\outputs\default\symbol" -ErrorAction SilentlyContinue
     Write-Host "[1/4] Link and publish libkn.so ($Abi) + Compose resources ..."
     & "$PSScriptRoot\gradlew.bat" -p "$PSScriptRoot" "-PohosAbi=$Abi" "publish${modeCap}BinariesToHarmonyApp" --no-daemon --console=plain
     if ($LASTEXITCODE -ne 0) { throw "Gradle publish failed" }

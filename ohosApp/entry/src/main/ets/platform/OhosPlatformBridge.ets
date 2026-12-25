@@ -193,7 +193,7 @@ export class OhosPlatformBridge {
    */
   static scanQrCode(onResult: (text: string | null) => void): boolean {
     const ctx = OhosPlatformBridge.abilityContext;
-    if (!ctx) {
+    if (!ctx || !canIUse('SystemCapability.Multimedia.Scan.ScanBarcode')) {
       return false;
     }
     try {

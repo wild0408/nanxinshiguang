@@ -472,4 +472,131 @@ class MultiplatformScheduleRepository(
         }
         return target
     }
+
+    /**
+     * 导出全部课表为与 Android `BackupRepository` 完全兼容的 [CourseImportExport.TotalAppBackupEnvelope]。
+     */
+    suspend fun exportAllTablesBackupEnvelope(): CourseImportExport.TotalAppBackupEnvelope? {
+        ensureLoaded()
+        return mutex.withLock {
+            val cur = _state.value
+            if (cur.tables.isEmpty()) return@withLock null
+            val now = Clock.System.now().toEpochMilliseconds()
+            val slotModels = cur.timeSlots.map {
+                CourseImportExport.TimeSlotJsonModel(
+                    number = it.number,
+                    startTime = it.startTime,
+                    endTime = it.endTime,
+                )
+            }
+            val packs = cur.tables.mapIndexed { idx, table ->
+                val courses = cur.coursesByTable[table.id].orEmpty().map { c ->
+                    CourseImportExport.ExportCourseJsonModel(
+                        id = c.id.ifBlank { "course_${randomUuidV4().take(8)}" },
+                        name = c.name,
+                        teacher = c.teacher,
+                        position = c.position,
+                        day = c.day.coerceIn(1, 7),
+                        startSection = c.startSection,
+                        endSection = c.endSection,
+                        color = c.colorInt.coerceAtLeast(0),
+                        weeks = c.weeks.filter { it > 0 },
+                        isCustomTime = c.isCustomTime,
+                        customStartTime = c.customStartTime,
+                        customEndTime = c.customEndTime,
+                        remark = c.remark,
+                    )
+                }
+                CourseImportExport.SingleTablePack(
+                    tableId = table.id,
+                    tableName = table.name,
+                    createdAt = now + idx,
+                    tableData = CourseImportExport.CourseTableExportModel(
+                        courses = courses,
+                        timeSlots = slotModels,
+                        config = CourseImportExport.CourseConfigJsonModel(
+                            semesterStartDate = table.semesterStartDateIso.ifBlank { null },
+                            semesterTotalWeeks = table.totalWeeks.coerceAtLeast(1),
+                            firstDayOfWeek = table.firstDayOfWeek.coerceIn(1, 7),
+                        ),
+                    ),
+                )
+            }
+            CourseImportExport.TotalAppBackupEnvelope(
+                backupTimestamp = now,
+                appVersionCode = CourseImportExport.COURSE_SCHEMA_VERSION,
+                currentCourseTableId = cur.activeTableId.ifBlank { cur.tables.first().id },
+                allTables = packs,
+            )
+        }
+    }
+
+    /**
+     * 从 Android / 跨端统一的 [CourseImportExport.TotalAppBackupEnvelope] 原子恢复全部课表。
+     */
+    suspend fun restoreAllTablesBackupEnvelope(
+        envelope: CourseImportExport.TotalAppBackupEnvelope,
+    ): Result<Int> {
+        ensureLoaded()
+        if (envelope.appVersionCode > CourseImportExport.COURSE_SCHEMA_VERSION) {
+            return Result.failure(IllegalStateException("备份文件版本高于当前应用，请先升级应用"))
+        }
+        if (envelope.allTables.isEmpty()) {
+            return Result.failure(IllegalStateException("备份中不包含任何课表数据"))
+        }
+        return mutex.withLock {
+            val sortedPacks = envelope.allTables.sortedBy { it.createdAt }
+            val tables = mutableListOf<MultiplatformCourseTable>()
+            val coursesByTable = linkedMapOf<String, List<ScheduleCourseItem>>()
+            var restoredSlots: List<ScheduleTimeSlotModel> = emptyList()
+
+            sortedPacks.forEach { pack ->
+                val tableId = pack.tableId.ifBlank { "table_${randomUuidV4().take(8)}" }
+                val cfg = pack.tableData.config
+                tables += MultiplatformCourseTable(
+                    id = tableId,
+                    name = pack.tableName.ifBlank { "恢复的课表" },
+                    semesterStartDateIso = cfg.semesterStartDate.orEmpty(),
+                    totalWeeks = cfg.semesterTotalWeeks.coerceAtLeast(1),
+                    firstDayOfWeek = cfg.firstDayOfWeek.coerceIn(1, 7),
+                )
+                coursesByTable[tableId] = pack.tableData.courses.mapIndexed { idx, c ->
+                    ScheduleCourseItem(
+                        id = c.id.ifBlank { "course_${randomUuidV4().take(8)}" },
+                        name = c.name,
+                        teacher = c.teacher,
+                        position = c.position,
+                        day = c.day.coerceIn(1, 7),
+                        startSection = c.startSection,
+                        endSection = c.endSection,
+                        isCustomTime = c.isCustomTime,
+                        customStartTime = c.customStartTime,
+                        customEndTime = c.customEndTime,
+                        colorInt = c.color.coerceAtLeast(0).let { if (it == 0 && c.color < 0) idx else it },
+                        remark = c.remark,
+                        weeks = c.weeks.filter { it > 0 },
+                    )
+                }
+                if (restoredSlots.isEmpty() && pack.tableData.timeSlots.isNotEmpty()) {
+                    restoredSlots = pack.tableData.timeSlots
+                        .map { ScheduleTimeSlotModel(it.number, it.startTime, it.endTime) }
+                        .sortedBy { it.number }
+                }
+            }
+
+            val activeId = envelope.currentCourseTableId.takeIf { id -> tables.any { it.id == id } }
+                ?: tables.first().id
+            val cur = _state.value
+            val next = cur.copy(
+                tables = tables,
+                activeTableId = activeId,
+                coursesByTable = coursesByTable,
+                timeSlots = restoredSlots.ifEmpty { cur.timeSlots },
+                isLoaded = true,
+            )
+            store.write(next)
+            _state.value = next
+            Result.success(tables.size)
+        }
+    }
 }

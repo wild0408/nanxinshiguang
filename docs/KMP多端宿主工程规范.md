@@ -130,4 +130,4 @@ cd iosApp && xcodegen generate
 
 ### 待补齐的功能
 
-Android 的通知设置、微件管理和相机权限依赖系统实现。跨端根入口已接入调课、按周批量删除和全局作息编辑，鸿蒙端已补齐定位（LocationKit）、应用内附件预览（PreviewKit）和系统分享（ShareKit）。跨端仍缺少 Android 的多套组合作息和 WebDAV 备份恢复。
+Android 的通知设置、微件管理和相机权限依赖系统实现。跨端根入口已接入调课、按周批量删除、全局作息编辑以及与 Android 协议互通的 WebDAV 云端备份恢复（`Backup/meta.json` + `Backup/course.cbor`，配置经 `SecureVault` 加密持久化），鸿蒙端已补齐定位（LocationKit）、应用内附件预览（PreviewKit）和系统分享（ShareKit）。跨端仍缺少 Android 的多套组合作息。

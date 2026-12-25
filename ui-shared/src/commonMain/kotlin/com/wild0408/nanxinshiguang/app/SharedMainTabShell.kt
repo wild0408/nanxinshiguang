@@ -339,7 +339,7 @@ internal fun SharedMainTabShell(
                     showManageCourseTablesEntry = true,
                     showCourseManagementEntry = true,
                     showScheduleToolsEntry = true,
-                    showBackupEntry = false,
+                    showBackupEntry = true,
                     showReminderEntry = false,
                     showWidgetEntry = false,
                     showLanguageSelector = false,
@@ -371,6 +371,7 @@ internal fun SharedMainTabShell(
                     onShowExamsInScheduleChanged = onShowExamsInScheduleChanged,
                     onOpenThemeSettings = { onNavigateSubRoute(SharedRoute.ThemeSettings) },
                     onStartScreenChanged = onStartScreenChanged,
+                    onOpenBackupAndRestore = { onNavigateSubRoute(SharedRoute.Backup) },
                     onOpenMoreOptions = { onNavigateSubRoute(SharedRoute.MoreOptions) },
                 ),
             )

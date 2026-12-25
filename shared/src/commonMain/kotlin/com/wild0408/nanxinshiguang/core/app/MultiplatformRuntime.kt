@@ -42,6 +42,7 @@ import com.wild0408.nanxinshiguang.feature.servicehub.data.CampusWeatherReposito
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceLayoutRepository
 import com.wild0408.nanxinshiguang.feature.servicehub.data.createCampusWeatherApi
 import com.wild0408.nanxinshiguang.feature.settings.data.MultiplatformAppPrefsRepository
+import com.wild0408.nanxinshiguang.feature.settings.data.SharedWebDavBackupService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -63,6 +64,15 @@ class MultiplatformRuntime(
 
     val scheduleRepository: MultiplatformScheduleRepository =
         MultiplatformScheduleRepository(filesDir = filesDir, dispatchers = dispatchers)
+
+    val webDavBackupService: SharedWebDavBackupService =
+        SharedWebDavBackupService(
+            filesDir = filesDir,
+            cacheDir = cacheDir,
+            secureVault = secureVault,
+            scheduleRepository = scheduleRepository,
+            dispatchers = dispatchers,
+        )
 
     val serviceLayoutRepository: ServiceLayoutRepository =
         ServiceLayoutRepository(filesDir = filesDir, dispatchers = dispatchers)
