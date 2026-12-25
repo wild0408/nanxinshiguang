@@ -99,7 +99,7 @@ internal fun sharedStartScreenLabel(screen: SharedStartScreen): String = when (s
 
 @Immutable
 data class SettingsContentUiState(
-    val dailyAutoSyncSchedule: Boolean = false,
+    val dailyAutoSyncSchedule: Boolean = true,
     val lastScheduleAutoSyncDate: String = "",
     val showWeekends: Boolean = false,
     val showNonCurrentWeekCourses: Boolean = false,

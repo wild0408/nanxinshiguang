@@ -51,7 +51,7 @@ data class MultiplatformAppPrefs(
     /** 已完成或已阅览的最高引导版本号（与 OnboardingReleaseConfig.CURRENT_ONBOARDING_VERSION 对比）。 */
     val completedOnboardingVersion: Int = 0,
     /** 是否开启每日打开应用时后台静默更新课表、考试与成绩，并在有变动时发送提醒。 */
-    val dailyAutoSyncSchedule: Boolean = false,
+    val dailyAutoSyncSchedule: Boolean = true,
     /** 上次每日自动同步成功的日期（YYYY-MM-DD）。 */
     val lastScheduleAutoSyncDate: String = "",
 )

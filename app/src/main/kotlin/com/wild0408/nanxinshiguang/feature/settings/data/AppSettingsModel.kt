@@ -115,8 +115,8 @@ data class AppSettingsModel(
     val predictiveBackEnabled: Boolean = true,
     /** 是否启用交互触感反馈 */
     val hapticFeedbackEnabled: Boolean = true,
-    /** 是否开启每日打开应用时后台静默更新课表 */
-    val dailyAutoSyncSchedule: Boolean = false,
+    /** 是否开启每日打开应用时后台静默更新课表、考试与成绩并推送变动提醒 */
+    val dailyAutoSyncSchedule: Boolean = true,
     /** 上次自动同步课表成功的日期（YYYY-MM-DD） */
     val lastScheduleAutoSyncDate: String = "",
     /** 课表壁纸压暗遮罩不透明度（0f..0.75f） */
