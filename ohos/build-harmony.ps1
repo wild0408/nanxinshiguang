@@ -1,6 +1,9 @@
 param(
     [ValidateSet("debug", "release")]
     [string]$Mode = "debug",
+    [ValidateSet("all", "arm64", "x64")]
+    [string]$Abi = "arm64",
+    [switch]$KeepSymbols,
     [switch]$SkipSign
 )
 
@@ -27,18 +30,49 @@ $env:PATH = "$tools\bin;$tools\tool\node;$tools\sdk\default\openharmony\toolchai
 
 $modeCap = if ($Mode -eq "release") { "Release" } else { "Debug" }
 $buildMode = $Mode
+$abiLabel = if ($Abi -eq "all") { "universal" } else { $Abi }
+$abiFilters = switch ($Abi) {
+    "all" { @("arm64-v8a", "x86_64") }
+    "arm64" { @("arm64-v8a") }
+    "x64" { @("x86_64") }
+}
 
-Write-Host "[1/4] Link and publish libkn.so (arm64-v8a + x86_64) + Compose resources ..."
-& "$PSScriptRoot\gradlew.bat" -p "$PSScriptRoot" "publish${modeCap}BinariesToHarmonyApp" --no-daemon --console=plain
+Write-Host "[1/4] Link and publish libkn.so ($Abi) + Compose resources ..."
+& "$PSScriptRoot\gradlew.bat" -p "$PSScriptRoot" "-PohosAbi=$Abi" "publish${modeCap}BinariesToHarmonyApp" --no-daemon --console=plain
 if ($LASTEXITCODE -ne 0) { throw "Gradle publish failed" }
+
+# Strip only staged copies. Gradle link outputs retain symbols for debugging.
+if (-not $KeepSymbols) {
+    $strip = "$env:OHOS_SDK_HOME\native\llvm\bin\llvm-strip.exe"
+    foreach ($arch in $abiFilters) {
+        $library = "$root\ohosApp\entry\libs\$arch\libkn.so"
+        $before = (Get-Item -LiteralPath $library).Length
+        & $strip --strip-unneeded $library
+        if ($LASTEXITCODE -ne 0) { throw "llvm-strip failed for $arch" }
+        Write-Host "$arch libkn.so: $before -> $((Get-Item -LiteralPath $library).Length) bytes"
+    }
+}
 
 Write-Host "[2/4] Install OHPM dependencies ..."
 Push-Location "$root\ohosApp"
+$profilePath = Join-Path $root "ohosApp\entry\build-profile.json5"
+$profileOriginal = [System.IO.File]::ReadAllText($profilePath)
 try {
     & "$tools\bin\ohpm.bat" install --all
     if ($LASTEXITCODE -ne 0) { throw "ohpm install failed" }
 
-    Write-Host "[3/4] Build HAP with hvigor ($Mode) ..."
+    $filtersJson = ($abiFilters | ForEach-Object { '        "' + $_ + '"' }) -join "`n"
+    $replacement = '"abiFilters": [' + "`n" + $filtersJson + "`n      ]"
+    $profilePatched = [regex]::Replace($profileOriginal, '"abiFilters"\s*:\s*\[[^\]]*\]', $replacement)
+    if ($Abi -ne "all") {
+        # abiFilters only controls CMake. Also filter transitive libraries from HARs.
+        $excluded = if ($Abi -eq "arm64") { "x86_64" } else { "arm64-v8a" }
+        $filter = '"nativeLib": {"filter":{"excludes":["**/' + $excluded + '/*.so"]}},'
+        $profilePatched = $profilePatched.Replace('"externalNativeOptions":', $filter + '"externalNativeOptions":')
+    }
+    [System.IO.File]::WriteAllText($profilePath, $profilePatched, (New-Object System.Text.UTF8Encoding($false)))
+
+    Write-Host "[3/4] Build HAP with hvigor ($Mode, $Abi) ..."
     & "$tools\bin\hvigorw.bat" assembleHap --mode module -p product=default -p module=entry@default -p "buildMode=$buildMode" --no-daemon
     if ($LASTEXITCODE -ne 0) { throw "hvigor assembleHap failed" }
 
@@ -46,9 +80,28 @@ try {
     if (-not (Test-Path $unsigned)) {
         throw "HAP output not found: $unsigned"
     }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive = [System.IO.Compression.ZipFile]::OpenRead($unsigned)
+    try {
+        foreach ($arch in $abiFilters) {
+            foreach ($name in @("libentry.so", "libkn.so", "libskikobridge.so", "libc++_shared.so")) {
+                $entry = $archive.GetEntry("libs/$arch/$name")
+                if (-not $entry -or $entry.Length -eq 0) { throw "Missing native library: $arch/$name" }
+                Write-Host "$arch/$name bytes: $($entry.Length) -> $($entry.CompressedLength)"
+            }
+        }
+        foreach ($entry in $archive.Entries) {
+            if ($entry.FullName -match '^libs/([^/]+)/.+[.]so$' -and $Matches[1] -notin $abiFilters) {
+                throw "Unexpected ABI: $($entry.FullName)"
+            }
+        }
+    } finally {
+        $archive.Dispose()
+    }
     $outDir = Join-Path $root "build\harmony"
     New-Item -ItemType Directory -Force -Path $outDir | Out-Null
-    $baseName = "nanxinshiguang-v2.17.0-harmonyos-universal-$Mode"
+    $baseName = "nanxinshiguang-v2.17.0-harmonyos-$abiLabel-$Mode"
+    if ($KeepSymbols) { $baseName += "-symbols" }
     Copy-Item -Force $unsigned (Join-Path $outDir "$baseName-unsigned.hap")
 
     if (-not $SkipSign) {
@@ -92,5 +145,6 @@ try {
     }
     Get-ChildItem $outDir | Select-Object Name, Length
 } finally {
+    [System.IO.File]::WriteAllText($profilePath, $profileOriginal, (New-Object System.Text.UTF8Encoding($false)))
     Pop-Location
 }

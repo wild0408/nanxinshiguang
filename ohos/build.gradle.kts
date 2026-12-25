@@ -138,28 +138,41 @@ kotlin {
 }
 
 // 将 HarmonyOS 共享层动态库、头文件与 Compose 资源同步到 ohosApp 宿主工程。
+// 可通过 -PohosAbi=arm64|x64|all 只链接/发布单一 ABI：
+// - 模拟器调试用 x64 可跳过 arm64 链接，HAP 体积约减半；
+// - 真机交付用 arm64 可跳过 x64 链接。
+val ohosAbi = (findProperty("ohosAbi") as? String)?.lowercase() ?: "all"
+val includeArm64 = ohosAbi == "all" || ohosAbi == "arm64" || ohosAbi == "arm64-v8a"
+val includeX64 = ohosAbi == "all" || ohosAbi == "x64" || ohosAbi == "x86_64"
 arrayOf("debug" to "Debug", "release" to "Release").forEach { (mode, capitalized) ->
     tasks.register<Copy>("publish${capitalized}BinariesToHarmonyApp") {
         group = "harmony"
         description = "Copies $mode libkn.so, libkn_api.h and Compose resources into ohosApp."
-        dependsOn(
-            "prepareComposeResourcesTaskForCommonMain",
-            "link${capitalized}SharedOhosArm64",
-            "link${capitalized}SharedOhosX64",
-        )
+        val linkTasks = buildList {
+            add("prepareComposeResourcesTaskForCommonMain")
+            if (includeArm64) add("link${capitalized}SharedOhosArm64")
+            if (includeX64) add("link${capitalized}SharedOhosX64")
+        }
+        dependsOn(linkTasks)
+        // The packaging script may strip the staged copies between invocations.
+        outputs.upToDateWhen { false }
         duplicatesStrategy = DuplicatesStrategy.INCLUDE
         into(rootProject.projectDir.resolve("../ohosApp"))
-        from("build/bin/ohosArm64/${mode}Shared/libkn_api.h") {
-            into("entry/src/main/cpp/include/arm64-v8a/")
+        if (includeArm64) {
+            from("build/bin/ohosArm64/${mode}Shared/libkn_api.h") {
+                into("entry/src/main/cpp/include/arm64-v8a/")
+            }
+            from("build/bin/ohosArm64/${mode}Shared/libkn.so") {
+                into("entry/libs/arm64-v8a/")
+            }
         }
-        from("build/bin/ohosArm64/${mode}Shared/libkn.so") {
-            into("entry/libs/arm64-v8a/")
-        }
-        from("build/bin/ohosX64/${mode}Shared/libkn_api.h") {
-            into("entry/src/main/cpp/include/x86_64/")
-        }
-        from("build/bin/ohosX64/${mode}Shared/libkn.so") {
-            into("entry/libs/x86_64/")
+        if (includeX64) {
+            from("build/bin/ohosX64/${mode}Shared/libkn_api.h") {
+                into("entry/src/main/cpp/include/x86_64/")
+            }
+            from("build/bin/ohosX64/${mode}Shared/libkn.so") {
+                into("entry/libs/x86_64/")
+            }
         }
         // 必须发布 prepared 产物（含 values/*.cvr 二进制资源），仅拷贝源码 XML 会在设备上报
         // "Failed to open raw file: .../strings.commonMain.cvr"。
@@ -167,11 +180,14 @@ arrayOf("debug" to "Debug", "release" to "Release").forEach { (mode, capitalized
             into("entry/src/main/resources/rawfile/composeResources/com.wild0408.nanxinshiguang.uishared.resources/")
         }
         doFirst {
-            delete(
-                rootProject.projectDir.resolve(
-                    "../ohosApp/entry/src/main/resources/rawfile/composeResources/com.wild0408.nanxinshiguang.uishared.resources",
-                ),
-            )
+            val appRoot = rootProject.projectDir.resolve("../ohosApp")
+            delete(appRoot.resolve("entry/src/main/resources/rawfile/composeResources/com.wild0408.nanxinshiguang.uishared.resources"))
+            if (includeX64 && !includeArm64) {
+                delete(appRoot.resolve("entry/libs/arm64-v8a/libkn.so"))
+            }
+            if (includeArm64 && !includeX64) {
+                delete(appRoot.resolve("entry/libs/x86_64/libkn.so"))
+            }
         }
     }
 }

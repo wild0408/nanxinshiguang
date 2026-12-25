@@ -73,8 +73,7 @@ import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
-import okio.buffer
-import okio.source
+import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
 import org.koin.compose.viewmodel.koinViewModel
 
 private val IcsAlarmOptions: List<Pair<String, Int?>> = listOf(
@@ -93,9 +92,8 @@ fun CourseTableConversionScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    var pendingImportTableId by remember { mutableStateOf<String?>(null) }
+    val host = LocalPlatformUiHost.current
     var pendingIncomingScheduleJson by remember { mutableStateOf<String?>(null) }
-    var pendingExportText by remember { mutableStateOf<String?>(null) }
     var selectedExportTableId by remember { mutableStateOf("") }
     var selectedIcsAlarm by remember { mutableStateOf<Int?>(15) }
     val incomingScheduleFromBus by com.wild0408.nanxinshiguang.core.platform.oem.ExternalFileImportBus
@@ -121,36 +119,11 @@ fun CourseTableConversionScreen(
         }
     }
 
-    val importJsonLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        val tableId = pendingImportTableId
-        pendingImportTableId = null
-        if (uri != null && tableId != null) {
-            runCatching {
-                context.contentResolver.openInputStream(uri)?.source()?.buffer()?.use { source ->
-                    viewModel.handleFileImport(tableId, source)
-                }
-            }.onFailure {
-                ToastManager.show("读取课表文件失败")
-            }
+    fun export(name: String, text: String) {
+        val started = host.saveFileBytes(name, text.encodeToByteArray()) { saved ->
+            ToastManager.show(if (saved) "导出成功" else "导出已取消或写入失败")
         }
-    }
-
-    val exportFileLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("*/*"),
-    ) { uri ->
-        val text = pendingExportText
-        pendingExportText = null
-        if (uri != null && text != null) {
-            runCatching {
-                context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
-            }.onSuccess {
-                ToastManager.show("导出成功")
-            }.onFailure {
-                ToastManager.show("写出文件失败")
-            }
-        }
+        if (!started) ToastManager.show("无法打开文件选择器")
     }
 
     val calendarPermissionLauncher = rememberLauncherForActivityResult(
@@ -198,17 +171,18 @@ fun CourseTableConversionScreen(
                         pendingIncomingScheduleJson = null
                         viewModel.handleRawJsonImport(event.tableId, incoming)
                     } else {
-                        pendingImportTableId = event.tableId
-                        importJsonLauncher.launch(arrayOf("application/json", "*/*"))
+                        val started = host.pickFileBytes { bytes ->
+                            if (bytes != null) viewModel.handleFileImport(event.tableId, bytes)
+                            else ToastManager.show("导入已取消或文件不可读")
+                        }
+                        if (!started) ToastManager.show("无法打开文件选择器")
                     }
                 }
                 is ConversionEvent.LaunchExportFileCreator -> {
-                    pendingExportText = event.jsonContent
-                    exportFileLauncher.launch("nanxinshiguang_schedule.json")
+                    export("nanxinshiguang_schedule.json", event.jsonContent)
                 }
                 is ConversionEvent.LaunchExportIcsFileCreator -> {
-                    pendingExportText = event.icsContent
-                    exportFileLauncher.launch("nanxinshiguang_schedule.ics")
+                    export("nanxinshiguang_schedule.ics", event.icsContent)
                 }
                 is ConversionEvent.ShowMessage -> ToastManager.show(event.message)
             }

@@ -2,22 +2,18 @@ package com.wild0408.nanxinshiguang.core.ui.platform
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.Color as AndroidColor
 import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.EncodeHintType
-import com.google.zxing.qrcode.QRCodeWriter
+import com.wild0408.nanxinshiguang.core.ui.qr.renderQrImageBitmap
 import com.wild0408.nanxinshiguang.core.platform.oem.SystemShareAndClipboard
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
 
 /**
- * Android 宿主 UI 能力实现：桥接剪贴板、系统外链/分享、提示条与 ZXing 二维码渲染。
+ * Android 宿主 UI 能力实现：桥接剪贴板、系统外链/分享、提示条与 共享二维码渲染。
  */
 class AndroidPlatformUiHost(
     private val context: Context,
+    private val documents: AndroidDocuments,
 ) : PlatformUiHost {
 
     override val capabilities: PlatformCapabilities = PlatformCapabilities(
@@ -29,7 +25,14 @@ class AndroidPlatformUiHost(
         supportsAlipayAppPay = true,
         supportsInAppApkUpdate = true,
         supportsSystemShare = true,
+        supportsKeyFileTransfer = true,
+        supportsImageSave = true,
     )
+
+    override fun pickFileBytes(onResult: (ByteArray?) -> Unit) = documents.pick(onResult)
+
+    override fun saveFileBytes(suggestedFileName: String, bytes: ByteArray, onResult: (Boolean) -> Unit) =
+        documents.save(suggestedFileName, bytes, onResult)
 
     override fun openUrl(url: String) {
         runCatching {
@@ -72,20 +75,6 @@ class AndroidPlatformUiHost(
         ToastManager.show(message)
     }
 
-    override fun generateQrBitmap(content: String, sizePx: Int): ImageBitmap? = runCatching {
-        if (content.isBlank() || sizePx <= 0) return null
-        val hints = mapOf(
-            EncodeHintType.CHARACTER_SET to "UTF-8",
-            EncodeHintType.MARGIN to 1,
-        )
-        val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
-        val pixels = IntArray(sizePx * sizePx) { index ->
-            val x = index % sizePx
-            val y = index / sizePx
-            if (matrix[x, y]) AndroidColor.BLACK else AndroidColor.WHITE
-        }
-        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-        bmp.setPixels(pixels, 0, sizePx, 0, 0, sizePx, sizePx)
-        bmp.asImageBitmap()
-    }.getOrNull()
+    override fun generateQrBitmap(content: String, sizePx: Int): ImageBitmap? =
+        renderQrImageBitmap(content, sizePx)
 }

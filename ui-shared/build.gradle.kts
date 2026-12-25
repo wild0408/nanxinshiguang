@@ -62,7 +62,7 @@ kotlin {
             target.binaries.framework {
                 baseName = "NanxinUiShared"
                 isStatic = true
-                export(project(":shared"))
+                // Swift talks to iosMain adapters only. Keep shared eligible for dead code elimination.
             }
         }
     }

@@ -3,6 +3,8 @@
 #include "hilog/log.h"
 #include <rawfile/raw_file_manager.h>
 #include <dlfcn.h>
+#include <string>
+#include <cstring>
 
 #ifndef LOG_DOMAIN
 #define LOG_DOMAIN 0x0000
@@ -103,12 +105,106 @@ extern "C" void nanxin_bridge_haptic(const char* kind) {
     BridgeCall1("performHaptic", kind);
 }
 
+extern "C" int nanxin_bridge_scan_qr_code() {
+    if (g_bridgeEnv == nullptr) {
+        return 0;
+    }
+    napi_value fn = BridgeGetMethod("scanQrCode");
+    napi_value object = nullptr;
+    if (fn == nullptr || napi_get_reference_value(g_bridgeEnv, g_bridgeRef, &object) != napi_ok) {
+        return 0;
+    }
+    napi_value result = nullptr;
+    if (napi_call_function(g_bridgeEnv, object, fn, 0, nullptr, &result) != napi_ok || result == nullptr) {
+        return 0;
+    }
+    napi_valuetype type = napi_undefined;
+    napi_typeof(g_bridgeEnv, result, &type);
+    if (type != napi_boolean) {
+        return 0;
+    }
+    bool value = false;
+    if (napi_get_value_bool(g_bridgeEnv, result, &value) != napi_ok) {
+        return 0;
+    }
+    return value ? 1 : 0;
+}
+
+extern "C" int nanxin_bridge_file(int id, const char* name, const void* data, int size) {
+    napi_env env = g_bridgeEnv;
+    napi_value fn = BridgeGetMethod("fileDialog");
+    napi_value object = nullptr;
+    if (!fn || size < 0 || (size && !data) ||
+        napi_get_reference_value(env, g_bridgeRef, &object) != napi_ok) return 0;
+    napi_value args[3];
+    void* buffer = nullptr;
+    if (napi_create_int32(env, id, &args[0]) != napi_ok ||
+        napi_create_string_utf8(env, name ? name : "", NAPI_AUTO_LENGTH, &args[1]) != napi_ok ||
+        napi_create_arraybuffer(env, size, &buffer, &args[2]) != napi_ok) return 0;
+    // Kotlin unpins its array on return, before the user selects a destination.
+    if (size) std::memcpy(buffer, data, size);
+    napi_value result = nullptr;
+    bool started = false;
+    return napi_call_function(env, object, fn, 3, args, &result) == napi_ok &&
+        napi_get_value_bool(env, result, &started) == napi_ok && started;
+}
+
+static napi_value DeliverFileResult(napi_env env, napi_callback_info info) {
+    size_t argc = 2;
+    napi_value args[2];
+    int32_t id = 0;
+    if (napi_get_cb_info(env, info, &argc, args, nullptr, nullptr) != napi_ok ||
+        argc < 1 || napi_get_value_int32(env, args[0], &id) != napi_ok) return nullptr;
+    void* bytes = nullptr;
+    size_t length = 0;
+    bool valid = false;
+    if (argc == 2 && napi_is_arraybuffer(env, args[1], &valid) == napi_ok && valid &&
+        napi_get_arraybuffer_info(env, args[1], &bytes, &length) == napi_ok && length <= 16 * 1024 * 1024) {
+        nanxin_file_result(id, bytes, static_cast<int32_t>(length));
+    } else {
+        nanxin_file_result(id, nullptr, -1);
+    }
+    return nullptr;
+}
+
+static napi_value DeliverQrResult(napi_env env, napi_callback_info info) {
+    size_t argc = 1;
+    napi_value args[1];
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    if (argc < 1 || args[0] == nullptr) {
+        nanxin_qr_scan_result(nullptr);
+        return nullptr;
+    }
+    napi_valuetype type = napi_undefined;
+    napi_typeof(env, args[0], &type);
+    if (type != napi_string) {
+        nanxin_qr_scan_result(nullptr);
+        return nullptr;
+    }
+    size_t length = 0;
+    if (napi_get_value_string_utf8(env, args[0], nullptr, 0, &length) != napi_ok) {
+        nanxin_qr_scan_result(nullptr);
+        return nullptr;
+    }
+    std::string buffer(length + 1, '\0');
+    size_t copied = 0;
+    if (napi_get_value_string_utf8(env, args[0], &buffer[0], length + 1, &copied) != napi_ok) {
+        nanxin_qr_scan_result(nullptr);
+        return nullptr;
+    }
+    // libkn_api.h 中 Kotlin/Native @CName 导出签名为 void(void*)
+    nanxin_qr_scan_result(const_cast<char*>(buffer.c_str()));
+    return nullptr;
+}
+
 EXTERN_C_START
 static napi_value Init(napi_env env, napi_value exports) {
     androidx_compose_ui_arkui_init(env, exports);
     napi_property_descriptor desc[] = {
         {"MainArkUIViewController", nullptr, MainArkUIViewController, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"installBridge", nullptr, InstallBridge, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"deliverFileResult", nullptr, DeliverFileResult, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"deliverQrResult", nullptr, DeliverQrResult, nullptr, nullptr, nullptr, napi_default, nullptr},
     };
     napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);
     return exports;

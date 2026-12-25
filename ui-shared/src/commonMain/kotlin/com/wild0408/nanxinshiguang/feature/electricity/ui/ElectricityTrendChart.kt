@@ -42,6 +42,7 @@ import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.card.Card
@@ -69,11 +70,14 @@ internal fun ElectricityTrendChartCard(
     val haptic = LocalHapticFeedback.current
 
     // 拖动/点按查值索引（null = 未选中，展示区间汇总）
-    var scrubbedIndex by remember(selectedMode, selectedRange, balancePoints.size) {
+    var scrubbedIndex by remember(selectedMode, selectedRange, balancePoints.size, dailyUsagePoints.size) {
         mutableStateOf<Int?>(null)
     }
 
-    val isUsageMode = selectedMode == ElectricityChartMode.DAILY_USAGE && dailyUsagePoints.isNotEmpty()
+    // 注意：isUsageMode 只表示用户选中的视图模式；即使当前只有 1 条抄表记录、
+    // 还不能计算每日耗电，也要保持选中状态并显示明确的空态，而不能静默回退成剩余电量视图。
+    val isUsageMode = selectedMode == ElectricityChartMode.DAILY_USAGE
+    val hasUsageData = dailyUsagePoints.isNotEmpty()
     val pointCount = if (isUsageMode) dailyUsagePoints.size else balancePoints.size
 
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -114,7 +118,7 @@ internal fun ElectricityTrendChartCard(
             }
 
             // 顶部信息栏：拖动查值时实时显示选中点详情，松手显示区间三项汇总
-            val activeIdx = scrubbedIndex?.coerceIn(0, (pointCount - 1).coerceAtLeast(0))
+            val activeIdx = scrubbedIndex?.takeIf { pointCount > 0 }?.coerceIn(0, pointCount - 1)
             if (activeIdx != null) {
                 Row(
                     modifier = Modifier
@@ -166,16 +170,22 @@ internal fun ElectricityTrendChartCard(
                     }
                 }
             } else if (isUsageMode) {
-                val totalUsed = dailyUsagePoints.sumOf { it.usedKwh }
-                val peakUsed = dailyUsagePoints.maxOf { it.usedKwh }
-                val avgUsed = totalUsed / dailyUsagePoints.size.coerceAtLeast(1)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    TrendStatTile("区间总耗", "${formatDecimal(totalUsed, 1)} 度", Modifier.weight(1f))
-                    TrendStatTile("单日峰值", "${formatDecimal(peakUsed, 1)} 度", Modifier.weight(1f))
-                    TrendStatTile("日均耗电", "${formatDecimal(avgUsed, 1)} 度", Modifier.weight(1f))
+                    if (hasUsageData) {
+                        val totalUsed = dailyUsagePoints.sumOf { it.usedKwh }
+                        val peakUsed = dailyUsagePoints.maxOf { it.usedKwh }
+                        val avgUsed = totalUsed / dailyUsagePoints.size.coerceAtLeast(1)
+                        TrendStatTile("区间总耗", "${formatDecimal(totalUsed, 1)} 度", Modifier.weight(1f))
+                        TrendStatTile("单日峰值", "${formatDecimal(peakUsed, 1)} 度", Modifier.weight(1f))
+                        TrendStatTile("日均耗电", "${formatDecimal(avgUsed, 1)} 度", Modifier.weight(1f))
+                    } else {
+                        TrendStatTile("区间总耗", "--", Modifier.weight(1f))
+                        TrendStatTile("单日峰值", "--", Modifier.weight(1f))
+                        TrendStatTile("日均耗电", "--", Modifier.weight(1f))
+                    }
                 }
             } else {
                 val minVal = balancePoints.minOf { it.balance }
@@ -198,11 +208,11 @@ internal fun ElectricityTrendChartCard(
 
             // 图表画布（支持点击与左右拖动 Scrubbing 查值）
             val yMax = if (isUsageMode) {
-                dailyUsagePoints.maxOf { it.usedKwh }.coerceAtLeast(1.0)
+                (dailyUsagePoints.maxOfOrNull { it.usedKwh } ?: 1.0).coerceAtLeast(1.0)
             } else {
-                balancePoints.maxOf { it.balance }
+                balancePoints.maxOfOrNull { it.balance } ?: 1.0
             }
-            val yMin = if (isUsageMode) 0.0 else balancePoints.minOf { it.balance }
+            val yMin = if (isUsageMode) 0.0 else (balancePoints.minOfOrNull { it.balance } ?: 0.0)
 
             Row(
                 modifier = Modifier
@@ -210,6 +220,21 @@ internal fun ElectricityTrendChartCard(
                     .height(172.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (isUsageMode && !hasUsageData) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(172.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        NexioText(
+                            text = "暂无每日耗电数据\n至少需要两天的抄表记录才能生成趋势",
+                            style = NexioTheme.textStyles.body2,
+                            color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                } else {
                 Column(
                     modifier = Modifier
                         .padding(end = 8.dp, top = 8.dp, bottom = 8.dp)
@@ -397,6 +422,7 @@ internal fun ElectricityTrendChartCard(
                         }
                     }
                 }
+                }
             }
 
             // X 轴日期标签 + 交互提示
@@ -407,7 +433,7 @@ internal fun ElectricityTrendChartCard(
                     .padding(start = 28.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                if (xTimes.isNotEmpty()) {
+                if (xTimes.isNotEmpty() && (!isUsageMode || hasUsageData)) {
                     NexioText(
                         text = formatMonthDay(xTimes.first()),
                         style = NexioTheme.textStyles.footnote1.copy(
@@ -434,6 +460,14 @@ internal fun ElectricityTrendChartCard(
                         )
                     }
                 }
+            }
+
+            if (!isUsageMode && balancePoints.size < 2) {
+                NexioText(
+                    text = "当前仅有 1 条抄表记录，累积两天以上后时间区间切换才会生效",
+                    style = NexioTheme.textStyles.footnote2,
+                    color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                )
             }
         }
     }

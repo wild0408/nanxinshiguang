@@ -5,6 +5,15 @@ import com.wild0408.nanxinshiguang.core.ui.platform.PlatformCapabilities
 import com.wild0408.nanxinshiguang.core.ui.platform.PlatformHaptic
 import com.wild0408.nanxinshiguang.core.ui.platform.PlatformUiHost
 import com.wild0408.nanxinshiguang.core.ui.qr.renderQrImageBitmap
+import java.awt.EventQueue
+import java.awt.GraphicsEnvironment
+import java.awt.KeyboardFocusManager
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardOpenOption
+import java.util.concurrent.CompletableFuture
+import javax.swing.JFileChooser
+import javax.swing.JOptionPane
 import java.awt.Desktop
 import java.awt.Toolkit
 import java.awt.datatransfer.DataFlavor
@@ -12,7 +21,7 @@ import java.awt.datatransfer.StringSelection
 import java.net.URI
 
 /**
- * 桌面预览宿主平台能力实现：将链接打开、剪贴板与提示条桥接到 JVM / AWT。
+ * 桌面宿主平台能力实现：将链接打开、剪贴板与提示条桥接到 JVM / AWT。
  */
 class DesktopPlatformUiHost(
     private val onToast: (String) -> Unit,
@@ -27,6 +36,8 @@ class DesktopPlatformUiHost(
         supportsAlipayAppPay = false,
         supportsInAppApkUpdate = false,
         supportsSystemShare = false,
+        supportsKeyFileTransfer = !GraphicsEnvironment.isHeadless(),
+        supportsImageSave = !GraphicsEnvironment.isHeadless(),
     )
 
     override fun openUrl(url: String) {
@@ -55,6 +66,58 @@ class DesktopPlatformUiHost(
 
     override fun showToast(message: String) {
         onToast(message)
+    }
+
+    override fun pickFileBytes(onResult: (ByteArray?) -> Unit): Boolean =
+        chooseFile(null, null, onResult) { file ->
+            // Course tables and encrypted keys only. Bound reads even if file size changes.
+            val limit = 16 * 1024 * 1024
+            file.inputStream().use { it.readNBytes(limit + 1).takeIf { data -> data.size <= limit } }
+        }
+
+    override fun saveFileBytes(
+        suggestedFileName: String,
+        bytes: ByteArray,
+        onResult: (Boolean) -> Unit,
+    ): Boolean = chooseFile(suggestedFileName, false, onResult) { file ->
+        Files.write(file.toPath(), bytes, StandardOpenOption.CREATE_NEW)
+        true
+    }
+
+    private fun <T> chooseFile(
+        suggestedName: String?,
+        cancelled: T,
+        onResult: (T) -> Unit,
+        action: (File) -> T,
+    ): Boolean {
+        if (GraphicsEnvironment.isHeadless()) return false
+        EventQueue.invokeLater {
+            val file = runCatching {
+                val owner = KeyboardFocusManager.getCurrentKeyboardFocusManager().activeWindow
+                val chooser = JFileChooser()
+                val result = if (suggestedName == null) {
+                    chooser.showOpenDialog(owner)
+                } else {
+                    chooser.selectedFile = File(chooser.currentDirectory, File(suggestedName).name)
+                    chooser.showSaveDialog(owner)
+                }
+                if (result != JFileChooser.APPROVE_OPTION) return@runCatching null
+                val selected = chooser.selectedFile
+                if (suggestedName != null && selected.exists()) {
+                    JOptionPane.showMessageDialog(owner, "文件已存在，请使用新文件名")
+                    return@runCatching null
+                }
+                selected
+            }.getOrNull()
+            if (file == null) {
+                onResult(cancelled)
+            } else {
+                CompletableFuture.supplyAsync { action(file) }.whenComplete { value, error ->
+                    EventQueue.invokeLater { onResult(if (error == null) value else cancelled) }
+                }
+            }
+        }
+        return true
     }
 
     override fun performHaptic(type: PlatformHaptic) = Unit

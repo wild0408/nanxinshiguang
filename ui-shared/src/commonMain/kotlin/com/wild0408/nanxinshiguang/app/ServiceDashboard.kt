@@ -5,20 +5,9 @@ import com.wild0408.nanxinshiguang.feature.express.data.ExpressState
 import com.wild0408.nanxinshiguang.feature.schedule.data.MultiplatformScheduleState
 import com.wild0408.nanxinshiguang.feature.servicehub.data.*
 import com.wild0408.nanxinshiguang.feature.servicehub.ui.ServiceBentoRenderData
-import kotlinx.coroutines.delay
+import com.wild0408.nanxinshiguang.feature.servicehub.ui.upcoming
 import kotlinx.datetime.*
-import kotlin.time.Clock
 
-@Composable
-fun rememberCampusTime(): LocalDateTime {
-    val now by produceState(Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())) {
-        while (true) {
-            delay(60_000L - Clock.System.now().toEpochMilliseconds() % 60_000L)
-            value = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
-        }
-    }
-    return now
-}
 
 private fun MultiplatformScheduleState.slotsFor(date: LocalDate, start: LocalDate): List<NowCourseSlot> {
     val day = start.daysUntil(date)

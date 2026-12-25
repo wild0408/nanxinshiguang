@@ -10,6 +10,8 @@
       "2in1"
     ],
     "deliveryWithInstall": true,
+    "compressNativeLibs": true,
+    "extractNativeLibs": true,
     "installationFree": false,
     "pages": "$profile:main_pages",
     "requestPermissions": [

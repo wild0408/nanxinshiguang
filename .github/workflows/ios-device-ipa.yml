@@ -93,8 +93,21 @@ jobs:
           mkdir -p "$IPA_DIR/Payload"
           cp -R "$APP_DIR" "$IPA_DIR/Payload/iosApp.app"
           cd "$IPA_DIR"
-          zip -qry nanxinshiguang-v2.17.0-ios-arm64-unsigned.ipa Payload
-          ls -la
+          BIN="Payload/iosApp.app/iosApp"
+          # Only strip the unsigned distribution copy. Preserve the original and dSYM.
+          before=$(stat -f%z "$BIN")
+          xcrun strip -S -x "$BIN"
+          xcrun lipo -verify_arch arm64 "$BIN"
+          after=$(stat -f%z "$BIN")
+          zip -9qry nanxinshiguang-v2.17.0-ios-arm64-unsigned.ipa Payload
+          {
+            echo "### iOS arm64 Release"
+            echo "Executable bytes before/after strip: $before / $after"
+            echo "IPA bytes: $(stat -f%z ./*.ipa)"
+            echo '```'
+            du -ak Payload | sort -rn | sed -n '1,15p'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
           shasum -a 256 nanxinshiguang-v2.17.0-ios-arm64-unsigned.ipa | tee nanxinshiguang-v2.17.0-ios-arm64-unsigned.ipa.sha256
 
       - name: 上传未签名 IPA 产物

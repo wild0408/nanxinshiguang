@@ -14,7 +14,6 @@ import com.wild0408.nanxinshiguang.feature.grade.ui.GradeCenterUiState
 import com.wild0408.nanxinshiguang.feature.grade.ui.GradeSyncUiState
 import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniAuthState
 import com.wild0408.nanxinshiguang.feature.portal.data.*
-import com.wild0408.nanxinshiguang.feature.servicehub.ui.UpcomingExamBrief
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -31,12 +30,6 @@ internal suspend fun <T> request(block: suspend () -> T): Result<T> = try {
     currentCoroutineContext().ensureActive()
     Result.failure(e)
 }
-
-fun upcoming(snapshot: ExamScheduleSnapshot?, today: LocalDate) =
-    snapshot?.exams.orEmpty().mapNotNull { exam ->
-        val day = runCatching { LocalDate.parse(exam.date) }.getOrNull() ?: return@mapNotNull null
-        if (day < today) null else UpcomingExamBrief(exam, today.daysUntil(day))
-    }.sortedWith(compareBy({ it.daysUntil }, { it.record.startTime }))
 
 internal fun gradeCenterFromRecords(records: List<GradeRecord>): GradeCenterUiState {
     if (records.isEmpty()) return GradeCenterUiState()

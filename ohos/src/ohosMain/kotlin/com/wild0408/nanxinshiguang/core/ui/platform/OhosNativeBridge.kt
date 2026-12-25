@@ -7,6 +7,8 @@ import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.cstr
 import kotlinx.cinterop.invoke
+import kotlinx.cinterop.usePinned
+import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.reinterpret
 import platform.dlfcn.RTLD_NOW
@@ -48,6 +50,23 @@ internal object OhosNativeBridge {
     private val hapticFn: CPointer<CFunction<(CPointer<ByteVar>?) -> Unit>>? by lazy {
         sym("nanxin_bridge_haptic")?.reinterpret()
     }
+    private val scanQrCodeFn: CPointer<CFunction<() -> Int>>? by lazy {
+        sym("nanxin_bridge_scan_qr_code")?.reinterpret()
+    }
+
+    private val fileFn: CPointer<CFunction<(Int, CPointer<ByteVar>?, CPointer<ByteVar>?, Int) -> Int>>? by lazy {
+        sym("nanxin_bridge_file")?.reinterpret()
+    }
+
+    fun file(id: Int, name: String?, data: ByteArray?): Boolean {
+        val fn = fileFn ?: return false
+        if (name == null || data == null) return fn.invoke(id, null, null, 0) != 0
+        return memScoped {
+            data.usePinned { pinned ->
+                fn.invoke(id, name.cstr.ptr, if (data.isEmpty()) null else pinned.addressOf(0), data.size) != 0
+            }
+        }
+    }
 
     fun openUrl(url: String) {
         val fn = openUrlFn ?: return
@@ -67,5 +86,10 @@ internal object OhosNativeBridge {
     fun performHaptic(kind: String) {
         val fn = hapticFn ?: return
         memScoped { fn.invoke(kind.cstr.ptr) }
+    }
+
+    fun scanQrCode(): Boolean {
+        val fn = scanQrCodeFn ?: return false
+        return fn.invoke() != 0
     }
 }

@@ -31,6 +31,13 @@ targets:
         FRAMEWORK_SEARCH_PATHS:
           - "$(inherited)"
           - "$(SRCROOT)/../ui-shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"
+      configs:
+        Release:
+          DEAD_CODE_STRIPPING: YES
+          STRIP_INSTALLED_PRODUCT: YES
+          STRIP_STYLE: all
+          SWIFT_OPTIMIZATION_LEVEL: "-Osize"
+          DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
     preBuildScripts:
       - name: Compile Kotlin Multiplatform Framework (NanxinUiShared)
         basedOnDependencyAnalysis: false

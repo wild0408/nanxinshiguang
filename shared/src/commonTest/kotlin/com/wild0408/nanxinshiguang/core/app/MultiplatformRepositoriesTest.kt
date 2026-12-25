@@ -155,6 +155,18 @@ class MultiplatformRepositoriesTest {
             },
         )
         assertEquals("08:05", repo.state.value.timeSlots.first().startTime)
+        val snapshot = repo.state.value
+        val tableId = snapshot.activeTable!!.id
+        repo.updateTimeSlots(snapshot.timeSlots, "夏季作息", snapshot)
+        kotlin.test.assertFailsWith<IllegalStateException> {
+            repo.applyScheduleEdit(snapshot, tableId) { emptyList() }
+        }
+        assertEquals(snapshot.activeCourses, repo.state.value.activeCourses)
+        repo.applyScheduleEdit(repo.state.value, tableId) { emptyList() }
+        val reopened = MultiplatformScheduleRepository(filesDir = dir)
+        reopened.ensureLoaded()
+        assertEquals("夏季作息", reopened.state.value.timeScheduleName)
+        assertEquals(emptyList(), reopened.state.value.activeCourses)
     }
 
     @Test

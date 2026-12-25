@@ -1,18 +1,18 @@
 # 南信拾光（`com.wild0408.nanxinshiguang`）工程架构规范
 
-> 适用范围：南信拾光纯 Android 单模块工程（`:app`）  
+> 适用范围：南信拾光 KMP 多端工程。宿主源码路径与构建命令见 [多端宿主规范](KMP多端宿主工程规范.md)。
 > 文档定位：全工程最高架构主规范（Master Architecture Standard）；所有业务模块、校园服务接入与代码评审以此为准。  
 > 规范用词：**必须 / 严禁** = CI 门禁或强制合入红线；**应该** = 默认工程规范，偏离需在 PR 中记录理由；**可以** = 可选实现。
 
 ---
 
-## 1. 技术栈与单模块蓝图
+## 1. 技术栈与 Android 宿主蓝图
 
 ### 1.1 工程基线与技术栈
 
 | 维度 | 选型与基线 | 说明 |
 |---|---|---|
-| 模块形态 | 纯 Android 单模块 `:app` | 包名 `com.wild0408.nanxinshiguang`，零历史 KMP `expect/actual` 与 `*.android.kt` 分裂 |
+| 模块形态 | KMP 业务层与 Compose 共享 UI | `:app` 和 `:desktopApp` 依赖 `:ui-shared`，iOS 链接静态框架，鸿蒙独立构建复用同一份源码 |
 | 编译环境 | AGP 9.5.3 / Kotlin 2.5.0 / Gradle 9.9.3 / Java 21 / `minSdk 26` / `compileSdk 37.1` / `targetSdk 37` | 启用 R8 混淆压缩与分 ABI 打包（`armeabi-v7a`、`arm64-v8a`、`x86_64`） |
 | UI 与动效 | Jetpack Compose + **NexioUI** + **SoftGlass** | 100% NexioUI 视觉体系与 `NexioIcon` 基础原语，**零 `androidx.compose.material3` 依赖与导入** |
 | 依赖注入 | Koin 4.2.2 + Koin Annotations (`koin-compiler`) | 唯一根 `@ComponentScan`，构造器注入，数据/核心层零服务定位器 |
@@ -196,9 +196,17 @@ flowchart LR
 - `SharedModule.providePortalSession` 仅注入 `PortalCredentialRepository`、`CampusNetworkDetector` 与 `CampusVpnRuntimeBridge`；
 - `SharedModule.provideCampusVpnGateway` 标注 `@Single(createdAtStart = true)`，在 Koin 启动装配期创建由 `KotlinVpnTunnel` 驱动的 `CampusVpnGateway`，绑定 `tunnel.onTunnelDead = { gateway.invalidate(it) }`，并立即调用 `vpnRuntimeBridge.attachGateway(gateway)` 完成挂载。
 
-### 3.3 纯 Android 单模块约定
+### 3.3 平台与共享代码归属
 
-- 全仓已彻底消除历史 KMP `*.android.kt` 后缀文件与 `expect`/`actual` 分离（由 `noLegacyKmpAndroidSuffixFiles` 强约束）。平台能力统一以标准 Kotlin 类/接口归档在 `core/common/`、`core/platform/` 与 `core/di/PlatformServices.kt`，通过构造器注入 `Context` 或窄接口（如 `AppStorage`、`WidgetRefreshTrigger`）以保障纯 JVM 单元测试可替换性。
+| 目录 | 代码归属 |
+| --- | --- |
+| `shared/src/commonMain/.../feature` | 业务模型、协议解析和跨端仓库。禁止依赖 Compose 或宿主类型。 |
+| `ui-shared/src/commonMain/.../feature` | 按业务放置可复用的页面、组件和展示逻辑。 |
+| `ui-shared/src/commonMain/.../app` | `MainTabScaffold` 管理四端主导航、页面预热和背景采样。`SharedMainTabShell` 绑定跨端数据，`SharedRoute` 定义二级路由，`NanxinMultiplatformRoot` 负责组装与路由栈。 |
+| `app/src/main/.../core/navigation` | Android 的 `AppRouter` 处理深链、返回栈和更新提示，通过 `MainTabScaffold` 注入页面。保留 Room、DataStore 和现有 ViewModel，避免同时写入两套存储。 |
+| `desktopApp`、`iosApp`、`ohosApp` | 挂载共享根入口，承接窗口、系统交互和生命周期。鸿蒙的 Kotlin 适配位于 `ohos/src/ohosMain`。 |
+
+新增能力先确认宿主是否可用。通过 `PlatformUiHost` 和能力标记注入平台行为，通用算法留在共享层。Android 的短信权限、通知监听、微件、磁贴和后台任务仍由 `:app` 管理。
 
 ---
 

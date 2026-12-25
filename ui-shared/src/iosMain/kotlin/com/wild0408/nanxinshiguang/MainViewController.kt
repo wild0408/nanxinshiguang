@@ -43,6 +43,13 @@ fun initializeIosPlatform(debugEnabled: Boolean = false) {
     }
 }
 
+/** Only this transfer type crosses the Swift boundary. */
+class IosKeyPairBytes(
+    val publicX: ByteArray,
+    val publicY: ByteArray,
+    val privateKeyPkcs8Der: ByteArray,
+)
+
 /**
  * 由 iOS Swift 宿主（CryptoKit + Security）在 `iOSApp.init()` 中调用一次，安装 [IosSecurityBridge]
  * 的四个密码学 delegate（AES-GCM 加解密、P-256 密钥生成、SHA256withECDSA 签名）。
@@ -59,12 +66,15 @@ fun initializeIosPlatform(debugEnabled: Boolean = false) {
 fun installIosSecurityHostBridge(
     aesGcmEncrypt: (key: ByteArray, iv: ByteArray, plaintext: ByteArray) -> ByteArray,
     aesGcmDecrypt: (key: ByteArray, iv: ByteArray, ciphertextWithTag: ByteArray) -> ByteArray,
-    generateEcP256: () -> EcP256KeyPair,
+    generateEcP256: () -> IosKeyPairBytes,
     ecdsaSign: (privateKeyPkcs8Der: ByteArray, data: ByteArray) -> ByteArray,
 ) {
     IosSecurityBridge.aesGcmEncryptDelegate = aesGcmEncrypt
     IosSecurityBridge.aesGcmDecryptDelegate = aesGcmDecrypt
-    IosSecurityBridge.generateEcP256Delegate = generateEcP256
+    IosSecurityBridge.generateEcP256Delegate = {
+        val bytes = generateEcP256()
+        EcP256KeyPair(bytes.publicX, bytes.publicY, bytes.privateKeyPkcs8Der)
+    }
     IosSecurityBridge.ecdsaSignDelegate = ecdsaSign
 }
 
