@@ -21,6 +21,14 @@ enum class PlatformHaptic {
     WARNING,
 }
 
+/** 跨平台通知权限状态。 */
+enum class PlatformNotificationPermission {
+    GRANTED,
+    DENIED,
+    NOT_DETERMINED,
+    UNSUPPORTED,
+}
+
 /**
  * 声明当前宿主平台支持哪些 OS 专属能力，供共享页面自动隐藏或降级不可用入口。
  */
@@ -34,12 +42,14 @@ data class PlatformCapabilities(
     val supportsAlipayAppPay: Boolean = false,
     val supportsInAppApkUpdate: Boolean = false,
     val supportsSystemShare: Boolean = false,
-    /** 是否支持通过系统文件选择器/存储面板导入导出统一门户加密密钥文件（当前仅 iOS 开启）。 */
+    /** 是否支持通过系统文件选择器/存储面板导入导出统一门户加密密钥文件。 */
     val supportsKeyFileTransfer: Boolean = false,
-    /** 是否支持把图片交给系统保存/分享面板（当前仅 iOS 开启）。 */
+    /** 是否支持把图片交给系统保存/分享面板。 */
     val supportsImageSave: Boolean = false,
-    /** 是否支持应用内预览本地附件（PDF / Office 等，当前仅 iOS 开启）。 */
+    /** 是否支持应用内预览本地附件（PDF / Office 等）。 */
     val supportsInAppFilePreview: Boolean = false,
+    /** 是否支持系统级本地通知与通知权限管理（iOS / HarmonyOS / Desktop / Android）。 */
+    val supportsLocalNotifications: Boolean = false,
 )
 
 /**
@@ -124,6 +134,22 @@ interface PlatformUiHost {
         mimeType: String? = null,
         onResult: (Boolean) -> Unit = {},
     ): Boolean = false
+
+    /** 异步查询当前系统通知权限状态，回调在主线程或安全线程触发。 */
+    fun checkNotificationPermission(onResult: (PlatformNotificationPermission) -> Unit) {
+        onResult(PlatformNotificationPermission.UNSUPPORTED)
+    }
+
+    /** 发起系统通知权限请求弹窗（已拒绝或不支持时回调 false）。 */
+    fun requestNotificationPermission(onResult: (Boolean) -> Unit) {
+        onResult(false)
+    }
+
+    /** 跳转到当前系统的应用通知设置页。 */
+    fun openNotificationSettings() = Unit
+
+    /** 发送一条本地系统通知（用于测试通知投递或跨端提醒）。 */
+    fun sendLocalNotification(title: String, body: String): Boolean = false
 }
 
 object NoOpPlatformUiHost : PlatformUiHost

@@ -9,6 +9,8 @@ import com.wild0408.nanxinshiguang.core.common.AppLog
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.wild0408.nanxinshiguang.MainActivity
+import com.wild0408.nanxinshiguang.core.platform.oem.RomDetector
+import com.wild0408.nanxinshiguang.core.platform.oem.RomType
 import com.wild0408.nanxinshiguang.feature.settings.data.AppSettingsRepository
 import com.wild0408.nanxinshiguang.widget.WidgetRepository
 import com.wild0408.nanxinshiguang.service.notification.NotificationIds
@@ -63,6 +65,8 @@ class CourseNotificationWorker(
 
             val zoneId = ZoneId.systemDefault()
 
+            val forceAlarmClockOnRom = RomDetector.current().type == RomType.COLOR_OS
+
             // 按顺序为未来课程（含启用时的考试日程）分配槽位并设置闹钟
             coursesToRemind.take(ALARM_SLOT_COUNT).forEachIndexed { index, course ->
                 val courseDate = runCatching { LocalDate.parse(course.date) }.getOrNull() ?: return@forEachIndexed
@@ -87,7 +91,7 @@ class CourseNotificationWorker(
                         endTime = course.endTime,
                         startEpochMillis = startDT.atZone(zoneId).toInstant().toEpochMilli(),
                         endEpochMillis = endDT.atZone(zoneId).toInstant().toEpochMilli(),
-                        useAlarmClock = appSettings.highPriorityAlarmEnabled,
+                        useAlarmClock = appSettings.highPriorityAlarmEnabled || forceAlarmClockOnRom,
                     )
                 }
             }

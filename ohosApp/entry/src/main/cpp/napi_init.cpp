@@ -302,6 +302,55 @@ extern "C" void nanxin_bridge_stop_location() {
     napi_call_function(env, object, fn, 0, nullptr, &result);
 }
 
+extern "C" int nanxin_bridge_check_notification_permission(int id) {
+    napi_env env = g_bridgeEnv;
+    napi_value fn = BridgeGetMethod("checkNotificationPermission");
+    napi_value object = nullptr;
+    if (!fn || napi_get_reference_value(env, g_bridgeRef, &object) != napi_ok) return 0;
+    napi_value arg = nullptr;
+    if (napi_create_int32(env, id, &arg) != napi_ok) return 0;
+    napi_value result = nullptr;
+    bool started = false;
+    return napi_call_function(env, object, fn, 1, &arg, &result) == napi_ok &&
+        napi_get_value_bool(env, result, &started) == napi_ok && started;
+}
+
+extern "C" int nanxin_bridge_request_notification_permission(int id) {
+    napi_env env = g_bridgeEnv;
+    napi_value fn = BridgeGetMethod("requestNotificationPermission");
+    napi_value object = nullptr;
+    if (!fn || napi_get_reference_value(env, g_bridgeRef, &object) != napi_ok) return 0;
+    napi_value arg = nullptr;
+    if (napi_create_int32(env, id, &arg) != napi_ok) return 0;
+    napi_value result = nullptr;
+    bool started = false;
+    return napi_call_function(env, object, fn, 1, &arg, &result) == napi_ok &&
+        napi_get_value_bool(env, result, &started) == napi_ok && started;
+}
+
+extern "C" void nanxin_bridge_open_notification_settings() {
+    napi_env env = g_bridgeEnv;
+    napi_value fn = BridgeGetMethod("openNotificationSettings");
+    napi_value object = nullptr;
+    if (!fn || napi_get_reference_value(env, g_bridgeRef, &object) != napi_ok) return;
+    napi_value result = nullptr;
+    napi_call_function(env, object, fn, 0, nullptr, &result);
+}
+
+extern "C" int nanxin_bridge_send_local_notification(const char* title, const char* body) {
+    napi_env env = g_bridgeEnv;
+    napi_value fn = BridgeGetMethod("sendLocalNotification");
+    napi_value object = nullptr;
+    if (!fn || napi_get_reference_value(env, g_bridgeRef, &object) != napi_ok) return 0;
+    napi_value args[2];
+    if (napi_create_string_utf8(env, title ? title : "", NAPI_AUTO_LENGTH, &args[0]) != napi_ok ||
+        napi_create_string_utf8(env, body ? body : "", NAPI_AUTO_LENGTH, &args[1]) != napi_ok) return 0;
+    napi_value result = nullptr;
+    bool sent = false;
+    return napi_call_function(env, object, fn, 2, args, &result) == napi_ok &&
+        napi_get_value_bool(env, result, &sent) == napi_ok && sent;
+}
+
 extern "C" int nanxin_vpn_tls_connect(const char* host, int port, int timeout_ms) {
     if (!g_vpnTsfn || !host || port <= 0) return 0;
     int handle = g_vpnNextHandle.fetch_add(1);
@@ -615,6 +664,18 @@ static napi_value DeliverQrResult(napi_env env, napi_callback_info info) {
     return nullptr;
 }
 
+static napi_value DeliverNotificationPermission(napi_env env, napi_callback_info info) {
+    size_t argc = 2;
+    napi_value args[2];
+    int32_t id = 0;
+    bool granted = false;
+    if (napi_get_cb_info(env, info, &argc, args, nullptr, nullptr) != napi_ok || argc < 2 ||
+        napi_get_value_int32(env, args[0], &id) != napi_ok) return nullptr;
+    napi_get_value_bool(env, args[1], &granted);
+    nanxin_notification_permission_result(id, granted ? 1 : 0);
+    return nullptr;
+}
+
 EXTERN_C_START
 static napi_value Init(napi_env env, napi_value exports) {
     androidx_compose_ui_arkui_init(env, exports);
@@ -631,6 +692,7 @@ static napi_value Init(napi_env env, napi_value exports) {
         {"deliverVpnTlsClose", nullptr, DeliverVpnTlsClose, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"notifyVpnNetworkChanged", nullptr, NotifyVpnNetworkChanged, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"notifyVpnAppForeground", nullptr, NotifyVpnAppForeground, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"deliverNotificationPermission", nullptr, DeliverNotificationPermission, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"deliverQrResult", nullptr, DeliverQrResult, nullptr, nullptr, nullptr, napi_default, nullptr},
     };
     napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);

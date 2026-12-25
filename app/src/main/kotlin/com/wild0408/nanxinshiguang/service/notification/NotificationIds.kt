@@ -36,6 +36,9 @@ object NotificationIds {
     /** 桌面小组件：跨日零点保活刷新闹钟（防止国产 ROM 夜间冻结导致早起停在昨天） */
     const val ALARM_WIDGET_MIDNIGHT = 59010
 
+    /** 校园公告订阅：后台定时唤醒兜底闹钟（防止 ColorOS 等国产 ROM 冻结 WorkManager） */
+    const val ALARM_BULLETIN_WAKEUP = 59011
+
     // --- PendingIntent requestCode ---
     /** 课程通知「关闭」按钮广播 */
     const val PI_COURSE_DISMISS = 59003

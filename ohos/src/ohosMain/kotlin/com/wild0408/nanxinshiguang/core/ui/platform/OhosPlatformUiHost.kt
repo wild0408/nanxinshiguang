@@ -33,6 +33,7 @@ class OhosPlatformUiHost(
         supportsImageSave = true,
         supportsSystemShare = true,
         supportsInAppFilePreview = true,
+        supportsLocalNotifications = true,
     )
 
     override fun openUrl(url: String) {
@@ -93,6 +94,26 @@ class OhosPlatformUiHost(
 
     override fun scanQrCode(onResult: (String?) -> Unit): Boolean =
         OhosQrScanBridge.begin(onResult)
+
+    override fun checkNotificationPermission(onResult: (PlatformNotificationPermission) -> Unit) {
+        OhosNotificationBridge.checkPermission { granted ->
+            onResult(
+                if (granted) PlatformNotificationPermission.GRANTED
+                else PlatformNotificationPermission.NOT_DETERMINED,
+            )
+        }
+    }
+
+    override fun requestNotificationPermission(onResult: (Boolean) -> Unit) {
+        OhosNotificationBridge.requestPermission(onResult)
+    }
+
+    override fun openNotificationSettings() {
+        OhosNativeBridge.openNotificationSettings()
+    }
+
+    override fun sendLocalNotification(title: String, body: String): Boolean =
+        OhosNativeBridge.sendLocalNotification(title, body)
 
     private fun sanitizeFileName(raw: String, fallback: String): String =
         raw.substringAfterLast('/').substringAfterLast('\\')

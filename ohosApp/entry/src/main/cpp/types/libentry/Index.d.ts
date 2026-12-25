@@ -13,3 +13,4 @@ export const deliverVpnTlsWrite: (handle: number, ok: boolean) => void;
 export const deliverVpnTlsClose: (handle: number) => void;
 export const notifyVpnNetworkChanged: () => void;
 export const notifyVpnAppForeground: () => void;
+export const deliverNotificationPermission: (id: number, granted: boolean) => void;

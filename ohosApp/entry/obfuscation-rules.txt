@@ -18,6 +18,10 @@ stopLocation
 vpnTlsConnect
 vpnTlsSend
 vpnTlsClose
+checkNotificationPermission
+requestNotificationPermission
+openNotificationSettings
+sendLocalNotification
 scanQrCode
 filesDir
 cacheDir

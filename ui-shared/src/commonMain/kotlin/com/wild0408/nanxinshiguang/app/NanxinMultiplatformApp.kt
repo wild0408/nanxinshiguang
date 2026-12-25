@@ -74,6 +74,7 @@ import com.wild0408.nanxinshiguang.feature.settings.ui.MoreOptionsContentActions
 import com.wild0408.nanxinshiguang.feature.settings.ui.MoreOptionsContentState
 import com.wild0408.nanxinshiguang.feature.settings.ui.OpenSourceLicensesContent
 import com.wild0408.nanxinshiguang.feature.settings.ui.SharedCourseScheme
+import com.wild0408.nanxinshiguang.feature.settings.ui.SharedNotificationSettingsContent
 import com.wild0408.nanxinshiguang.feature.settings.ui.SharedStartScreen
 import com.wild0408.nanxinshiguang.feature.settings.ui.SharedSystemDiagnostics
 import com.wild0408.nanxinshiguang.feature.settings.ui.SharedThemeMode
@@ -802,6 +803,11 @@ fun NanxinMultiplatformRoot(
                             onBack = { popRoute() },
                         )
                     }
+
+                    SharedRoute.NotificationSettings -> SharedNotificationSettingsContent(
+                        platformLabel = hostInfo.platformLabel,
+                        onBack = { popRoute() },
+                    )
 
                     SharedRoute.MoreOptions -> MoreOptionsContent(
                         state = MoreOptionsContentState(

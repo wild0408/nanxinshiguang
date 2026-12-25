@@ -1,7 +1,12 @@
 package com.wild0408.nanxinshiguang.service
 
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.os.Build
 import com.wild0408.nanxinshiguang.core.common.AppLog
+import androidx.core.content.getSystemService
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -16,6 +21,8 @@ import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinSubscriptionCon
 import com.wild0408.nanxinshiguang.service.notification.BulletinNotificationRenderer
 import com.wild0408.nanxinshiguang.service.notification.NotificationChannels
 import com.wild0408.nanxinshiguang.service.notification.NotificationDeliveryStatus
+import com.wild0408.nanxinshiguang.service.notification.NotificationIds
+import com.wild0408.nanxinshiguang.service.notification.ScheduleRescheduleReceiver
 import org.koin.android.annotation.KoinWorker
 import java.util.concurrent.TimeUnit
 
@@ -23,6 +30,7 @@ object BulletinNotificationScheduler {
     const val WORK_NAME = "bulletin_subscription_check"
     const val IMMEDIATE_WORK_NAME = "bulletin_subscription_immediate_check"
     const val CHANNEL_ID = NotificationChannels.BULLETIN_SUBSCRIPTION
+    const val ACTION_BULLETIN_WAKEUP = "com.wild0408.nanxinshiguang.ACTION_BULLETIN_WAKEUP"
 
     const val EXTRA_DESTINATION = "extra_destination"
     const val DESTINATION_BULLETIN = "bulletin"
@@ -48,6 +56,7 @@ object BulletinNotificationScheduler {
         val workManager = WorkManager.getInstance(context)
         if (!config.notifyEnabled || !config.hasRules) {
             workManager.cancelUniqueWork(WORK_NAME)
+            cancelWakeupAlarm(context)
             return
         }
         val intervalMinutes = config.checkIntervalMinutes.coerceAtLeast(30).toLong()
@@ -67,6 +76,48 @@ object BulletinNotificationScheduler {
             policy,
             request,
         )
+        scheduleWakeupAlarm(context, intervalMinutes)
+    }
+
+    /**
+     * 为公告订阅额外排程一次 AlarmManager 唤醒兜底，防止 ColorOS 等国产 ROM
+     * 在应用未打开时冻结 WorkManager/JobScheduler 导致周期巡检长期不执行。
+     */
+    fun scheduleWakeupAlarm(context: Context, intervalMinutes: Long) {
+        val alarmManager = context.getSystemService<AlarmManager>() ?: return
+        val triggerAtMillis = System.currentTimeMillis() + intervalMinutes.coerceAtLeast(30L) * 60_000L
+        val pi = PendingIntent.getBroadcast(
+            context,
+            NotificationIds.ALARM_BULLETIN_WAKEUP,
+            Intent(context, ScheduleRescheduleReceiver::class.java).apply {
+                action = ACTION_BULLETIN_WAKEUP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        runCatching {
+            val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
+            if (canExact) {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
+            } else {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
+            }
+        }
+    }
+
+    fun cancelWakeupAlarm(context: Context) {
+        val alarmManager = context.getSystemService<AlarmManager>() ?: return
+        val pi = PendingIntent.getBroadcast(
+            context,
+            NotificationIds.ALARM_BULLETIN_WAKEUP,
+            Intent(context, ScheduleRescheduleReceiver::class.java).apply {
+                action = ACTION_BULLETIN_WAKEUP
+            },
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+        )
+        pi?.let {
+            alarmManager.cancel(it)
+            it.cancel()
+        }
     }
 
     /**
@@ -103,11 +154,19 @@ class BulletinSubscriptionWorker(
     }
 
     override suspend fun doWork(): Result {
+        // 后台冷启动唤醒时必须先从磁盘恢复订阅配置，否则 subscription.value 为空默认值会被直接跳过
+        repository.ensureLoaded()
         val config = repository.subscription.value
         if (!config.notifyEnabled || !config.hasRules) {
             AppLog.d(TAG, "跳过公告巡检: notifyEnabled=${config.notifyEnabled}, hasRules=${config.hasRules}")
+            BulletinNotificationScheduler.cancelWakeupAlarm(applicationContext)
             return Result.success()
         }
+        // 续排下次 AlarmManager 唤醒兜底
+        BulletinNotificationScheduler.scheduleWakeupAlarm(
+            applicationContext,
+            config.checkIntervalMinutes.coerceAtLeast(30).toLong(),
+        )
 
         return runCatching {
             val report = repository.fetchSubscribedFeedWithReport()

@@ -79,6 +79,8 @@ class ScheduleMaintenanceWorker(
             )
             DndSchedulerWorker.enqueueWork(applicationContext)
 
+            // 冷启动后台维护前必须先加载本地公告订阅配置，避免默认值误取消周期巡检
+            bulletinRepository.ensureLoaded()
             // 保持公告订阅定时任务与本地配置一致（KEEP 不重置已有倒计时）
             BulletinNotificationScheduler.syncSchedule(
                 context = applicationContext,

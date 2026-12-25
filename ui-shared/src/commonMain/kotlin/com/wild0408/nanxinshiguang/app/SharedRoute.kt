@@ -27,6 +27,7 @@ internal sealed interface SharedRoute {
     data class BulletinDetail(val item: BulletinItem) : SharedRoute
     data object ThemeSettings : SharedRoute
     data object StyleSettings : SharedRoute
+    data object NotificationSettings : SharedRoute
     data object Backup : SharedRoute
     data object MoreOptions : SharedRoute
     data object SystemDiagnostics : SharedRoute
@@ -62,6 +63,7 @@ internal fun SharedRoute.routeKey(): String = when (this) {
     is SharedRoute.BulletinDetail -> "bulletin_detail:${item.id.ifBlank { item.url }}"
     SharedRoute.ThemeSettings -> "theme_settings"
     SharedRoute.StyleSettings -> "style_settings"
+    SharedRoute.NotificationSettings -> "notification_settings"
     SharedRoute.Backup -> "backup"
     SharedRoute.MoreOptions -> "more_options"
     SharedRoute.SystemDiagnostics -> "system_diagnostics"

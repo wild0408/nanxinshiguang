@@ -5,8 +5,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.dp
 import com.wild0408.nanxinshiguang.core.ui.qr.renderQrImageBitmap
 import platform.Foundation.NSURL
+import platform.Foundation.NSUUID
 import platform.UIKit.UIActivityViewController
 import platform.UIKit.UIApplication
+import platform.UIKit.UIApplicationOpenSettingsURLString
 import platform.UIKit.popoverPresentationController
 import platform.UIKit.UIDocumentPickerMode
 import platform.UIKit.UIDocumentPickerViewController
@@ -16,6 +18,18 @@ import platform.UIKit.UINotificationFeedbackGenerator
 import platform.UIKit.UINotificationFeedbackType
 import platform.UIKit.UIPasteboard
 import platform.UIKit.UIViewController
+import platform.UserNotifications.UNAuthorizationOptionAlert
+import platform.UserNotifications.UNAuthorizationOptionBadge
+import platform.UserNotifications.UNAuthorizationOptionSound
+import platform.UserNotifications.UNAuthorizationStatusAuthorized
+import platform.UserNotifications.UNAuthorizationStatusDenied
+import platform.UserNotifications.UNAuthorizationStatusEphemeral
+import platform.UserNotifications.UNAuthorizationStatusNotDetermined
+import platform.UserNotifications.UNAuthorizationStatusProvisional
+import platform.UserNotifications.UNMutableNotificationContent
+import platform.UserNotifications.UNNotificationRequest
+import platform.UserNotifications.UNNotificationSound
+import platform.UserNotifications.UNUserNotificationCenter
 
 /**
  * iOS 相机扫码桥接点：Swift 侧通过 `MainViewControllerKt.installIosQrScannerHostBridge`
@@ -83,6 +97,7 @@ class IosPlatformUiHost(
         supportsKeyFileTransfer = true,
         supportsImageSave = true,
         supportsInAppFilePreview = true,
+        supportsLocalNotifications = true,
     )
 
     override val bottomBarBottomInsetTrim = 14.dp
@@ -219,6 +234,57 @@ class IosPlatformUiHost(
         val tempPath = writeTempExportFile(safeFileName, bytes) ?: return false
         present(safeFileName, tempPath, mimeType.orEmpty())
         onResult(true)
+        return true
+    }
+
+    override fun checkNotificationPermission(onResult: (PlatformNotificationPermission) -> Unit) {
+        UNUserNotificationCenter.currentNotificationCenter()
+            .getNotificationSettingsWithCompletionHandler { settings ->
+                val permission = when (settings?.authorizationStatus) {
+                    UNAuthorizationStatusAuthorized,
+                    UNAuthorizationStatusProvisional,
+                    UNAuthorizationStatusEphemeral,
+                    -> PlatformNotificationPermission.GRANTED
+                    UNAuthorizationStatusDenied -> PlatformNotificationPermission.DENIED
+                    UNAuthorizationStatusNotDetermined -> PlatformNotificationPermission.NOT_DETERMINED
+                    else -> PlatformNotificationPermission.DENIED
+                }
+                dispatchOnMain { onResult(permission) }
+            }
+    }
+
+    override fun requestNotificationPermission(onResult: (Boolean) -> Unit) {
+        val options = UNAuthorizationOptionAlert or UNAuthorizationOptionSound or UNAuthorizationOptionBadge
+        UNUserNotificationCenter.currentNotificationCenter()
+            .requestAuthorizationWithOptions(options) { granted, _ ->
+                dispatchOnMain { onResult(granted) }
+            }
+    }
+
+    override fun openNotificationSettings() {
+        val url = NSURL.URLWithString(UIApplicationOpenSettingsURLString) ?: return
+        dispatchOnMain {
+            UIApplication.sharedApplication.openURL(
+                url = url,
+                options = emptyMap<Any?, Any>(),
+                completionHandler = null,
+            )
+        }
+    }
+
+    override fun sendLocalNotification(title: String, body: String): Boolean {
+        val content = UNMutableNotificationContent().apply {
+            setTitle(title)
+            setBody(body)
+            setSound(UNNotificationSound.defaultSound())
+        }
+        val request = UNNotificationRequest.requestWithIdentifier(
+            identifier = "nanxin_local_${NSUUID().UUIDString}",
+            content = content,
+            trigger = null,
+        )
+        UNUserNotificationCenter.currentNotificationCenter()
+            .addNotificationRequest(request, withCompletionHandler = null)
         return true
     }
 

@@ -50,6 +50,12 @@ struct Index {
           (ok: boolean) => nativeApi.deliverVpnTlsWrite(handle, ok),
         ),
         vpnTlsClose: (handle: number) => OhosVpnTlsBridge.close(handle),
+        checkNotificationPermission: (id: number) =>
+          OhosPlatformBridge.checkNotificationPermission((granted: boolean) => nativeApi.deliverNotificationPermission(id, granted)),
+        requestNotificationPermission: (id: number) =>
+          OhosPlatformBridge.requestNotificationPermission((granted: boolean) => nativeApi.deliverNotificationPermission(id, granted)),
+        openNotificationSettings: () => OhosPlatformBridge.openNotificationSettings(),
+        sendLocalNotification: (title: string, body: string) => OhosPlatformBridge.sendLocalNotification(title, body),
         scanQrCode: () => OhosPlatformBridge.scanQrCode((text: string | null) => nativeApi.deliverQrResult(text)),
       });
       OhosVpnTlsBridge.startNetworkMonitor(() => nativeApi.notifyVpnNetworkChanged());

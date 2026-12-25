@@ -568,6 +568,21 @@ fun NotificationSettingsScreen(
                                 )
                             }
                         }
+                        if (romInfo.type == RomType.COLOR_OS) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(NexioTheme.colorScheme.primary.copy(alpha = 0.10f))
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                            ) {
+                                NexioText(
+                                    text = "ColorOS 后台唤醒提示（已自动启用系统闹钟通道调度上课提醒）：\n仅授予「允许完全后台行为」仍会在不打开应用时被系统拦截广播，请同时在下方「开机自启动」中开启「允许自启动」与「允许关联启动」，并在「精确闹钟权限」中保持允许。",
+                                    style = NexioTheme.textStyles.footnote1,
+                                    color = NexioTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
                         PermissionStatusRow(
                             label = "通知权限",
                             granted = uiState.notificationStatus,

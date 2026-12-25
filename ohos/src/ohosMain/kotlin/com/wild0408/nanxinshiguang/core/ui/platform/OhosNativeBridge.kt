@@ -69,6 +69,18 @@ internal object OhosNativeBridge {
     private val stopLocationFn: CPointer<CFunction<() -> Unit>>? by lazy {
         sym("nanxin_bridge_stop_location")?.reinterpret()
     }
+    private val checkNotificationPermissionFn: CPointer<CFunction<(Int) -> Int>>? by lazy {
+        sym("nanxin_bridge_check_notification_permission")?.reinterpret()
+    }
+    private val requestNotificationPermissionFn: CPointer<CFunction<(Int) -> Int>>? by lazy {
+        sym("nanxin_bridge_request_notification_permission")?.reinterpret()
+    }
+    private val openNotificationSettingsFn: CPointer<CFunction<() -> Unit>>? by lazy {
+        sym("nanxin_bridge_open_notification_settings")?.reinterpret()
+    }
+    private val sendLocalNotificationFn: CPointer<CFunction<(CPointer<ByteVar>?, CPointer<ByteVar>?) -> Int>>? by lazy {
+        sym("nanxin_bridge_send_local_notification")?.reinterpret()
+    }
     private val vpnTlsConnectFn: CPointer<CFunction<(CPointer<ByteVar>?, Int, Int) -> Int>>? by lazy {
         sym("nanxin_vpn_tls_connect")?.reinterpret()
     }
@@ -124,6 +136,25 @@ internal object OhosNativeBridge {
 
     fun stopLocation() {
         stopLocationFn?.invoke()
+    }
+
+    fun checkNotificationPermission(id: Int): Boolean {
+        val fn = checkNotificationPermissionFn ?: return false
+        return fn.invoke(id) != 0
+    }
+
+    fun requestNotificationPermission(id: Int): Boolean {
+        val fn = requestNotificationPermissionFn ?: return false
+        return fn.invoke(id) != 0
+    }
+
+    fun openNotificationSettings() {
+        openNotificationSettingsFn?.invoke()
+    }
+
+    fun sendLocalNotification(title: String, body: String): Boolean {
+        val fn = sendLocalNotificationFn ?: return false
+        return memScoped { fn.invoke(title.cstr.ptr, body.cstr.ptr) != 0 }
     }
 
     fun vpnTlsConnect(host: String, port: Int, timeoutMs: Int): Int {

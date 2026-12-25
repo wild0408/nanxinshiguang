@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
 import android.os.Build
+import android.os.PowerManager
 import com.wild0408.nanxinshiguang.core.common.AppLog
 import androidx.core.content.getSystemService
 import com.wild0408.nanxinshiguang.R
@@ -228,6 +229,15 @@ class CourseAlarmReceiver : BroadcastReceiver(), KoinComponent {
         }
 
         val pendingResult = goAsync()
+        val wakeLock = runCatching {
+            ctx.getSystemService<PowerManager>()?.newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK,
+                "nanxinshiguang:CourseAlarmWakeLock",
+            )?.apply {
+                setReferenceCounted(false)
+                acquire(15_000L)
+            }
+        }.getOrNull()
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val appSettings = appSettingsRepository.getAppSettingsOnce()
@@ -259,6 +269,9 @@ class CourseAlarmReceiver : BroadcastReceiver(), KoinComponent {
             } catch (e: Exception) {
                 AppLog.e(TAG, "onReceive 异常", e)
             } finally {
+                runCatching {
+                    if (wakeLock?.isHeld == true) wakeLock.release()
+                }
                 pendingResult.finish()
             }
         }

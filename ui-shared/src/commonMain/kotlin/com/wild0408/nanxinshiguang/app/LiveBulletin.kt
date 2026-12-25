@@ -1,7 +1,10 @@
 package com.wild0408.nanxinshiguang.app
 
 import androidx.compose.runtime.*
+import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
+import com.wild0408.nanxinshiguang.core.ui.platform.PlatformNotificationPermission
+import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinNotificationDeliveryState
 import com.wild0408.nanxinshiguang.core.vpn.CampusVpnGateway
 import com.wild0408.nanxinshiguang.feature.bulletin.data.*
 import com.wild0408.nanxinshiguang.feature.bulletin.ui.*
@@ -261,6 +264,18 @@ fun LiveBulletin(
     val controller = remember(repo, initialTabId) {
         BulletinListController(repo, scope, initialTabId)
     }
+    var notifPermission by remember { mutableStateOf(PlatformNotificationPermission.GRANTED) }
+    LaunchedEffect(host) {
+        if (host.capabilities.supportsLocalNotifications) {
+            host.checkNotificationPermission { notifPermission = it }
+        }
+    }
+    val deliveryState = when (notifPermission) {
+        PlatformNotificationPermission.GRANTED -> BulletinNotificationDeliveryState.READY
+        PlatformNotificationPermission.NOT_DETERMINED -> BulletinNotificationDeliveryState.MISSING_PERMISSION
+        PlatformNotificationPermission.DENIED -> BulletinNotificationDeliveryState.APP_NOTIFICATIONS_DISABLED
+        PlatformNotificationPermission.UNSUPPORTED -> BulletinNotificationDeliveryState.READY
+    }
 
     LaunchedEffect(subscription) { controller.syncSubscription(subscription) }
     LaunchedEffect(readIds) { controller.syncReadIds(readIds) }
@@ -269,7 +284,8 @@ fun LiveBulletin(
     BulletinContent(
         uiState = controller.state.copy(subscription = subscription, readIds = readIds),
         isVpnConnecting = vpnState is CampusVpnGateway.State.Connecting,
-        supportsBackgroundNotify = false,
+        supportsBackgroundNotify = host.capabilities.supportsLocalNotifications,
+        notificationDeliveryState = deliveryState,
         actions = BulletinActions(
             onBack = back,
             onRefreshCurrentTab = controller::refreshCurrentTab,
@@ -317,6 +333,42 @@ fun LiveBulletin(
             },
             onSetIntervalMinutes = { minutes ->
                 controller.updateSubscriptionAndRefresh { cfg -> cfg.copy(checkIntervalMinutes = minutes) }
+            },
+            onFixNotificationDelivery = {
+                when (notifPermission) {
+                    PlatformNotificationPermission.NOT_DETERMINED -> {
+                        host.requestNotificationPermission { granted ->
+                            notifPermission = if (granted) {
+                                PlatformNotificationPermission.GRANTED
+                            } else {
+                                PlatformNotificationPermission.DENIED
+                            }
+                            if (granted) ToastManager.show("已授予通知权限")
+                        }
+                    }
+                    PlatformNotificationPermission.DENIED -> host.openNotificationSettings()
+                    else -> Unit
+                }
+            },
+            onSendTestNotification = {
+                if (notifPermission != PlatformNotificationPermission.GRANTED) {
+                    host.requestNotificationPermission { granted ->
+                        notifPermission = if (granted) {
+                            PlatformNotificationPermission.GRANTED
+                        } else {
+                            PlatformNotificationPermission.DENIED
+                        }
+                        if (granted) {
+                            host.sendLocalNotification("校园公告测试通知", "订阅通知通道已就绪")
+                            ToastManager.show("测试通知已发送")
+                        } else {
+                            host.openNotificationSettings()
+                        }
+                    }
+                } else {
+                    val sent = host.sendLocalNotification("校园公告测试通知", "订阅通知通道已就绪")
+                    ToastManager.show(if (sent) "测试通知已发送" else "发送失败，请检查系统通知设置")
+                }
             },
         ),
     )

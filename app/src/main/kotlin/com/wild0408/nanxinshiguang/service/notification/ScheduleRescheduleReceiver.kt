@@ -5,7 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.wild0408.nanxinshiguang.core.common.AppLog
-
+import com.wild0408.nanxinshiguang.service.BulletinNotificationScheduler
 import com.wild0408.nanxinshiguang.widget.WidgetMidnightRefreshReceiver
 
 /**
@@ -22,6 +22,12 @@ class ScheduleRescheduleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context?, intent: Intent?) {
         val ctx = context ?: return
         val action = intent?.action ?: return
+        if (action == BulletinNotificationScheduler.ACTION_BULLETIN_WAKEUP) {
+            AppLog.i(TAG, "收到公告订阅定时唤醒闹钟，立即排队执行巡检")
+            NotificationChannels.ensureAll(ctx)
+            BulletinNotificationScheduler.enqueueImmediateCheck(ctx)
+            return
+        }
         val isSupported = action == Intent.ACTION_BOOT_COMPLETED ||
             action == Intent.ACTION_MY_PACKAGE_REPLACED ||
             action == Intent.ACTION_TIME_CHANGED ||

@@ -3,11 +3,17 @@ package com.wild0408.nanxinshiguang.desktop
 import androidx.compose.ui.graphics.ImageBitmap
 import com.wild0408.nanxinshiguang.core.ui.platform.PlatformCapabilities
 import com.wild0408.nanxinshiguang.core.ui.platform.PlatformHaptic
+import com.wild0408.nanxinshiguang.core.ui.platform.PlatformNotificationPermission
 import com.wild0408.nanxinshiguang.core.ui.platform.PlatformUiHost
 import com.wild0408.nanxinshiguang.core.ui.qr.renderQrImageBitmap
+import java.awt.Color
 import java.awt.EventQueue
 import java.awt.GraphicsEnvironment
 import java.awt.KeyboardFocusManager
+import java.awt.RenderingHints
+import java.awt.SystemTray
+import java.awt.TrayIcon
+import java.awt.image.BufferedImage
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardOpenOption
@@ -39,7 +45,11 @@ class DesktopPlatformUiHost(
         supportsKeyFileTransfer = !GraphicsEnvironment.isHeadless(),
         supportsImageSave = !GraphicsEnvironment.isHeadless(),
         supportsInAppFilePreview = !GraphicsEnvironment.isHeadless() && Desktop.isDesktopSupported(),
+        supportsLocalNotifications = !GraphicsEnvironment.isHeadless() && SystemTray.isSupported(),
     )
+
+    @Volatile
+    private var cachedTrayIcon: TrayIcon? = null
 
     override fun openUrl(url: String) {
         runCatching {
@@ -109,6 +119,49 @@ class DesktopPlatformUiHost(
             EventQueue.invokeLater { onResult(err == null && ok == true) }
         }
         return true
+    }
+
+    override fun checkNotificationPermission(onResult: (PlatformNotificationPermission) -> Unit) {
+        val status = if (capabilities.supportsLocalNotifications) {
+            PlatformNotificationPermission.GRANTED
+        } else {
+            PlatformNotificationPermission.UNSUPPORTED
+        }
+        onResult(status)
+    }
+
+    override fun requestNotificationPermission(onResult: (Boolean) -> Unit) {
+        onResult(capabilities.supportsLocalNotifications)
+    }
+
+    override fun sendLocalNotification(title: String, body: String): Boolean {
+        if (!capabilities.supportsLocalNotifications) return false
+        return runCatching {
+            val icon = ensureTrayIcon() ?: return false
+            icon.displayMessage(title, body, TrayIcon.MessageType.INFO)
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun ensureTrayIcon(): TrayIcon? {
+        cachedTrayIcon?.let { return it }
+        synchronized(this) {
+            cachedTrayIcon?.let { return it }
+            if (!SystemTray.isSupported()) return null
+            val img = BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB).apply {
+                val g = createGraphics()
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+                g.color = Color(0x34, 0x82, 0xFF)
+                g.fillOval(1, 1, 14, 14)
+                g.dispose()
+            }
+            val trayIcon = TrayIcon(img, "南信拾光").apply {
+                isImageAutoSize = true
+            }
+            SystemTray.getSystemTray().add(trayIcon)
+            cachedTrayIcon = trayIcon
+            return trayIcon
+        }
     }
 
     private fun <T> chooseFile(

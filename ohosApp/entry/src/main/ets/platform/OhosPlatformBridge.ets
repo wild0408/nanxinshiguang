@@ -9,6 +9,7 @@ import { geoLocationManager } from '@kit.LocationKit';
 import { filePreview } from '@kit.PreviewKit';
 import { systemShare } from '@kit.ShareKit';
 import { uniformTypeDescriptor } from '@kit.ArkData';
+import { notificationManager } from '@kit.NotificationKit';
 
 const LOG_DOMAIN = 0x0408;
 const LOG_TAG = 'OhosPlatformBridge';
@@ -30,6 +31,7 @@ export class OhosPlatformBridge {
   private static abilityContext: common.UIAbilityContext | null = null;
   private static locationActive: boolean = false;
   private static locationListener: ((loc: geoLocationManager.Location) => void) | null = null;
+  private static nextNotificationId: number = 1001;
 
   static attachContext(context: common.UIAbilityContext): void {
     OhosPlatformBridge.abilityContext = context;
@@ -379,6 +381,80 @@ export class OhosPlatformBridge {
       } catch (_e) {
         // 忽略已解绑或定位服务关闭状态
       }
+    }
+  }
+
+  static checkNotificationPermission(onResult: (granted: boolean) => void): boolean {
+    try {
+      notificationManager.isNotificationEnabled().then((enabled: boolean) => {
+        onResult(enabled);
+      }, (e: Error) => {
+        hilog.warn(LOG_DOMAIN, LOG_TAG, 'isNotificationEnabled failed: %{public}s', e.message);
+        onResult(false);
+      });
+      return true;
+    } catch (e) {
+      hilog.warn(LOG_DOMAIN, LOG_TAG, 'checkNotificationPermission threw: %{public}s', String(e));
+      return false;
+    }
+  }
+
+  static requestNotificationPermission(onResult: (granted: boolean) => void): boolean {
+    const ctx = OhosPlatformBridge.abilityContext;
+    if (!ctx) {
+      return false;
+    }
+    try {
+      notificationManager.requestEnableNotification(ctx).then(() => {
+        onResult(true);
+      }, (e: Error) => {
+        hilog.warn(LOG_DOMAIN, LOG_TAG, 'requestEnableNotification rejected: %{public}s', e.message);
+        onResult(false);
+      });
+      return true;
+    } catch (e) {
+      hilog.warn(LOG_DOMAIN, LOG_TAG, 'requestNotificationPermission threw: %{public}s', String(e));
+      return false;
+    }
+  }
+
+  static openNotificationSettings(): void {
+    const ctx = OhosPlatformBridge.abilityContext;
+    if (!ctx) {
+      return;
+    }
+    const want: Want = {
+      bundleName: 'com.huawei.hmos.settings',
+      abilityName: 'com.huawei.hmos.settings.MainAbility',
+      uri: 'application_info_entry',
+      parameters: {
+        pushParams: ctx.abilityInfo.bundleName,
+      },
+    };
+    ctx.startAbility(want).catch((e: Error) => {
+      hilog.warn(LOG_DOMAIN, LOG_TAG, 'openNotificationSettings failed: %{public}s', e.message);
+    });
+  }
+
+  static sendLocalNotification(title: string, body: string): boolean {
+    try {
+      const request: notificationManager.NotificationRequest = {
+        id: OhosPlatformBridge.nextNotificationId++,
+        content: {
+          notificationContentType: notificationManager.ContentType.NOTIFICATION_CONTENT_BASIC_TEXT,
+          normal: {
+            title: title || '南信拾光',
+            text: body || '',
+          },
+        },
+      };
+      notificationManager.publish(request).catch((e: Error) => {
+        hilog.warn(LOG_DOMAIN, LOG_TAG, 'notificationManager.publish failed: %{public}s', e.message);
+      });
+      return true;
+    } catch (e) {
+      hilog.warn(LOG_DOMAIN, LOG_TAG, 'sendLocalNotification threw: %{public}s', String(e));
+      return false;
     }
   }
 }

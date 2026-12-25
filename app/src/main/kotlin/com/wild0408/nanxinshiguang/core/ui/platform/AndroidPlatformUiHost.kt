@@ -7,6 +7,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import com.wild0408.nanxinshiguang.core.ui.qr.renderQrImageBitmap
 import com.wild0408.nanxinshiguang.core.platform.oem.SystemShareAndClipboard
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
+import com.wild0408.nanxinshiguang.service.notification.NotificationChannels
+import com.wild0408.nanxinshiguang.service.notification.NotificationDeliveryGuard
+import com.wild0408.nanxinshiguang.service.notification.NotificationDeliveryStatus
 
 /**
  * Android 宿主 UI 能力实现：桥接剪贴板、系统外链/分享、提示条与 共享二维码渲染。
@@ -27,6 +30,7 @@ class AndroidPlatformUiHost(
         supportsSystemShare = true,
         supportsKeyFileTransfer = true,
         supportsImageSave = true,
+        supportsLocalNotifications = true,
     )
 
     override fun pickFileBytes(onResult: (ByteArray?) -> Unit) = documents.pick(onResult)
@@ -77,4 +81,23 @@ class AndroidPlatformUiHost(
 
     override fun generateQrBitmap(content: String, sizePx: Int): ImageBitmap? =
         renderQrImageBitmap(content, sizePx)
+
+    override fun checkNotificationPermission(onResult: (PlatformNotificationPermission) -> Unit) {
+        val status = NotificationDeliveryGuard.checkChannelDelivery(
+            context,
+            NotificationChannels.COURSE_REMINDER,
+        )
+        val perm = when (status) {
+            NotificationDeliveryStatus.READY -> PlatformNotificationPermission.GRANTED
+            NotificationDeliveryStatus.MISSING_PERMISSION -> PlatformNotificationPermission.NOT_DETERMINED
+            NotificationDeliveryStatus.APP_NOTIFICATIONS_DISABLED,
+            NotificationDeliveryStatus.CHANNEL_DISABLED,
+            -> PlatformNotificationPermission.DENIED
+        }
+        onResult(perm)
+    }
+
+    override fun openNotificationSettings() {
+        NotificationDeliveryGuard.openAppNotificationSettings(context)
+    }
 }
