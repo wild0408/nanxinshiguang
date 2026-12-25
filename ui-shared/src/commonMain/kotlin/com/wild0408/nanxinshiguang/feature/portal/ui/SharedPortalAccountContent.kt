@@ -76,6 +76,9 @@ fun SharedPortalAccountContent(
     onImportKeyFile: (() -> Unit)? = null,
     onUnbind: () -> Unit,
     onBack: () -> Unit,
+    transferring: Boolean = false,
+    showScheduleSyncSection: Boolean = true,
+    onOpenCustomQrScanner: (() -> Unit)? = null,
     /**
      * 可选：由宿主注入共享运行时 [KtorPortalSession]（例如 `{ resolvedRuntime.portalSession }`），
      * 以复用同一 CookieJar；未注入时使用基于当前绑定凭据的共享 Ktor 会话兜底完成扫码登录确认。
@@ -87,7 +90,10 @@ fun SharedPortalAccountContent(
     var showExportPwdDialog by remember { mutableStateOf(false) }
     var showQrScanSheet by remember { mutableStateOf(false) }
     val platformHost = LocalPlatformUiHost.current
-    val supportsQrScan = platformHost.capabilities.supportsCameraQrScanner
+    val supportsQrScan = onOpenCustomQrScanner != null || platformHost.capabilities.supportsCameraQrScanner
+    val openQrScanner: () -> Unit = {
+        if (onOpenCustomQrScanner != null) onOpenCustomQrScanner() else showQrScanSheet = true
+    }
     val boundBundle = (portalState as? PortalBindingState.Bound)?.bundle
     // 仅当宿主未注入共享会话且用户实际发起扫码时才创建兜底会话，避免额外 HttpClient 开销。
     val fallbackQrSession: Lazy<KtorPortalSession>? = remember(boundBundle) {
@@ -104,7 +110,7 @@ fun SharedPortalAccountContent(
         endAction = if (portalState is PortalBindingState.Bound && supportsQrScan) {
             { backdropAlpha, shadowAlpha, backdrop ->
                 IconButton(
-                    onClick = { showQrScanSheet = true },
+                    onClick = openQrScanner,
                     backdrop = backdrop,
                     icon = vectorResource(Res.drawable.qr_code_scanner_24px),
                     contentDescription = "扫码登录电脑端",
@@ -300,6 +306,7 @@ fun SharedPortalAccountContent(
                                             NexioTextButton(
                                                 text = "导入密钥文件",
                                                 onClick = onImportKeyFile,
+                                                enabled = !transferring,
                                                 modifier = Modifier.weight(1f),
                                             )
                                         }
@@ -312,24 +319,26 @@ fun SharedPortalAccountContent(
             }
 
             if (portalState is PortalBindingState.Bound) {
-                item(key = "portal_sync_actions") {
-                    SmallTitle(text = "校园数据直连同步")
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        ArrowPreference(
-                            title = if (syncingSchedule) "正在同步当前学期课表…" else "同步教务系统当前学期课表",
-                            enabled = !syncingSchedule,
-                            onClick = onSyncScheduleFromPortal,
-                        )
+                if (showScheduleSyncSection) {
+                    item(key = "portal_sync_actions") {
+                        SmallTitle(text = "校园数据直连同步")
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            ArrowPreference(
+                                title = if (syncingSchedule) "正在同步当前学期课表…" else "同步教务系统当前学期课表",
+                                enabled = !syncingSchedule,
+                                onClick = onSyncScheduleFromPortal,
+                            )
+                        }
                     }
                 }
 
-                if (supportsQrScan) {
+                if (supportsQrScan && onOpenCustomQrScanner == null) {
                     item(key = "portal_qr_login") {
                         SmallTitle(text = "电脑端登录")
                         Card(modifier = Modifier.fillMaxWidth()) {
                             ArrowPreference(
                                 title = "扫码登录电脑端",
-                                onClick = { showQrScanSheet = true },
+                                onClick = openQrScanner,
                             )
                         }
                     }
@@ -349,14 +358,16 @@ fun SharedPortalAccountContent(
                         if (supportsKeyFileTransfer && portalState is PortalBindingState.Bound && onExportKeyWithPassword != null) {
                             ArrowPreference(
                                 title = "导出加密密钥文件",
-                                summary = "使用 PBKDF2 + AES-GCM 口令加密导出",
+                                summary = if (transferring) "处理中…" else "使用 PBKDF2 + AES-GCM 口令加密导出",
+                                enabled = !transferring,
                                 onClick = { showExportPwdDialog = true },
                             )
                         }
                         if (supportsKeyFileTransfer && onImportKeyFile != null) {
                             ArrowPreference(
                                 title = "导入加密密钥文件",
-                                summary = "从其他设备导入已导出的通行密钥",
+                                summary = if (transferring) "处理中…" else "从其他设备导入已导出的通行密钥",
+                                enabled = !transferring,
                                 onClick = onImportKeyFile,
                             )
                         }
