@@ -204,12 +204,13 @@ def sync_git_refs(
     if main_res.returncode != 0:
         print(f"[{tag}] 提示：同步 main 分支返回非零（忽略继续）：{main_res.stderr.strip()}", flush=True)
 
+    local_tag_sha = run_checked(["git", "rev-parse", f"refs/tags/{tag}"], env=gh_env).strip()
     remote_tag = run_checked(
         ["git", *gitee_git_proxy_args, "ls-remote", "--tags", gitee_url, f"refs/tags/{tag}"],
         env=direct_env,
     ).strip()
     if remote_tag:
-        if local_sha not in remote_tag:
+        if local_sha not in remote_tag and local_tag_sha not in remote_tag:
             raise RuntimeError(
                 f"Gitee 已有标签 {tag} 指向不同提交，拒绝覆盖。\n"
                 f"本地提交: {local_sha}\n远端标签: {remote_tag}"
