@@ -98,8 +98,6 @@ android {
     }
 
     androidResources {
-        // The Android host uses its native launcher icon for onboarding and About.
-        ignoreAssetsPatterns += "app_icon.png"
         generateLocaleConfig = true
         localeFilters += listOf("zh", "zh-rCN", "zh-rTW", "en")
     }
