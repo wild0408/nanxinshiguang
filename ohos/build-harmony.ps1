@@ -4,7 +4,14 @@ param(
     [ValidateSet("all", "arm64", "x64")]
     [string]$Abi = "arm64",
     [switch]$KeepSymbols,
-    [switch]$SkipSign
+    [switch]$SkipSign,
+    [switch]$SkipKotlin,
+    [switch]$AssembleApp,
+    [string]$KeystoreFile = "",
+    [string]$KeyAlias = "",
+    [string]$KeyPassword = "",
+    [string]$CertFile = "",
+    [string]$ProfileFile = ""
 )
 
 # One-click build for HarmonyOS NEXT unsigned / test-signed HAP.
@@ -37,20 +44,31 @@ $abiFilters = switch ($Abi) {
     "x64" { @("x86_64") }
 }
 
-Write-Host "[1/4] Link and publish libkn.so ($Abi) + Compose resources ..."
-& "$PSScriptRoot\gradlew.bat" -p "$PSScriptRoot" "-PohosAbi=$Abi" "publish${modeCap}BinariesToHarmonyApp" --no-daemon --console=plain
-if ($LASTEXITCODE -ne 0) { throw "Gradle publish failed" }
+$hasCustomSign = $KeystoreFile -and $KeyAlias -and $KeyPassword -and $CertFile -and $ProfileFile
+if ($hasCustomSign) {
+    $KeystoreFile = (Resolve-Path $KeystoreFile).Path
+    $CertFile = (Resolve-Path $CertFile).Path
+    $ProfileFile = (Resolve-Path $ProfileFile).Path
+}
 
-# Strip only staged copies. Gradle link outputs retain symbols for debugging.
-if (-not $KeepSymbols) {
-    $strip = "$env:OHOS_SDK_HOME\native\llvm\bin\llvm-strip.exe"
-    foreach ($arch in $abiFilters) {
-        $library = "$root\ohosApp\entry\libs\$arch\libkn.so"
-        $before = (Get-Item -LiteralPath $library).Length
-        & $strip --strip-unneeded $library
-        if ($LASTEXITCODE -ne 0) { throw "llvm-strip failed for $arch" }
-        Write-Host "$arch libkn.so: $before -> $((Get-Item -LiteralPath $library).Length) bytes"
+if (-not $SkipKotlin) {
+    Write-Host "[1/4] Link and publish libkn.so ($Abi) + Compose resources ..."
+    & "$PSScriptRoot\gradlew.bat" -p "$PSScriptRoot" "-PohosAbi=$Abi" "publish${modeCap}BinariesToHarmonyApp" --no-daemon --console=plain
+    if ($LASTEXITCODE -ne 0) { throw "Gradle publish failed" }
+
+    # Strip only staged copies. Gradle link outputs retain symbols for debugging.
+    if (-not $KeepSymbols) {
+        $strip = "$env:OHOS_SDK_HOME\native\llvm\bin\llvm-strip.exe"
+        foreach ($arch in $abiFilters) {
+            $library = "$root\ohosApp\entry\libs\$arch\libkn.so"
+            $before = (Get-Item -LiteralPath $library).Length
+            & $strip --strip-unneeded $library
+            if ($LASTEXITCODE -ne 0) { throw "llvm-strip failed for $arch" }
+            Write-Host "$arch libkn.so: $before -> $((Get-Item -LiteralPath $library).Length) bytes"
+        }
     }
+} else {
+    Write-Host "[1/4] Skipping Kotlin/Native build (-SkipKotlin) ..."
 }
 
 Write-Host "[2/4] Install OHPM dependencies ..."
@@ -105,43 +123,91 @@ try {
     Copy-Item -Force $unsigned (Join-Path $outDir "$baseName-unsigned.hap")
 
     if (-not $SkipSign) {
-        Write-Host "[4/4] Sign HAP with OpenHarmony test profile ..."
-        $lib = "$tools\sdk\default\openharmony\toolchains\lib"
-        $signTool = "$lib\hap-sign-tool.jar"
-        $work = Join-Path $env:TEMP "nanxin-ohos-sign"
-        New-Item -ItemType Directory -Force -Path $work | Out-Null
-        $env:JAVA_TOOL_OPTIONS = "-Duser.language=en"
-        $profileJson = Join-Path $work "profile.json"
-        $p12 = "$lib\OpenHarmony.p12"
-        $keyPwd = "123456"
+        if ($hasCustomSign) {
+            Write-Host "[4/4] Sign HAP with provided HarmonyOS certificate & profile ..."
+            $lib = "$tools\sdk\default\openharmony\toolchains\lib"
+            $signTool = "$lib\hap-sign-tool.jar"
+            $env:JAVA_TOOL_OPTIONS = "-Duser.language=en"
+            $signed = Join-Path $outDir "$baseName-signed.hap"
+            & java -jar $signTool sign-app -mode localSign -keyAlias $KeyAlias -keyPwd $KeyPassword `
+                -appCertFile (Resolve-Path $CertFile).Path -profileFile (Resolve-Path $ProfileFile).Path -inFile $unsigned `
+                -signAlg SHA256withECDSA -keystoreFile (Resolve-Path $KeystoreFile).Path -keystorePwd $KeyPassword -outFile $signed `
+                -compatibleVersion 17 -signCode 1
+            if ($LASTEXITCODE -ne 0) { throw "sign-app failed" }
+            Write-Host "Signed HAP: $signed"
 
-        & keytool -exportcert -rfc -alias "openharmony application root ca" -keystore $p12 -storepass $keyPwd -file "$work\root-ca.cer" | Out-Null
-        & keytool -exportcert -rfc -alias "openharmony application ca" -keystore $p12 -storepass $keyPwd -file "$work\sub-ca.cer" | Out-Null
+            if ($AssembleApp) {
+                Write-Host "[4/4+] Assemble and sign APP pack for Huawei AGC ..."
+                & "$tools\bin\hvigorw.bat" assembleApp --mode project -p product=default -p "buildMode=$buildMode" --no-daemon
+                if ($LASTEXITCODE -ne 0) { throw "hvigor assembleApp failed" }
+                $packInfo = Join-Path $root "ohosApp\build\outputs\default\pack.info"
+                if (-not (Test-Path $packInfo)) {
+                    $appUnsigned = Get-ChildItem (Join-Path $root "ohosApp\build\outputs\default") -Filter "*-unsigned.app" -ErrorAction SilentlyContinue | Select-Object -First 1
+                    if (-not $appUnsigned) { throw "Unsigned .app output not found" }
+                    $packWork = Join-Path $env:TEMP "nanxin-ohos-apppack"
+                    New-Item -ItemType Directory -Force -Path $packWork | Out-Null
+                    $zip = [System.IO.Compression.ZipFile]::OpenRead($appUnsigned.FullName)
+                    try {
+                        $piEntry = $zip.GetEntry("pack.info")
+                        if (-not $piEntry) { throw "pack.info not found in unsigned .app" }
+                        $packInfo = Join-Path $packWork "pack.info"
+                        [System.IO.Compression.ZipFileExtensions]::ExtractToFile($piEntry, $packInfo, $true)
+                    } finally {
+                        $zip.Dispose()
+                    }
+                }
+                $packingTool = "$lib\app_packing_tool.jar"
+                $appRepacked = Join-Path $outDir "$baseName-unsigned.app"
+                $appOut = Join-Path $outDir "$baseName-signed.app"
+                & java -jar $packingTool --mode app --hap-path $signed --pack-info-path $packInfo --out-path $appRepacked --force true
+                if ($LASTEXITCODE -ne 0) { throw "app_packing_tool failed" }
+                & java -jar $signTool sign-app -mode localSign -keyAlias $KeyAlias -keyPwd $KeyPassword `
+                    -appCertFile $CertFile -profileFile $ProfileFile -inFile $appRepacked -inForm zip `
+                    -signAlg SHA256withECDSA -keystoreFile $KeystoreFile -keystorePwd $KeyPassword -outFile $appOut `
+                    -signCode 0
+                if ($LASTEXITCODE -ne 0) { throw "sign-app (.app) failed" }
+                Remove-Item $appRepacked -ErrorAction SilentlyContinue
+                Write-Host "Signed APP: $appOut"
+            }
+        } else {
+            Write-Host "[4/4] Sign HAP with OpenHarmony test profile ..."
+            $lib = "$tools\sdk\default\openharmony\toolchains\lib"
+            $signTool = "$lib\hap-sign-tool.jar"
+            $work = Join-Path $env:TEMP "nanxin-ohos-sign"
+            New-Item -ItemType Directory -Force -Path $work | Out-Null
+            $env:JAVA_TOOL_OPTIONS = "-Duser.language=en"
+            $profileJson = Join-Path $work "profile.json"
+            $p12 = "$lib\OpenHarmony.p12"
+            $keyPwd = "123456"
 
-        $template = Get-Content "$lib\UnsgnedReleasedProfileTemplate.json" -Raw | ConvertFrom-Json
-        $leaf = $template.'bundle-info'.'distribution-certificate'.Trim()
-        $chain = $leaf + "`n" + (Get-Content "$work\sub-ca.cer" -Raw).Trim() + "`n" + (Get-Content "$work\root-ca.cer" -Raw).Trim() + "`n"
-        Set-Content -Path "$work\app-cert-chain.cer" -Value $chain -Encoding ASCII
+            & keytool -exportcert -rfc -alias "openharmony application root ca" -keystore $p12 -storepass $keyPwd -file "$work\root-ca.cer" | Out-Null
+            & keytool -exportcert -rfc -alias "openharmony application ca" -keystore $p12 -storepass $keyPwd -file "$work\sub-ca.cer" | Out-Null
 
-        $template.'bundle-info'.'bundle-name' = "com.wild0408.nanxinshiguang"
-        $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
-        $template.validity.'not-before' = $now - 3600
-        $template.validity.'not-after' = $now + 31536000 * 2
-        $template.uuid = [guid]::NewGuid().ToString()
-        $template | ConvertTo-Json -Depth 20 | Set-Content -Encoding UTF8 $profileJson
+            $template = Get-Content "$lib\UnsgnedReleasedProfileTemplate.json" -Raw | ConvertFrom-Json
+            $leaf = $template.'bundle-info'.'distribution-certificate'.Trim()
+            $chain = $leaf + "`n" + (Get-Content "$work\sub-ca.cer" -Raw).Trim() + "`n" + (Get-Content "$work\root-ca.cer" -Raw).Trim() + "`n"
+            Set-Content -Path "$work\app-cert-chain.cer" -Value $chain -Encoding ASCII
 
-        & java -jar $signTool sign-profile -mode localSign -keyAlias "openharmony application profile release" -keyPwd $keyPwd `
-            -profileCertFile "$lib\OpenHarmonyProfileRelease.pem" -inFile $profileJson -signAlg SHA256withECDSA `
-            -keystoreFile $p12 -keystorePwd $keyPwd -outFile "$work\profile.p7b" | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw "sign-profile failed" }
+            $template.'bundle-info'.'bundle-name' = "com.wild0408.nanxinshiguang"
+            $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+            $template.validity.'not-before' = $now - 3600
+            $template.validity.'not-after' = $now + 31536000 * 2
+            $template.uuid = [guid]::NewGuid().ToString()
+            $template | ConvertTo-Json -Depth 20 | Set-Content -Encoding UTF8 $profileJson
 
-        $signed = Join-Path $outDir "$baseName-signed-test.hap"
-        & java -jar $signTool sign-app -mode localSign -keyAlias "openharmony application release" -keyPwd $keyPwd `
-            -appCertFile "$work\app-cert-chain.cer" -profileFile "$work\profile.p7b" -inFile $unsigned `
-            -signAlg SHA256withECDSA -keystoreFile $p12 -keystorePwd $keyPwd -outFile $signed `
-            -compatibleVersion 17 -signCode 1 | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw "sign-app failed" }
-        Write-Host "Signed HAP: $signed"
+            & java -jar $signTool sign-profile -mode localSign -keyAlias "openharmony application profile release" -keyPwd $keyPwd `
+                -profileCertFile "$lib\OpenHarmonyProfileRelease.pem" -inFile $profileJson -signAlg SHA256withECDSA `
+                -keystoreFile $p12 -keystorePwd $keyPwd -outFile "$work\profile.p7b" | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "sign-profile failed" }
+
+            $signed = Join-Path $outDir "$baseName-signed-test.hap"
+            & java -jar $signTool sign-app -mode localSign -keyAlias "openharmony application release" -keyPwd $keyPwd `
+                -appCertFile "$work\app-cert-chain.cer" -profileFile "$work\profile.p7b" -inFile $unsigned `
+                -signAlg SHA256withECDSA -keystoreFile $p12 -keystorePwd $keyPwd -outFile $signed `
+                -compatibleVersion 17 -signCode 1 | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "sign-app failed" }
+            Write-Host "Signed HAP: $signed"
+        }
     }
     Get-ChildItem $outDir | Select-Object Name, Length
 } finally {

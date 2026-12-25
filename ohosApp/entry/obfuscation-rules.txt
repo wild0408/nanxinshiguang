@@ -1,0 +1,21 @@
+# ArkGuard obfuscation rules for release builds.
+# Keep N-API bridge method names called from C++ (napi_init.cpp) via napi_get_named_property.
+-enable-property-obfuscation
+-enable-toplevel-obfuscation
+-enable-filename-obfuscation
+-enable-export-obfuscation
+
+-keep-property-name
+openUrl
+copyText
+shareText
+showToast
+performHaptic
+fileDialog
+previewFile
+startLocation
+stopLocation
+scanQrCode
+filesDir
+cacheDir
+readClipboardText
