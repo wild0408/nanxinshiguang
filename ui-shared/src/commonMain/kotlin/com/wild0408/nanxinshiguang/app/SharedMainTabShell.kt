@@ -272,20 +272,6 @@ internal fun SharedMainTabShell(
                 isTabActive = isForeground && selectedTab == 2,
                 reselectCounter = serviceReselect,
                 extraSheetOpen = qrScanSheetOpen,
-                idleEndAction = { backdropAlpha, shadowAlpha, backdrop ->
-                    if (portalBound && supportsQrScan) {
-                        PortalScanButton(backdropAlpha, shadowAlpha, backdrop, onOpenQrScan)
-                    } else {
-                        IconButton(
-                            onClick = { onToggleDark(!darkTheme) },
-                            backdrop = backdrop,
-                            icon = vectorResource(Res.drawable.wb_sunny_24px),
-                            contentDescription = "切换深浅色模式",
-                            backdropAlpha = backdropAlpha,
-                            shadowAlpha = shadowAlpha,
-                        )
-                    }
-                },
                 actions = ServiceHubActions(
                     onNavigate = { target ->
                         when (target) {

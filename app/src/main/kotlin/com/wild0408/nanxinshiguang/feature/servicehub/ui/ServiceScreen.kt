@@ -1,6 +1,5 @@
 package com.wild0408.nanxinshiguang.feature.servicehub.ui
 
-import com.wild0408.nanxinshiguang.feature.portal.ui.PortalScanButton
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,7 +18,6 @@ import com.wild0408.nanxinshiguang.core.navigation.LocalTabReselectFlow
 import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinViewModel
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
 import com.wild0408.nanxinshiguang.feature.portal.ui.PortalAccountViewModel
-import com.wild0408.nanxinshiguang.feature.portal.ui.PortalQrScanBottomSheet
 import com.wild0408.nanxinshiguang.feature.servicehub.data.NowBriefInput
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceNowBriefEngine
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaAuthState
@@ -38,7 +36,6 @@ fun ServiceScreen(
     val bulletinPreview by bulletinViewModel.previewState.collectAsStateWithLifecycle()
     val overviewState by overviewViewModel.uiState.collectAsStateWithLifecycle()
 
-    var showQrScanSheet by remember { mutableStateOf(false) }
     var isEditMode by remember { mutableStateOf(false) }
     var reselectCounter by remember { mutableIntStateOf(0) }
 
@@ -174,19 +171,6 @@ fun ServiceScreen(
             actions = actions,
             isTabActive = isTabActive,
             reselectCounter = reselectCounter,
-            extraSheetOpen = showQrScanSheet,
-            idleEndAction = if (portalBound) {
-                { backdropAlpha, shadowAlpha, backdrop ->
-                    PortalScanButton(backdropAlpha, shadowAlpha, backdrop, { showQrScanSheet = true })
-                }
-            } else {
-                null
-            },
-        )
-
-        PortalQrScanBottomSheet(
-            show = showQrScanSheet,
-            onDismiss = { showQrScanSheet = false },
         )
     }
 }

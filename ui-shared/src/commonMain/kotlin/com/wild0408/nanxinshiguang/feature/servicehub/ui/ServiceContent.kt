@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Add
+import com.haooz.nexioui.icon.extended.Edit
 import com.haooz.nexioui.icon.extended.Ok
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overscroll.overScrollVertical
@@ -201,7 +202,20 @@ fun ServiceContent(
                     }
                 }
             } else {
-                idleEndAction
+                idleEndAction ?: { backdropAlpha, shadowAlpha, backdrop ->
+                    IconButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            onEditModeChange(true)
+                            selectedEditItemId = null
+                        },
+                        backdrop = backdrop,
+                        icon = NexioIcons.Edit,
+                        contentDescription = stringResource(Res.string.service_bento_edit_title),
+                        backdropAlpha = backdropAlpha,
+                        shadowAlpha = shadowAlpha,
+                    )
+                }
             },
         ) { contentPadding, scrollBehavior, _ ->
             val windowMetrics = rememberAdaptiveWindowMetrics()

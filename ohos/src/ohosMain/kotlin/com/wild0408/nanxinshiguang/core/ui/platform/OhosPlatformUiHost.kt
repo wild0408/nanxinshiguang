@@ -1,7 +1,7 @@
 package com.wild0408.nanxinshiguang.core.ui.platform
 
 import androidx.compose.ui.graphics.ImageBitmap
-import com.wild0408.nanxinshiguang.core.common.currentTimeMillis
+import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
 import com.wild0408.nanxinshiguang.core.ui.qr.renderQrImageBitmap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
