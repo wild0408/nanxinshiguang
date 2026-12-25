@@ -59,6 +59,8 @@ data class PlatformCapabilities(
     val supportsInAppFilePreview: Boolean = false,
     /** 是否支持系统级本地通知与通知权限管理（iOS / HarmonyOS / Desktop / Android）。 */
     val supportsLocalNotifications: Boolean = false,
+    /** 是否支持通过系统分享面板向应用传入取件短信等纯文本（HarmonyOS Share Kit 等）。 */
+    val supportsInboundSharedText: Boolean = false,
 )
 
 /**
@@ -165,6 +167,12 @@ interface PlatformUiHost {
 
     /** 取消全部已排程的本地课程/考试提醒。 */
     fun cancelCourseReminders() = Unit
+
+    /**
+     * 注册系统分享入站纯文本监听（例如鸿蒙 Share Kit 从系统短信分享取件码到南信时光）。
+     * 注册时会立即回放启动阶段暂存的待处理文本；返回的 lambda 用于注销监听。
+     */
+    fun registerInboundSharedTextListener(onText: (String) -> Unit): () -> Unit = {}
 }
 
 object NoOpPlatformUiHost : PlatformUiHost

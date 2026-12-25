@@ -282,6 +282,18 @@ fun ExpressContent(
                         }
                     }
 
+                    // 1.7 鸿蒙等系统分享短信导入引导卡（无后台读短信权限平台）
+                    if (!capabilities.supportsSmsExpressSync && capabilities.supportsInboundSharedText) {
+                        item(key = "express_share_import_tip") {
+                            ExpressShareImportTipCard(
+                                onOpenPaste = {
+                                    addSheetInitialMode = ExpressAddMode.PASTE_SMS
+                                    showAddSheet = true
+                                },
+                            )
+                        }
+                    }
+
                     // 2. 错误提示（若有）
                     val errorMsg = uiState.errorMessage
                     if (!errorMsg.isNullOrBlank()) {
@@ -1151,6 +1163,44 @@ private fun ExpressParcelCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun ExpressShareImportTipCard(
+    onOpenPaste: () -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                NexioText(
+                    text = "支持短信分享自动识别",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = NexioTheme.colorScheme.onSurface,
+                )
+                NexioText(
+                    text = "在系统「信息」中长按取件短信 →「分享」→ 选择「南信时光」，即可自动提取取件码；也可复制短信后点右侧粘贴导入。",
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
+            NexioTextButton(
+                text = "粘贴短信",
+                onClick = onOpenPaste,
+            )
         }
     }
 }

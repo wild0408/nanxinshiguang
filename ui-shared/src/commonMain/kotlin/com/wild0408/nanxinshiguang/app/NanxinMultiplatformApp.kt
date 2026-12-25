@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -234,6 +235,29 @@ fun NanxinMultiplatformRoot(
     }
     fun popRoute() {
         if (routeStack.size > 1) routeStack = routeStack.dropLast(1)
+    }
+
+    DisposableEffect(platformHost, resolvedRuntime) {
+        val unsubscribe = platformHost.registerInboundSharedTextListener { sharedText ->
+            scope.launch {
+                resolvedRuntime.warmLoad()
+                val result = resolvedRuntime.expressRepository.importFromSmsText(sharedText)
+                if (routeStack.lastOrNull() != SharedRoute.Express) {
+                    push(SharedRoute.Express)
+                }
+                when {
+                    result.addedCount > 0 && result.duplicateCount > 0 ->
+                        ToastManager.show("已从分享短信导入 ${result.addedCount} 条取件码（跳过 ${result.duplicateCount} 条重复）")
+                    result.addedCount > 0 ->
+                        ToastManager.show("已从分享短信导入 ${result.addedCount} 条取件码")
+                    result.duplicateCount > 0 ->
+                        ToastManager.show("分享短信中的取件码已在待取列表中")
+                    else ->
+                        ToastManager.show("未在分享文本中识别到取件码，可在快递页粘贴或手动添加")
+                }
+            }
+        }
+        onDispose { unsubscribe() }
     }
 
     BackHandler(

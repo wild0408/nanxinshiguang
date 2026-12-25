@@ -44,6 +44,7 @@ class OhosPlatformUiHost(
         supportsSystemShare = true,
         supportsInAppFilePreview = true,
         supportsLocalNotifications = true,
+        supportsInboundSharedText = true,
     )
 
     override fun openUrl(url: String) {
@@ -143,6 +144,9 @@ class OhosPlatformUiHost(
         reminderJobs.forEach { it.cancel() }
         reminderJobs.clear()
     }
+
+    override fun registerInboundSharedTextListener(onText: (String) -> Unit): () -> Unit =
+        OhosSharedTextBridge.register(onText)
 
     private fun sanitizeFileName(raw: String, fallback: String): String =
         raw.substringAfterLast('/').substringAfterLast('\\')

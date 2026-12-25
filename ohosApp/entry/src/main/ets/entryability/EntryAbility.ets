@@ -2,6 +2,7 @@ import { AbilityConstant, Configuration, ConfigurationConstant, UIAbility, Want 
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 import { fileIo } from '@kit.CoreFileKit';
+import { systemShare } from '@kit.ShareKit';
 import { OhosPlatformBridge } from '../platform/OhosPlatformBridge';
 
 const LOG_DOMAIN = 0x0408;
@@ -15,7 +16,7 @@ const LOG_TAG = 'NanxinEntryAbility';
  * - 加密/安全桥接 [OhosCryptoBridge] 为纯静态同步 API，按需由 N-API 调用，无需额外初始化。
  */
 export default class EntryAbility extends UIAbility {
-  onCreate(_want: Want, _launchParam: AbilityConstant.LaunchParam): void {
+  onCreate(want: Want, _launchParam: AbilityConstant.LaunchParam): void {
     OhosPlatformBridge.attachContext(this.context);
     this.copyCaBundle();
     AppStorage.setOrCreate('ohosColorMode', this.context.config.colorMode ?? ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT);
@@ -26,6 +27,11 @@ export default class EntryAbility extends UIAbility {
       OhosPlatformBridge.filesDir(),
       OhosPlatformBridge.cacheDir(),
     );
+    this.handleInboundShareWant(want);
+  }
+
+  onNewWant(want: Want, _launchParam: AbilityConstant.LaunchParam): void {
+    this.handleInboundShareWant(want);
   }
 
   onWindowStageCreate(windowStage: window.WindowStage): void {
@@ -61,6 +67,38 @@ export default class EntryAbility extends UIAbility {
 
   onDestroy(): void {
     OhosPlatformBridge.detachContext();
+  }
+
+  private handleInboundShareWant(want: Want): void {
+    if (!want || want.action !== 'ohos.want.action.sendData') {
+      return;
+    }
+    systemShare.getSharedData(want).then((data: systemShare.SharedData) => {
+      const parts: string[] = [];
+      for (const record of data.getRecords()) {
+        const piece = (record.content ?? record.description ?? record.title ?? '').trim();
+        if (piece.length > 0) {
+          parts.push(piece);
+        }
+      }
+      if (parts.length > 0) {
+        OhosPlatformBridge.dispatchSharedText(parts.join('\n'));
+      }
+    }).catch((e: Error) => {
+      hilog.warn(LOG_DOMAIN, LOG_TAG, 'getSharedData failed: %{public}s', e.message);
+      const params = want.parameters;
+      if (!params) {
+        return;
+      }
+      const fallbackKeys = ['ability.params.text', 'text', 'content'];
+      for (const key of fallbackKeys) {
+        const value = params[key];
+        if (typeof value === 'string' && value.trim().length > 0) {
+          OhosPlatformBridge.dispatchSharedText(value);
+          return;
+        }
+      }
+    });
   }
 
   private syncAvoidAreas(win: window.Window): void {

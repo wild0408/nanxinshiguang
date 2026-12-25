@@ -32,6 +32,8 @@ export class OhosPlatformBridge {
   private static locationActive: boolean = false;
   private static locationListener: ((loc: geoLocationManager.Location) => void) | null = null;
   private static nextNotificationId: number = 1001;
+  private static pendingSharedTexts: string[] = [];
+  private static sharedTextSink: ((text: string) => void) | null = null;
 
   static attachContext(context: common.UIAbilityContext): void {
     OhosPlatformBridge.abilityContext = context;
@@ -455,6 +457,29 @@ export class OhosPlatformBridge {
     } catch (e) {
       hilog.warn(LOG_DOMAIN, LOG_TAG, 'sendLocalNotification threw: %{public}s', String(e));
       return false;
+    }
+  }
+
+  static dispatchSharedText(rawText: string): void {
+    const trimmed = rawText.trim();
+    if (!trimmed) {
+      return;
+    }
+    if (OhosPlatformBridge.sharedTextSink) {
+      OhosPlatformBridge.sharedTextSink(trimmed);
+    } else {
+      OhosPlatformBridge.pendingSharedTexts.push(trimmed);
+    }
+  }
+
+  static attachSharedTextSink(sink: (text: string) => void): void {
+    OhosPlatformBridge.sharedTextSink = sink;
+    if (OhosPlatformBridge.pendingSharedTexts.length > 0) {
+      const queued = OhosPlatformBridge.pendingSharedTexts.slice();
+      OhosPlatformBridge.pendingSharedTexts = [];
+      for (const item of queued) {
+        sink(item);
+      }
     }
   }
 }

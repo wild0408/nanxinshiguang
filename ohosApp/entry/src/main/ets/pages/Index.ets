@@ -58,6 +58,7 @@ struct Index {
         sendLocalNotification: (title: string, body: string) => OhosPlatformBridge.sendLocalNotification(title, body),
         scanQrCode: () => OhosPlatformBridge.scanQrCode((text: string | null) => nativeApi.deliverQrResult(text)),
       });
+      OhosPlatformBridge.attachSharedTextSink((text: string) => nativeApi.deliverSharedText(text));
       OhosVpnTlsBridge.startNetworkMonitor(() => nativeApi.notifyVpnNetworkChanged());
       const state = this.controller ? 'created' : 'not_created';
       hilog.info(DOMAIN, 'NanxinCompose', 'controller init state: %{public}s', state);

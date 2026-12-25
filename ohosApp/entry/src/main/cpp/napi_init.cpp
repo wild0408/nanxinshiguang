@@ -676,6 +676,28 @@ static napi_value DeliverNotificationPermission(napi_env env, napi_callback_info
     return nullptr;
 }
 
+static napi_value DeliverSharedText(napi_env env, napi_callback_info info) {
+    size_t argc = 1;
+    napi_value args[1];
+    if (napi_get_cb_info(env, info, &argc, args, nullptr, nullptr) != napi_ok || argc < 1 || args[0] == nullptr) {
+        return nullptr;
+    }
+    napi_valuetype type = napi_undefined;
+    napi_typeof(env, args[0], &type);
+    if (type != napi_string) return nullptr;
+    size_t length = 0;
+    if (napi_get_value_string_utf8(env, args[0], nullptr, 0, &length) != napi_ok || length == 0) {
+        return nullptr;
+    }
+    std::string buffer(length + 1, '\0');
+    size_t copied = 0;
+    if (napi_get_value_string_utf8(env, args[0], &buffer[0], length + 1, &copied) != napi_ok) {
+        return nullptr;
+    }
+    nanxin_deliver_shared_text(const_cast<char*>(buffer.c_str()));
+    return nullptr;
+}
+
 EXTERN_C_START
 static napi_value Init(napi_env env, napi_value exports) {
     androidx_compose_ui_arkui_init(env, exports);
@@ -693,6 +715,7 @@ static napi_value Init(napi_env env, napi_value exports) {
         {"notifyVpnNetworkChanged", nullptr, NotifyVpnNetworkChanged, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"notifyVpnAppForeground", nullptr, NotifyVpnAppForeground, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"deliverNotificationPermission", nullptr, DeliverNotificationPermission, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"deliverSharedText", nullptr, DeliverSharedText, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"deliverQrResult", nullptr, DeliverQrResult, nullptr, nullptr, nullptr, napi_default, nullptr},
     };
     napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);
