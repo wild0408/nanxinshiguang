@@ -13,17 +13,23 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
@@ -36,7 +42,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haooz.nexioui.motion.LiveMirroredMorphBackdrop
 import com.haooz.nexioui.motion.LocalMorphSourceExclusions
 import com.haooz.nexioui.motion.MorphOverlayPage
+import com.haooz.nexioui.motion.MorphTransition
 import com.haooz.nexioui.motion.TransitionLayerSnapshot
+import com.haooz.nexioui.motion.morphDimAlpha
 import com.haooz.nexioui.motion.rememberMorphSourceExclusions
 import com.haooz.nexioui.motion.rememberMorphTransition
 import com.haooz.nexioui.navstack.rememberNavTransitionState
@@ -157,7 +165,9 @@ fun NanxinApp(
     val router = rememberAppRouter(initialTab = initialTab)
     val mainTransition = rememberNavTransitionState(initialValue = if (router.hasOverlay) 1f else 0f)
     val morphExclusions = rememberMorphSourceExclusions()
-    var morphEntry by remember { mutableStateOf<AndroidMorphRouteEntry?>(null) }
+    val morphEntries = remember { mutableStateListOf<AndroidMorphRouteEntry>() }
+    val activeMorphTransitions = remember { mutableStateMapOf<Long, MorphTransition>() }
+    var nextMorphId by remember { mutableLongStateOf(1L) }
     var rootWidthPx by remember { mutableFloatStateOf(0f) }
     var rootHeightPx by remember { mutableFloatStateOf(0f) }
 
@@ -192,32 +202,17 @@ fun NanxinApp(
         LocalMorphSourceExclusions provides morphExclusions,
     ) {
         NanxinTheme(settings = uiState.appSettings) {
-            val activeMorph = morphEntry
-            val cardRect = activeMorph?.cardRect
-                ?: Rect(0f, 0f, rootWidthPx.coerceAtLeast(1f), rootHeightPx.coerceAtLeast(1f))
-            val screenCornerPx = with(LocalDensity.current) { 32.dp.toPx() }
-            val morph = rememberMorphTransition(
-                cardLeft = cardRect.left,
-                cardTop = cardRect.top,
-                cardWidth = cardRect.width.coerceAtLeast(1f),
-                cardHeight = cardRect.height.coerceAtLeast(1f),
-                screenWidth = rootWidthPx.coerceAtLeast(1f),
-                screenHeight = rootHeightPx.coerceAtLeast(1f),
-                screenCornerRadius = ScreenCornerRadiiPx(
-                    topLeft = screenCornerPx,
-                    topRight = screenCornerPx,
-                    bottomRight = screenCornerPx,
-                    bottomLeft = screenCornerPx,
-                ),
-                startCornerRadiusDp = 22f,
-                onBackStart = {},
-                onBack = { morphEntry = null },
-                autoStart = activeMorph != null,
-                speed = 0.72f,
-                sourceIds = activeMorph?.let { setOf<Any>(it.sourceId) } ?: emptySet(),
-            )
-            BackHandler(enabled = activeMorph != null && !router.hasOverlay) {
-                morph.close()
+            val density = LocalDensity.current
+            val screenCornerPx = with(density) { 32.dp.toPx() }
+            val backdropBlurPx = with(density) { 12.dp.toPx() }
+            val isDarkTheme = NexioTheme.isDark
+            val topOpenMorphId = morphEntries.lastOrNull { !it.isClosing }?.id
+
+            BackHandler(enabled = topOpenMorphId != null && !router.hasOverlay) {
+                val targetId = topOpenMorphId ?: return@BackHandler
+                val idx = morphEntries.indexOfFirst { it.id == targetId }
+                if (idx >= 0) morphEntries[idx] = morphEntries[idx].copy(isClosing = true)
+                activeMorphTransitions[targetId]?.close()
             }
 
             Scaffold(
@@ -257,17 +252,35 @@ fun NanxinApp(
                             },
                     ) {
                         LiveMirroredMorphBackdrop(
-                            morph = morph,
+                            shrink = { activeMorphTransitions.values.minOfOrNull { it.backgroundScale.value } ?: 1f },
+                            blurRadiusPx = { (activeMorphTransitions.values.maxOfOrNull { it.backgroundBlur.value } ?: 0f) * backdropBlurPx },
+                            dimAlpha = { (activeMorphTransitions.values.maxOfOrNull { it.state.value.bgAlpha } ?: 0f).morphDimAlpha(isDarkTheme) },
+                            covered = {
+                                activeMorphTransitions.values.any {
+                                    it.state.value.progress >= 1f && it.state.value.contentAlpha >= 1f
+                                }
+                            },
+                            backgroundColor = NexioTheme.colorScheme.surface,
+                            dimColor = if (isDarkTheme) Color(0xFF2C2C2C) else Color.Black,
                             modifier = Modifier.fillMaxSize(),
                         ) {
                             MainLayerTransition(state = mainTransition) {
                                 MainShell(
                                     router = router,
-                                    isMorphOpen = activeMorph != null,
+                                    isMorphOpen = topOpenMorphId != null,
                                     onNavigate = navigateWithSheet,
                                     onNavigateWithMorph = { dest, sourceId, rect, snapshot ->
                                         if (rootWidthPx > 0f && rootHeightPx > 0f && rect.width > 0f && rect.height > 0f) {
-                                            morphEntry = AndroidMorphRouteEntry(dest, sourceId, rect, snapshot)
+                                            val newId = nextMorphId++
+                                            morphEntries.add(
+                                                AndroidMorphRouteEntry(
+                                                    id = newId,
+                                                    destination = dest,
+                                                    sourceId = sourceId,
+                                                    cardRect = rect,
+                                                    snapshot = snapshot,
+                                                ),
+                                            )
                                         } else {
                                             navigateWithSheet(dest)
                                         }
@@ -279,20 +292,61 @@ fun NanxinApp(
                             }
                         }
 
-                        if (activeMorph != null) {
-                            val morphCardShape = remember { ContinuousRoundedRectangle(22.dp) }
-                            MorphOverlayPage(
-                                morph = morph,
-                                snapshot = activeMorph.snapshot,
-                                sourceShape = morphCardShape,
-                                backgroundColor = NexioTheme.colorScheme.surface,
-                            ) {
-                                SecondaryScreenHost(
-                                    destination = activeMorph.destination,
-                                    onNavigate = navigateWithSheet,
-                                    onBack = { morph.close() },
-                                    settingsViewModel = settingsViewModel,
+                        // 支持多张 Bento 卡片并行形变：旧卡收起期间点新卡立刻展开，互不阻塞
+                        val morphCardShape = remember { ContinuousRoundedRectangle(22.dp) }
+                        morphEntries.forEach { entry ->
+                            key(entry.id) {
+                                val morph = rememberMorphTransition(
+                                    cardLeft = entry.cardRect.left,
+                                    cardTop = entry.cardRect.top,
+                                    cardWidth = entry.cardRect.width.coerceAtLeast(1f),
+                                    cardHeight = entry.cardRect.height.coerceAtLeast(1f),
+                                    screenWidth = rootWidthPx.coerceAtLeast(1f),
+                                    screenHeight = rootHeightPx.coerceAtLeast(1f),
+                                    screenCornerRadius = ScreenCornerRadiiPx(
+                                        topLeft = screenCornerPx,
+                                        topRight = screenCornerPx,
+                                        bottomRight = screenCornerPx,
+                                        bottomLeft = screenCornerPx,
+                                    ),
+                                    startCornerRadiusDp = 22f,
+                                    onBackStart = {
+                                        val idx = morphEntries.indexOfFirst { it.id == entry.id }
+                                        if (idx >= 0 && !morphEntries[idx].isClosing) {
+                                            morphEntries[idx] = morphEntries[idx].copy(isClosing = true)
+                                        }
+                                    },
+                                    onBack = {
+                                        activeMorphTransitions.remove(entry.id)
+                                        morphEntries.removeAll { it.id == entry.id }
+                                    },
+                                    autoStart = true,
+                                    speed = 0.72f,
+                                    sourceIds = setOf<Any>(entry.sourceId),
                                 )
+                                DisposableEffect(entry.id, morph) {
+                                    activeMorphTransitions[entry.id] = morph
+                                    onDispose { activeMorphTransitions.remove(entry.id) }
+                                }
+                                MorphOverlayPage(
+                                    morph = morph,
+                                    snapshot = entry.snapshot,
+                                    sourceShape = morphCardShape,
+                                    backgroundColor = NexioTheme.colorScheme.surface,
+                                ) {
+                                    SecondaryScreenHost(
+                                        destination = entry.destination,
+                                        onNavigate = navigateWithSheet,
+                                        onBack = {
+                                            val idx = morphEntries.indexOfFirst { it.id == entry.id }
+                                            if (idx >= 0 && !morphEntries[idx].isClosing) {
+                                                morphEntries[idx] = morphEntries[idx].copy(isClosing = true)
+                                            }
+                                            morph.close()
+                                        },
+                                        settingsViewModel = settingsViewModel,
+                                    )
+                                }
                             }
                         }
 
@@ -397,10 +451,12 @@ fun NanxinApp(
 }
 
 private data class AndroidMorphRouteEntry(
+    val id: Long,
     val destination: Destination,
     val sourceId: String,
     val cardRect: Rect,
     val snapshot: TransitionLayerSnapshot? = null,
+    val isClosing: Boolean = false,
 )
 
 @Composable
