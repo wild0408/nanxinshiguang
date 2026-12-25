@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -192,6 +193,7 @@ fun NanxinApp(
             val activeMorph = morphEntry
             val cardRect = activeMorph?.cardRect
                 ?: Rect(0f, 0f, rootWidthPx.coerceAtLeast(1f), rootHeightPx.coerceAtLeast(1f))
+            val screenCornerPx = with(LocalDensity.current) { 32.dp.toPx() }
             val morph = rememberMorphTransition(
                 cardLeft = cardRect.left,
                 cardTop = cardRect.top,
@@ -199,11 +201,17 @@ fun NanxinApp(
                 cardHeight = cardRect.height.coerceAtLeast(1f),
                 screenWidth = rootWidthPx.coerceAtLeast(1f),
                 screenHeight = rootHeightPx.coerceAtLeast(1f),
-                screenCornerRadius = ScreenCornerRadiiPx.Zero,
+                screenCornerRadius = ScreenCornerRadiiPx(
+                    topLeft = screenCornerPx,
+                    topRight = screenCornerPx,
+                    bottomRight = screenCornerPx,
+                    bottomLeft = screenCornerPx,
+                ),
                 startCornerRadiusDp = 22f,
                 onBackStart = {},
                 onBack = { morphEntry = null },
                 autoStart = activeMorph != null,
+                speed = 0.72f,
                 sourceIds = activeMorph?.let { setOf<Any>(it.sourceId) } ?: emptySet(),
             )
             BackHandler(enabled = activeMorph != null && !router.hasOverlay) {

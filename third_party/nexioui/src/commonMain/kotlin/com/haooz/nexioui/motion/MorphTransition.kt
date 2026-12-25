@@ -71,11 +71,11 @@ private const val EDGE_RIGHT = 1
 private const val EDGE_NONE = 2
 
 /** 收起弹簧；纵向使用更软的参数以先落位。 */
-private const val EXIT_SPRING_DAMPING = 0.78f
-private const val EXIT_SPRING_STIFFNESS = 250f
+private const val EXIT_SPRING_DAMPING = 0.86f
+private const val EXIT_SPRING_STIFFNESS = 185f
 private const val EXIT_SPRING_THRESHOLD = 0.0006f
-private const val EXIT_TRANS_SPRING_DAMPING = 0.85f
-private const val EXIT_TRANS_SPRING_STIFFNESS = 200f
+private const val EXIT_TRANS_SPRING_DAMPING = 0.90f
+private const val EXIT_TRANS_SPRING_STIFFNESS = 160f
 
 /** 退出进度小于 0 时，尺寸与裁切的额外收缩增益。 */
 private const val EXIT_OVERSHOOT_SHRINK_GAIN = 0.2f
@@ -107,8 +107,9 @@ const val HoldExitDefault = 0.2f
 const val MORPH_OPEN_MILLIS = 570
 const val MORPH_OPEN_TRANS_MILLIS = 510
 
-/** 退出总进度达到该值时开始交接淡出。 */
-private const val EXIT_FADE_START_PROGRESS = 0.86f
+/** 退出总进度达到该值时开始交接淡出（提前释放源卡并拉长交叉淡出区间，避免无快照时源卡空白闪现）。 */
+private const val EXIT_UNHIDE_SOURCE_PROGRESS = 0.36f
+private const val EXIT_FADE_START_PROGRESS = 0.56f
 
 /** 收起时背景模糊消退时长（毫秒）。 */
 const val MORPH_EXIT_BLUR_MILLIS = 320
@@ -887,8 +888,10 @@ fun rememberMorphTransition(
                             targetValue = 1f,
                             animationSpec = tween(closeTotalMillis, easing = LinearEasing),
                         ) { progress, _ ->
+                            if (progress >= EXIT_UNHIDE_SOURCE_PROGRESS && sourcesHidden) {
+                                setSourcesHidden(false)
+                            }
                             if (progress >= EXIT_FADE_START_PROGRESS) {
-                                if (sourcesHidden) setSourcesHidden(false)
                                 val fade = ((progress - EXIT_FADE_START_PROGRESS) /
                                     (1f - EXIT_FADE_START_PROGRESS)).coerceIn(0f, 1f)
                                 exitFadeAlphaState.floatValue = 1f - fade

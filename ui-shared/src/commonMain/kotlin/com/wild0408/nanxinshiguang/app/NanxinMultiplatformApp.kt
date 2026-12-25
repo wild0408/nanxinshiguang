@@ -486,6 +486,7 @@ fun NanxinMultiplatformRoot(
                 onBackStart = {},
                 onBack = { morphEntry = null },
                 autoStart = activeMorph != null,
+                speed = 0.72f,
                 sourceIds = activeMorph?.let { setOf<Any>(it.sourceId) } ?: emptySet(),
             )
             activeMorphClose = { morph.close() }

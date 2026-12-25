@@ -13,12 +13,16 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.theme.NexioTheme
@@ -70,6 +74,35 @@ fun Modifier.morphPage(
         .morphClip(morph)
         .drawWithContent {
             drawContent()
+            // 形变展开/收起期间绘制清晰的 G2 边界描边与柔和景深轮廓，满屏后自然淡隐
+            val p = morph.state.value.progress.coerceIn(0f, 1f)
+            val edgeVis = (1f - ((p - 0.82f) / 0.18f).coerceIn(0f, 1f))
+            if (edgeVis > 0.01f) {
+                val borderColor = if (isDark) {
+                    Color.White.copy(alpha = 0.24f * edgeVis)
+                } else {
+                    Color.Black.copy(alpha = 0.14f * edgeVis)
+                }
+                val outline = morph.clipShape.createOutline(size, LayoutDirection.Ltr, this)
+                val borderStroke = Stroke(width = 1.5.dp.toPx())
+                when (outline) {
+                    is Outline.Rounded -> {
+                        val path = Path().apply { addRoundRect(outline.roundRect) }
+                        drawPath(path = path, color = borderColor, style = borderStroke)
+                    }
+                    is Outline.Generic -> {
+                        drawPath(path = outline.path, color = borderColor, style = borderStroke)
+                    }
+                    is Outline.Rectangle -> {
+                        drawRect(
+                            color = borderColor,
+                            topLeft = outline.rect.topLeft,
+                            size = outline.rect.size,
+                            style = borderStroke,
+                        )
+                    }
+                }
+            }
             val raw = morph.aboveBackdropDim()
             val alpha = if (isDark) raw else raw * (dimLightMax / MORPH_BACKGROUND_DIM)
             if (alpha > 0.001f) {
