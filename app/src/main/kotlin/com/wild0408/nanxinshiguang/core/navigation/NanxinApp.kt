@@ -31,10 +31,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haooz.nexioui.motion.LiveMirroredMorphBackdrop
 import com.haooz.nexioui.motion.LocalMorphSourceExclusions
 import com.haooz.nexioui.motion.MorphOverlayPage
+import com.haooz.nexioui.motion.TransitionLayerSnapshot
 import com.haooz.nexioui.motion.rememberMorphSourceExclusions
 import com.haooz.nexioui.motion.rememberMorphTransition
 import com.haooz.nexioui.navstack.rememberNavTransitionState
@@ -263,9 +265,9 @@ fun NanxinApp(
                                     router = router,
                                     isMorphOpen = activeMorph != null,
                                     onNavigate = navigateWithSheet,
-                                    onNavigateWithMorph = { dest, sourceId, rect ->
+                                    onNavigateWithMorph = { dest, sourceId, rect, snapshot ->
                                         if (rootWidthPx > 0f && rootHeightPx > 0f && rect.width > 0f && rect.height > 0f) {
-                                            morphEntry = AndroidMorphRouteEntry(dest, sourceId, rect)
+                                            morphEntry = AndroidMorphRouteEntry(dest, sourceId, rect, snapshot)
                                         } else {
                                             navigateWithSheet(dest)
                                         }
@@ -278,8 +280,11 @@ fun NanxinApp(
                         }
 
                         if (activeMorph != null) {
+                            val morphCardShape = remember { ContinuousRoundedRectangle(22.dp) }
                             MorphOverlayPage(
                                 morph = morph,
+                                snapshot = activeMorph.snapshot,
+                                sourceShape = morphCardShape,
                                 backgroundColor = NexioTheme.colorScheme.surface,
                             ) {
                                 SecondaryScreenHost(
@@ -291,16 +296,24 @@ fun NanxinApp(
                             }
                         }
 
-                        AppNavHost(
-                            router = router,
-                            mainTransition = mainTransition,
-                        ) { _, destination ->
-                            SecondaryScreenHost(
-                                destination = destination,
-                                onNavigate = navigateWithSheet,
-                                onBack = { router.popBack() },
-                                settingsViewModel = settingsViewModel,
-                            )
+                        // zIndex(50f) 确保从 MorphOverlayPage 内跳转的二级/三级页面（如成绩中心 -> 创新学分/劳动教育）
+                        // 始终绘制在形变浮层之上，不被 MorphOverlayPage 遮挡
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .zIndex(50f),
+                        ) {
+                            AppNavHost(
+                                router = router,
+                                mainTransition = mainTransition,
+                            ) { _, destination ->
+                                SecondaryScreenHost(
+                                    destination = destination,
+                                    onNavigate = navigateWithSheet,
+                                    onBack = { router.popBack() },
+                                    settingsViewModel = settingsViewModel,
+                                )
+                            }
                         }
                     }
 
@@ -387,6 +400,7 @@ private data class AndroidMorphRouteEntry(
     val destination: Destination,
     val sourceId: String,
     val cardRect: Rect,
+    val snapshot: TransitionLayerSnapshot? = null,
 )
 
 @Composable
@@ -394,7 +408,7 @@ private fun MainShell(
     router: AppRouter,
     isMorphOpen: Boolean,
     onNavigate: (Destination) -> Unit,
-    onNavigateWithMorph: (Destination, String, Rect) -> Unit,
+    onNavigateWithMorph: (Destination, String, Rect, TransitionLayerSnapshot?) -> Unit,
     settingsViewModel: SettingsViewModel,
     hasUpdateBadge: Boolean,
     bottomBarEntranceProgress: () -> Float = { 1f },

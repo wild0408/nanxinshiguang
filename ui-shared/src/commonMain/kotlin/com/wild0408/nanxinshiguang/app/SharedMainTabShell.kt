@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.iconbutton.IconButton
+import com.haooz.nexioui.motion.TransitionLayerSnapshot
 import com.wild0408.nanxinshiguang.core.app.MultiplatformRuntime
 import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
 import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
@@ -106,7 +107,7 @@ internal fun SharedMainTabShell(
     onOpenAddCourse: (String?) -> Unit,
     onOpenCampusMap: (String) -> Unit,
     onNavigateSubRoute: (SharedRoute) -> Unit,
-    onOpenServiceMorph: ((SharedRoute, sourceId: String, cardRect: Rect) -> Unit)? = null,
+    onOpenServiceMorph: ((SharedRoute, sourceId: String, cardRect: Rect, snapshot: TransitionLayerSnapshot?) -> Unit)? = null,
     onOpenBulletinDetail: (BulletinItem) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -302,7 +303,7 @@ internal fun SharedMainTabShell(
                         }
                     },
                     onNavigateWithMorph = if (onOpenServiceMorph != null) {
-                        { target, sourceId, rect ->
+                        { target, sourceId, rect, snapshot ->
                             when (target) {
                                 ServiceHubTarget.TodaySchedule -> onSelectTab(0)
                                 ServiceHubTarget.ServiceHome -> onSelectTab(2)
@@ -326,7 +327,7 @@ internal fun SharedMainTabShell(
                                         }
                                         ServiceHubTarget.TodaySchedule, ServiceHubTarget.ServiceHome -> SharedRoute.Shell
                                     }
-                                    onOpenServiceMorph(route, sourceId, rect)
+                                    onOpenServiceMorph(route, sourceId, rect, snapshot)
                                 }
                             }
                         }

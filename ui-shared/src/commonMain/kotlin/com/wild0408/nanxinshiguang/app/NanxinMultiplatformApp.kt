@@ -29,6 +29,7 @@ import com.haooz.nexioui.material.NexioMaterialLevel
 import com.haooz.nexioui.motion.LiveMirroredMorphBackdrop
 import com.haooz.nexioui.motion.LocalMorphSourceExclusions
 import com.haooz.nexioui.motion.MorphOverlayPage
+import com.haooz.nexioui.motion.TransitionLayerSnapshot
 import com.haooz.nexioui.motion.rememberMorphSourceExclusions
 import com.haooz.nexioui.motion.rememberMorphTransition
 import com.haooz.nexioui.navstack.NavStackDirection
@@ -127,6 +128,7 @@ private data class MorphRouteEntry(
     val route: SharedRoute,
     val sourceId: String,
     val cardRect: Rect,
+    val snapshot: TransitionLayerSnapshot? = null,
 )
 
 private fun MultiplatformAppPrefs.toThemeMode(): SharedThemeMode =
@@ -1171,9 +1173,9 @@ fun NanxinMultiplatformRoot(
                         onOpenAddCourse = { courseId -> openCourseEditor(courseId) },
                         onOpenCampusMap = { query -> push(SharedRoute.CampusMap(query)) },
                         onNavigateSubRoute = { push(it) },
-                        onOpenServiceMorph = { route, sourceId, rect ->
+                        onOpenServiceMorph = { route, sourceId, rect, snapshot ->
                             if (rootWidthPx > 0f && rootHeightPx > 0f && rect.width > 0f && rect.height > 0f) {
-                                morphEntry = MorphRouteEntry(route, sourceId, rect)
+                                morphEntry = MorphRouteEntry(route, sourceId, rect, snapshot)
                             } else {
                                 push(route)
                             }
@@ -1186,32 +1188,41 @@ fun NanxinMultiplatformRoot(
                     )
                 }
 
-                // 2. 服务页 Bento 卡片形变展开页
+                // 2. 服务页 Bento 卡片形变展开页（带源卡片实时 GraphicsLayer 快照无缝过渡）
                 if (activeMorph != null) {
+                    val morphCardShape = remember { com.haooz.softglass.shape.ContinuousRoundedRectangle(22.dp) }
                     MorphOverlayPage(
                         morph = morph,
+                        snapshot = activeMorph.snapshot,
+                        sourceShape = morphCardShape,
                         backgroundColor = NexioTheme.colorScheme.surface,
                     ) {
                         renderSubRoute(activeMorph.route)
                     }
                 }
 
-                // 3. NexioNavStack 统一二级页面返回栈（原生转场、预测性返回与 SaveableStateHolder 托管）
-                NexioNavStack(
-                    routes = subRoutes,
-                    current = subRoutes.lastOrNull(),
-                    direction = navDirection,
-                    lastPopped = lastPoppedRoute,
-                    routeKey = { it.routeKey() },
-                    mainTransition = mainTransition,
-                    onBack = { popRoute() },
-                ) { _, entry ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(NexioTheme.colorScheme.surface),
-                    ) {
-                        renderSubRoute(entry)
+                // 3. NexioNavStack 统一二级页面返回栈（zIndex 50f 确保从形变页跳转的子页始终位于最顶层）
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .zIndex(50f),
+                ) {
+                    NexioNavStack(
+                        routes = subRoutes,
+                        current = subRoutes.lastOrNull(),
+                        direction = navDirection,
+                        lastPopped = lastPoppedRoute,
+                        routeKey = { it.routeKey() },
+                        mainTransition = mainTransition,
+                        onBack = { popRoute() },
+                    ) { _, entry ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(NexioTheme.colorScheme.surface),
+                        ) {
+                            renderSubRoute(entry)
+                        }
                     }
                 }
 

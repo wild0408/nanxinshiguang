@@ -40,6 +40,7 @@ import com.haooz.nexioui.icon.extended.Add
 import com.haooz.nexioui.icon.extended.Edit
 import com.haooz.nexioui.icon.extended.Ok
 import com.haooz.nexioui.iconbutton.IconButton
+import com.haooz.nexioui.motion.TransitionLayerSnapshot
 import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
@@ -72,7 +73,7 @@ import org.jetbrains.compose.resources.stringResource
 
 data class ServiceHubActions(
     val onNavigate: (ServiceHubTarget) -> Unit,
-    val onNavigateWithMorph: ((ServiceHubTarget, sourceId: String, cardRect: Rect) -> Unit)? = null,
+    val onNavigateWithMorph: ((ServiceHubTarget, sourceId: String, cardRect: Rect, snapshot: TransitionLayerSnapshot?) -> Unit)? = null,
     val onBulletinItemClick: (BulletinItem) -> Unit,
     val onBulletinRetry: () -> Unit,
     val onMarkExpressPickedUp: (String) -> Unit,
@@ -313,7 +314,7 @@ fun ServiceContent(
                                         }
                                     }
                                 },
-                                onCardClickWithBounds = { clicked, bounds ->
+                                onCardClickWithBounds = { clicked, bounds, snapshot ->
                                     when {
                                         clicked.type.isSectionHeader -> Unit
                                         clicked.type == ServiceCardType.WEATHER -> {
@@ -326,13 +327,13 @@ fun ServiceContent(
                                         clicked.type == ServiceCardType.NOW_ACTION -> {
                                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                             val target = targetForNowChip(renderData.nowBrief.primaryAction)
-                                            actions.onNavigateWithMorph?.invoke(target, clicked.id, bounds)
+                                            actions.onNavigateWithMorph?.invoke(target, clicked.id, bounds, snapshot)
                                                 ?: actions.onNavigate(target)
                                         }
                                         else -> {
                                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                             val target = targetForCardType(clicked.type)
-                                            actions.onNavigateWithMorph?.invoke(target, clicked.id, bounds)
+                                            actions.onNavigateWithMorph?.invoke(target, clicked.id, bounds, snapshot)
                                                 ?: actions.onNavigate(target)
                                         }
                                     }

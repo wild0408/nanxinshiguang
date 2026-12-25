@@ -56,11 +56,16 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import com.haooz.nexioui.motion.TransitionLayerSnapshot
 import com.haooz.nexioui.motion.morphSourceExclusion
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -133,7 +138,7 @@ internal fun ServiceBentoGrid(
     onEnterEditMode: () -> Unit,
     onSelectEditItem: (String?) -> Unit,
     onCardClick: (ServiceLayoutItem) -> Unit,
-    onCardClickWithBounds: ((ServiceLayoutItem, Rect) -> Unit)? = null,
+    onCardClickWithBounds: ((ServiceLayoutItem, Rect, TransitionLayerSnapshot?) -> Unit)? = null,
     onSectionRenameRequest: (ServiceLayoutItem) -> Unit,
     onOrderChange: (List<ServiceLayoutItem>) -> Unit,
     onResizeItem: (id: String, span: ServiceCardSpan) -> Unit,
@@ -146,6 +151,7 @@ internal fun ServiceBentoGrid(
     val viewConfig = LocalViewConfiguration.current
     val scope = rememberCoroutineScope()
     val cardBoundsById = remember { mutableMapOf<String, Rect>() }
+    val cardLayersById = remember { mutableMapOf<String, GraphicsLayer>() }
 
     val gapPx = with(density) { GRID_GAP_DP.toPx() }
     val dividerHeightTargetPx = with(density) { (if (isEditMode) 44.dp else 32.dp).toPx() }
@@ -429,7 +435,8 @@ internal fun ServiceBentoGrid(
                             } else {
                                 val bounds = cardBoundsById[item.id]
                                 if (bounds != null && onCardClickWithBounds != null) {
-                                    onCardClickWithBounds(item, bounds)
+                                    val snapshot = cardLayersById[item.id]?.let { TransitionLayerSnapshot(layer = it) }
+                                    onCardClickWithBounds(item, bounds, snapshot)
                                 } else {
                                     onCardClick(item)
                                 }
@@ -526,6 +533,7 @@ internal fun ServiceBentoGrid(
                             onRemoveItem(item)
                         },
                         onBoundsChanged = { rect -> cardBoundsById[item.id] = rect },
+                        onLayerReady = { layer -> cardLayersById[item.id] = layer },
                     ) {
                         cardContent(item, isEditMode, isDraggingThis)
                     }
@@ -717,9 +725,14 @@ private fun BentoGridItemContainer(
     onResizeEnd: () -> Unit,
     onRemoveClick: () -> Unit,
     onBoundsChanged: (Rect) -> Unit = {},
+    onLayerReady: (GraphicsLayer) -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
+    val cardSnapshotLayer = rememberGraphicsLayer()
+    SideEffect {
+        onLayerReady(cardSnapshotLayer)
+    }
 
     val animOffset = remember { Animatable(Offset(targetRect.left, targetRect.top), Offset.VectorConverter) }
     val animSize = remember { Animatable(Size(targetRect.width, targetRect.height), Size.VectorConverter) }
@@ -860,6 +873,12 @@ private fun BentoGridItemContainer(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .drawWithContent {
+                    cardSnapshotLayer.record {
+                        this@drawWithContent.drawContent()
+                    }
+                    drawLayer(cardSnapshotLayer)
+                }
                 .then(
                     if (isDragging) {
                         Modifier.shadow(

@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.haooz.nexioui.motion.TransitionLayerSnapshot
 import com.haooz.softglass.backdrop.backdrops.LayerBackdrop
 import com.wild0408.nanxinshiguang.core.navigation.Destination
 import com.wild0408.nanxinshiguang.core.navigation.LocalTabReselectFlow
@@ -28,7 +29,7 @@ import org.koin.compose.viewmodel.koinViewModel
 fun ServiceScreen(
     contentBackdrop: LayerBackdrop,
     onNavigate: (Destination) -> Unit,
-    onNavigateWithMorph: ((Destination, String, Rect) -> Unit)? = null,
+    onNavigateWithMorph: ((Destination, String, Rect, TransitionLayerSnapshot?) -> Unit)? = null,
     isTabActive: Boolean = true,
     portalViewModel: PortalAccountViewModel = koinViewModel(),
     bulletinViewModel: BulletinViewModel = koinViewModel(),
@@ -131,7 +132,7 @@ fun ServiceScreen(
         ServiceHubActions(
             onNavigate = { target -> onNavigate(target.toDestination()) },
             onNavigateWithMorph = onNavigateWithMorph?.let { morphNav ->
-                { target, sourceId, rect -> morphNav(target.toDestination(), sourceId, rect) }
+                { target, sourceId, rect, snapshot -> morphNav(target.toDestination(), sourceId, rect, snapshot) }
             },
             onBulletinItemClick = { bulletin ->
                 bulletinViewModel.markRead(bulletin.id)

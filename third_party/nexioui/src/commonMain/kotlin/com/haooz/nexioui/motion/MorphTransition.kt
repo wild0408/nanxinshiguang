@@ -107,9 +107,9 @@ const val HoldExitDefault = 0.2f
 const val MORPH_OPEN_MILLIS = 570
 const val MORPH_OPEN_TRANS_MILLIS = 510
 
-/** 退出总进度达到该值时开始交接淡出（提前释放源卡并拉长交叉淡出区间，避免无快照时源卡空白闪现）。 */
-private const val EXIT_UNHIDE_SOURCE_PROGRESS = 0.36f
-private const val EXIT_FADE_START_PROGRESS = 0.56f
+/** 退出总进度达到该值时开始交接淡出（已接入源卡片快照，末段精准交接给底层实卡，零闪烁）。 */
+private const val EXIT_UNHIDE_SOURCE_PROGRESS = 0.84f
+private const val EXIT_FADE_START_PROGRESS = 0.84f
 
 /** 收起时背景模糊消退时长（毫秒）。 */
 const val MORPH_EXIT_BLUR_MILLIS = 320
