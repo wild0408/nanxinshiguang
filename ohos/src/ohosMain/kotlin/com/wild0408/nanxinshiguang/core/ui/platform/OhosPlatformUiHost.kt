@@ -1,7 +1,14 @@
 package com.wild0408.nanxinshiguang.core.ui.platform
 
 import androidx.compose.ui.graphics.ImageBitmap
+import com.wild0408.nanxinshiguang.core.common.currentTimeMillis
 import com.wild0408.nanxinshiguang.core.ui.qr.renderQrImageBitmap
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * ArkTS 侧 `OhosPlatformBridge.ets` 通过 N-API 注入的回调契约。
@@ -20,6 +27,9 @@ interface OhosNativeUiBridge {
 class OhosPlatformUiHost(
     private val bridgeProvider: () -> OhosNativeUiBridge?,
 ) : PlatformUiHost {
+
+    private val reminderScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val reminderJobs = mutableListOf<Job>()
 
     override val capabilities: PlatformCapabilities = PlatformCapabilities(
         supportsSmsExpressSync = false,
@@ -114,6 +124,25 @@ class OhosPlatformUiHost(
 
     override fun sendLocalNotification(title: String, body: String): Boolean =
         OhosNativeBridge.sendLocalNotification(title, body)
+
+    override fun scheduleCourseReminders(reminders: List<ScheduledCourseReminder>) {
+        cancelCourseReminders()
+        val now = currentTimeMillis()
+        reminders.forEach { item ->
+            val delayMs = item.triggerEpochMillis - now
+            if (delayMs > 0L) {
+                reminderJobs += reminderScope.launch {
+                    delay(delayMs)
+                    sendLocalNotification(item.title, item.body)
+                }
+            }
+        }
+    }
+
+    override fun cancelCourseReminders() {
+        reminderJobs.forEach { it.cancel() }
+        reminderJobs.clear()
+    }
 
     private fun sanitizeFileName(raw: String, fallback: String): String =
         raw.substringAfterLast('/').substringAfterLast('\\')

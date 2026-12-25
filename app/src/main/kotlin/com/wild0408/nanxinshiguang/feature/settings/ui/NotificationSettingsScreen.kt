@@ -69,6 +69,7 @@ import com.wild0408.nanxinshiguang.service.notification.NotificationDeliveryGuar
 import com.wild0408.nanxinshiguang.service.notification.NotificationDeliveryStatus
 import com.wild0408.nanxinshiguang.service.notification.NotificationIds
 import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
+import com.wild0408.nanxinshiguang.core.ui.components.FloatingGlassPillButton
 import com.wild0408.nanxinshiguang.core.ui.components.NexioNumberPickerDialog
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
@@ -260,7 +261,7 @@ fun NotificationSettingsScreen(
         title = stringResource(R.string.item_course_reminder),
         onBack = onBack,
         floatingActionButton = { backdrop ->
-            TextButton(
+            FloatingGlassPillButton(
                 text = "测试通知",
                 onClick = { sendTestNotification() },
                 backdrop = backdrop,
@@ -268,7 +269,7 @@ fun NotificationSettingsScreen(
             )
         },
         fabAlignment = Alignment.BottomCenter,
-        fabPadding = PaddingValues(bottom = 32.dp),
+        fabPadding = PaddingValues(bottom = 24.dp),
     ) { paddingValues, scrollBehavior, _ ->
         LazyColumn(
             modifier = Modifier

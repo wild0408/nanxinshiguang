@@ -29,6 +29,15 @@ enum class PlatformNotificationPermission {
     UNSUPPORTED,
 }
 
+/** 跨平台本地课程/考试提醒计划项。 */
+@Immutable
+data class ScheduledCourseReminder(
+    val id: String,
+    val title: String,
+    val body: String,
+    val triggerEpochMillis: Long,
+)
+
 /**
  * 声明当前宿主平台支持哪些 OS 专属能力，供共享页面自动隐藏或降级不可用入口。
  */
@@ -150,6 +159,12 @@ interface PlatformUiHost {
 
     /** 发送一条本地系统通知（用于测试通知投递或跨端提醒）。 */
     fun sendLocalNotification(title: String, body: String): Boolean = false
+
+    /** 覆盖排程未来一段时间的本地课程/考试提醒（iOS 使用 UNUserNotificationCenter，桌面/鸿蒙使用定时通知）。 */
+    fun scheduleCourseReminders(reminders: List<ScheduledCourseReminder>) = Unit
+
+    /** 取消全部已排程的本地课程/考试提醒。 */
+    fun cancelCourseReminders() = Unit
 }
 
 object NoOpPlatformUiHost : PlatformUiHost

@@ -40,6 +40,12 @@ data class MultiplatformAppPrefs(
     val wallpaperFileName: String = "",
     val wallpaperBlurDp: Float = 0f,
     val wallpaperDimAlpha: Float = 0.25f,
+    /** 是否启用跨端课程提醒（iOS / 鸿蒙 / 桌面共享配置）。 */
+    val reminderEnabled: Boolean = false,
+    /** 课前提前提醒分钟数（默认 15 分钟，范围 1..120）。 */
+    val remindBeforeMinutes: Int = 15,
+    /** 跳过提醒的节假日日期集合（ISO yyyy-MM-dd）。 */
+    val skippedDates: Set<String> = emptySet(),
     /** 是否已完成首次欢迎引导（共享根 iOS / 鸿蒙 / 桌面宿主复用）。 */
     val hasCompletedOnboarding: Boolean = false,
 )

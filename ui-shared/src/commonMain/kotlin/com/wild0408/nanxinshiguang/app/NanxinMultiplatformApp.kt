@@ -31,6 +31,7 @@ import com.wild0408.nanxinshiguang.core.ui.components.NexioInputDialog
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
 import com.wild0408.nanxinshiguang.core.ui.platform.PlatformUiHost
+import com.wild0408.nanxinshiguang.core.ui.platform.ScheduledCourseReminder
 import com.wild0408.nanxinshiguang.core.ui.platform.decodeImageBitmap
 import kotlinx.coroutines.withContext
 import okio.FileSystem
@@ -50,9 +51,11 @@ import com.wild0408.nanxinshiguang.feature.portal.ui.SharedPortalAccountContent
 import com.wild0408.nanxinshiguang.feature.portal.ui.SharedPortalBindSheet
 import com.wild0408.nanxinshiguang.feature.portal.ui.SharedPortalQrScanSheet
 import com.wild0408.nanxinshiguang.feature.portal.ui.SharedVerifyBadgeState
+import com.wild0408.nanxinshiguang.feature.schedule.data.CourseReminderPlanner
 import com.wild0408.nanxinshiguang.feature.schedule.data.DEFAULT_SCHEDULE_COLOR_MAPS
 import com.wild0408.nanxinshiguang.feature.schedule.data.DailyQuote
 import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleCourseItem
+import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleExamDateUtils
 import com.wild0408.nanxinshiguang.feature.schedule.ui.ScheduleGridStyleComposed
 import com.wild0408.nanxinshiguang.feature.settings.data.MultiplatformAppPrefs
 import com.wild0408.nanxinshiguang.feature.settings.ui.AddEditCourseContentActions
@@ -74,7 +77,9 @@ import com.wild0408.nanxinshiguang.feature.settings.ui.MoreOptionsContentActions
 import com.wild0408.nanxinshiguang.feature.settings.ui.MoreOptionsContentState
 import com.wild0408.nanxinshiguang.feature.settings.ui.OpenSourceLicensesContent
 import com.wild0408.nanxinshiguang.feature.settings.ui.SharedCourseScheme
+import com.wild0408.nanxinshiguang.feature.settings.ui.SharedNotificationSettingsActions
 import com.wild0408.nanxinshiguang.feature.settings.ui.SharedNotificationSettingsContent
+import com.wild0408.nanxinshiguang.feature.settings.ui.SharedNotificationSettingsState
 import com.wild0408.nanxinshiguang.feature.settings.ui.SharedStartScreen
 import com.wild0408.nanxinshiguang.feature.settings.ui.SharedSystemDiagnostics
 import com.wild0408.nanxinshiguang.feature.settings.ui.SharedThemeMode
@@ -86,8 +91,12 @@ import com.wild0408.nanxinshiguang.feature.settings.ui.ThemeSettingsContent
 import com.wild0408.nanxinshiguang.feature.settings.ui.ThemeSettingsUiState
 import com.wild0408.nanxinshiguang.feature.sevenma.ui.LiveSevenMa
 import kotlinx.coroutines.launch
+import kotlinx.datetime.Instant
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
+import kotlinx.datetime.toLocalDateTime
 
 /**
  * 宿主元数据：供 iOS / 鸿蒙 / 桌面端共享入口展示平台标识与版本号。
@@ -312,6 +321,63 @@ fun NanxinMultiplatformRoot(
     var dailyQuote by remember { mutableStateOf(fallbackQuote) }
     LaunchedEffect(resolvedRuntime) {
         resolvedRuntime.dailyQuoteRepository.current()?.let { dailyQuote = it }
+    }
+
+    val bulletinSubscription by resolvedRuntime.bulletinRepository.subscription.collectAsState()
+    var scheduledReminderCount by remember { mutableStateOf(0) }
+    LaunchedEffect(
+        prefs.reminderEnabled,
+        prefs.remindBeforeMinutes,
+        prefs.skippedDates,
+        prefs.showExamsInSchedule,
+        scheduleState.activeTable,
+        scheduleState.activeCourses,
+        scheduleState.timeSlots,
+        services.exams.snapshot,
+    ) {
+        if (!prefs.reminderEnabled || !platformHost.capabilities.supportsLocalNotifications) {
+            platformHost.cancelCourseReminders()
+            scheduledReminderCount = 0
+        } else {
+            val startDate = scheduleState.activeTable?.semesterStartDateIso
+                ?.takeIf { it.isNotBlank() }
+                ?.let { raw -> runCatching { LocalDate.parse(raw) }.getOrNull() }
+            val timeSlots = scheduleState.timeSlots
+            val baseCourses = scheduleState.activeCourses
+            val examCourses = if (prefs.showExamsInSchedule && startDate != null) {
+                services.exams.snapshot?.exams.orEmpty().mapNotNull { exam ->
+                    val examDate = ScheduleExamDateUtils.parseExamDate(exam) ?: return@mapNotNull null
+                    val diff = (examDate.toEpochDays() - startDate.toEpochDays()).toInt()
+                    if (diff < 0) return@mapNotNull null
+                    ScheduleExamDateUtils.toVirtualScheduleCourseItem(exam, weekNumber = diff / 7 + 1)
+                }
+            } else {
+                emptyList()
+            }
+            val nowMs = currentTimeMillis()
+            val todayDate = Instant.fromEpochMilliseconds(nowMs)
+                .toLocalDateTime(TimeZone.currentSystemDefault()).date
+            val planned = CourseReminderPlanner.planUpcoming(
+                courses = baseCourses + examCourses,
+                timeSlots = timeSlots,
+                semesterStartDate = startDate,
+                today = todayDate,
+                nowEpochMillis = nowMs,
+                remindBeforeMinutes = prefs.remindBeforeMinutes,
+                skippedDates = prefs.skippedDates,
+            )
+            scheduledReminderCount = planned.size
+            platformHost.scheduleCourseReminders(
+                planned.map {
+                    ScheduledCourseReminder(
+                        id = it.id,
+                        title = it.title,
+                        body = it.body,
+                        triggerEpochMillis = it.triggerEpochMillis,
+                    )
+                },
+            )
+        }
     }
 
     CompositionLocalProvider(LocalPlatformUiHost provides platformHost) {
@@ -805,8 +871,37 @@ fun NanxinMultiplatformRoot(
                     }
 
                     SharedRoute.NotificationSettings -> SharedNotificationSettingsContent(
-                        platformLabel = hostInfo.platformLabel,
-                        onBack = { popRoute() },
+                        state = SharedNotificationSettingsState(
+                            platformLabel = hostInfo.platformLabel,
+                            reminderEnabled = prefs.reminderEnabled,
+                            remindBeforeMinutes = prefs.remindBeforeMinutes,
+                            scheduledCount = scheduledReminderCount,
+                            skippedDatesCount = prefs.skippedDates.size,
+                            bulletinNotifyEnabled = bulletinSubscription.notifyEnabled && bulletinSubscription.hasRules,
+                            bulletinRuleCount = bulletinSubscription.categoryIds.size + bulletinSubscription.keywords.size,
+                        ),
+                        actions = SharedNotificationSettingsActions(
+                            onReminderEnabledChanged = { enabled ->
+                                scope.launch {
+                                    resolvedRuntime.prefsRepository.update { it.copy(reminderEnabled = enabled) }
+                                }
+                            },
+                            onRemindBeforeMinutesChanged = { mins ->
+                                scope.launch {
+                                    resolvedRuntime.prefsRepository.update {
+                                        it.copy(remindBeforeMinutes = mins.coerceIn(1, 120))
+                                    }
+                                }
+                            },
+                            onClearSkippedDates = {
+                                scope.launch {
+                                    resolvedRuntime.prefsRepository.update { it.copy(skippedDates = emptySet()) }
+                                }
+                            },
+                            onOpenBulletinSubscription = { push(SharedRoute.Bulletin) },
+                            onOpenSystemDiagnostics = { push(SharedRoute.SystemDiagnostics) },
+                            onBack = { popRoute() },
+                        ),
                     )
 
                     SharedRoute.MoreOptions -> MoreOptionsContent(

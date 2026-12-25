@@ -4,8 +4,10 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.dp
 import com.wild0408.nanxinshiguang.core.ui.qr.renderQrImageBitmap
+import platform.Foundation.NSDate
 import platform.Foundation.NSURL
 import platform.Foundation.NSUUID
+import platform.Foundation.timeIntervalSince1970
 import platform.UIKit.UIActivityViewController
 import platform.UIKit.UIApplication
 import platform.UIKit.UIApplicationOpenSettingsURLString
@@ -29,6 +31,7 @@ import platform.UserNotifications.UNAuthorizationStatusProvisional
 import platform.UserNotifications.UNMutableNotificationContent
 import platform.UserNotifications.UNNotificationRequest
 import platform.UserNotifications.UNNotificationSound
+import platform.UserNotifications.UNTimeIntervalNotificationTrigger
 import platform.UserNotifications.UNUserNotificationCenter
 
 /**
@@ -286,6 +289,51 @@ class IosPlatformUiHost(
         UNUserNotificationCenter.currentNotificationCenter()
             .addNotificationRequest(request, withCompletionHandler = null)
         return true
+    }
+
+    override fun scheduleCourseReminders(reminders: List<ScheduledCourseReminder>) {
+        val center = UNUserNotificationCenter.currentNotificationCenter()
+        center.getPendingNotificationRequestsWithCompletionHandler { pending ->
+            val oldIds = pending.orEmpty()
+                .mapNotNull { (it as? UNNotificationRequest)?.identifier }
+                .filter { it.startsWith("nanxin_course_") }
+            if (oldIds.isNotEmpty()) {
+                center.removePendingNotificationRequestsWithIdentifiers(oldIds)
+            }
+            val nowSec = NSDate().timeIntervalSince1970
+            reminders.take(60).forEach { item ->
+                val delaySec = (item.triggerEpochMillis / 1000.0) - nowSec
+                if (delaySec >= 1.0) {
+                    val content = UNMutableNotificationContent().apply {
+                        setTitle(item.title)
+                        setBody(item.body)
+                        setSound(UNNotificationSound.defaultSound())
+                    }
+                    val trigger = UNTimeIntervalNotificationTrigger.triggerWithTimeInterval(
+                        timeInterval = delaySec,
+                        repeats = false,
+                    )
+                    val req = UNNotificationRequest.requestWithIdentifier(
+                        identifier = item.id,
+                        content = content,
+                        trigger = trigger,
+                    )
+                    center.addNotificationRequest(req, withCompletionHandler = null)
+                }
+            }
+        }
+    }
+
+    override fun cancelCourseReminders() {
+        val center = UNUserNotificationCenter.currentNotificationCenter()
+        center.getPendingNotificationRequestsWithCompletionHandler { pending ->
+            val oldIds = pending.orEmpty()
+                .mapNotNull { (it as? UNNotificationRequest)?.identifier }
+                .filter { it.startsWith("nanxin_course_") }
+            if (oldIds.isNotEmpty()) {
+                center.removePendingNotificationRequestsWithIdentifiers(oldIds)
+            }
+        }
     }
 
     @OptIn(ExperimentalForeignApi::class)

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -209,11 +210,12 @@ fun DocumentPageScaffold(
                             }
                         }
 
-                        // 原有悬浮按钮仍绘制在内容和顶栏之上。
+                        // 原有悬浮按钮仍绘制在内容和顶栏之上，并自动避让底部导航栏/手势条。
                         floatingActionButton?.let { fab ->
                             Box(
                                 modifier = Modifier
                                     .align(fabAlignment)
+                                    .navigationBarsPadding()
                                     .padding(fabPadding),
                             ) {
                                 fab(liquidGlassBackdrop)

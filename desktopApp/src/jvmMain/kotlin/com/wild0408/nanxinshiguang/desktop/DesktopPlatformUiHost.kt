@@ -5,6 +5,7 @@ import com.wild0408.nanxinshiguang.core.ui.platform.PlatformCapabilities
 import com.wild0408.nanxinshiguang.core.ui.platform.PlatformHaptic
 import com.wild0408.nanxinshiguang.core.ui.platform.PlatformNotificationPermission
 import com.wild0408.nanxinshiguang.core.ui.platform.PlatformUiHost
+import com.wild0408.nanxinshiguang.core.ui.platform.ScheduledCourseReminder
 import com.wild0408.nanxinshiguang.core.ui.qr.renderQrImageBitmap
 import java.awt.Color
 import java.awt.EventQueue
@@ -14,6 +15,9 @@ import java.awt.RenderingHints
 import java.awt.SystemTray
 import java.awt.TrayIcon
 import java.awt.image.BufferedImage
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardOpenOption
@@ -50,6 +54,11 @@ class DesktopPlatformUiHost(
 
     @Volatile
     private var cachedTrayIcon: TrayIcon? = null
+
+    private val reminderScheduler = Executors.newSingleThreadScheduledExecutor { runnable ->
+        Thread(runnable, "DesktopCourseReminderScheduler").apply { isDaemon = true }
+    }
+    private val scheduledTasks = mutableListOf<ScheduledFuture<*>>()
 
     override fun openUrl(url: String) {
         runCatching {
@@ -141,6 +150,31 @@ class DesktopPlatformUiHost(
             icon.displayMessage(title, body, TrayIcon.MessageType.INFO)
             true
         }.getOrDefault(false)
+    }
+
+    override fun scheduleCourseReminders(reminders: List<ScheduledCourseReminder>) {
+        cancelCourseReminders()
+        val now = System.currentTimeMillis()
+        synchronized(scheduledTasks) {
+            reminders.forEach { item ->
+                val delayMs = item.triggerEpochMillis - now
+                if (delayMs > 0L) {
+                    val future = reminderScheduler.schedule(
+                        { sendLocalNotification(item.title, item.body) },
+                        delayMs,
+                        TimeUnit.MILLISECONDS,
+                    )
+                    scheduledTasks += future
+                }
+            }
+        }
+    }
+
+    override fun cancelCourseReminders() {
+        synchronized(scheduledTasks) {
+            scheduledTasks.forEach { it.cancel(false) }
+            scheduledTasks.clear()
+        }
     }
 
     private fun ensureTrayIcon(): TrayIcon? {
