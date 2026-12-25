@@ -1190,16 +1190,18 @@ fun NanxinMultiplatformRoot(
                     )
                 }
 
-                // 2. 服务页 Bento 卡片形变展开页（带源卡片实时 GraphicsLayer 快照无缝过渡）
-                if (activeMorph != null) {
-                    val morphCardShape = remember { com.haooz.softglass.shape.ContinuousRoundedRectangle(22.dp) }
-                    MorphOverlayPage(
-                        morph = morph,
-                        snapshot = activeMorph.snapshot,
-                        sourceShape = morphCardShape,
-                        backgroundColor = NexioTheme.colorScheme.surface,
-                    ) {
-                        renderSubRoute(activeMorph.route)
+                // 2. 服务页 Bento 卡片形变展开页（独立容器隔离内部 zIndex，永不遮挡上方 NexioNavStack）
+                Box(modifier = Modifier.fillMaxSize()) {
+                    if (activeMorph != null) {
+                        val morphCardShape = remember { com.haooz.softglass.shape.ContinuousRoundedRectangle(22.dp) }
+                        MorphOverlayPage(
+                            morph = morph,
+                            snapshot = activeMorph.snapshot,
+                            sourceShape = morphCardShape,
+                            backgroundColor = NexioTheme.colorScheme.surface,
+                        ) {
+                            renderSubRoute(activeMorph.route)
+                        }
                     }
                 }
 

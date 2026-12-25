@@ -500,8 +500,9 @@ class MorphSourceExclusions {
         return best
     }
 
-    /** 查找该源上可续开的最高层形变。 */
+    /** 查找该源上可续开的最高层形变；若当前已有其他未退出的展开层则禁止续开，避免双页并存。 */
     internal fun findReopenable(id: Any): MorphTransition? {
+        if (morphs.values.any { (_, morph) -> !morph.canReopen }) return null
         val key = id.toMorphSourceKey()
         var found: MorphTransition? = null
         for ((ids, morph) in morphs.values) {

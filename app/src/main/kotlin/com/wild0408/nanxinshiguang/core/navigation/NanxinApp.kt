@@ -268,10 +268,16 @@ fun NanxinApp(
                                 MainShell(
                                     router = router,
                                     isMorphOpen = topOpenMorphId != null,
-                                    onNavigate = navigateWithSheet,
+                                    onNavigate = { dest ->
+                                        // 底层主界面在已有展开中的形变页或上层页面栈时禁止再发起跳转，避免双页同时打开
+                                        if (morphEntries.any { !it.isClosing } || router.hasOverlay) {
+                                            return@MainShell
+                                        }
+                                        navigateWithSheet(dest)
+                                    },
                                     onNavigateWithMorph = { dest, sourceId, rect, snapshot ->
-                                        // 展开中或已展开时忽略新点击，防止展开途中误触同卡/他卡导致二次展开
-                                        if (morphEntries.any { !it.isClosing }) {
+                                        // 展开中、已展开或已有上层页面栈时忽略新点击，防止误触同卡/他卡导致双页展开
+                                        if (morphEntries.any { !it.isClosing } || router.hasOverlay) {
                                             return@MainShell
                                         }
                                         // 若点击的是正在收起的同一张卡，直接中途续开而不是叠加新层
@@ -309,74 +315,78 @@ fun NanxinApp(
                             }
                         }
 
-                        // 支持多张 Bento 卡片并行形变：旧卡收起期间点新卡立刻展开，互不阻塞
-                        val morphCardShape = remember { ContinuousRoundedRectangle(22.dp) }
-                        morphEntries.forEach { entry ->
-                            key(entry.id) {
-                                val morph = rememberMorphTransition(
-                                    cardLeft = entry.cardRect.left,
-                                    cardTop = entry.cardRect.top,
-                                    cardWidth = entry.cardRect.width.coerceAtLeast(1f),
-                                    cardHeight = entry.cardRect.height.coerceAtLeast(1f),
-                                    screenWidth = rootWidthPx.coerceAtLeast(1f),
-                                    screenHeight = rootHeightPx.coerceAtLeast(1f),
-                                    screenCornerRadius = ScreenCornerRadiiPx(
-                                        topLeft = screenCornerPx,
-                                        topRight = screenCornerPx,
-                                        bottomRight = screenCornerPx,
-                                        bottomLeft = screenCornerPx,
-                                    ),
-                                    startCornerRadiusDp = 22f,
-                                    onBackStart = {
-                                        val idx = morphEntries.indexOfFirst { it.id == entry.id }
-                                        if (idx >= 0 && !morphEntries[idx].isClosing) {
-                                            morphEntries[idx] = morphEntries[idx].copy(isClosing = true)
-                                        }
-                                    },
-                                    onBack = {
-                                        activeMorphTransitions.remove(entry.id)
-                                        morphEntries.removeAll { it.id == entry.id }
-                                    },
-                                    onReopen = {
-                                        val idx = morphEntries.indexOfFirst { it.id == entry.id }
-                                        if (idx >= 0 && morphEntries[idx].isClosing) {
-                                            morphEntries[idx] = morphEntries[idx].copy(isClosing = false)
-                                        }
-                                    },
-                                    backEnabled = !router.hasOverlay,
-                                    autoStart = true,
-                                    speed = 0.72f,
-                                    sourceIds = setOf<Any>(entry.sourceId),
-                                )
-                                DisposableEffect(entry.id, morph) {
-                                    activeMorphTransitions[entry.id] = morph
-                                    onDispose { activeMorphTransitions.remove(entry.id) }
-                                }
-                                MorphOverlayPage(
-                                    morph = morph,
-                                    snapshot = entry.snapshot,
-                                    sourceShape = morphCardShape,
-                                    backgroundColor = NexioTheme.colorScheme.surface,
-                                    exitPassthrough = entry.isClosing,
-                                ) {
-                                    SecondaryScreenHost(
-                                        destination = entry.destination,
-                                        onNavigate = navigateWithSheet,
-                                        onBack = {
+                        // 独立容器隔离形变层内部的 zIndex(morph.layerOrder)，避免累计开卡次数超过 50 后
+                        // 盖住上方的 AppNavHost（导致成绩中心等二级页内的三级卡片看似点不进去）
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            // 支持多张 Bento 卡片并行形变：旧卡收起期间点新卡立刻展开，互不阻塞
+                            val morphCardShape = remember { ContinuousRoundedRectangle(22.dp) }
+                            morphEntries.forEach { entry ->
+                                key(entry.id) {
+                                    val morph = rememberMorphTransition(
+                                        cardLeft = entry.cardRect.left,
+                                        cardTop = entry.cardRect.top,
+                                        cardWidth = entry.cardRect.width.coerceAtLeast(1f),
+                                        cardHeight = entry.cardRect.height.coerceAtLeast(1f),
+                                        screenWidth = rootWidthPx.coerceAtLeast(1f),
+                                        screenHeight = rootHeightPx.coerceAtLeast(1f),
+                                        screenCornerRadius = ScreenCornerRadiiPx(
+                                            topLeft = screenCornerPx,
+                                            topRight = screenCornerPx,
+                                            bottomRight = screenCornerPx,
+                                            bottomLeft = screenCornerPx,
+                                        ),
+                                        startCornerRadiusDp = 22f,
+                                        onBackStart = {
                                             val idx = morphEntries.indexOfFirst { it.id == entry.id }
                                             if (idx >= 0 && !morphEntries[idx].isClosing) {
                                                 morphEntries[idx] = morphEntries[idx].copy(isClosing = true)
                                             }
-                                            morph.close()
                                         },
-                                        settingsViewModel = settingsViewModel,
+                                        onBack = {
+                                            activeMorphTransitions.remove(entry.id)
+                                            morphEntries.removeAll { it.id == entry.id }
+                                        },
+                                        onReopen = {
+                                            val idx = morphEntries.indexOfFirst { it.id == entry.id }
+                                            if (idx >= 0 && morphEntries[idx].isClosing) {
+                                                morphEntries[idx] = morphEntries[idx].copy(isClosing = false)
+                                            }
+                                        },
+                                        backEnabled = !router.hasOverlay,
+                                        autoStart = true,
+                                        speed = 0.72f,
+                                        sourceIds = setOf<Any>(entry.sourceId),
                                     )
+                                    DisposableEffect(entry.id, morph) {
+                                        activeMorphTransitions[entry.id] = morph
+                                        onDispose { activeMorphTransitions.remove(entry.id) }
+                                    }
+                                    MorphOverlayPage(
+                                        morph = morph,
+                                        snapshot = entry.snapshot,
+                                        sourceShape = morphCardShape,
+                                        backgroundColor = NexioTheme.colorScheme.surface,
+                                        exitPassthrough = entry.isClosing,
+                                    ) {
+                                        SecondaryScreenHost(
+                                            destination = entry.destination,
+                                            onNavigate = navigateWithSheet,
+                                            onBack = {
+                                                val idx = morphEntries.indexOfFirst { it.id == entry.id }
+                                                if (idx >= 0 && !morphEntries[idx].isClosing) {
+                                                    morphEntries[idx] = morphEntries[idx].copy(isClosing = true)
+                                                }
+                                                morph.close()
+                                            },
+                                            settingsViewModel = settingsViewModel,
+                                        )
+                                    }
                                 }
                             }
                         }
 
-                        // zIndex(50f) 确保从 MorphOverlayPage 内跳转的二级/三级页面（如成绩中心 -> 创新学分/劳动教育）
-                        // 始终绘制在形变浮层之上，不被 MorphOverlayPage 遮挡
+                        // 独立绘制在形变容器之后，确保从 MorphOverlayPage 内跳转的三级页面（如成绩中心 -> 明细/双创/劳动）
+                        // 始终在最上层，永不被形变层的 layerOrder 遮挡
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
