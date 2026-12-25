@@ -45,3 +45,6 @@ jobs:
           chmod +x ./gradlew
           ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:compileDebugAndroidTestKotlin \
             :shared:jvmTest :ui-shared:jvmTest :desktopApp:compileKotlinJvm --stacktrace
+
+      - name: Check duplicate app classes across DEX files
+        run: python3 tools/check_apk_classes.py app/build/outputs/apk/debug/*.apk

@@ -22,16 +22,13 @@ import org.koin.core.annotation.KoinViewModel
 import java.util.Calendar
 import java.util.Locale
 
-private enum class KeyboardPurpose {
-    UNLOST_CARD,
-    CASHIER_PAY,
-}
-
 @KoinViewModel
 class CampusCardViewModel(
     private val repository: CampusCardRepository,
     private val electricityRepository: ElectricityRepository,
 ) : ViewModel() {
+
+    private enum class KeyboardPurpose { UNLOST_CARD, CASHIER_PAY }
 
     private val _state = MutableStateFlow(CampusCardUiState())
     val state: StateFlow<CampusCardUiState> = _state.asStateFlow()

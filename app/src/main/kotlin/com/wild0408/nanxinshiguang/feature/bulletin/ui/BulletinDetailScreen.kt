@@ -75,6 +75,8 @@ import com.wild0408.nanxinshiguang.core.ui.components.CampusTunnelConnectingHint
 import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import org.koin.compose.viewmodel.koinViewModel
+import com.wild0408.nanxinshiguang.feature.bulletin.ui.image.BulletinImageFocusOverlay
+import com.wild0408.nanxinshiguang.feature.bulletin.ui.image.ImageFocusBounds
 import java.io.File
 import kotlinx.coroutines.delay
 

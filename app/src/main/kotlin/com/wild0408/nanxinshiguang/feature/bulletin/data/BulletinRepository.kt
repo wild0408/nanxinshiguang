@@ -15,22 +15,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okio.Path
 import org.koin.core.annotation.Named
 import org.koin.core.annotation.Single
 import java.io.File
-
-@Serializable
-private data class BulletinPersistedState(
-    val subscription: BulletinSubscriptionConfig = BulletinSubscriptionConfig(),
-    val readIds: Set<String> = emptySet(),
-    val notifiedIds: Set<String> = emptySet(),
-    val cachedPages: Map<String, BulletinPage> = emptyMap(),
-    /** 新增订阅规则时尚未拉取过远端列表的规则 key，首次后台巡检仅建立基线不弹窗 */
-    val pendingBaselineRuleKeys: Set<String> = emptySet(),
-)
 
 /**
  * 后台巡检拉取结果，区分成功分类、失败分类与最终命中列表，便于准确做基线消费与日志诊断。

@@ -1,4 +1,4 @@
-package com.wild0408.nanxinshiguang.feature.bulletin.ui
+package com.wild0408.nanxinshiguang.feature.bulletin.ui.image
 
 import android.Manifest
 import android.content.ContentValues

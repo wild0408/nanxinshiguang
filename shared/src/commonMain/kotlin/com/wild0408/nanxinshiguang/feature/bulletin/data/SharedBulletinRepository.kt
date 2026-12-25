@@ -24,7 +24,7 @@ import okio.SYSTEM
 import kotlin.concurrent.Volatile
 
 @Serializable
-internal data class BulletinPersistedState(
+data class BulletinPersistedState(
     val subscription: BulletinSubscriptionConfig = BulletinSubscriptionConfig(),
     val readIds: Set<String> = emptySet(),
     val notifiedIds: Set<String> = emptySet(),
