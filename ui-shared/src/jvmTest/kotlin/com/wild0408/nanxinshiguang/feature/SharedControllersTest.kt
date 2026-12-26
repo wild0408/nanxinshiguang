@@ -10,6 +10,14 @@ import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinControllerDataSou
 import com.wild0408.nanxinshiguang.feature.bus.data.BusSnapshot
 import com.wild0408.nanxinshiguang.feature.bus.data.BusVehicle
 import com.wild0408.nanxinshiguang.feature.bus.ui.BusMapController
+import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapPoint
+import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusPoi
+import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusWalkRoute
+import com.wild0408.nanxinshiguang.feature.campusmap.ui.CampusMapController
+import com.wild0408.nanxinshiguang.feature.campusmap.ui.CampusMapControllerDataSource
+import com.wild0408.nanxinshiguang.feature.express.data.ExpressState
+import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaSurroundingCar
+import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaResult
 import com.wild0408.nanxinshiguang.feature.classroom.data.CampusBuilding
 import com.wild0408.nanxinshiguang.feature.classroom.data.ClassroomOccupancy
 import com.wild0408.nanxinshiguang.feature.classroom.data.FreeClassroomDayData
@@ -347,6 +355,75 @@ class SharedControllersTest {
 
         controller.markRead("1")
         assertTrue("1" in controller.listState.value.readIds)
+        scope.cancel()
+    }
+
+    @Test
+    fun campusMapControllerHandlesPoisSevenMaLoginGuardAndRouting() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val expressFlow = MutableStateFlow(ExpressState())
+        val mingde = CampusPoi(id = 1L, title = "明德楼", x = 1200f, y = 1400f, category = "教学楼")
+        val wende = CampusPoi(id = 2L, title = "文德楼", x = 1500f, y = 1600f, category = "教学楼")
+        var sevenMaLoggedIn = false
+        var routeReadyCalled = false
+
+        val controller = CampusMapController(
+            scope = scope,
+            initialQuery = "明德",
+            dataSource = object : CampusMapControllerDataSource {
+                override val expressState: StateFlow<ExpressState> = expressFlow
+                override suspend fun loadCachedPois(): List<CampusPoi> = listOf(mingde)
+                override suspend fun refreshPois(): List<CampusPoi> = listOf(mingde, wende)
+                override suspend fun downloadPoiPhotoBytes(url: String): ByteArray? = null
+                override suspend fun fetchWalkRoute(
+                    start: CampusMapPoint,
+                    startLabel: String,
+                    target: CampusPoi,
+                ): CampusWalkRoute = CampusWalkRoute(
+                    fromLabel = startLabel,
+                    toPoi = target,
+                    points = listOf(start, CampusMapPoint(target.x, target.y)),
+                    distanceMeters = 320,
+                )
+
+                override suspend fun fetchBusSnapshot(): BusSnapshot = BusSnapshot(emptyList(), 0L)
+                override suspend fun isSevenMaLoggedIn(): Boolean = sevenMaLoggedIn
+                override suspend fun fetchNearbySevenMa(gcjLng: Double, gcjLat: Double): SevenMaResult<List<SevenMaSurroundingCar>> =
+                    SevenMaResult.Success(emptyList())
+
+                override suspend fun convertGpsToPixel(lng: Double, lat: Double): CampusMapPoint =
+                    CampusMapPoint(wende.x, wende.y)
+            },
+        )
+
+        controller.start()
+        assertEquals(2, controller.uiState.value.allPois.size)
+        assertEquals(mingde, controller.uiState.value.selectedPoi)
+
+        // 7MA layer requires login
+        controller.toggleSevenMaLayer()
+        assertFalse(controller.uiState.value.showSevenMaLayer)
+        assertNotNull(controller.uiState.value.toastMessage)
+        controller.consumeToast()
+
+        sevenMaLoggedIn = true
+        controller.toggleSevenMaLayer()
+        assertTrue(controller.uiState.value.showSevenMaLayer)
+
+        // Walk route works even without explicit start point (auto fallback)
+        controller.planWalkRouteTo(wende) { routeReadyCalled = true }
+        assertTrue(routeReadyCalled)
+        assertNotNull(controller.uiState.value.activeRoute)
+        assertEquals(320, controller.uiState.value.remainingDistanceMeters)
+
+        // Start navigation & arrive at destination
+        controller.startNavigation()
+        assertTrue(controller.uiState.value.isNavigating)
+        controller.updateMyGpsLocation(118.715, 32.202, silent = true)
+        assertFalse(controller.uiState.value.isNavigating)
+
+        controller.clearRoute()
+        assertNull(controller.uiState.value.activeRoute)
         scope.cancel()
     }
 }
