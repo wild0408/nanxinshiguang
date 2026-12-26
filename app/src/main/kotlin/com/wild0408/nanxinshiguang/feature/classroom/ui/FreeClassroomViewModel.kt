@@ -1,28 +1,17 @@
 package com.wild0408.nanxinshiguang.feature.classroom.ui
 
-import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.feature.classroom.data.CampusBuilding
-import com.wild0408.nanxinshiguang.feature.classroom.data.ClassroomOccupancy
-import com.wild0408.nanxinshiguang.feature.classroom.data.ClassroomPeriodGroup
+import com.wild0408.nanxinshiguang.feature.classroom.data.FreeClassroomDayData
 import com.wild0408.nanxinshiguang.feature.portal.data.FreeClassroomBuildingsResult
 import com.wild0408.nanxinshiguang.feature.portal.data.FreeClassroomQueryResult
-import com.wild0408.nanxinshiguang.feature.portal.data.PortalSession
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalCredentialRepository
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableStateFlow
+import com.wild0408.nanxinshiguang.feature.portal.data.PortalSession
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.number
-import kotlinx.datetime.toLocalDateTime
 import org.koin.core.annotation.KoinViewModel
-import kotlin.time.Clock
 
 @KoinViewModel
 class FreeClassroomViewModel(
@@ -30,114 +19,45 @@ class FreeClassroomViewModel(
     private val credentials: PortalCredentialRepository,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(FreeClassroomUiState())
-    val uiState: StateFlow<FreeClassroomUiState> = _uiState.asStateFlow()
-    private var queryJob: Job? = null
+    private val controller = FreeClassroomController(
+        scope = viewModelScope,
+        dataSource = object : FreeClassroomDataSource {
+            override suspend fun isLoggedIn(): Boolean {
+                credentials.load()
+                return credentials.state.value is PortalBindingState.Bound
+            }
+
+            override suspend fun fetchBuildings(): FreeClassroomLoadOutcome<List<CampusBuilding>> =
+                when (val res = session.fetchFreeClassroomBuildings()) {
+                    is FreeClassroomBuildingsResult.Success -> FreeClassroomLoadOutcome.Success(res.buildings)
+                    is FreeClassroomBuildingsResult.NotLoggedIn -> FreeClassroomLoadOutcome.NotLoggedIn(res.message)
+                    is FreeClassroomBuildingsResult.NetworkError -> FreeClassroomLoadOutcome.Error(res.message)
+                    is FreeClassroomBuildingsResult.Error -> FreeClassroomLoadOutcome.Error(res.message)
+                }
+
+            override suspend fun fetchClassrooms(
+                dateKey: String,
+                building: CampusBuilding,
+            ): FreeClassroomLoadOutcome<FreeClassroomDayData> =
+                when (val res = session.fetchFreeClassrooms(dateKey, building)) {
+                    is FreeClassroomQueryResult.Success -> FreeClassroomLoadOutcome.Success(res.data)
+                    is FreeClassroomQueryResult.NotLoggedIn -> FreeClassroomLoadOutcome.NotLoggedIn(res.message)
+                    is FreeClassroomQueryResult.NetworkError -> FreeClassroomLoadOutcome.Error(res.message)
+                    is FreeClassroomQueryResult.Error -> FreeClassroomLoadOutcome.Error(res.message)
+                }
+        },
+    )
+
+    val uiState: StateFlow<FreeClassroomUiState> = controller.uiState
 
     init {
-        loadBuildings()
+        controller.loadBuildings()
     }
 
-    fun loadBuildings() {
-        viewModelScope.launch {
-            credentials.load()
-            if (credentials.state.value !is PortalBindingState.Bound) {
-                _uiState.update { it.copy(notLoggedIn = true, loadingBuildings = false, error = null) }
-                return@launch
-            }
-            _uiState.update { it.copy(loadingBuildings = true, notLoggedIn = false, error = null) }
-            when (val res = session.fetchFreeClassroomBuildings()) {
-                is FreeClassroomBuildingsResult.Success -> {
-                    val chosen = _uiState.value.selectedBuilding
-                        ?.takeIf { cur -> res.buildings.any { it.code == cur.code } }
-                        ?: res.buildings.firstOrNull()
-                    _uiState.update {
-                        it.copy(
-                            buildings = res.buildings,
-                            selectedBuilding = chosen,
-                            loadingBuildings = false,
-                        )
-                    }
-                    if (chosen != null) queryClassrooms()
-                }
-                is FreeClassroomBuildingsResult.NotLoggedIn -> {
-                    _uiState.update { it.copy(loadingBuildings = false, notLoggedIn = true, error = res.message) }
-                }
-                is FreeClassroomBuildingsResult.NetworkError -> {
-                    _uiState.update { it.copy(loadingBuildings = false, error = res.message) }
-                }
-                is FreeClassroomBuildingsResult.Error -> {
-                    _uiState.update { it.copy(loadingBuildings = false, error = res.message) }
-                }
-            }
-        }
-    }
-
-    fun selectDate(date: LocalDate) {
-        if (_uiState.value.date == date) return
-        _uiState.update { it.copy(date = date, selectedFloor = null) }
-        queryClassrooms()
-    }
-
-    fun selectBuilding(building: CampusBuilding) {
-        if (_uiState.value.selectedBuilding?.code == building.code) return
-        _uiState.update { it.copy(selectedBuilding = building, selectedFloor = null) }
-        queryClassrooms()
-    }
-
-    fun togglePeriodGroup(index: Int) {
-        _uiState.update { state ->
-            val next = if (index in state.selectedPeriodGroupIndices) {
-                state.selectedPeriodGroupIndices - index
-            } else {
-                state.selectedPeriodGroupIndices + index
-            }
-            state.copy(selectedPeriodGroupIndices = next)
-        }
-    }
-
-    fun selectFloor(floor: Int?) {
-        _uiState.update { it.copy(selectedFloor = floor) }
-    }
-
-    fun refresh() {
-        if (_uiState.value.buildings.isEmpty()) {
-            loadBuildings()
-        } else {
-            queryClassrooms()
-        }
-    }
-
-    private fun queryClassrooms() {
-        val building = _uiState.value.selectedBuilding ?: return
-        val date = _uiState.value.date
-        val dateKey = "${date.year}-${date.month.number.toString().padStart(2, '0')}-${date.day.toString().padStart(2, '0')}"
-
-        queryJob?.cancel()
-        queryJob = viewModelScope.launch {
-            _uiState.update { it.copy(loadingRooms = true, error = null) }
-            when (val res = session.fetchFreeClassrooms(dateKey, building)) {
-                is FreeClassroomQueryResult.Success -> {
-                    _uiState.update {
-                        it.copy(
-                            periodGroups = res.data.periodGroups,
-                            classrooms = res.data.classrooms,
-                            week = res.data.week,
-                            loadingRooms = false,
-                            error = null,
-                        )
-                    }
-                }
-                is FreeClassroomQueryResult.NotLoggedIn -> {
-                    _uiState.update { it.copy(loadingRooms = false, notLoggedIn = true, error = res.message) }
-                }
-                is FreeClassroomQueryResult.NetworkError -> {
-                    _uiState.update { it.copy(loadingRooms = false, error = res.message) }
-                }
-                is FreeClassroomQueryResult.Error -> {
-                    _uiState.update { it.copy(loadingRooms = false, classrooms = emptyList(), error = res.message) }
-                }
-            }
-        }
-    }
+    fun loadBuildings() = controller.loadBuildings()
+    fun selectDate(date: LocalDate) = controller.selectDate(date)
+    fun selectBuilding(building: CampusBuilding) = controller.selectBuilding(building)
+    fun togglePeriodGroup(index: Int) = controller.togglePeriodGroup(index)
+    fun selectFloor(floor: Int?) = controller.selectFloor(floor)
+    fun refresh() = controller.refresh()
 }

@@ -5,7 +5,7 @@ import kotlinx.coroutines.*
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.feature.bus.data.busErrorMessage
 import com.wild0408.nanxinshiguang.feature.bus.ui.BusMapContent
-import com.wild0408.nanxinshiguang.feature.bus.ui.BusMapUiState
+import com.wild0408.nanxinshiguang.feature.bus.ui.BusMapController
 import com.wild0408.nanxinshiguang.feature.campusmap.data.*
 import com.wild0408.nanxinshiguang.feature.campusmap.ui.*
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaMapProjection
@@ -18,31 +18,31 @@ fun LiveBusMap(
     runtime: MultiplatformRuntime,
     onBack: () -> Unit,
 ) {
-    val busRepo = runtime.busRepository
     val scope = rememberCoroutineScope()
     var tileRevision by remember { mutableIntStateOf(0) }
-    var mapState by remember { mutableStateOf(BusMapUiState(loading = true)) }
+    val controller = remember(runtime, scope) {
+        BusMapController(
+            scope = scope,
+            fetchSnapshot = runtime.busRepository::fetchSnapshot,
+            formatError = ::busErrorMessage,
+        )
+    }
+    val mapState by controller.uiState.collectAsState()
 
     fun requestTiles(coords: List<TileCoord>) {
         requestSharedMapTiles(coords, runtime, scope) { tileRevision++ }
     }
 
-    suspend fun refreshBus() {
-        mapState = mapState.copy(loading = true)
-        request { busRepo.fetchSnapshot() }
-            .onSuccess { snap -> mapState = BusMapUiState(snapshot = snap, loading = false) }
-            .onFailure { err -> mapState = mapState.copy(loading = false, error = busErrorMessage(err)) }
-    }
-
-    LaunchedEffect(Unit) {
+    LaunchedEffect(controller) {
         val overview = buildList {
             for (tx in 2..9) for (ty in 7..11) add(TileCoord(CampusMapProjection.MIN_ZOOM, tx, ty))
         }
         requestTiles(overview)
-        while (isActive) {
-            refreshBus()
-            delay(5_000L)
-        }
+    }
+
+    DisposableEffect(controller) {
+        controller.startPolling()
+        onDispose { controller.stopPolling() }
     }
 
     BusMapContent(
@@ -50,7 +50,7 @@ fun LiveBusMap(
         tileRevision = tileRevision,
         peekTileImage = { coord -> SharedCampusMapTileMemory.peek(coord) },
         onRequestTiles = ::requestTiles,
-        onRefresh = { scope.launch { refreshBus() } },
+        onRefresh = controller::refresh,
         onBack = onBack,
     )
 }

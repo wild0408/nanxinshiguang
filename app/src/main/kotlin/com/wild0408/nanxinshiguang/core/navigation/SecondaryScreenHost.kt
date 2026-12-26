@@ -15,25 +15,17 @@ import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinScreen
 import com.wild0408.nanxinshiguang.feature.campuscard.ui.CampusCardScreen
 import com.wild0408.nanxinshiguang.feature.campusmap.ui.CampusMapScreen
 import com.wild0408.nanxinshiguang.feature.express.ui.ExpressScreen
-import com.wild0408.nanxinshiguang.feature.grade.ui.GradeCenterScreen
 import com.wild0408.nanxinshiguang.feature.portal.ui.PortalAccountScreen
 import com.wild0408.nanxinshiguang.feature.portal.ui.PortalBindScreen
 import com.wild0408.nanxinshiguang.feature.portal.ui.PortalQrScanScreen
 import com.wild0408.nanxinshiguang.feature.sevenma.ui.SevenMaScreen
 import com.wild0408.nanxinshiguang.feature.settings.ui.AddEditCourseScreen
-import com.wild0408.nanxinshiguang.feature.settings.ui.ComboScheduleEditScreen
-import com.wild0408.nanxinshiguang.feature.settings.ui.CourseInstanceListScreen
 import com.wild0408.nanxinshiguang.feature.settings.ui.CourseTableConversionScreen
 import com.wild0408.nanxinshiguang.feature.settings.ui.MoreOptionsScreen
 import com.wild0408.nanxinshiguang.feature.settings.ui.NotificationSettingsScreen
 import com.wild0408.nanxinshiguang.feature.settings.ui.OpenSourceLicensesScreen
-import com.wild0408.nanxinshiguang.feature.settings.ui.QuickDeleteScreen
 import com.wild0408.nanxinshiguang.feature.settings.ui.SettingsViewModel
-import com.wild0408.nanxinshiguang.feature.settings.ui.SingleScheduleEditScreen
-import com.wild0408.nanxinshiguang.feature.settings.ui.StyleSettingsScreen
 import com.wild0408.nanxinshiguang.feature.settings.ui.SystemDiagnosticsScreen
-import com.wild0408.nanxinshiguang.feature.settings.ui.TimeScheduleManagementScreen
-import com.wild0408.nanxinshiguang.feature.settings.ui.TweakScheduleScreen
 import com.wild0408.nanxinshiguang.feature.settings.ui.WidgetGalleryScreen
 
 @Composable
