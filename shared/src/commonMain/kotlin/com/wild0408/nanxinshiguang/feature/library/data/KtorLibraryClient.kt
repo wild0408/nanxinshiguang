@@ -2,15 +2,20 @@ package com.wild0408.nanxinshiguang.feature.library.data
 
 import com.wild0408.nanxinshiguang.core.network.HttpClientFactory
 import com.wild0408.nanxinshiguang.core.vpn.CampusVpnHttpRoute
+import io.ktor.client.HttpClient
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.accept
+import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
-import io.ktor.client.statement.readRawBytes
 import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.readRawBytes
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
-import io.ktor.client.request.*
-import io.ktor.http.*
-import io.ktor.http.contentType
+import io.ktor.http.encodeURLPathPart
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -22,71 +27,117 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
+/** 图书馆单跳 HTTP 传输端口：默认由 Ktor + [CampusVpnHttpRoute] 实现，Android 可注入基于 `CampusRequest` 的隧道传输。 */
+interface LibraryHttpTransport {
+    suspend fun executeOpac(method: String, url: String, jsonBody: String?): Pair<Int, String>
+    suspend fun downloadCover(url: String, userAgent: String, maxBytes: Int): ByteArray?
+}
+
 /** 南信大图书馆公开检索客户端，不需要统一门户登录。 */
 class KtorLibraryClient(
     private val vpnRoute: CampusVpnHttpRoute? = null,
+    private val customTransport: LibraryHttpTransport? = null,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
-    private val client by lazy { HttpClientFactory.createDirectClient(requestTimeoutMs = 15_000L) }
+    private val client by lazy {
+        HttpClientFactory.createDirectClient(
+            requestTimeoutMs = 15_000L,
+            followRedirects = false,
+        )
+    }
     private val base = "https://elib.nuist.edu.cn/meta-local/opac"
 
-    private suspend fun <T> routed(url: String, block: suspend (io.ktor.client.HttpClient) -> T): T =
+    private suspend fun <T> routed(url: String, block: suspend (HttpClient) -> T): T =
         if (vpnRoute != null) vpnRoute.execute(url, client) { block(it) } else block(client)
 
     private fun HttpRequestBuilder.opac() {
+        header(HttpHeaders.UserAgent, LIBRARY_USER_AGENT)
         header("X-Hw-Lang", "zh_CN")
         header("X-Hw-explorer", "m")
         accept(ContentType.Application.Json)
     }
 
-    private suspend fun book(bibId: String, section: String): String {
-        require(bibId.isNotBlank() && bibId != "." && bibId != "..")
-        val url = "$base/bibs/${bibId.encodeURLPathPart()}/$section"
-        val (status, text) = routed(url) { client ->
-            val response = client.get(url) { opac() }
-            response.status.value to response.bodyAsText()
+    private suspend fun executeOpac(method: String, url: String, jsonBody: String? = null): String {
+        val (status, text) = if (customTransport != null) {
+            customTransport.executeOpac(method, url, jsonBody)
+        } else {
+            routed(url) { http ->
+                val response = if (method == "POST") {
+                    http.post(url) {
+                        opac()
+                        if (jsonBody != null) {
+                            contentType(ContentType.Application.Json)
+                            setBody(jsonBody)
+                        }
+                    }
+                } else {
+                    http.get(url) { opac() }
+                }
+                response.status.value to response.bodyAsText()
+            }
         }
-        check(status in 200..299) { "图书馆返回 HTTP $status" }
+        check(status in 200..299) { "图书馆接口返回 HTTP $status" }
         return text
     }
 
-    suspend fun detail(id: String) = LibraryParser.parseBookDetail(id, book(id, "infos"))
-        ?: error("无法解析书目详情")
+    private suspend fun book(bibId: String, section: String): String {
+        require(bibId.isNotBlank() && bibId != "." && bibId != "..")
+        val url = "$base/bibs/${bibId.encodeURLPathPart()}/$section"
+        return executeOpac("GET", url)
+    }
 
-    suspend fun holdings(id: String) = LibraryParser.parseHoldings(book(id, "holdings"))
-        ?: error("无法解析馆藏副本")
+    suspend fun detail(id: String): LibraryBookDetail =
+        LibraryParser.parseBookDetail(id, book(id, "infos"))
+            ?: error("书目详情返回了无法解析的响应")
+
+    suspend fun holdings(id: String): List<LibraryHolding> =
+        LibraryParser.parseHoldings(book(id, "holdings"))
+            ?: error("馆藏副本返回了无法解析的响应")
+
+    suspend fun fetchBookDetail(bibId: String): Result<LibraryBookDetail> = try {
+        Result.success(detail(bibId))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        Result.failure(e)
+    }
+
+    suspend fun fetchHoldings(bibId: String): Result<List<LibraryHolding>> = try {
+        Result.success(holdings(bibId))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        Result.failure(e)
+    }
 
     /**
-     * 拉取图书封面（对齐 Android `LibraryPublicClient.fetchCover`）：
-     * 只允许南信大图书馆/合作封面域名，限制 2MB 且响应类型必须为图片。
+     * 拉取图书封面：只允许南信大图书馆/合作封面域名，限制 2MB、不跟随重定向且响应类型必须为图片。
      */
     suspend fun fetchCover(bibId: String, isbns: List<String>): ByteArray? {
         if (bibId.isBlank() || isbns.isEmpty()) return null
-        return runCatching {
+        return try {
             val payload = buildJsonObject {
                 put("isbns", buildJsonArray { isbns.forEach { add(JsonPrimitive(it)) } })
                 put("bibIds", buildJsonArray { add(JsonPrimitive(bibId)) })
             }.toString()
-            val raw = routed("$base/search/extend3?coversOnly=true") { client ->
-                client.post("$base/search/extend3?coversOnly=true") {
-                    opac()
-                    contentType(ContentType.Application.Json)
-                    setBody(payload)
-                }.bodyAsText()
-            }
-            val root = json.parseToJsonElement(raw) as? JsonObject ?: return@runCatching null
-            if (root["code"]?.jsonPrimitive?.intOrNull != 0) return@runCatching null
-            val data = root["data"] as? JsonObject ?: return@runCatching null
-            val covers = data[bibId] as? JsonArray ?: return@runCatching null
+            val raw = executeOpac("POST", "$base/search/extend3?coversOnly=true", payload)
+            val root = json.parseToJsonElement(raw) as? JsonObject ?: return null
+            if (root["code"]?.jsonPrimitive?.intOrNull != 0) return null
+            val data = root["data"] as? JsonObject ?: return null
+            val covers = data[bibId] as? JsonArray ?: return null
             for (el in covers) {
                 val rawUrl = (el as? JsonObject)?.get("imageUrl")?.jsonPrimitive?.contentOrNull?.trim()
                     ?: continue
                 val normalized = sanitizeCoverUrl(rawUrl) ?: continue
                 val bytes = downloadCoverBytes(normalized)
-                if (bytes != null && bytes.isNotEmpty()) return@runCatching bytes
+                if (bytes != null && bytes.isNotEmpty()) return bytes
             }
             null
-        }.getOrNull()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     internal fun sanitizeCoverUrl(raw: String): String? {
@@ -103,38 +154,48 @@ class KtorLibraryClient(
         if (portText.isNotEmpty() && portText != "80" && portText != "443") return null
         val allowed = host == "elib.nuist.edu.cn" ||
             host == "img.hwlsp.cn" ||
-            Regex("""^img3m[0-9]\.ddimg\.cn$""").matches(host)
+            DANGDANG_COVER_HOST.matches(host)
         if (!allowed) return null
         val pathAndQuery = afterScheme.substring(authority.length)
         return "https://$host$pathAndQuery"
     }
 
-    private suspend fun downloadCoverBytes(url: String): ByteArray? = runCatching {
-        val response = client.get(url) {
-            header(HttpHeaders.UserAgent, COVER_USER_AGENT)
+    private suspend fun downloadCoverBytes(url: String): ByteArray? {
+        if (customTransport != null) {
+            return customTransport.downloadCover(url, LIBRARY_USER_AGENT, MAX_COVER_BYTES)
         }
-        if (response.status.value !in 200..299) return@runCatching null
-        val contentType = response.contentType()?.toString()?.lowercase().orEmpty()
-        if (!contentType.startsWith("image/")) return@runCatching null
-        val declared = response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
-        if (declared != null && declared > MAX_COVER_BYTES) return@runCatching null
-        val bytes = response.readRawBytes()
-        bytes.takeIf { it.isNotEmpty() && it.size <= MAX_COVER_BYTES }
-    }.getOrNull()
+        return try {
+            val response = client.get(url) {
+                header(HttpHeaders.UserAgent, LIBRARY_USER_AGENT)
+            }
+            if (response.status.value !in 200..299) return null
+            val contentType = response.contentType()?.toString()?.lowercase().orEmpty()
+            if (!contentType.startsWith("image/")) return null
+            val declared = response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
+            if (declared != null && declared > MAX_COVER_BYTES) return null
+            val bytes = response.readRawBytes()
+            bytes.takeIf { it.isNotEmpty() && it.size <= MAX_COVER_BYTES }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        }
+    }
 
     suspend fun search(
         keyword: String,
         field: LibrarySearchField = LibrarySearchField.KEYWORD,
         page: Int = 1,
         pageSize: Int = 20,
-    ): Result<LibraryPage<LibraryBookSummary>> = runCatching {
-        require(keyword.isNotBlank()) { "请输入检索关键词" }
+    ): Result<LibraryPage<LibraryBookSummary>> = try {
+        val trimmed = keyword.trim()
+        require(trimmed.isNotEmpty()) { "请输入检索关键词" }
         val body = buildJsonObject {
             put("queryFieldList", buildJsonArray {
                 add(buildJsonObject {
                     put("logic", 0)
                     put("field", field.apiField)
-                    put("values", buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive(keyword.trim())) })
+                    put("values", buildJsonArray { add(JsonPrimitive(trimmed)) })
                     put("operator", field.apiOperator)
                 })
             })
@@ -146,20 +207,19 @@ class KtorLibraryClient(
             put("page", page)
             put("pageSize", pageSize)
         }
-        val searchUrl = "$base/search/"
-        val raw = routed(searchUrl) { client ->
-            client.post(searchUrl) {
-                opac()
-                contentType(ContentType.Application.Json)
-                setBody(body.toString())
-            }.bodyAsText()
-        }
-        LibraryParser.parseSearchPage(raw) ?: error("图书馆返回数据格式异常")
+        val raw = executeOpac("POST", "$base/search/", body.toString())
+        val parsed = LibraryParser.parseSearchPage(raw) ?: error("馆藏检索返回了无法解析的响应")
+        Result.success(parsed)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        Result.failure(e)
     }
 
     private companion object {
         const val MAX_COVER_BYTES = 2 * 1024 * 1024
-        const val COVER_USER_AGENT =
+        val DANGDANG_COVER_HOST = Regex("""^img3m[0-9]\.ddimg\.cn$""")
+        const val LIBRARY_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/128.0.0.0 Mobile Safari/537.36"
     }
 }

@@ -12,6 +12,7 @@ import com.wild0408.nanxinshiguang.feature.campuscard.data.createCampusCardApi
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapClient
 import com.wild0408.nanxinshiguang.feature.express.data.ExpressRepository
 import com.wild0408.nanxinshiguang.feature.express.data.ExpressSmsReader
+import com.wild0408.nanxinshiguang.feature.library.data.KtorLibraryClient
 import com.wild0408.nanxinshiguang.feature.pocketuni.data.PocketUniClient
 import com.wild0408.nanxinshiguang.feature.sevenma.data.SevenMaApiClient
 import com.wild0408.nanxinshiguang.feature.schedule.data.DailyQuoteApi
@@ -22,6 +23,7 @@ import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceLayoutReposito
 import com.wild0408.nanxinshiguang.feature.servicehub.data.createCampusWeatherApi
 import com.wild0408.nanxinshiguang.core.network.AndroidBulletinHttpTransport
 import com.wild0408.nanxinshiguang.core.network.AndroidCampusNetworkDetector
+import com.wild0408.nanxinshiguang.core.network.AndroidLibraryHttpTransport
 import com.wild0408.nanxinshiguang.core.network.CampusNetworkDetector
 import com.wild0408.nanxinshiguang.core.network.CampusVpnGateway
 import com.wild0408.nanxinshiguang.core.network.CampusVpnRuntimeBridge
@@ -180,6 +182,18 @@ class SharedModule {
         campusNetworkDetector: CampusNetworkDetector,
     ): BulletinPublicClient = BulletinPublicClient(
         customTransport = AndroidBulletinHttpTransport(
+            vpnGateway = vpnGateway,
+            campusDetector = campusNetworkDetector,
+        ),
+    )
+
+    /** 图书馆公开检索客户端：统一复用 :shared 的 KtorLibraryClient，注入 Android CampusRequest 隧道传输。 */
+    @Single
+    fun provideKtorLibraryClient(
+        vpnGateway: CampusVpnGateway,
+        campusNetworkDetector: CampusNetworkDetector,
+    ): KtorLibraryClient = KtorLibraryClient(
+        customTransport = AndroidLibraryHttpTransport(
             vpnGateway = vpnGateway,
             campusDetector = campusNetworkDetector,
         ),

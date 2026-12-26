@@ -3,7 +3,7 @@ package com.wild0408.nanxinshiguang.feature.library.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.core.network.CampusVpnGateway
-import com.wild0408.nanxinshiguang.feature.library.data.LibraryPublicClient
+import com.wild0408.nanxinshiguang.feature.library.data.KtorLibraryClient
 import com.wild0408.nanxinshiguang.feature.library.data.LibrarySearchField
 import com.wild0408.nanxinshiguang.feature.portal.data.LibraryLoansResult
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
@@ -16,7 +16,7 @@ import org.koin.core.annotation.KoinViewModel
 class LibraryViewModel(
     private val session: PortalSession,
     private val credentials: PortalCredentialRepository,
-    private val publicClient: LibraryPublicClient,
+    private val publicClient: KtorLibraryClient,
     campusVpnGateway: CampusVpnGateway,
 ) : ViewModel() {
     val vpnState: StateFlow<CampusVpnGateway.State> = campusVpnGateway.stateFlow
