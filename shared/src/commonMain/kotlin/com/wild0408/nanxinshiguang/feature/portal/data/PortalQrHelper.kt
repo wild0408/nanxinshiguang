@@ -14,6 +14,9 @@ data class KtorPortalQrConfirmSpec(
     val fields: Map<String, String>,
 )
 
+typealias PortalQrConfirmSpec = KtorPortalQrConfirmSpec
+typealias PortalQrHelper = KtorPortalQrHelper
+
 sealed interface KtorPortalQrScanResult {
     data class ReadyToConfirm(
         val uuid: String,

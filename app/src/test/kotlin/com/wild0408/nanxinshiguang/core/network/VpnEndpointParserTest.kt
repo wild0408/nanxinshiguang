@@ -1,5 +1,6 @@
 package com.wild0408.nanxinshiguang.core.network
 
+import com.wild0408.nanxinshiguang.core.vpn.parseVpnEndpoints
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

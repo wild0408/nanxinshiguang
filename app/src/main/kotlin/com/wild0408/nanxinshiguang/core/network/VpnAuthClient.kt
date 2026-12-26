@@ -2,6 +2,7 @@ package com.wild0408.nanxinshiguang.core.network
 
 import android.util.Base64
 import com.wild0408.nanxinshiguang.core.common.AppLog
+import com.wild0408.nanxinshiguang.core.vpn.parseVpnEndpoints
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalLoginResult
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalService
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalSession

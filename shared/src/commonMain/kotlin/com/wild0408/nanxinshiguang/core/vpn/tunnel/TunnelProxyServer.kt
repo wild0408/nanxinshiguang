@@ -15,7 +15,7 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 /**
  * 本地 HTTP CONNECT 代理：把标准代理请求翻译成隧道内 TCP 连接。
  */
-internal class TunnelProxyServer(
+class TunnelProxyServer(
     private val mux: TunnelMultiplexer,
     private val expectedUser: String = "vpn",
     private val expectedToken: String,

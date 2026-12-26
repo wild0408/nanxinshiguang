@@ -12,7 +12,7 @@ import kotlin.random.Random
 /**
  * 一条隧道上多路复用多条 TCP 连接。
  */
-internal class TunnelMultiplexer(val tunnel: TunnelConnection) {
+class TunnelMultiplexer(val tunnel: TunnelConnection) {
     private val stateLock = VpnBlockingLock()
     private val connections = mutableMapOf<Int, TunnelTcpConnection>()
 

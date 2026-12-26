@@ -1,5 +1,6 @@
 package com.wild0408.nanxinshiguang.core.network.tunnel
 
+import com.wild0408.nanxinshiguang.core.vpn.tunnel.Ipv4Tcp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

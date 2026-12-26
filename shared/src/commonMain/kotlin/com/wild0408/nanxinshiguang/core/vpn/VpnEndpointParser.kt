@@ -3,7 +3,7 @@ package com.wild0408.nanxinshiguang.core.vpn
 /**
  * 解析 VPN 控制器下发的网关地址串（`host:port||ip:port||port`）。
  */
-internal fun parseVpnEndpoints(raw: String): List<Pair<String, Int>> {
+fun parseVpnEndpoints(raw: String): List<Pair<String, Int>> {
     val result = mutableListOf<Pair<String, Int>>()
     for (part in raw.split("||")) {
         val value = part.trim()

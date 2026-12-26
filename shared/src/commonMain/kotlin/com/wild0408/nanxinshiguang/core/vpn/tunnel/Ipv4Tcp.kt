@@ -3,7 +3,7 @@ package com.wild0408.nanxinshiguang.core.vpn.tunnel
 /**
  * 最小 IPv4/TCP 报文构造器（协议基础构件，跨平台纯 Kotlin 实现）。
  */
-internal object Ipv4Tcp {
+object Ipv4Tcp {
     const val PROTO_TCP = 6
 
     fun buildPacket(

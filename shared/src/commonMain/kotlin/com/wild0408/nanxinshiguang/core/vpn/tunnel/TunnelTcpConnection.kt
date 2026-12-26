@@ -14,7 +14,7 @@ import kotlin.random.Random
 /**
  * 单条隧道内 TCP 连接的最小实现：序号/确认、有限超时重传、乱序缓冲、FIN/RST 处理。
  */
-internal class TunnelTcpConnection(
+class TunnelTcpConnection(
     private val mux: TunnelMultiplexer,
     private val dstHost: String,
     private val dstPort: Int,

@@ -13,7 +13,7 @@ import kotlin.concurrent.Volatile
 /**
  * 一条已认证的校园 VPN 隧道连接：TLS 建连 → Enlink 握手 → 收发 IPv4 帧。
  */
-internal class TunnelConnection private constructor(
+class TunnelConnection private constructor(
     private val socket: VpnTlsSocket,
     val info: TunnelFrame.HandshakeInfo,
     val endpointHost: String,

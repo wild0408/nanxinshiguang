@@ -3,7 +3,7 @@ package com.wild0408.nanxinshiguang.core.vpn.tunnel
 /**
  * Enlink 隧道帧编解码（跨平台共享实现）。
  */
-internal object TunnelFrame {
+object TunnelFrame {
     const val MAX_FRAME = 65535
     const val MTU = 1500
 

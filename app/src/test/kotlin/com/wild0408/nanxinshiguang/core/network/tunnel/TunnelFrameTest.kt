@@ -1,5 +1,6 @@
 package com.wild0408.nanxinshiguang.core.network.tunnel
 
+import com.wild0408.nanxinshiguang.core.vpn.tunnel.TunnelFrame
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
