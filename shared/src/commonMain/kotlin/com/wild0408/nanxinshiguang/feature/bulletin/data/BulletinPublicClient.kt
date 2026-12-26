@@ -9,8 +9,39 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.client.statement.readRawBytes
 import io.ktor.http.HttpHeaders
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
+
+/** 单跳 HTML 响应，供不同平台传输层（Ktor / Android CampusRequest）统一接入。 */
+data class BulletinHtmlHop(
+    val code: Int,
+    val location: String?,
+    val body: String,
+)
+
+/** 单跳二进制响应（图片/附件），供不同平台传输层统一接入。 */
+data class BulletinBinaryHop(
+    val code: Int,
+    val location: String?,
+    val bytes: ByteArray,
+    val tooLarge: Boolean,
+)
+
+/** 公告单跳 HTTP 传输端口：默认由 Ktor + [CampusVpnHttpRoute] 实现，Android 可注入基于 `CampusRequest` 的隧道传输。 */
+interface BulletinHttpTransport {
+    suspend fun getHtml(url: String, userAgent: String, accept: String): BulletinHtmlHop
+    suspend fun getBinary(
+        url: String,
+        userAgent: String,
+        referer: String,
+        accept: String,
+        maxBytes: Int,
+    ): BulletinBinaryHop
+
+    fun invalidateNetworkCache() {}
+}
 
 /**
  * 信息公告远程数据源接口：生产实现为 [BulletinPublicClient]，缓存仓库与单元测试可替换为假实现。
@@ -33,6 +64,7 @@ interface BulletinDataSource {
 /** 公开公告站的轻量跨平台读取器。公告页无需统一门户会话。 */
 class BulletinPublicClient(
     private val vpnRoute: CampusVpnHttpRoute? = null,
+    private val customTransport: BulletinHttpTransport? = null,
 ) : BulletinDataSource {
     // 与 Android BulletinClient 对齐：手动跟随重定向，逐跳校验南信大域名并限制跳转次数。
     private val client by lazy {
@@ -42,6 +74,17 @@ class BulletinPublicClient(
             socketTimeoutMs = READ_TIMEOUT_MS,
             followRedirects = false,
         )
+    }
+
+    /** 限制图片并发下载数，避免多图公告瞬间在 VPN 隧道上起 20+ 条并发 TCP 连接引发丢包重传。 */
+    private val imageDownloadSemaphore = Semaphore(MAX_CONCURRENT_IMAGE_DOWNLOADS)
+
+    private val hasNetworkRetry: Boolean
+        get() = vpnRoute != null || customTransport != null
+
+    private fun invalidateNetworkCache() {
+        vpnRoute?.invalidateNetworkCache()
+        customTransport?.invalidateNetworkCache()
     }
 
     private suspend fun <T> routed(
@@ -64,12 +107,12 @@ class BulletinPublicClient(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            if (vpnRoute == null) throw e
-            vpnRoute.invalidateNetworkCache()
+            if (!hasNetworkRetry) throw e
+            invalidateNetworkCache()
             return loadOnce().first
         }
-        if (first.second && vpnRoute != null) {
-            vpnRoute.invalidateNetworkCache()
+        if (first.second && hasNetworkRetry) {
+            invalidateNetworkCache()
             return try {
                 loadOnce().first
             } catch (e: CancellationException) {
@@ -92,8 +135,8 @@ class BulletinPublicClient(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            if (vpnRoute == null) throw e
-            vpnRoute.invalidateNetworkCache()
+            if (!hasNetworkRetry) throw e
+            invalidateNetworkCache()
             loadOnce()
         }
     }
@@ -128,13 +171,13 @@ class BulletinPublicClient(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            if (vpnRoute == null) throw e
-            vpnRoute.invalidateNetworkCache()
+            if (!hasNetworkRetry) throw e
+            invalidateNetworkCache()
             return loadOnce()
         }
-        if (first.isCampusRestricted && vpnRoute != null) {
+        if (first.isCampusRestricted && hasNetworkRetry) {
             // 直连被重定向到认证页时，很可能是探测缓存误判校内；刷新后改走 VPN 再取一次正文。
-            vpnRoute.invalidateNetworkCache()
+            invalidateNetworkCache()
             return try {
                 loadOnce()
             } catch (e: CancellationException) {
@@ -157,15 +200,17 @@ class BulletinPublicClient(
 
     /**
      * 拉取公告正文图片字节。仅允许南信大域名，自动将官网 http 图片升级为 https；
-     * 与 Android 一致支持 5 跳重定向、10MB 上限以及空内容检测，失败抛出简短中文错误。
+     * 与 Android 一致支持并发限流（最多 4 路）、5 跳重定向、10MB 上限以及空内容检测，失败抛出简短中文错误。
      */
     override suspend fun downloadImageBytes(imageUrl: String): ByteArray =
-        downloadBinary(
-            rawUrl = imageUrl,
-            maxBytes = MAX_IMAGE_BYTES.toInt(),
-            accept = IMAGE_ACCEPT,
-            kind = BinaryKind.IMAGE,
-        )
+        imageDownloadSemaphore.withPermit {
+            downloadBinary(
+                rawUrl = imageUrl,
+                maxBytes = MAX_IMAGE_BYTES.toInt(),
+                accept = IMAGE_ACCEPT,
+                kind = BinaryKind.IMAGE,
+            )
+        }
 
     /**
      * 拉取公告附件字节：与 Android 一致支持 5 跳重定向、30MB 上限。
@@ -182,12 +227,14 @@ class BulletinPublicClient(
     suspend fun fetchImageBytes(imageUrl: String, maxBytes: Int = MAX_IMAGE_BYTES.toInt()): ByteArray? {
         require(maxBytes > 0)
         return try {
-            downloadBinary(
-                rawUrl = imageUrl,
-                maxBytes = maxBytes,
-                accept = IMAGE_ACCEPT,
-                kind = BinaryKind.IMAGE,
-            )
+            imageDownloadSemaphore.withPermit {
+                downloadBinary(
+                    rawUrl = imageUrl,
+                    maxBytes = maxBytes,
+                    accept = IMAGE_ACCEPT,
+                    kind = BinaryKind.IMAGE,
+                )
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Throwable) {
@@ -200,13 +247,6 @@ class BulletinPublicClient(
         ATTACHMENT("附件", "下载附件失败"),
     }
 
-    private data class BinaryHop(
-        val code: Int,
-        val location: String?,
-        val bytes: ByteArray,
-        val tooLarge: Boolean,
-    )
-
     private suspend fun downloadBinary(
         rawUrl: String,
         maxBytes: Int,
@@ -217,33 +257,43 @@ class BulletinPublicClient(
         var hops = 0
         while (hops < MAX_REDIRECTS) {
             validateAllowedHost(currentUrl)
-            val hop = routed(currentUrl) { client ->
-                val response = client.get(currentUrl) {
-                    header(HttpHeaders.UserAgent, USER_AGENT)
-                    header(HttpHeaders.Referrer, BulletinCategory.BASE_URL)
-                    header(HttpHeaders.Accept, accept)
-                }
-                val code = response.status.value
-                when {
-                    code in 300..399 -> BinaryHop(
-                        code = code,
-                        location = response.headers[HttpHeaders.Location],
-                        bytes = ByteArray(0),
-                        tooLarge = false,
-                    )
-                    code !in 200..299 -> BinaryHop(
-                        code = code,
-                        location = null,
-                        bytes = ByteArray(0),
-                        tooLarge = false,
-                    )
-                    else -> {
-                        val declaredLength = response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
-                        if (declaredLength != null && declaredLength > maxBytes) {
-                            BinaryHop(code, null, ByteArray(0), tooLarge = true)
-                        } else {
-                            val bytes = response.readRawBytes()
-                            BinaryHop(code, null, bytes, tooLarge = bytes.size > maxBytes)
+            val hop = if (customTransport != null) {
+                customTransport.getBinary(
+                    url = currentUrl,
+                    userAgent = USER_AGENT,
+                    referer = BulletinCategory.BASE_URL,
+                    accept = accept,
+                    maxBytes = maxBytes,
+                )
+            } else {
+                routed(currentUrl) { client ->
+                    val response = client.get(currentUrl) {
+                        header(HttpHeaders.UserAgent, USER_AGENT)
+                        header(HttpHeaders.Referrer, BulletinCategory.BASE_URL)
+                        header(HttpHeaders.Accept, accept)
+                    }
+                    val code = response.status.value
+                    when {
+                        code in 300..399 -> BulletinBinaryHop(
+                            code = code,
+                            location = response.headers[HttpHeaders.Location],
+                            bytes = ByteArray(0),
+                            tooLarge = false,
+                        )
+                        code !in 200..299 -> BulletinBinaryHop(
+                            code = code,
+                            location = null,
+                            bytes = ByteArray(0),
+                            tooLarge = false,
+                        )
+                        else -> {
+                            val declaredLength = response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
+                            if (declaredLength != null && declaredLength > maxBytes) {
+                                BulletinBinaryHop(code, null, ByteArray(0), tooLarge = true)
+                            } else {
+                                val bytes = response.readRawBytes()
+                                BulletinBinaryHop(code, null, bytes, tooLarge = bytes.size > maxBytes)
+                            }
                         }
                     }
                 }
@@ -272,27 +322,29 @@ class BulletinPublicClient(
         throw IllegalStateException("${kind.label}重定向次数过多")
     }
 
-    private data class HtmlHop(
-        val code: Int,
-        val location: String?,
-        val body: String,
-    )
-
     private suspend fun fetchHtml(targetUrl: String, accept: String): Pair<String, String> {
         var currentUrl = normalizeBulletinUrl(targetUrl)
         var hops = 0
         while (hops < MAX_REDIRECTS) {
             validateAllowedHost(currentUrl)
-            val hop = routed(currentUrl) { client ->
-                val response = client.get(currentUrl) {
-                    header(HttpHeaders.UserAgent, USER_AGENT)
-                    header(HttpHeaders.Accept, accept)
-                    header("Accept-Language", "zh-CN,zh;q=0.9")
+            val hop = if (customTransport != null) {
+                customTransport.getHtml(
+                    url = currentUrl,
+                    userAgent = USER_AGENT,
+                    accept = accept,
+                )
+            } else {
+                routed(currentUrl) { client ->
+                    val response = client.get(currentUrl) {
+                        header(HttpHeaders.UserAgent, USER_AGENT)
+                        header(HttpHeaders.Accept, accept)
+                        header("Accept-Language", "zh-CN,zh;q=0.9")
+                    }
+                    val code = response.status.value
+                    val location = response.headers[HttpHeaders.Location]
+                    val body = if (code in 200..299) response.bodyAsText() else ""
+                    BulletinHtmlHop(code, location, body)
                 }
-                val code = response.status.value
-                val location = response.headers[HttpHeaders.Location]
-                val body = if (code in 200..299) response.bodyAsText() else ""
-                HtmlHop(code, location, body)
             }
             if (hop.code in 300..399) {
                 val location = hop.location?.takeIf { it.isNotBlank() }
@@ -385,6 +437,7 @@ class BulletinPublicClient(
     private companion object {
         const val CONNECT_TIMEOUT_MS = 12_000L
         const val READ_TIMEOUT_MS = 15_000L
+        const val MAX_CONCURRENT_IMAGE_DOWNLOADS = 4
         const val MAX_REDIRECTS = 5
         const val MAX_IMAGE_BYTES = 10 * 1024 * 1024L
         const val MAX_ATTACHMENT_BYTES = 30 * 1024 * 1024L

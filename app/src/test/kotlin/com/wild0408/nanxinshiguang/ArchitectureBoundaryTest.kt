@@ -438,7 +438,6 @@ class ArchitectureBoundaryTest {
     @Test
     fun featureDataLayerMustNotAddHttpUrlConnection() {
         val baselineAllowlist = setOf(
-            "feature/bulletin/data/BulletinClient.kt",
             "feature/library/data/LibraryPublicClient.kt",
             "feature/portal/data/PortalHttpTransport.kt",
             "feature/portal/data/PortalNativeBinderHttp.kt",
@@ -474,7 +473,6 @@ class ArchitectureBoundaryTest {
     @Test
     fun featureDataLayerMustNotAddJavaIoFile() {
         val baselineAllowlist = setOf(
-            "feature/bulletin/data/BulletinClient.kt",
             "feature/bulletin/data/BulletinRepository.kt",
             "feature/campusmap/data/CampusMapRepository.kt",
             "feature/settings/data/UpdateApkInstaller.kt",
@@ -1152,6 +1150,7 @@ class ArchitectureBoundaryTest {
     fun noDuplicatedSharedProtocolsInApp() {
         val root = locateProductionKotlinRoot()
         val forbiddenPaths = listOf(
+            "com/wild0408/nanxinshiguang/feature/bulletin/data/BulletinClient.kt",
             "com/wild0408/nanxinshiguang/feature/bulletin/data/BulletinParser.kt",
             "com/wild0408/nanxinshiguang/feature/portal/data/PortalQrHelper.kt",
             "com/wild0408/nanxinshiguang/core/network/VpnEndpointParser.kt",

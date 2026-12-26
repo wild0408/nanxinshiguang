@@ -37,7 +37,7 @@ data class SubscribedFeedFetchResult(
 class BulletinRepository(
     @Named("FilesDir") private val filesDir: Path,
     @Named("CacheDir") private val cacheDir: Path,
-    private val client: BulletinClient,
+    private val client: BulletinPublicClient,
     private val widgetRefreshTrigger: WidgetRefreshTrigger,
     private val dispatchers: AppDispatchers,
     private val appCoroutineScope: AppCoroutineScope,
@@ -118,7 +118,7 @@ class BulletinRepository(
         category: BulletinCategory,
         pageUrl: String? = null,
     ): BulletinPage {
-        val page = client.fetchList(category, pageUrl)
+        val page = client.fetch(category, pageUrl)
         if (pageUrl == null && page.items.isNotEmpty()) {
             runCatching { widgetRefreshTrigger.recordBulletinLastFetchMs(System.currentTimeMillis()) }
             updateState { current ->
@@ -225,10 +225,71 @@ class BulletinRepository(
     }
 
     suspend fun downloadAttachment(attachment: BulletinAttachment): File =
-        client.downloadAttachment(attachment, attachmentDir)
+        withContext(dispatchers.io) {
+            if (!attachmentDir.exists()) attachmentDir.mkdirs()
+            val safeName = buildSafeAttachmentFileName(attachment)
+            val outFile = File(attachmentDir, safeName)
+            if (outFile.exists() && outFile.length() > 0L) return@withContext outFile
+            val bytes = client.downloadAttachmentBytes(attachment)
+            writeAtomically(outFile, bytes)
+        }
 
     suspend fun downloadImage(imageUrl: String): File =
-        client.downloadImage(imageUrl, imageCacheDir)
+        withContext(dispatchers.io) {
+            if (!imageCacheDir.exists()) imageCacheDir.mkdirs()
+            val normalizedUrl = upgradeNuistHttpToHttps(imageUrl)
+            val hash = normalizedUrl.hashCode().toUInt().toString(16)
+            val outFile = File(imageCacheDir, "img_$hash.bin")
+            if (outFile.exists() && outFile.length() > 0L) return@withContext outFile
+            val bytes = client.downloadImageBytes(normalizedUrl)
+            writeAtomically(outFile, bytes)
+        }
+
+    private fun writeAtomically(outFile: File, bytes: ByteArray): File {
+        val tempFile = File(outFile.parentFile, "${outFile.name}.part")
+        try {
+            tempFile.writeBytes(bytes)
+            if (!tempFile.renameTo(outFile)) {
+                tempFile.copyTo(outFile, overwrite = true)
+                tempFile.delete()
+            }
+            return outFile
+        } finally {
+            if (tempFile.exists()) tempFile.delete()
+        }
+    }
+
+    private fun upgradeNuistHttpToHttps(url: String): String {
+        val trimmed = url.trim()
+        if (!trimmed.startsWith("http://", ignoreCase = true)) return trimmed
+        val host = trimmed.substringAfter("://", "")
+            .substringBefore('/')
+            .substringBefore('?')
+            .substringBefore('#')
+            .substringBefore(':')
+            .lowercase()
+        return if (host == "nuist.edu.cn" || host.endsWith(".nuist.edu.cn")) {
+            "https://" + trimmed.substring(7)
+        } else {
+            trimmed
+        }
+    }
+
+    private fun buildSafeAttachmentFileName(attachment: BulletinAttachment): String {
+        val hash = attachment.url.hashCode().toUInt().toString(16)
+        val rawBase = attachment.name
+            .replace(Regex("""[\\/:*?"<>|\r\n]"""), "_")
+            .trim()
+            .take(48)
+            .ifEmpty { "attachment" }
+        val ext = attachment.extension.lowercase().takeIf { it != "file" && it.isNotBlank() }
+        val withExt = if (ext != null && !rawBase.endsWith(".$ext", ignoreCase = true)) {
+            "$rawBase.$ext"
+        } else {
+            rawBase
+        }
+        return "${hash}_$withExt"
+    }
 
     suspend fun markAsRead(articleId: String) {
         ensureLoaded()

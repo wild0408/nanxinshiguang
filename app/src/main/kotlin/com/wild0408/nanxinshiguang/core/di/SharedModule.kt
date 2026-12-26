@@ -2,6 +2,7 @@ package com.wild0408.nanxinshiguang.core.di
 
 import android.content.Context
 import com.wild0408.nanxinshiguang.core.common.AppDispatchers
+import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinPublicClient
 import com.wild0408.nanxinshiguang.feature.bus.data.BusRepository
 import com.wild0408.nanxinshiguang.feature.bus.data.createBusRepository
 import com.wild0408.nanxinshiguang.feature.electricity.data.ElectricityApi
@@ -19,6 +20,7 @@ import com.wild0408.nanxinshiguang.feature.servicehub.data.CampusWeatherApi
 import com.wild0408.nanxinshiguang.feature.servicehub.data.CampusWeatherRepository
 import com.wild0408.nanxinshiguang.feature.servicehub.data.ServiceLayoutRepository
 import com.wild0408.nanxinshiguang.feature.servicehub.data.createCampusWeatherApi
+import com.wild0408.nanxinshiguang.core.network.AndroidBulletinHttpTransport
 import com.wild0408.nanxinshiguang.core.network.AndroidCampusNetworkDetector
 import com.wild0408.nanxinshiguang.core.network.CampusNetworkDetector
 import com.wild0408.nanxinshiguang.core.network.CampusVpnGateway
@@ -170,6 +172,18 @@ class SharedModule {
         vpnRuntimeBridge.attachGateway(gateway)
         return gateway
     }
+
+    /** 信息公告客户端：统一复用 :shared 的 BulletinPublicClient，注入 Android CampusRequest 隧道传输。 */
+    @Single
+    fun provideBulletinPublicClient(
+        vpnGateway: CampusVpnGateway,
+        campusNetworkDetector: CampusNetworkDetector,
+    ): BulletinPublicClient = BulletinPublicClient(
+        customTransport = AndroidBulletinHttpTransport(
+            vpnGateway = vpnGateway,
+            campusDetector = campusNetworkDetector,
+        ),
+    )
 
     /** VPN 凭据客户端：复用门户会话走控制器 CAS，换取隧道 token。 */
     @Single
