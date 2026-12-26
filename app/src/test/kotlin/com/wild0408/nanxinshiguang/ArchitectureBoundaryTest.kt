@@ -1118,6 +1118,56 @@ class ArchitectureBoundaryTest {
         fail(message)
     }
 
+    @Test
+    fun versionFilesMustMatchGradleProperties() {
+        val repoRoot = generateSequence(File(".").canonicalFile) { it.parentFile }
+            .firstOrNull { File(it, "gradle.properties").isFile && File(it, "settings.gradle.kts").isFile }
+            ?: error("Unable to locate repository root")
+        val gradleProps = File(repoRoot, "gradle.properties").readText()
+        val expectedName = Regex("""^nanxin\.versionName=(.+)$""", RegexOption.MULTILINE)
+            .find(gradleProps)?.groupValues?.get(1)?.trim()
+            ?: error("gradle.properties missing nanxin.versionName")
+        val expectedCode = Regex("""^nanxin\.versionCode=(\d+)$""", RegexOption.MULTILINE)
+            .find(gradleProps)?.groupValues?.get(1)?.trim()
+            ?: error("gradle.properties missing nanxin.versionCode")
+
+        val iosConfig = File(repoRoot, "iosApp/Configuration/Config.xcconfig").readText()
+        val iosName = Regex("""^APP_VERSION\s*=\s*(.+)$""", RegexOption.MULTILINE)
+            .find(iosConfig)?.groupValues?.get(1)?.trim()
+        val iosCode = Regex("""^APP_BUILD\s*=\s*(\d+)$""", RegexOption.MULTILINE)
+            .find(iosConfig)?.groupValues?.get(1)?.trim()
+        if (iosName != expectedName || iosCode != expectedCode) {
+            fail("iOS Config.xcconfig ($iosName/$iosCode) drifted from gradle.properties ($expectedName/$expectedCode). Run `python tools/sync_version.py`.")
+        }
+
+        val ohosJson = File(repoRoot, "ohosApp/AppScope/app.json5").readText()
+        val ohosName = Regex(""""versionName"\s*:\s*"([^"]+)"""").find(ohosJson)?.groupValues?.get(1)
+        val ohosCode = Regex(""""versionCode"\s*:\s*(\d+)""").find(ohosJson)?.groupValues?.get(1)
+        if (ohosName != expectedName || ohosCode != expectedCode) {
+            fail("HarmonyOS app.json5 ($ohosName/$ohosCode) drifted from gradle.properties ($expectedName/$expectedCode). Run `python tools/sync_version.py`.")
+        }
+    }
+
+    @Test
+    fun noDuplicatedSharedProtocolsInApp() {
+        val root = locateProductionKotlinRoot()
+        val forbiddenPaths = listOf(
+            "com/wild0408/nanxinshiguang/feature/bulletin/data/BulletinParser.kt",
+            "com/wild0408/nanxinshiguang/feature/portal/data/PortalQrHelper.kt",
+            "com/wild0408/nanxinshiguang/core/network/VpnEndpointParser.kt",
+            "com/wild0408/nanxinshiguang/core/network/tunnel/Ipv4Tcp.kt",
+            "com/wild0408/nanxinshiguang/core/network/tunnel/TunnelFrame.kt",
+            "com/wild0408/nanxinshiguang/core/network/tunnel/TunnelConnection.kt",
+            "com/wild0408/nanxinshiguang/core/network/tunnel/TunnelMultiplexer.kt",
+            "com/wild0408/nanxinshiguang/core/network/tunnel/TunnelTcpConnection.kt",
+            "com/wild0408/nanxinshiguang/core/network/tunnel/TunnelProxyServer.kt",
+        )
+        val reappeared = forbiddenPaths.filter { File(root, it).exists() }
+        if (reappeared.isNotEmpty()) {
+            fail("Previously deduplicated shared protocol files reappeared in app/: ${reappeared.joinToString()}")
+        }
+    }
+
     companion object {
         private const val MAX_PRODUCTION_KOTLIN_LINES = 1200
         private const val ROOT_PACKAGE_PREFIX = "com/wild0408/nanxinshiguang/"
