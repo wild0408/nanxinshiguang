@@ -31,7 +31,7 @@ class FreeClassroomViewModel(
                 when (val res = session.fetchFreeClassroomBuildings()) {
                     is FreeClassroomBuildingsResult.Success -> FreeClassroomLoadOutcome.Success(res.buildings)
                     is FreeClassroomBuildingsResult.NotLoggedIn -> FreeClassroomLoadOutcome.NotLoggedIn(res.message)
-                    is FreeClassroomBuildingsResult.NetworkError -> FreeClassroomLoadOutcome.Error(res.message)
+                    is FreeClassroomBuildingsResult.NetworkError -> FreeClassroomLoadOutcome.NetworkError(res.message)
                     is FreeClassroomBuildingsResult.Error -> FreeClassroomLoadOutcome.Error(res.message)
                 }
 
@@ -42,7 +42,7 @@ class FreeClassroomViewModel(
                 when (val res = session.fetchFreeClassrooms(dateKey, building)) {
                     is FreeClassroomQueryResult.Success -> FreeClassroomLoadOutcome.Success(res.data)
                     is FreeClassroomQueryResult.NotLoggedIn -> FreeClassroomLoadOutcome.NotLoggedIn(res.message)
-                    is FreeClassroomQueryResult.NetworkError -> FreeClassroomLoadOutcome.Error(res.message)
+                    is FreeClassroomQueryResult.NetworkError -> FreeClassroomLoadOutcome.NetworkError(res.message)
                     is FreeClassroomQueryResult.Error -> FreeClassroomLoadOutcome.Error(res.message)
                 }
         },

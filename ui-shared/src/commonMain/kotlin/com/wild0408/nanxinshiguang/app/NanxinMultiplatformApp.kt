@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -19,17 +18,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.backhandler.BackHandler
-import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.haooz.nexioui.material.NexioMaterialLevel
 import com.haooz.nexioui.motion.LiveMirroredMorphBackdrop
 import com.haooz.nexioui.motion.LocalMorphSourceExclusions
-import com.haooz.nexioui.motion.TransitionLayerSnapshot
 import com.haooz.nexioui.motion.morphDimAlpha
 import com.haooz.nexioui.motion.rememberMorphSourceExclusions
 import com.haooz.nexioui.navstack.NavStackDirection
@@ -39,83 +37,29 @@ import com.haooz.nexioui.navstack.skipDrawWhen
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.window.ScreenCornerRadiiPx
 import com.wild0408.nanxinshiguang.core.app.MultiplatformRuntime
-import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
 import com.wild0408.nanxinshiguang.core.platform.randomUuidV4
-import com.wild0408.nanxinshiguang.core.ui.components.NexioInputDialog
 import com.wild0408.nanxinshiguang.core.ui.components.ConcurrentMorphOverlayHost
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.core.ui.components.rememberConcurrentMorphController
 import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
 import com.wild0408.nanxinshiguang.core.ui.platform.PlatformUiHost
-import com.wild0408.nanxinshiguang.core.ui.platform.ScheduledCourseReminder
 import com.wild0408.nanxinshiguang.core.ui.platform.decodeImageBitmap
+import com.wild0408.nanxinshiguang.core.ui.theme.NanxinBaseTheme
+import com.wild0408.nanxinshiguang.feature.express.ui.ExpressContentUiState
+import com.wild0408.nanxinshiguang.feature.onboarding.OnboardingReleaseConfig
+import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
+import com.wild0408.nanxinshiguang.feature.portal.data.resolvedAccountId
+import com.wild0408.nanxinshiguang.feature.portal.ui.SharedVerifyBadgeState
+import com.wild0408.nanxinshiguang.feature.schedule.data.DailyQuote
+import com.wild0408.nanxinshiguang.feature.schedule.ui.ScheduleGridStyleComposed
+import com.wild0408.nanxinshiguang.feature.settings.data.MultiplatformAppPrefs
+import com.wild0408.nanxinshiguang.feature.settings.ui.SharedCourseScheme
+import com.wild0408.nanxinshiguang.feature.settings.ui.SharedStartScreen
+import com.wild0408.nanxinshiguang.feature.settings.ui.SharedThemeMode
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okio.FileSystem
 import okio.SYSTEM
-import com.wild0408.nanxinshiguang.core.ui.theme.NanxinBaseTheme
-import com.wild0408.nanxinshiguang.feature.booking.ui.LiveBooking
-import com.wild0408.nanxinshiguang.feature.express.ui.ExpressActions
-import com.wild0408.nanxinshiguang.feature.express.ui.ExpressContent
-import com.wild0408.nanxinshiguang.feature.express.ui.ExpressContentUiState
-import com.wild0408.nanxinshiguang.feature.onboarding.OnboardingReleaseConfig
-import com.wild0408.nanxinshiguang.feature.onboarding.ui.SharedOnboardingHost
-import com.wild0408.nanxinshiguang.feature.pocketuni.ui.LivePocketUni
-import com.wild0408.nanxinshiguang.feature.portal.data.KtorPortalLoginOutcome
-import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
-import com.wild0408.nanxinshiguang.feature.portal.data.PortalCredentialImportResult
-import com.wild0408.nanxinshiguang.feature.portal.data.resolvedAccountId
-import com.wild0408.nanxinshiguang.feature.portal.ui.SharedPortalAccountContent
-import com.wild0408.nanxinshiguang.feature.portal.ui.SharedPortalBindSheet
-import com.wild0408.nanxinshiguang.feature.portal.ui.SharedPortalQrScanSheet
-import com.wild0408.nanxinshiguang.feature.portal.ui.SharedVerifyBadgeState
-import com.wild0408.nanxinshiguang.feature.schedule.data.AcademicChangeItem
-import com.wild0408.nanxinshiguang.feature.schedule.data.AcademicDataChangeDetector
-import com.wild0408.nanxinshiguang.feature.schedule.data.CourseReminderPlanner
-import com.wild0408.nanxinshiguang.feature.schedule.data.DEFAULT_SCHEDULE_COLOR_MAPS
-import com.wild0408.nanxinshiguang.feature.schedule.data.DailyQuote
-import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleCourseItem
-import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleExamDateUtils
-import com.wild0408.nanxinshiguang.feature.schedule.ui.ScheduleGridStyleComposed
-import com.wild0408.nanxinshiguang.feature.settings.data.MultiplatformAppPrefs
-import com.wild0408.nanxinshiguang.feature.settings.ui.AddEditCourseContentActions
-import com.wild0408.nanxinshiguang.feature.settings.ui.AddEditCourseContentState
-import com.wild0408.nanxinshiguang.feature.settings.ui.AddEditCourseSheetContent
-import com.wild0408.nanxinshiguang.feature.settings.ui.BackupContent
-import com.wild0408.nanxinshiguang.feature.settings.ui.BackupContentActions
-import com.wild0408.nanxinshiguang.feature.settings.ui.BackupContentUiState
-import com.wild0408.nanxinshiguang.feature.settings.ui.BackupTestStatus
-import com.wild0408.nanxinshiguang.feature.settings.ui.CourseInstanceListContent
-import com.wild0408.nanxinshiguang.feature.settings.ui.CourseInstanceSummaryItem
-import com.wild0408.nanxinshiguang.feature.settings.ui.CourseNameListContent
-import com.wild0408.nanxinshiguang.feature.settings.ui.CourseNameSummaryItem
-import com.wild0408.nanxinshiguang.feature.settings.ui.CourseTableConversionContent
-import com.wild0408.nanxinshiguang.feature.settings.ui.CourseTableSummaryItem
-import com.wild0408.nanxinshiguang.feature.settings.ui.ManageCourseTablesContent
-import com.wild0408.nanxinshiguang.feature.settings.ui.MoreOptionsContent
-import com.wild0408.nanxinshiguang.feature.settings.ui.MoreOptionsContentActions
-import com.wild0408.nanxinshiguang.feature.settings.ui.MoreOptionsContentState
-import com.wild0408.nanxinshiguang.feature.settings.ui.OpenSourceLicensesContent
-import com.wild0408.nanxinshiguang.feature.settings.ui.SharedCourseScheme
-import com.wild0408.nanxinshiguang.feature.settings.ui.SharedNotificationSettingsActions
-import com.wild0408.nanxinshiguang.feature.settings.ui.SharedNotificationSettingsContent
-import com.wild0408.nanxinshiguang.feature.settings.ui.SharedNotificationSettingsState
-import com.wild0408.nanxinshiguang.feature.settings.ui.SharedStartScreen
-import com.wild0408.nanxinshiguang.feature.settings.ui.SharedSystemDiagnostics
-import com.wild0408.nanxinshiguang.feature.settings.ui.SharedThemeMode
-import com.wild0408.nanxinshiguang.feature.settings.ui.StyleSettingsContent
-import com.wild0408.nanxinshiguang.feature.settings.ui.StyleSettingsContentActions
-import com.wild0408.nanxinshiguang.feature.settings.ui.SystemDiagnosticsContent
-import com.wild0408.nanxinshiguang.feature.settings.ui.ThemeSettingsActions
-import com.wild0408.nanxinshiguang.feature.settings.ui.ThemeSettingsContent
-import com.wild0408.nanxinshiguang.feature.settings.ui.ThemeSettingsUiState
-import com.wild0408.nanxinshiguang.feature.sevenma.ui.LiveSevenMa
-import kotlinx.coroutines.launch
-import kotlinx.datetime.Instant
-import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.minus
-import kotlinx.datetime.plus
-import kotlinx.datetime.toLocalDateTime
 
 /**
  * 宿主元数据：供 iOS / 鸿蒙 / 桌面端共享入口展示平台标识与版本号。
@@ -151,10 +95,10 @@ private fun MultiplatformAppPrefs.toScheduleStyle(): ScheduleGridStyleComposed =
     )
 
 /**
- * 跨平台统一根 Composable（供 iOS `MainViewController`、鸿蒙 `OhosMain` 及精简宿主直接挂载）：
+ * 跨平台统一根 Composable（供 iOS `MainViewController`、鸿蒙 `OhosMain` 及桌面端宿主直接挂载）：
  * - 注入 [PlatformUiHost] 与 [ToastManager]；
  * - 通过 [MultiplatformRuntime] 接入真实跨平台磁盘持久化（外观设置、课表、Bento 布局、天气缓存、快递包裹、每日一言）；
- * - 完整承载 4 主 Tab（今日 / 课表 / 服务 / 设置）与核心共享二级页。
+ * - 完整承载 4 主 Tab（今日 / 课表 / 服务 / 设置）、多卡并发形变容器与统一二级路由栈。
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -292,6 +236,7 @@ fun NanxinMultiplatformRoot(
             else -> popRoute()
         }
     }
+
     fun openCourseEditor(courseId: String?) {
         val totalWeeks = (scheduleState.activeTable?.totalWeeks ?: 20).coerceAtLeast(1)
         val target = courseId?.let { id -> scheduleState.activeCourses.firstOrNull { it.id == id } }
@@ -330,7 +275,6 @@ fun NanxinMultiplatformRoot(
     }
 
     val portalBound = portalState is PortalBindingState.Bound
-    val supportsQrScan = platformHost.capabilities.supportsCameraQrScanner
     fun syncPortalSchedule(openPortalOnMissing: Boolean = true) {
         if (resolvedRuntime.portalCredentialRepository.state.value !is PortalBindingState.Bound) {
             ToastManager.show("请先绑定统一门户")
@@ -357,8 +301,8 @@ fun NanxinMultiplatformRoot(
             portalSyncingSchedule = false
         }
     }
+
     // 首屏必须跟随“启动主页”设置：今日课表 = Tab 0，周课表 = Tab 1。
-    // 等本地设置加载完成后再决定首屏，避免先闪一下默认服务页。
     var activeTab by remember { mutableIntStateOf(-1) }
     LaunchedEffect(prefsLoaded, startScreen) {
         if (prefsLoaded && activeTab < 0) {
@@ -374,7 +318,6 @@ fun NanxinMultiplatformRoot(
         topRoute == SharedRoute.Shell && (activeTab == 2 || activeTab == 0),
         scheduleActive = topRoute == SharedRoute.Shell && activeTab == 1 && prefs.showExamsInSchedule,
     )
-    val bindPortal: () -> Unit = { push(SharedRoute.PortalAccount) }
     var expressUiState by remember { mutableStateOf(ExpressContentUiState()) }
 
     val fallbackQuote = remember { DailyQuote("明德格物，立己达人。", "——《南信大校训》") }
@@ -416,620 +359,52 @@ fun NanxinMultiplatformRoot(
             materialLevel = materialLevel,
             trueProgressiveBlur = prefs.trueProgressiveBlur,
         ) {
-
             @Composable
             fun renderSubRoute(entry: SharedRoute) {
-                when (entry) {
-                    SharedRoute.Shell -> Unit
-
-                    SharedRoute.PortalAccount -> SharedPortalAccountContent(
-                        portalState = portalState,
-                        profile = portalProfile,
-                        verifying = portalVerifying,
-                        syncingSchedule = portalSyncingSchedule,
-                        verifyBadge = portalVerifyBadge,
-                        verifyDetail = portalVerifyDetail,
-                        supportsKeyFileTransfer = platformHost.capabilities.supportsKeyFileTransfer,
-                        onVerifyPasskey = {
-                            scope.launch {
-                                portalVerifying = true
-                                portalVerifyDetail = null
-                                when (val res = resolvedRuntime.portalSession.verifyCredential()) {
-                                    is KtorPortalLoginOutcome.Success -> {
-                                        portalVerifyBadge = SharedVerifyBadgeState.VERIFIED
-                                        val prof = resolvedRuntime.portalSession.fetchUserProfile(force = false)
-                                        portalVerifyDetail = if (prof.isSuccess) {
-                                            "免密登录状态正常，已同步最新校园身份资料"
-                                        } else {
-                                            "通行密钥验证通过"
-                                        }
-                                    }
-                                    is KtorPortalLoginOutcome.CredentialInvalid -> {
-                                        portalVerifyBadge = SharedVerifyBadgeState.INVALID
-                                        portalVerifyDetail = res.message
-                                    }
-                                    is KtorPortalLoginOutcome.NetworkError -> {
-                                        portalVerifyBadge = SharedVerifyBadgeState.NETWORK_ERROR
-                                        portalVerifyDetail = res.message
-                                    }
-                                    is KtorPortalLoginOutcome.MultiFactorRequired -> {
-                                        portalVerifyBadge = SharedVerifyBadgeState.INVALID
-                                        portalVerifyDetail = res.message
-                                    }
-                                    is KtorPortalLoginOutcome.Error -> {
-                                        portalVerifyBadge = SharedVerifyBadgeState.INVALID
-                                        portalVerifyDetail = res.message
-                                    }
-                                }
-                                portalVerifying = false
-                            }
-                        },
-                        onOpenBind = { showPortalBindSheet = true },
-                        onExportKeyWithPassword = { pwd ->
-                            val bound = portalState as? PortalBindingState.Bound
-                            if (bound == null) {
-                                ToastManager.show("尚未绑定统一门户")
-                            } else {
-                                val bytes = resolvedRuntime.portalCredentialTransfer
-                                    .export(bound.bundle, portalProfile, pwd)
-                                if (bytes == null) {
-                                    ToastManager.show("导出密钥失败")
-                                } else {
-                                    val started = platformHost.saveFileBytes(
-                                        suggestedFileName = resolvedRuntime.portalCredentialTransfer.defaultFileName(),
-                                        bytes = bytes,
-                                    ) { ok ->
-                                        ToastManager.show(if (ok) "加密密钥已导出" else "导出已取消或失败")
-                                    }
-                                    if (!started) {
-                                        ToastManager.show("当前平台暂不支持文件导出")
-                                    }
-                                }
-                            }
-                        },
-                        onImportKeyFile = {
-                            val started = platformHost.pickFileBytes { bytes ->
-                                if (bytes != null) {
-                                    pendingImportKeyBytes = bytes
-                                    showImportKeyPwdDialog = true
-                                }
-                            }
-                            if (!started) {
-                                ToastManager.show("当前平台暂不支持文件导入")
-                            }
-                        },
-                        onSyncScheduleFromPortal = { syncPortalSchedule(openPortalOnMissing = false) },
-                        onUnbind = {
-                            scope.launch {
-                                resolvedRuntime.portalSession.clear()
-                                resolvedRuntime.portalCredentialRepository.clear()
-                                portalVerifyBadge = SharedVerifyBadgeState.IDLE
-                                portalVerifyDetail = null
-                                ToastManager.show("已解除统一门户绑定")
-                            }
-                        },
-                        portalSessionProvider = { resolvedRuntime.portalSession },
-                        onQrLoginConfirmed = {
-                            ToastManager.show("已确认电脑端统一身份认证登录")
-                        },
-                        onBack = { popRoute() },
-                    )
-
-                    is SharedRoute.CampusMap -> LiveCampusMap(
-                        runtime = resolvedRuntime,
-                        initialQuery = entry.initialQuery,
-                        onOpenBus = { push(SharedRoute.Bus) },
-                        onOpenClassroom = { push(SharedRoute.Classroom) },
-                        onOpenSevenMa = { push(SharedRoute.SevenMa()) },
-                        onBack = { popRoute() },
-                    )
-                    SharedRoute.Bus -> LiveBusMap(
-                        runtime = resolvedRuntime,
-                        onBack = { popRoute() },
-                    )
-                    SharedRoute.Exam -> LiveExams(services, bindPortal, { popRoute() })
-                    SharedRoute.Classroom -> LiveClassrooms(services, bindPortal, { popRoute() })
-                    SharedRoute.Library -> LiveLibrary(services, bindPortal, { popRoute() })
-                    SharedRoute.Electricity -> LiveDorm(services, bindPortal, { popRoute() })
-                    SharedRoute.Grade -> LiveGrades(services, bindPortal, { popRoute() })
-                    SharedRoute.CampusCard -> LiveCard(services, bindPortal, { popRoute() })
-                    SharedRoute.PocketUni -> LivePocketUni(resolvedRuntime, { popRoute() })
-                    SharedRoute.Booking -> LiveBooking(resolvedRuntime, services.bound, bindPortal, { popRoute() })
-                    SharedRoute.Express -> ExpressContent(
-                        expressState = expressState,
-                        uiState = expressUiState,
-                        actions = ExpressActions(
-                            onBack = { popRoute() },
-                            onSelectTab = { tab ->
-                                expressUiState = expressUiState.copy(selectedTab = tab, selectedStation = null)
-                            },
-                            onSelectStation = { station ->
-                                expressUiState = expressUiState.copy(selectedStation = station)
-                            },
-                            onImportSmsText = { raw, onDone ->
-                                scope.launch {
-                                    val result = resolvedRuntime.expressRepository.importFromSmsText(raw)
-                                    if (result.matchedCount == 0) {
-                                        ToastManager.show("未识别到取件码")
-                                        onDone(false)
-                                    } else {
-                                        ToastManager.show("已导入 ${result.addedCount} 件（重复 ${result.duplicateCount} 件）")
-                                        onDone(true)
-                                    }
-                                }
-                            },
-                            onAddManualParcel = { code, station, carrier, onDone ->
-                                scope.launch {
-                                    val added = resolvedRuntime.expressRepository.addManualParcel(code, station, carrier)
-                                    onDone(added != null)
-                                }
-                            },
-                            onUpdateParcel = { id, code, station, carrier ->
-                                scope.launch {
-                                    resolvedRuntime.expressRepository.updateParcel(id, code, station, carrier)
-                                }
-                            },
-                            onTogglePickedUp = { target ->
-                                scope.launch { resolvedRuntime.expressRepository.togglePickedUp(target.id) }
-                            },
-                            onMarkStationPickedUp = { station ->
-                                scope.launch { resolvedRuntime.expressRepository.markStationPickedUp(station) }
-                            },
-                            onDeleteParcel = { id ->
-                                scope.launch { resolvedRuntime.expressRepository.deleteParcel(id) }
-                            },
-                            onClearPickedUp = {
-                                scope.launch { resolvedRuntime.expressRepository.clearPickedUp() }
-                            },
-                            onOpenCampusMap = { push(SharedRoute.CampusMap(it)) },
-                        ),
-                    )
-
-                    SharedRoute.Bulletin -> LiveBulletin(
-                        services = services,
-                        back = { popRoute() },
-                        onOpenArticle = { item -> push(SharedRoute.BulletinDetail(item)) },
-                    )
-                    is SharedRoute.BulletinDetail -> LiveBulletinDetail(
-                        services = services,
-                        item = entry.item,
-                        onBack = { popRoute() },
-                    )
-                    is SharedRoute.SevenMa -> LiveSevenMa(
-                        runtime = resolvedRuntime,
-                        onBack = { popRoute() },
-                        autoOpenScan = entry.autoOpenScan,
-                    )
-                    SharedRoute.ThemeSettings -> ThemeSettingsContent(
-                        uiState = ThemeSettingsUiState(
-                            themeMode = themeMode,
-                            materialLevel = materialLevel,
-                            trueProgressiveBlur = prefs.trueProgressiveBlur,
-                            showInteractionSection = false,
-                        ),
-                        actions = ThemeSettingsActions(
-                            onThemeModeChanged = { mode ->
-                                scope.launch {
-                                    resolvedRuntime.prefsRepository.update { it.copy(themeModeName = mode.name) }
-                                }
-                            },
-                            onMaterialLevelChanged = { level ->
-                                scope.launch {
-                                    resolvedRuntime.prefsRepository.update { it.copy(materialLevelName = level.name) }
-                                }
-                            },
-                            onTrueProgressiveBlurChanged = { enabled ->
-                                scope.launch {
-                                    resolvedRuntime.prefsRepository.update { it.copy(trueProgressiveBlur = enabled) }
-                                }
-                            },
-                        ),
-                        onBack = { popRoute() },
-                    )
-
-                    SharedRoute.StyleSettings -> StyleSettingsContent(
-                        style = scheduleStyle,
-                        savedWallpaperDim = prefs.wallpaperDimAlpha,
-                        savedWallpaperBlur = prefs.wallpaperBlurDp,
-                        wallpaperBitmap = wallpaperBitmap,
-                        showWallpaperSection = true,
-                        actions = StyleSettingsContentActions(
-                            onPickWallpaper = {
-                                val started = platformHost.pickFileBytes { bytes ->
-                                    if (bytes == null) return@pickFileBytes
-                                    scope.launch {
-                                        val decoded = withContext(resolvedRuntime.dispatchers.io) {
-                                            decodeImageBitmap(bytes)
-                                        }
-                                        if (decoded == null) {
-                                            ToastManager.show("无法解析图片文件，请选择 PNG/JPG/WebP 图片")
-                                            return@launch
-                                        }
-                                        val fileName = "wallpaper_${currentTimeMillis()}.img"
-                                        val savedOk = withContext(resolvedRuntime.dispatchers.io) {
-                                            runCatching {
-                                                val dir = resolvedRuntime.filesDir / "wallpaper"
-                                                FileSystem.SYSTEM.createDirectories(dir)
-                                                val old = prefs.wallpaperFileName
-                                                FileSystem.SYSTEM.write(dir / fileName) { write(bytes) }
-                                                if (old.isNotBlank() && old != fileName) {
-                                                    runCatching { FileSystem.SYSTEM.delete(dir / old) }
-                                                }
-                                                true
-                                            }.getOrDefault(false)
-                                        }
-                                        if (savedOk) {
-                                            wallpaperBitmap = decoded
-                                            resolvedRuntime.prefsRepository.update { it.copy(wallpaperFileName = fileName) }
-                                            ToastManager.show("已更新课表壁纸")
-                                        } else {
-                                            ToastManager.show("壁纸保存失败")
-                                        }
-                                    }
-                                }
-                                if (!started) ToastManager.show("当前平台暂不支持选择图片")
-                            },
-                            onRemoveWallpaper = {
-                                scope.launch {
-                                    val old = prefs.wallpaperFileName
-                                    if (old.isNotBlank()) {
-                                        withContext(resolvedRuntime.dispatchers.io) {
-                                            runCatching { FileSystem.SYSTEM.delete(resolvedRuntime.filesDir / "wallpaper" / old) }
-                                        }
-                                    }
-                                    wallpaperBitmap = null
-                                    resolvedRuntime.prefsRepository.update { it.copy(wallpaperFileName = "") }
-                                }
-                            },
-                            onUpdateWallpaperDimAlpha = { v ->
-                                scope.launch { resolvedRuntime.prefsRepository.update { it.copy(wallpaperDimAlpha = v) } }
-                            },
-                            onUpdateWallpaperBlurDp = { v ->
-                                scope.launch { resolvedRuntime.prefsRepository.update { it.copy(wallpaperBlurDp = v) } }
-                            },
-                            onUpdateSectionHeight = { v ->
-                                scope.launch { resolvedRuntime.prefsRepository.update { it.copy(sectionHeightDp = v) } }
-                            },
-                            onUpdateCornerRadius = { v ->
-                                scope.launch { resolvedRuntime.prefsRepository.update { it.copy(courseCornerRadiusDp = v) } }
-                            },
-                            onUpdateAlpha = { v ->
-                                scope.launch { resolvedRuntime.prefsRepository.update { it.copy(courseBlockAlpha = v) } }
-                            },
-                            onUpdateFontScale = { v ->
-                                scope.launch { resolvedRuntime.prefsRepository.update { it.copy(fontScale = v) } }
-                            },
-                            onUpdateHideGridLines = { v ->
-                                scope.launch { resolvedRuntime.prefsRepository.update { it.copy(hideGridLines = v) } }
-                            },
-                            onUpdateHideSectionTime = { v ->
-                                scope.launch { resolvedRuntime.prefsRepository.update { it.copy(hideSectionTime = v) } }
-                            },
-                            onUpdateHideDateUnderDay = { v ->
-                                scope.launch { resolvedRuntime.prefsRepository.update { it.copy(hideDateUnderDay = v) } }
-                            },
-                            onUpdateHideLocation = { v ->
-                                scope.launch { resolvedRuntime.prefsRepository.update { it.copy(hideLocation = v) } }
-                            },
-                            onUpdateHideTeacher = { v ->
-                                scope.launch { resolvedRuntime.prefsRepository.update { it.copy(hideTeacher = v) } }
-                            },
-                            onUpdateTextAlignCenterHorizontal = { v ->
-                                scope.launch {
-                                    resolvedRuntime.prefsRepository.update { it.copy(textAlignCenterHorizontal = v) }
-                                }
-                            },
-                            onResetStyleSettings = {
-                                scope.launch { resolvedRuntime.prefsRepository.resetStyle() }
-                            },
-                        ),
-                        onBack = { popRoute() },
-                    )
-
-                    SharedRoute.Backup -> {
-                        val webDavConfig by resolvedRuntime.webDavBackupService.config.collectAsState()
-                        var isTesting by remember { mutableStateOf(false) }
-                        var isBusy by remember { mutableStateOf(false) }
-                        var testStatus by remember { mutableStateOf<BackupTestStatus>(BackupTestStatus.Idle) }
-                        LaunchedEffect(resolvedRuntime) {
-                            resolvedRuntime.webDavBackupService.ensureLoaded()
-                        }
-                        BackupContent(
-                            uiState = BackupContentUiState(
-                                baseUrl = webDavConfig?.baseUrl.orEmpty(),
-                                username = webDavConfig?.username.orEmpty(),
-                                rootPath = webDavConfig?.rootPath ?: "ShiguangSchedule",
-                                hasSavedPassword = !webDavConfig?.password.isNullOrBlank(),
-                                isTesting = isTesting,
-                                isBusy = isBusy,
-                                testStatus = testStatus,
-                            ),
-                            actions = BackupContentActions(
-                                onTestConnection = { baseUrl, username, password, rootPath ->
-                                    if (!isTesting && !isBusy) {
-                                        scope.launch {
-                                            isTesting = true
-                                            testStatus = BackupTestStatus.Idle
-                                            val result = resolvedRuntime.webDavBackupService.testAndSave(
-                                                baseUrl = baseUrl,
-                                                username = username,
-                                                password = password,
-                                                rootPath = rootPath,
-                                            )
-                                            isTesting = false
-                                            testStatus = result.fold(
-                                                onSuccess = {
-                                                    ToastManager.show("WebDAV 连接成功并已保存")
-                                                    BackupTestStatus.Success
-                                                },
-                                                onFailure = { e ->
-                                                    BackupTestStatus.Error(e.message ?: "连接失败")
-                                                },
-                                            )
-                                        }
-                                    }
-                                },
-                                onDisconnect = {
-                                    if (!isTesting && !isBusy) {
-                                        scope.launch {
-                                            resolvedRuntime.webDavBackupService.disconnect()
-                                            testStatus = BackupTestStatus.Idle
-                                            ToastManager.show("已断开 WebDAV 配置")
-                                        }
-                                    }
-                                },
-                                onBackupToWebDav = {
-                                    if (!isTesting && !isBusy) {
-                                        scope.launch {
-                                            isBusy = true
-                                            testStatus = BackupTestStatus.Idle
-                                            val result = resolvedRuntime.webDavBackupService.backupToWebDav(
-                                                appVersionCode = hostInfo.versionCode,
-                                                appVersionName = hostInfo.versionName,
-                                            )
-                                            isBusy = false
-                                            testStatus = result.fold(
-                                                onSuccess = { count ->
-                                                    ToastManager.show("已备份 $count 张课表到 WebDAV")
-                                                    BackupTestStatus.Success
-                                                },
-                                                onFailure = { e ->
-                                                    BackupTestStatus.Error(e.message ?: "上传备份失败")
-                                                },
-                                            )
-                                        }
-                                    }
-                                },
-                                onRestoreFromWebDav = {
-                                    if (!isTesting && !isBusy) {
-                                        scope.launch {
-                                            isBusy = true
-                                            testStatus = BackupTestStatus.Idle
-                                            val result = resolvedRuntime.webDavBackupService.restoreFromWebDav()
-                                            isBusy = false
-                                            testStatus = result.fold(
-                                                onSuccess = { count ->
-                                                    ToastManager.show("已从 WebDAV 恢复 $count 张课表")
-                                                    BackupTestStatus.Success
-                                                },
-                                                onFailure = { e ->
-                                                    BackupTestStatus.Error(e.message ?: "恢复备份失败")
-                                                },
-                                            )
-                                        }
-                                    }
-                                },
-                            ),
-                            onBack = { popRoute() },
-                        )
-                    }
-
-                    SharedRoute.NotificationSettings -> SharedNotificationSettingsContent(
-                        state = SharedNotificationSettingsState(
-                            platformLabel = hostInfo.platformLabel,
-                            reminderEnabled = prefs.reminderEnabled,
-                            remindBeforeMinutes = prefs.remindBeforeMinutes,
-                            scheduledCount = scheduledReminderCount,
-                            skippedDatesCount = prefs.skippedDates.size,
-                            bulletinNotifyEnabled = bulletinSubscription.notifyEnabled && bulletinSubscription.hasRules,
-                            bulletinRuleCount = bulletinSubscription.categoryIds.size + bulletinSubscription.keywords.size,
-                        ),
-                        actions = SharedNotificationSettingsActions(
-                            onReminderEnabledChanged = { enabled ->
-                                scope.launch {
-                                    resolvedRuntime.prefsRepository.update { it.copy(reminderEnabled = enabled) }
-                                }
-                            },
-                            onRemindBeforeMinutesChanged = { mins ->
-                                scope.launch {
-                                    resolvedRuntime.prefsRepository.update {
-                                        it.copy(remindBeforeMinutes = mins.coerceIn(1, 120))
-                                    }
-                                }
-                            },
-                            onClearSkippedDates = {
-                                scope.launch {
-                                    resolvedRuntime.prefsRepository.update { it.copy(skippedDates = emptySet()) }
-                                }
-                            },
-                            onOpenBulletinSubscription = { push(SharedRoute.Bulletin) },
-                            onOpenSystemDiagnostics = { push(SharedRoute.SystemDiagnostics) },
-                            onBack = { popRoute() },
-                        ),
-                    )
-
-                    SharedRoute.MoreOptions -> MoreOptionsContent(
-                        state = MoreOptionsContentState(
-                            versionName = hostInfo.versionName,
-                            versionCode = hostInfo.versionCode,
-                            platformFooterLabel = hostInfo.platformLabel,
-                            diagnosticsText = "南信拾光 · ${hostInfo.platformLabel} v${hostInfo.versionName} (${hostInfo.versionCode})\n数据目录：${resolvedRuntime.filesDir}",
-                            showUpdateSection = false,
-                            showReplayOnboarding = true,
-                            showSystemDiagnostics = true,
-                            showOpenSourceLicenses = true,
-                        ),
-                        actions = MoreOptionsContentActions(
-                            onReplayOnboarding = { onboardingReplay = true },
-                            onOpenSystemDiagnostics = { push(SharedRoute.SystemDiagnostics) },
-                            onOpenSourceLicenses = { push(SharedRoute.OpenSourceLicenses) },
-                        ),
-                        onBack = { popRoute() },
-                    )
-
-                    SharedRoute.SystemDiagnostics -> SystemDiagnosticsContent(
-                        state = SharedSystemDiagnostics.createState(
-                            versionName = hostInfo.versionName,
-                            versionCode = hostInfo.versionCode,
-                            platformLabel = hostInfo.platformLabel,
-                            dataDirectory = resolvedRuntime.filesDir.toString(),
-                            capabilities = platformHost.capabilities,
-                            diagnosticsText = "南信拾光 · ${hostInfo.platformLabel} v${hostInfo.versionName} (${hostInfo.versionCode})\n数据目录：${resolvedRuntime.filesDir}",
-                        ),
-                        onBack = { popRoute() },
-                    )
-
-                    SharedRoute.OpenSourceLicenses -> OpenSourceLicensesContent(
-                        onBack = { popRoute() },
-                    )
-
-                    SharedRoute.ManageCourseTables -> {
-                        val tables = remember(scheduleState.tables) {
-                            scheduleState.tables.map { CourseTableSummaryItem(it.id, it.name) }
-                        }
-                        ManageCourseTablesContent(
-                            courseTables = tables,
-                            currentActiveTableId = scheduleState.activeTableId,
-                            onSwitchCourseTable = { id ->
-                                scope.launch { resolvedRuntime.scheduleRepository.switchTable(id) }
-                            },
-                            onCreateNewCourseTable = { name ->
-                                scope.launch { resolvedRuntime.scheduleRepository.createTable(name) }
-                            },
-                            onRenameCourseTable = { id, name ->
-                                scope.launch { resolvedRuntime.scheduleRepository.renameTable(id, name) }
-                            },
-                            onDeleteCourseTable = { id ->
-                                scope.launch { resolvedRuntime.scheduleRepository.deleteTable(id) }
-                            },
-                            onBack = { popRoute() },
-                        )
-                    }
-
-                    SharedRoute.CourseTableConversion -> {
-                        val activeTable = scheduleState.activeTable
-                        CourseTableConversionContent(
-                            tableName = activeTable?.name ?: "当前学期课表",
-                            courseCount = scheduleState.activeCourses.size,
-                            portalBound = portalBound,
-                            syncing = portalSyncingSchedule,
-                            supportsFileTransfer = platformHost.capabilities.supportsKeyFileTransfer,
-                            onSyncFromPortal = { syncPortalSchedule(openPortalOnMissing = true) },
-                            onOpenPortalAccount = { push(SharedRoute.PortalAccount) },
-                            onExportJson = {
-                                scope.launch {
-                                    val json = resolvedRuntime.scheduleRepository.exportCurrentTableJson()
-                                    val fileName = "nanxinshiguang-schedule-${currentTimeMillis()}.json"
-                                    val started = platformHost.saveFileBytes(
-                                        suggestedFileName = fileName,
-                                        bytes = json.encodeToByteArray(),
-                                    ) { ok ->
-                                        ToastManager.show(if (ok) "课表已导出" else "导出已取消或失败")
-                                    }
-                                    if (!started) ToastManager.show("当前平台暂不支持文件导出")
-                                }
-                            },
-                            onImportJson = {
-                                val started = platformHost.pickFileBytes { bytes ->
-                                    if (bytes != null) {
-                                        val raw = bytes.decodeToString()
-                                        scope.launch {
-                                            resolvedRuntime.scheduleRepository
-                                                .importTableJson(raw, preferredName = "导入的课表")
-                                                .onSuccess { table -> ToastManager.show("已导入「${table.name}」") }
-                                                .onFailure { err -> ToastManager.show(friendlyErrorMessage(err, "导入课表失败")) }
-                                        }
-                                    }
-                                }
-                                if (!started) ToastManager.show("当前平台暂不支持文件导入")
-                            },
-                            onBack = { popRoute() },
-                        )
-                    }
-
-                    SharedRoute.QuickActions,
-                    SharedRoute.Tweak,
-                    SharedRoute.QuickDelete,
-                    SharedRoute.TimeSlots,
-                    is SharedRoute.EditSingleTimeSchedule,
-                    is SharedRoute.EditComboTimeSchedule ->
-                        ScheduleTools(entry, scheduleState, resolvedRuntime.scheduleRepository, { push(it) }, { popRoute() })
-                    SharedRoute.CourseManagement -> {
-                        val courses = remember(scheduleState.activeCourses) {
-                            scheduleState.activeCourses
-                                .groupBy { it.name }
-                                .map { (name, list) -> CourseNameSummaryItem(name, list.size) }
-                                .sortedBy { it.name }
-                        }
-                        CourseNameListContent(
-                            courses = courses,
-                            onAddCourse = { openCourseEditor(null) },
-                            onOpenCourseDetail = { name -> push(SharedRoute.CourseDetail(name)) },
-                            onBack = { popRoute() },
-                        )
-                    }
-
-                    is SharedRoute.CourseDetail -> {
-                        val courseName = entry.courseName
-                        val instances = remember(courseName, scheduleState.activeCourses) {
-                            scheduleState.activeCourses
-                                .filter { it.name == courseName }
-                                .map { c ->
-                                    CourseInstanceSummaryItem(
-                                        id = c.id,
-                                        day = c.day,
-                                        startSection = c.startSection,
-                                        endSection = c.endSection,
-                                        isCustomTime = c.isCustomTime,
-                                        customStartTime = c.customStartTime,
-                                        customEndTime = c.customEndTime,
-                                        teacher = c.teacher,
-                                        position = c.position,
-                                        weeks = c.weeks,
-                                    )
-                                }
-                        }
-                        var selectionMode by remember(courseName) { mutableStateOf(false) }
-                        var selectedIds by remember(courseName) { mutableStateOf(emptySet<String>()) }
-                        CourseInstanceListContent(
-                            courseName = courseName,
-                            instances = instances,
-                            isSelectionMode = selectionMode,
-                            selectedCourseIds = selectedIds,
-                            onToggleSelectionMode = {
-                                selectionMode = !selectionMode
-                                selectedIds = emptySet()
-                            },
-                            onToggleCourseSelection = { id ->
-                                selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
-                            },
-                            onDeleteSelected = {
-                                val ids = selectedIds
-                                scope.launch {
-                                    ids.forEach { resolvedRuntime.scheduleRepository.deleteCourseById(it) }
-                                    selectedIds = emptySet()
-                                    selectionMode = false
-                                    ToastManager.show("已删除选中时段")
-                                }
-                            },
-                            onEditCourse = { courseId -> openCourseEditor(courseId) },
-                            onBack = { popRoute() },
-                        )
-                    }
-                }
+                SharedSecondaryRouteHost(
+                    entry = entry,
+                    runtime = resolvedRuntime,
+                    platformHost = platformHost,
+                    hostInfo = hostInfo,
+                    scope = scope,
+                    services = services,
+                    prefs = prefs,
+                    themeMode = themeMode,
+                    materialLevel = materialLevel,
+                    scheduleStyle = scheduleStyle,
+                    scheduleState = scheduleState,
+                    wallpaperBitmap = wallpaperBitmap,
+                    onWallpaperBitmapChanged = { wallpaperBitmap = it },
+                    bulletinSubscription = bulletinSubscription,
+                    scheduledReminderCount = scheduledReminderCount,
+                    portalState = portalState,
+                    portalProfile = portalProfile,
+                    portalVerifying = portalVerifying,
+                    portalSyncingSchedule = portalSyncingSchedule,
+                    portalVerifyBadge = portalVerifyBadge,
+                    portalVerifyDetail = portalVerifyDetail,
+                    onPortalVerifyStateChanged = { verifying, badge, detail ->
+                        portalVerifying = verifying
+                        portalVerifyBadge = badge
+                        portalVerifyDetail = detail
+                    },
+                    onOpenPortalBindSheet = { showPortalBindSheet = true },
+                    onPickImportKeyBytes = { bytes ->
+                        pendingImportKeyBytes = bytes
+                        showImportKeyPwdDialog = true
+                    },
+                    onSyncPortalSchedule = ::syncPortalSchedule,
+                    expressState = expressState,
+                    expressUiState = expressUiState,
+                    onExpressUiStateChanged = { expressUiState = it },
+                    onOpenCourseEditor = ::openCourseEditor,
+                    onReplayOnboarding = { onboardingReplay = true },
+                    onPush = ::push,
+                    onBack = ::popRoute,
+                )
             }
 
-            val backdropBlurPx = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.toPx() }
+            val backdropBlurPx = with(LocalDensity.current) { 12.dp.toPx() }
             val isDarkSurface = NexioTheme.isDark
             Box(
                 modifier = Modifier
@@ -1168,195 +543,55 @@ fun NanxinMultiplatformRoot(
                     }
                 }
 
-                Box(modifier = Modifier.zIndex(20f)) {
-                    SharedPortalBindSheet(
-                        show = showPortalBindSheet,
-                        createBinder = { resolvedRuntime.createPortalNativeBinder() },
-                        onBound = { bundle ->
-                            scope.launch {
-                                resolvedRuntime.portalCredentialRepository.save(bundle)
-                                portalVerifyBadge = SharedVerifyBadgeState.VERIFIED
-                                portalVerifyDetail = null
-                                resolvedRuntime.portalSession.fetchUserProfile(force = false)
-                                val onboardingContinuation = onboardingLoginContinuation
-                                onboardingLoginContinuation = null
-                                if (onboardingContinuation != null) {
-                                    onboardingContinuation()
-                                    syncPortalSchedule(openPortalOnMissing = false)
-                                }
-                            }
-                        },
-                        onDismiss = {
-                            showPortalBindSheet = false
-                            onboardingLoginContinuation = null
-                        },
-                    )
-                }
-
-                AddEditCourseSheetContent(
-                    show = showCourseSheet,
-                    requestToken = courseSheetToken,
-                    state = AddEditCourseContentState(
-                        isEditing = !editingOriginalCourseName.isNullOrBlank(),
-                        name = draftCourseName,
-                        schemes = draftSchemes,
-                        courseColorMaps = DEFAULT_SCHEDULE_COLOR_MAPS,
-                        maxSlot = scheduleState.timeSlots.size.coerceAtLeast(12),
-                        semesterTotalWeeks = (scheduleState.activeTable?.totalWeeks ?: 20).coerceAtLeast(1),
-                    ),
-                    actions = AddEditCourseContentActions(
-                        onNameChange = { draftCourseName = it },
-                        onUpdateAllSchemesColor = { idx ->
-                            draftSchemes = draftSchemes.map { it.copy(colorIndex = idx) }
-                        },
-                        onUpdateScheme = { id, transform ->
-                            draftSchemes = draftSchemes.map { if (it.id == id) transform(it) else it }
-                        },
-                        onRemoveScheme = { id -> draftSchemes = draftSchemes.filterNot { it.id == id } },
-                        onAddScheme = {
-                            val totalWeeks = (scheduleState.activeTable?.totalWeeks ?: 20).coerceAtLeast(1)
-                            draftSchemes = draftSchemes + SharedCourseScheme(
-                                id = "scheme_${randomUuidV4().take(8)}",
-                                day = 1,
-                                startSection = 1,
-                                endSection = 2,
-                                weeks = (1..totalWeeks).toSet(),
-                                colorIndex = draftSchemes.firstOrNull()?.colorIndex ?: 0,
-                            )
-                        },
-                        onSave = {
-                            val cleanName = draftCourseName.trim()
-                            if (cleanName.isNotEmpty() && draftSchemes.isNotEmpty()) {
-                                val instances = draftSchemes.map { sc ->
-                                    ScheduleCourseItem(
-                                        id = sc.id.ifBlank { "course_${randomUuidV4().take(8)}" },
-                                        name = cleanName,
-                                        teacher = sc.teacher,
-                                        position = sc.position,
-                                        day = sc.day.coerceIn(1, 7),
-                                        startSection = sc.startSection,
-                                        endSection = sc.endSection,
-                                        colorInt = sc.colorIndex.coerceAtLeast(0),
-                                        weeks = sc.weeks.sorted(),
-                                    )
-                                }
-                                val originalName = editingOriginalCourseName
-                                scope.launch {
-                                    resolvedRuntime.scheduleRepository.saveCourseInstances(
-                                        originalCourseName = originalName,
-                                        newCourseName = cleanName,
-                                        instances = instances,
-                                    )
-                                }
-                                ToastManager.show("已保存课程「$cleanName」")
-                                showCourseSheet = false
-                            }
-                        },
-                        onDelete = {
-                            val target = editingOriginalCourseName ?: draftCourseName.trim()
-                            if (target.isNotEmpty()) {
-                                scope.launch { resolvedRuntime.scheduleRepository.deleteCoursesByName(target) }
-                                ToastManager.show("已删除课程「$target」")
-                            }
-                            showCourseSheet = false
-                        },
-                    ),
-                    onDismiss = { showCourseSheet = false },
-                )
-
-                SharedPortalQrScanSheet(
-                    show = showQrScanSheet,
+                SharedRootOverlays(
+                    runtime = resolvedRuntime,
+                    scope = scope,
                     portalState = portalState,
-                    profile = portalProfile,
-                    createSession = { resolvedRuntime.portalSession },
-                    onDismiss = { showQrScanSheet = false },
-                    onConfirmed = { ToastManager.show("已确认电脑端统一身份认证登录") },
-                )
-
-                NexioInputDialog(
-                    show = showImportKeyPwdDialog,
-                    title = "输入密钥导入口令",
-                    label = "请输入导出时设置的加密口令",
-                    onConfirm = { pwd ->
-                        val bytes = pendingImportKeyBytes
-                        pendingImportKeyBytes = null
-                        showImportKeyPwdDialog = false
-                        if (bytes != null && pwd.isNotBlank()) {
-                            when (val result = resolvedRuntime.portalCredentialTransfer.import(bytes, pwd)) {
-                                is PortalCredentialImportResult.Success -> {
-                                    scope.launch {
-                                        resolvedRuntime.portalCredentialRepository.save(result.bundle)
-                                        result.profile?.let {
-                                            resolvedRuntime.portalCredentialRepository.saveProfile(it)
-                                        }
-                                        portalVerifyBadge = SharedVerifyBadgeState.IDLE
-                                        portalVerifyDetail = null
-                                        ToastManager.show("通行密钥导入成功")
-                                    }
-                                }
-                                is PortalCredentialImportResult.WrongPassword ->
-                                    ToastManager.show("口令错误或密钥文件已损坏")
-                                is PortalCredentialImportResult.Invalid ->
-                                    ToastManager.show(result.message)
-                            }
+                    portalProfile = portalProfile,
+                    scheduleState = scheduleState,
+                    showPortalBindSheet = showPortalBindSheet,
+                    onDismissPortalBindSheet = {
+                        showPortalBindSheet = false
+                        onboardingLoginContinuation = null
+                    },
+                    onPortalBoundSuccess = {
+                        val onboardingContinuation = onboardingLoginContinuation
+                        onboardingLoginContinuation = null
+                        if (onboardingContinuation != null) {
+                            onboardingContinuation()
+                            syncPortalSchedule(openPortalOnMissing = false)
                         }
                     },
-                    onDismiss = {
+                    showCourseSheet = showCourseSheet,
+                    courseSheetToken = courseSheetToken,
+                    editingOriginalCourseName = editingOriginalCourseName,
+                    draftCourseName = draftCourseName,
+                    draftSchemes = draftSchemes,
+                    onDraftCourseNameChange = { draftCourseName = it },
+                    onDraftSchemesChange = { draftSchemes = it },
+                    onDismissCourseSheet = { showCourseSheet = false },
+                    showQrScanSheet = showQrScanSheet,
+                    onDismissQrScanSheet = { showQrScanSheet = false },
+                    showImportKeyPwdDialog = showImportKeyPwdDialog,
+                    pendingImportKeyBytes = pendingImportKeyBytes,
+                    onClearPendingImportKey = {
                         pendingImportKeyBytes = null
                         showImportKeyPwdDialog = false
                     },
-                )
-
-                SharedOnboardingHost(
-                    show = showOnboarding,
-                    mode = onboardingMode,
+                    onResetPortalVerifyBadge = { badge ->
+                        portalVerifyBadge = badge
+                        portalVerifyDetail = null
+                    },
+                    showOnboarding = showOnboarding,
+                    onboardingMode = onboardingMode,
                     startScreen = startScreen,
-                    onStartScreenChanged = { screen ->
-                        scope.launch {
-                            resolvedRuntime.prefsRepository.update { it.copy(startScreenName = screen.name) }
-                        }
-                    },
                     themeMode = themeMode,
-                    onThemeModeChanged = { nextTheme ->
-                        scope.launch {
-                            resolvedRuntime.prefsRepository.update { it.copy(themeModeName = nextTheme.name) }
-                        }
-                    },
                     materialLevel = materialLevel,
-                    onMaterialLevelChanged = { nextLevel ->
-                        scope.launch {
-                            resolvedRuntime.prefsRepository.update { it.copy(materialLevelName = nextLevel.name) }
-                        }
-                    },
-                    onComplete = {
-                        onboardingReplay = false
-                        scope.launch {
-                            resolvedRuntime.prefsRepository.update {
-                                it.copy(
-                                    hasCompletedOnboarding = true,
-                                    completedOnboardingVersion = OnboardingReleaseConfig.CURRENT_ONBOARDING_VERSION,
-                                )
-                            }
-                        }
-                    },
-                    onDismiss = {
-                        onboardingReplay = false
-                        scope.launch {
-                            resolvedRuntime.prefsRepository.update {
-                                it.copy(
-                                    hasCompletedOnboarding = true,
-                                    completedOnboardingVersion = OnboardingReleaseConfig.CURRENT_ONBOARDING_VERSION,
-                                )
-                            }
-                        }
-                    },
-                    isAlreadyBound = portalBound,
-                    onRequestPortalLogin = { onSuccess ->
+                    onFinishOnboarding = { onboardingReplay = false },
+                    onRequestOnboardingPortalLogin = { onSuccess ->
                         onboardingLoginContinuation = onSuccess
                         showPortalBindSheet = true
                     },
-                    userName = portalProfile?.name,
-                    courseCount = scheduleState.activeCourses.size,
                 )
             }
         }

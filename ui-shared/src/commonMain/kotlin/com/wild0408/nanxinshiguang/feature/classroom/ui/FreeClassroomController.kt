@@ -15,6 +15,7 @@ import kotlinx.datetime.number
 sealed interface FreeClassroomLoadOutcome<out T> {
     data class Success<T>(val data: T) : FreeClassroomLoadOutcome<T>
     data class NotLoggedIn(val message: String? = null) : FreeClassroomLoadOutcome<Nothing>
+    data class NetworkError(val message: String) : FreeClassroomLoadOutcome<Nothing>
     data class Error(val message: String) : FreeClassroomLoadOutcome<Nothing>
 }
 
@@ -68,6 +69,9 @@ class FreeClassroomController(
                             error = res.message,
                         )
                     }
+                }
+                is FreeClassroomLoadOutcome.NetworkError -> {
+                    _uiState.update { it.copy(loadingBuildings = false, error = res.message) }
                 }
                 is FreeClassroomLoadOutcome.Error -> {
                     _uiState.update { it.copy(loadingBuildings = false, error = res.message) }
@@ -134,6 +138,9 @@ class FreeClassroomController(
                 }
                 is FreeClassroomLoadOutcome.NotLoggedIn -> {
                     _uiState.update { it.copy(loadingRooms = false, notLoggedIn = true, error = res.message) }
+                }
+                is FreeClassroomLoadOutcome.NetworkError -> {
+                    _uiState.update { it.copy(loadingRooms = false, error = res.message) }
                 }
                 is FreeClassroomLoadOutcome.Error -> {
                     _uiState.update {

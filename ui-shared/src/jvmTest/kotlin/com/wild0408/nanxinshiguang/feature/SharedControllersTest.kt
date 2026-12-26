@@ -1,0 +1,256 @@
+package com.wild0408.nanxinshiguang.feature
+
+import com.wild0408.nanxinshiguang.feature.bus.data.BusSnapshot
+import com.wild0408.nanxinshiguang.feature.bus.data.BusVehicle
+import com.wild0408.nanxinshiguang.feature.bus.ui.BusMapController
+import com.wild0408.nanxinshiguang.feature.classroom.data.CampusBuilding
+import com.wild0408.nanxinshiguang.feature.classroom.data.ClassroomOccupancy
+import com.wild0408.nanxinshiguang.feature.classroom.data.FreeClassroomDayData
+import com.wild0408.nanxinshiguang.feature.classroom.ui.FreeClassroomController
+import com.wild0408.nanxinshiguang.feature.classroom.ui.FreeClassroomDataSource
+import com.wild0408.nanxinshiguang.feature.classroom.ui.FreeClassroomLoadOutcome
+import com.wild0408.nanxinshiguang.feature.library.data.LibraryBookDetail
+import com.wild0408.nanxinshiguang.feature.library.data.LibraryBookSummary
+import com.wild0408.nanxinshiguang.feature.library.data.LibraryHolding
+import com.wild0408.nanxinshiguang.feature.library.data.LibraryLoanItem
+import com.wild0408.nanxinshiguang.feature.library.data.LibraryPage
+import com.wild0408.nanxinshiguang.feature.library.data.LibrarySearchField
+import com.wild0408.nanxinshiguang.feature.library.ui.LibraryController
+import com.wild0408.nanxinshiguang.feature.library.ui.LibraryControllerDataSource
+import com.wild0408.nanxinshiguang.feature.library.ui.LibraryLoansOutcome
+import com.wild0408.nanxinshiguang.feature.library.ui.LibraryTab
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.datetime.LocalDate
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class SharedControllersTest {
+
+    @Test
+    fun busMapControllerPreservesSnapshotOnErrorAndRecovers() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        var fail = false
+        val sampleSnapshot = BusSnapshot(
+            vehicles = listOf(BusVehicle("NXD5", true, 118.715, 32.202, 90.0, 12.0, "2026-12-26 10:00:00")),
+            fetchedAtMillis = 1_700_000_000_000L,
+        )
+        val controller = BusMapController(
+            scope = scope,
+            fetchSnapshot = {
+                if (fail) error("网络超时") else sampleSnapshot
+            },
+        )
+
+        controller.refreshNow()
+        assertFalse(controller.uiState.value.loading)
+        assertNull(controller.uiState.value.error)
+        assertEquals(sampleSnapshot, controller.uiState.value.snapshot)
+
+        fail = true
+        controller.refreshNow()
+        assertFalse(controller.uiState.value.loading)
+        assertEquals("网络超时", controller.uiState.value.error)
+        assertEquals(sampleSnapshot, controller.uiState.value.snapshot)
+
+        fail = false
+        controller.refreshNow()
+        assertNull(controller.uiState.value.error)
+        assertEquals(sampleSnapshot, controller.uiState.value.snapshot)
+        scope.cancel()
+    }
+
+    @Test
+    fun freeClassroomControllerPreservesRoomsOnNetworkErrorAndClearsOnBusinessError() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val b1 = CampusBuilding(code = "MINGDE", name = "明德楼")
+        val b2 = CampusBuilding(code = "WENDE", name = "文德楼")
+        val room1 = ClassroomOccupancy(
+            name = "明德楼N101",
+            floor = 1,
+            seats = 80,
+            roomType = "多媒体教室",
+            occupiedPeriods = setOf(3, 4),
+        )
+        var nextRoomOutcome: FreeClassroomLoadOutcome<FreeClassroomDayData> =
+            FreeClassroomLoadOutcome.Success(
+                FreeClassroomDayData(
+                    date = "2026-12-26",
+                    termCode = "2026-2027-1",
+                    week = 12,
+                    weekday = 6,
+                    periodGroups = emptyList(),
+                    building = b1,
+                    classrooms = listOf(room1),
+                ),
+            )
+        var loggedIn = false
+
+        val controller = FreeClassroomController(
+            scope = scope,
+            dataSource = object : FreeClassroomDataSource {
+                override suspend fun isLoggedIn(): Boolean = loggedIn
+                override suspend fun fetchBuildings() = FreeClassroomLoadOutcome.Success(listOf(b1, b2))
+                override suspend fun fetchClassrooms(dateKey: String, building: CampusBuilding) = nextRoomOutcome
+            },
+        )
+
+        controller.loadBuildings()
+        assertTrue(controller.uiState.value.notLoggedIn)
+
+        loggedIn = true
+        controller.loadBuildings()
+        assertFalse(controller.uiState.value.notLoggedIn)
+        assertEquals(b1, controller.uiState.value.selectedBuilding)
+        assertEquals(listOf(room1), controller.uiState.value.classrooms)
+
+        controller.selectFloor(1)
+        assertEquals(1, controller.uiState.value.selectedFloor)
+
+        // NetworkError preserves previously loaded rooms
+        nextRoomOutcome = FreeClassroomLoadOutcome.NetworkError("连接超时")
+        controller.selectDate(LocalDate(2026, 12, 27))
+        assertNull(controller.uiState.value.selectedFloor)
+        assertEquals("连接超时", controller.uiState.value.error)
+        assertEquals(listOf(room1), controller.uiState.value.classrooms)
+
+        // Business Error clears rooms
+        nextRoomOutcome = FreeClassroomLoadOutcome.Error("该日期暂无排课")
+        controller.selectBuilding(b2)
+        assertEquals("该日期暂无排课", controller.uiState.value.error)
+        assertTrue(controller.uiState.value.classrooms.isEmpty())
+
+        controller.togglePeriodGroup(2)
+        assertEquals(setOf(2), controller.uiState.value.selectedPeriodGroupIndices)
+        controller.togglePeriodGroup(2)
+        assertTrue(controller.uiState.value.selectedPeriodGroupIndices.isEmpty())
+        scope.cancel()
+    }
+
+    @Test
+    fun libraryControllerHandlesSearchPaginationLoansAndBookDetail() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val searchQueries = mutableListOf<Triple<String, LibrarySearchField, Int>>()
+        val book1 = LibraryBookSummary(
+            bibId = "b1",
+            title = "算法导论",
+            author = "CLRS",
+            publisher = "机械工业",
+            pubYear = "2022",
+            callNumber = "TP301",
+            totalCopies = 5,
+            availableCopies = 3,
+        )
+        val book2 = LibraryBookSummary(
+            bibId = "b2",
+            title = "深入理解计算机系统",
+            author = "Bryant",
+            publisher = "机械工业",
+            pubYear = "2021",
+            callNumber = "TP302",
+            totalCopies = 4,
+            availableCopies = 2,
+        )
+        val loan1 = LibraryLoanItem(
+            bibId = "b1",
+            title = "算法导论",
+            author = "CLRS",
+            location = "总馆",
+            loanDate = "2026-12-01",
+            dueDate = "2026-12-31",
+            statusCode = "1",
+            statusLabel = "借出",
+        )
+        var loansFetchCount = 0
+
+        val controller = LibraryController(
+            scope = scope,
+            dataSource = object : LibraryControllerDataSource {
+                override fun isLoansLoggedIn(): Boolean = true
+
+                override suspend fun search(keyword: String, field: LibrarySearchField, page: Int): Result<LibraryPage<LibraryBookSummary>> {
+                    searchQueries += Triple(keyword, field, page)
+                    return if (page == 1) {
+                        Result.success(LibraryPage(items = listOf(book1), total = 2))
+                    } else {
+                        Result.success(LibraryPage(items = listOf(book1, book2), total = 2))
+                    }
+                }
+
+                override suspend fun fetchLoans(page: Int): LibraryLoansOutcome {
+                    loansFetchCount++
+                    return LibraryLoansOutcome.Success(LibraryPage(items = listOf(loan1), total = 1))
+                }
+
+                override suspend fun fetchBookDetail(bibId: String) = Result.success(
+                    LibraryBookDetail(
+                        bibId = bibId,
+                        title = "算法导论",
+                        author = "CLRS",
+                        publisher = "机械工业",
+                        isbns = listOf("9787111407010"),
+                        price = "128.00",
+                        pageCount = "780",
+                        summary = "经典算法教材",
+                        fields = emptyMap(),
+                    ),
+                )
+
+                override suspend fun fetchHoldings(bibId: String) = Result.success(
+                    listOf(
+                        LibraryHolding(
+                            libraryName = "总馆",
+                            location = "三楼理工借阅区",
+                            callNumber = "TP301",
+                            shelfMark = "A-01",
+                            status = "在馆",
+                        ),
+                    ),
+                )
+
+                override suspend fun fetchCover(bibId: String, isbns: List<String>) = byteArrayOf(1, 2, 3)
+            },
+        )
+
+        // Blank search validation
+        controller.submitSearch()
+        assertNotNull(controller.uiState.value.searchError)
+
+        // Search page 1, then edit input without submitting, loadMore still uses submitted query & dedupes
+        controller.updateQuery("算法")
+        controller.submitSearch()
+        assertEquals(listOf(book1), controller.uiState.value.searchResults)
+        controller.updateQuery("未提交的新词")
+        controller.loadMoreSearch()
+        assertEquals(listOf(book1, book2), controller.uiState.value.searchResults)
+        assertEquals("算法", searchQueries.last().first)
+        assertEquals(2, searchQueries.last().third)
+
+        // Loans auto-load once on tab switch
+        controller.selectTab(LibraryTab.LOANS)
+        assertEquals(1, loansFetchCount)
+        assertEquals(listOf(loan1), controller.uiState.value.loans)
+        controller.selectTab(LibraryTab.SEARCH)
+        controller.selectTab(LibraryTab.LOANS)
+        assertEquals(1, loansFetchCount)
+
+        // Detail + holdings + cover
+        controller.openBookDetail("b1", "算法导论")
+        val sheet = assertNotNull(controller.uiState.value.detailSheet)
+        assertFalse(sheet.loading)
+        assertFalse(sheet.loadingCover)
+        assertEquals(1, sheet.holdings.size)
+        assertEquals(3, sheet.coverBytes?.size)
+
+        controller.dismissBookDetail()
+        assertNull(controller.uiState.value.detailSheet)
+        scope.cancel()
+    }
+}
