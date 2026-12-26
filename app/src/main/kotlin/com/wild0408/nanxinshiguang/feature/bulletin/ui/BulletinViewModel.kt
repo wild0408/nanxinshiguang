@@ -3,10 +3,11 @@ package com.wild0408.nanxinshiguang.feature.bulletin.ui
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.wild0408.nanxinshiguang.core.network.CampusVpnGateway
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinCategory
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinRepository
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinSearchScope
-import com.wild0408.nanxinshiguang.core.network.CampusVpnGateway
+import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinSubscriptionConfig
 import com.wild0408.nanxinshiguang.service.BulletinNotificationScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,17 +34,42 @@ class BulletinViewModel(
     )
     val previewState: StateFlow<BulletinPreviewUiState> = _previewState.asStateFlow()
 
-    private val _listState = MutableStateFlow(
-        BulletinListUiState(
-            selectedTabId = BulletinCategory.ALL.id,
-            items = repository.getCachedPage(BulletinCategory.ALL.id)?.items.orEmpty(),
-            totalCount = repository.getCachedPage(BulletinCategory.ALL.id)?.totalCount,
-            nextPageUrl = repository.getCachedPage(BulletinCategory.ALL.id)?.nextPageUrl,
-            subscription = repository.subscription.value,
-            readIds = repository.readIds.value,
-        ),
+    private val controller = BulletinController(
+        scope = viewModelScope,
+        initialTabId = BulletinCategory.ALL.id,
+        initialCachedPage = repository.getCachedPage(BulletinCategory.ALL.id),
+        dataSource = object : BulletinControllerDataSource {
+            override val subscription: StateFlow<BulletinSubscriptionConfig> = repository.subscription
+            override val readIds: StateFlow<Set<String>> = repository.readIds
+            override suspend fun cachedPage(categoryId: String) = repository.getCachedPage(categoryId)
+            override suspend fun cachedSubscribedItems() = repository.getCachedSubscribedItems()
+            override suspend fun fetchCategoryPage(category: BulletinCategory, pageUrl: String?) =
+                repository.fetchCategoryPage(category, pageUrl)
+
+            override suspend fun fetchSubscribedFeed() = repository.fetchSubscribedFeed()
+            override suspend fun search(keyword: String, scope: BulletinSearchScope, pageUrl: String?) =
+                repository.search(keyword, scope, pageUrl)
+
+            override suspend fun updateSubscription(
+                transform: (BulletinSubscriptionConfig) -> BulletinSubscriptionConfig,
+            ) = repository.updateSubscription(transform)
+
+            override suspend fun onSubscriptionUpdated(
+                updated: BulletinSubscriptionConfig,
+                rulesChanged: Boolean,
+                isOnSubscribedTab: Boolean,
+            ) {
+                BulletinNotificationScheduler.syncSchedule(context, updated)
+                if (rulesChanged && !isOnSubscribedTab) {
+                    refreshPreview()
+                }
+            }
+
+            override suspend fun markAsRead(articleId: String) = repository.markAsRead(articleId)
+        },
     )
-    val listState: StateFlow<BulletinListUiState> = _listState.asStateFlow()
+
+    val listState: StateFlow<BulletinListUiState> = controller.listState
 
     init {
         viewModelScope.launch {
@@ -54,13 +80,11 @@ class BulletinViewModel(
         viewModelScope.launch {
             repository.subscription.collect { sub ->
                 _previewState.update { it.copy(hasSubscription = sub.hasRules) }
-                _listState.update { it.copy(subscription = sub) }
             }
         }
         viewModelScope.launch {
             repository.readIds.collect { read ->
                 _previewState.update { it.copy(readIds = read) }
-                _listState.update { it.copy(readIds = read) }
             }
         }
         refreshPreview()
@@ -90,295 +114,20 @@ class BulletinViewModel(
         }
     }
 
-    fun openList(initialTabId: String? = null) {
-        val target = initialTabId ?: _listState.value.selectedTabId
-        selectTab(target)
-    }
-
-    fun selectTab(tabId: String) {
-        if (tabId == BULLETIN_TAB_SUBSCRIBED) {
-            val cached = repository.getCachedSubscribedItems()
-            _listState.update {
-                it.copy(
-                    selectedTabId = BULLETIN_TAB_SUBSCRIBED,
-                    activeSearchQuery = "",
-                    items = cached,
-                    totalCount = cached.size.takeIf { size -> size > 0 },
-                    nextPageUrl = null,
-                    errorMessage = null,
-                )
-            }
-            refreshCurrentTab()
-            return
-        }
-
-        val category = BulletinCategory.fromId(tabId)
-        val cached = repository.getCachedPage(category.id)
-        _listState.update {
-            it.copy(
-                selectedTabId = category.id,
-                activeSearchQuery = "",
-                items = cached?.items.orEmpty(),
-                totalCount = cached?.totalCount,
-                nextPageUrl = cached?.nextPageUrl,
-                errorMessage = null,
-            )
-        }
-        refreshCurrentTab()
-    }
-
-    fun refreshCurrentTab() {
-        val current = _listState.value
-        if (current.isSearchMode) {
-            submitSearch()
-            return
-        }
-        val tabId = current.selectedTabId
-        viewModelScope.launch {
-            _listState.update { it.copy(isLoading = true, errorMessage = null) }
-            if (tabId == BULLETIN_TAB_SUBSCRIBED) {
-                if (!repository.subscription.value.hasRules) {
-                    _listState.update {
-                        it.copy(items = emptyList(), totalCount = null, nextPageUrl = null, isLoading = false)
-                    }
-                    return@launch
-                }
-                runCatching { repository.fetchSubscribedFeed() }
-                    .onSuccess { feed ->
-                        if (_listState.value.selectedTabId == BULLETIN_TAB_SUBSCRIBED) {
-                            _listState.update {
-                                it.copy(
-                                    items = feed,
-                                    totalCount = feed.size,
-                                    nextPageUrl = null,
-                                    isLoading = false,
-                                    errorMessage = null,
-                                )
-                            }
-                        }
-                    }
-                    .onFailure { err ->
-                        if (_listState.value.selectedTabId == BULLETIN_TAB_SUBSCRIBED) {
-                            _listState.update {
-                                it.copy(isLoading = false, errorMessage = err.message ?: "加载订阅公告失败")
-                            }
-                        }
-                    }
-            } else {
-                val category = BulletinCategory.fromId(tabId)
-                runCatching { repository.fetchCategoryPage(category, null) }
-                    .onSuccess { page ->
-                        if (_listState.value.selectedTabId == category.id) {
-                            _listState.update {
-                                it.copy(
-                                    items = page.items,
-                                    totalCount = page.totalCount,
-                                    nextPageUrl = page.nextPageUrl,
-                                    isLoading = false,
-                                    errorMessage = null,
-                                )
-                            }
-                        }
-                    }
-                    .onFailure { err ->
-                        if (_listState.value.selectedTabId == category.id) {
-                            _listState.update {
-                                it.copy(isLoading = false, errorMessage = err.message ?: "加载公告失败")
-                            }
-                        }
-                    }
-            }
-        }
-    }
-
-    fun loadMore() {
-        val current = _listState.value
-        val nextUrl = current.nextPageUrl ?: return
-        if (current.isLoadingMore) return
-        if (!current.isSearchMode && current.selectedTabId == BULLETIN_TAB_SUBSCRIBED) return
-
-        val inSearchMode = current.isSearchMode
-        val activeQuery = current.activeSearchQuery
-        val scope = current.searchScope
-        val category = BulletinCategory.fromId(current.selectedTabId)
-        viewModelScope.launch {
-            _listState.update { it.copy(isLoadingMore = true) }
-            val result = if (inSearchMode) {
-                runCatching { repository.search(activeQuery, scope, nextUrl) }
-            } else {
-                runCatching { repository.fetchCategoryPage(category, nextUrl) }
-            }
-            result
-                .onSuccess { page ->
-                    val stillSameContext = if (inSearchMode) {
-                        _listState.value.isSearchMode && _listState.value.activeSearchQuery == activeQuery
-                    } else {
-                        !_listState.value.isSearchMode && _listState.value.selectedTabId == category.id
-                    }
-                    if (stillSameContext) {
-                        val existingIds = current.items.mapTo(mutableSetOf()) { it.id }
-                        val merged = current.items + page.items.filter { it.id !in existingIds }
-                        _listState.update {
-                            it.copy(
-                                items = merged,
-                                totalCount = page.totalCount ?: it.totalCount,
-                                nextPageUrl = page.nextPageUrl,
-                                isLoadingMore = false,
-                            )
-                        }
-                    }
-                }
-                .onFailure {
-                    _listState.update { it.copy(isLoadingMore = false) }
-                }
-        }
-    }
-
-    fun updateSearchQuery(query: String) {
-        _listState.update { it.copy(searchQuery = query) }
-        if (query.isBlank() && _listState.value.isSearchMode) {
-            clearSearch()
-        }
-    }
-
-    fun setSearchScope(scope: BulletinSearchScope) {
-        if (_listState.value.searchScope == scope) return
-        _listState.update { it.copy(searchScope = scope) }
-        if (_listState.value.isSearchMode) {
-            submitSearch()
-        }
-    }
-
-    fun submitSearch() {
-        val query = _listState.value.searchQuery.trim()
-        if (query.isEmpty()) {
-            clearSearch()
-            return
-        }
-        val scope = _listState.value.searchScope
-        viewModelScope.launch {
-            _listState.update {
-                it.copy(
-                    activeSearchQuery = query,
-                    items = emptyList(),
-                    totalCount = null,
-                    nextPageUrl = null,
-                    isLoading = true,
-                    errorMessage = null,
-                )
-            }
-            runCatching { repository.search(query, scope, null) }
-                .onSuccess { page ->
-                    if (_listState.value.activeSearchQuery == query && _listState.value.searchScope == scope) {
-                        _listState.update {
-                            it.copy(
-                                items = page.items,
-                                totalCount = page.totalCount,
-                                nextPageUrl = page.nextPageUrl,
-                                isLoading = false,
-                                errorMessage = null,
-                            )
-                        }
-                    }
-                }
-                .onFailure { err ->
-                    if (_listState.value.activeSearchQuery == query) {
-                        _listState.update {
-                            it.copy(
-                                isLoading = false,
-                                errorMessage = err.message ?: "全站搜索失败",
-                            )
-                        }
-                    }
-                }
-        }
-    }
-
-    fun clearSearch() {
-        val tabId = _listState.value.selectedTabId
-        _listState.update { it.copy(searchQuery = "", activeSearchQuery = "") }
-        selectTab(tabId)
-    }
-
-    fun setSubscriptionSheetVisible(visible: Boolean) {
-        _listState.update { it.copy(subscriptionSheetVisible = visible) }
-    }
-
-    fun toggleCategorySubscription(categoryId: String) {
-        viewModelScope.launch {
-            val updated = repository.updateSubscription { cfg ->
-                val next = if (categoryId in cfg.categoryIds) {
-                    cfg.categoryIds - categoryId
-                } else {
-                    cfg.categoryIds + categoryId
-                }
-                cfg.copy(categoryIds = next)
-            }
-            BulletinNotificationScheduler.syncSchedule(context, updated)
-            if (_listState.value.selectedTabId == BULLETIN_TAB_SUBSCRIBED) {
-                refreshCurrentTab()
-            } else {
-                refreshPreview()
-            }
-        }
-    }
-
-    fun addKeyword(raw: String) {
-        val clean = raw.trim()
-        if (clean.isEmpty()) return
-        viewModelScope.launch {
-            val updated = repository.updateSubscription { cfg ->
-                if (cfg.keywords.any { it.equals(clean, ignoreCase = true) }) cfg
-                else cfg.copy(keywords = cfg.keywords + clean)
-            }
-            BulletinNotificationScheduler.syncSchedule(context, updated)
-            if (_listState.value.selectedTabId == BULLETIN_TAB_SUBSCRIBED) {
-                refreshCurrentTab()
-            } else {
-                refreshPreview()
-            }
-        }
-    }
-
-    fun removeKeyword(keyword: String) {
-        viewModelScope.launch {
-            val updated = repository.updateSubscription { cfg ->
-                cfg.copy(keywords = cfg.keywords.filterNot { it == keyword })
-            }
-            BulletinNotificationScheduler.syncSchedule(context, updated)
-            if (_listState.value.selectedTabId == BULLETIN_TAB_SUBSCRIBED) {
-                refreshCurrentTab()
-            } else {
-                refreshPreview()
-            }
-        }
-    }
-
-    fun setNotifyEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            val updated = repository.updateSubscription { cfg ->
-                cfg.copy(notifyEnabled = enabled)
-            }
-            BulletinNotificationScheduler.syncSchedule(context, updated)
-        }
-    }
-
-    fun setCheckIntervalMinutes(minutes: Int) {
-        viewModelScope.launch {
-            val updated = repository.updateSubscription { cfg ->
-                cfg.copy(checkIntervalMinutes = minutes)
-            }
-            BulletinNotificationScheduler.syncSchedule(context, updated)
-        }
-    }
-
-    fun triggerImmediateBulletinCheck() {
-        BulletinNotificationScheduler.enqueueImmediateCheck(context)
-    }
-
-    fun markRead(articleId: String) {
-        viewModelScope.launch {
-            repository.markAsRead(articleId)
-        }
-    }
+    fun openList(initialTabId: String? = null) = controller.openList(initialTabId)
+    fun selectTab(tabId: String) = controller.selectTab(tabId)
+    fun refreshCurrentTab() = controller.refreshCurrentTab()
+    fun loadMore() = controller.loadMore()
+    fun updateSearchQuery(query: String) = controller.updateSearchQuery(query)
+    fun setSearchScope(scope: BulletinSearchScope) = controller.setSearchScope(scope)
+    fun submitSearch() = controller.submitSearch()
+    fun clearSearch() = controller.clearSearch()
+    fun setSubscriptionSheetVisible(visible: Boolean) = controller.setSubscriptionSheetVisible(visible)
+    fun toggleCategorySubscription(categoryId: String) = controller.toggleCategorySubscription(categoryId)
+    fun addKeyword(raw: String) = controller.addKeyword(raw)
+    fun removeKeyword(keyword: String) = controller.removeKeyword(keyword)
+    fun setNotifyEnabled(enabled: Boolean) = controller.setNotifyEnabled(enabled)
+    fun setCheckIntervalMinutes(minutes: Int) = controller.setCheckIntervalMinutes(minutes)
+    fun triggerImmediateBulletinCheck() = BulletinNotificationScheduler.enqueueImmediateCheck(context)
+    fun markRead(articleId: String) = controller.markRead(articleId)
 }

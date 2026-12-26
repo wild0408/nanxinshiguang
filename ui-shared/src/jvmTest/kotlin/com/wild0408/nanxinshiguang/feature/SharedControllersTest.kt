@@ -1,5 +1,12 @@
 package com.wild0408.nanxinshiguang.feature
 
+import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinCategory
+import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinItem
+import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinPage
+import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinSearchScope
+import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinSubscriptionConfig
+import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinController
+import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinControllerDataSource
 import com.wild0408.nanxinshiguang.feature.bus.data.BusSnapshot
 import com.wild0408.nanxinshiguang.feature.bus.data.BusVehicle
 import com.wild0408.nanxinshiguang.feature.bus.ui.BusMapController
@@ -23,6 +30,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
@@ -251,6 +260,93 @@ class SharedControllersTest {
 
         controller.dismissBookDetail()
         assertNull(controller.uiState.value.detailSheet)
+        scope.cancel()
+    }
+
+    @Test
+    fun bulletinControllerHandlesTabRefreshLoadMoreDedupeAndSubscriptions() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val subFlow = MutableStateFlow(BulletinSubscriptionConfig())
+        val readFlow = MutableStateFlow(emptySet<String>())
+        val item1 = BulletinItem("1", "关于放假的通知", "https://www.nuist.edu.cn/1.htm", "教务处", "2026-12-26", "教学")
+        val item2 = BulletinItem("2", "期末考试安排", "https://www.nuist.edu.cn/2.htm", "教务处", "2026-12-25", "教学")
+        val subCallbackLog = mutableListOf<Pair<Boolean, Boolean>>()
+
+        val controller = BulletinController(
+            scope = scope,
+            dataSource = object : BulletinControllerDataSource {
+                override val subscription: StateFlow<BulletinSubscriptionConfig> = subFlow
+                override val readIds: StateFlow<Set<String>> = readFlow
+                override suspend fun cachedPage(categoryId: String): BulletinPage? = null
+                override suspend fun cachedSubscribedItems(): List<BulletinItem> = emptyList()
+                override suspend fun fetchCategoryPage(category: BulletinCategory, pageUrl: String?): BulletinPage =
+                    if (pageUrl == null) {
+                        BulletinPage(
+                            categoryId = category.id,
+                            items = listOf(item1),
+                            nextPageUrl = "https://www.nuist.edu.cn/p2.htm",
+                            totalCount = 2,
+                        )
+                    } else {
+                        BulletinPage(
+                            categoryId = category.id,
+                            items = listOf(item1, item2),
+                            nextPageUrl = null,
+                            totalCount = 2,
+                        )
+                    }
+
+                override suspend fun fetchSubscribedFeed(): List<BulletinItem> = listOf(item2)
+                override suspend fun search(keyword: String, scope: BulletinSearchScope, pageUrl: String?): BulletinPage =
+                    BulletinPage(categoryId = "search", items = listOf(item2), nextPageUrl = null, totalCount = 1)
+
+                override suspend fun updateSubscription(
+                    transform: (BulletinSubscriptionConfig) -> BulletinSubscriptionConfig,
+                ): BulletinSubscriptionConfig {
+                    val next = transform(subFlow.value)
+                    subFlow.value = next
+                    return next
+                }
+
+                override suspend fun onSubscriptionUpdated(
+                    updated: BulletinSubscriptionConfig,
+                    rulesChanged: Boolean,
+                    isOnSubscribedTab: Boolean,
+                ) {
+                    subCallbackLog += rulesChanged to isOnSubscribedTab
+                }
+
+                override suspend fun markAsRead(articleId: String) {
+                    readFlow.value = readFlow.value + articleId
+                }
+            },
+        )
+
+        controller.selectTab(BulletinCategory.ALL.id)
+        assertEquals(listOf(item1), controller.listState.value.items)
+        assertEquals("https://www.nuist.edu.cn/p2.htm", controller.listState.value.nextPageUrl)
+
+        controller.loadMore()
+        assertEquals(listOf(item1, item2), controller.listState.value.items)
+        assertFalse(controller.listState.value.isLoadingMore)
+        assertNull(controller.listState.value.nextPageUrl)
+
+        controller.updateSearchQuery("考试")
+        controller.submitSearch()
+        assertEquals(listOf(item2), controller.listState.value.items)
+        controller.clearSearch()
+        assertEquals("", controller.listState.value.activeSearchQuery)
+
+        controller.addKeyword("奖学金")
+        assertEquals(listOf("奖学金"), subFlow.value.keywords)
+        assertEquals(true to false, subCallbackLog.last())
+
+        controller.setNotifyEnabled(true)
+        assertTrue(subFlow.value.notifyEnabled)
+        assertEquals(false to false, subCallbackLog.last())
+
+        controller.markRead("1")
+        assertTrue("1" in controller.listState.value.readIds)
         scope.cancel()
     }
 }

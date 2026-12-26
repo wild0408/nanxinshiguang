@@ -1167,6 +1167,25 @@ class ArchitectureBoundaryTest {
         }
     }
 
+    @Test
+    fun uiSharedAppFilesMustStayModular() {
+        val repoRoot = generateSequence(File(".").canonicalFile) { it.parentFile }
+            .firstOrNull { File(it, "gradle.properties").isFile && File(it, "settings.gradle.kts").isFile }
+            ?: error("Unable to locate repository root")
+        val appDir = File(repoRoot, "ui-shared/src/commonMain/kotlin/com/wild0408/nanxinshiguang/app")
+        assertTrue(appDir.isDirectory, "Missing ui-shared app dir: ${appDir.absolutePath}")
+        val maxLines = 650
+        val oversized = appDir.listFiles()
+            .orEmpty()
+            .filter { it.isFile && it.extension == "kt" }
+            .map { it.name to it.readLines().size }
+            .filter { (_, lines) -> lines > maxLines }
+        if (oversized.isNotEmpty()) {
+            val detail = oversized.joinToString { (name, lines) -> "$name ($lines > $maxLines)" }
+            fail("ui-shared app layer files exceeded modular size limit: $detail")
+        }
+    }
+
     companion object {
         private const val MAX_PRODUCTION_KOTLIN_LINES = 1200
         private const val ROOT_PACKAGE_PREFIX = "com/wild0408/nanxinshiguang/"
