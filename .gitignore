@@ -39,6 +39,7 @@ trace_processor
 *.trace
 
 # HarmonyOS build artifacts
+.hvigor/
 ohos/.gradle/
 ohos/build/
 ohos/local.properties
@@ -53,3 +54,7 @@ ohosApp/entry/src/main/resources/rawfile/composeResources/
 # Local Python tools
 __pycache__/
 *.py[cod]
+
+# Local AI agent skills config
+.agents/
+skills-lock.json

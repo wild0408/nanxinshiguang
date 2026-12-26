@@ -8,30 +8,50 @@
 
 ```text
 nanxinshiguang/
-├── shared/          # 纯 Kotlin 共享域层 / 解析器 / Ktor 网络客户端 / Okio 存储（0 Android 依赖）
+├── third_party/     # 本地 KMP UI 基础设施子工程（供四端统一编译）
+│   ├── softglass/   # 液态玻璃 / 材质着色器引擎
+│   └── nexioui/     # NexioUI 跨平台组件库与形变转场
+│
+├── shared/          # 纯 Kotlin 共享域层 / 解析器 / Ktor 业务客户端 / Okio 存储（0 Android 依赖）
 │   └── src/
-│       ├── commonMain/
+│       ├── commonMain/   # 全部业务模型、解析器、Ktor 客户端（公告/图书馆/公交/一卡通/电费/预约/PU/7MA/快递/地图/VPN）
+│       ├── commonTest/   # 跨平台共享单元测试
 │       ├── jvmMain/      # Android 与 Desktop 共用（CIO 引擎 + JCA AES）
 │       └── iosMain/      # Apple 平台（Darwin 引擎 + CommonCrypto/CryptoKit 桥接）
 │
-├── ui-shared/       # Compose Multiplatform 共享 UI 层（NexioUI + SoftGlass + composeResources）
+├── ui-shared/       # Compose Multiplatform 共享 UI 与状态控制器层（composeResources）
 │   └── src/
-│       ├── commonMain/   # 共享页面、统一脚手架与跨平台根入口 NanxinMultiplatformRoot
-│       ├── androidMain/  # BitmapFactory 解码、状态栏+CaptionBar 避让
+│       ├── commonMain/kotlin/com/wild0408/nanxinshiguang/
+│       │   ├── app/
+│       │   │   ├── NanxinMultiplatformApp.kt       # 跨平台统一根入口 NanxinMultiplatformRoot
+│       │   │   ├── SharedMainTabShell.kt           # 4 主 Tab 外壳与共享底栏/侧栏
+│       │   │   ├── MainTabScaffold.kt              # 四端共用主 Tab 脚手架（含 Android）
+│       │   │   ├── SharedRoute.kt                  # 跨端路由定义
+│       │   │   ├── SharedRootDialogs.kt            # 根级弹窗/浮层（门户绑定/课程编辑/扫码/引导页）
+│       │   │   ├── MultiplatformBackgroundEffects.kt # 每日自动同步、提醒排程、分享导入副作用
+│       │   │   ├── navigation/                     # 二级路由宿主（SharedSecondaryRouteHost / SharedSettingsRouteHost）
+│       │   │   ├── screens/                        # 跨端业务宿主页（LiveBulletin / LiveMaps / StudyServices / CardServices / ScheduleTools）
+│       │   │   └── services/                       # 组合服务状态与缓存（CampusServices / AcademicServicesState / CampusCardServicesState / SharedFeatureCache）
+│       │   ├── core/ui/                            # 共享主题、PlatformUiHost、通用组件、ConcurrentMorphOverlayHost
+│       │   └── feature/*/ui/                       # 共享页面组件与跨端状态控制器（BusMapController / FreeClassroomController / LibraryController / BulletinController / CampusMapController / CampusBookingController / PocketUniController）
+│       ├── androidMain/  # BitmapFactory 解码、PlatformEmbeddedWebView (WebView)、状态栏避让
 │       ├── skikoMain/    # Skia 位图解码、桌面滚轮越界弹性回弹
-│       └── iosMain/      # MainViewController (ComposeUIViewController) + IosPlatformUiHost
+│       ├── iosMain/      # MainViewController + IosPlatformUiHost + WKWebView
+│       └── jvmTest/      # 共享控制器单元测试（SharedControllersTest）
 │
 ├── app/             # Android 宿主（AGP 9.5.3 · 保持 :app 模块名兼容既有 CI/Release 流水线）
 │   └── src/main/kotlin/com/wild0408/nanxinshiguang/
 │       ├── MyApplication.kt              # 精简 Koin + WorkManager 宿主入口
 │       ├── MainActivity.kt               # 精简 Edge-to-Edge Activity，注入 AndroidPlatformUiHost
 │       ├── core/host/                    # AndroidHostBootstrap + AndroidDeepLinkParser
-│       ├── core/                         # Android Room3 / DataStore / VPN / OEM 适配 / 导航
-│       ├── feature/                      # ViewModel、Android 数据适配与平台专属页面
+│       ├── core/navigation/              # NanxinApp + SecondaryScreenHost + ThinFeatureScreenBindings + SettingsAndGradeScreenBindings
+│       ├── core/network/                 # CampusVpnGateway + CampusRequest + AndroidBulletinHttpTransport + AndroidLibraryHttpTransport
+│       ├── core/                         # Android Room / DataStore / SecureCrypto / OEM 适配
+│       ├── feature/                      # ViewModel 绑定、Android 本地存储适配与平台专属页面
 │       ├── service/                      # 通知、磁贴、通知栏快递监听、后台维护 Worker
 │       └── widget/                       # 8 个桌面微件
 │
-├── desktopApp/      # Windows / macOS / Linux JVM 桌面预览与调试宿主
+├── desktopApp/      # Windows / macOS / Linux JVM 桌面宿主（含 MSI/DMG/DEB 打包配置）
 │   └── src/jvmMain/kotlin/.../desktop/
 │       ├── Main.kt
 │       └── DesktopPlatformUiHost.kt
@@ -42,6 +62,7 @@ nanxinshiguang/
 │   └── iosApp/
 │       ├── iOSApp.swift
 │       ├── IosSecurityBridgeRegistration.swift
+│       ├── IosVpnSocketBridgeRegistration.swift
 │       ├── ContentView.swift
 │       └── Info.plist
 │
@@ -52,19 +73,21 @@ nanxinshiguang/
 │       ├── entryability/EntryAbility.ets
 │       ├── platform/OhosPlatformBridge.ets
 │       ├── platform/OhosCryptoBridge.ets
+│       ├── platform/OhosVpnTlsBridge.ets
 │       └── pages/Index.ets
 │
-└── ohos/            # 独立 ARM64 / x64 Kotlin/Native 桥接工程（直接挂载 ../shared 与 ../ui-shared 源码）
-    ├── settings.gradle.kts
-    ├── build.gradle.kts
-    └── src/ohosMain/kotlin/.../
-        ├── OhosMain.kt
-        ├── core/network/HttpClientFactory.ohos.kt
-        ├── core/ui/components/DesktopScrollBounce.ohos.kt
-        ├── core/platform/Platform.ohos.kt
-        ├── core/security/PlatformCrypto.ohos.kt
-        ├── core/storage/PlatformStorage.ohos.kt
-        └── core/ui/platform/OhosPlatformUiHost.kt / PlatformUiHost.ohos.kt
+├── ohos/            # 独立 ARM64 / x64 Kotlin/Native 桥接工程（直接挂载 ../shared 与 ../ui-shared 源码）
+│   ├── settings.gradle.kts
+│   ├── build.gradle.kts
+│   ├── build-harmony.ps1
+│   └── src/ohosMain/kotlin/.../
+│       ├── OhosMain.kt
+│       ├── core/network/HttpClientFactory.ohos.kt
+│       ├── core/vpn/VpnPlatform.ohos.kt
+│       └── core/ui/platform/OhosPlatformUiHost.kt / OhosNotificationBridge.kt
+│
+├── tools/           # 版本号同步、Changelog 生成、Gitee Release 同步、图标生成脚本
+└── docs/            # 架构规范、设计文档与协议审计记录
 ```
 
 ---
