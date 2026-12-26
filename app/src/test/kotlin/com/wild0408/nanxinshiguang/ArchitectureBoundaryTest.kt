@@ -403,9 +403,9 @@ class ArchitectureBoundaryTest {
             "feature/express/data/ExpressSmsReader.kt",
             "feature/portal/data/PortalHttpTransport.kt",
             "feature/portal/data/PortalNativeBinderHttp.kt",
-            "feature/settings/data/UpdateApkInstaller.kt",
-            "feature/settings/data/UpdateDownloader.kt",
-            "feature/settings/data/UpdateTool.kt",
+            "feature/settings/data/update/UpdateApkInstaller.kt",
+            "feature/settings/data/update/UpdateDownloader.kt",
+            "feature/settings/data/update/UpdateTool.kt",
         )
 
         val violations = linkedMapOf<String, List<String>>()
@@ -474,8 +474,8 @@ class ArchitectureBoundaryTest {
         val baselineAllowlist = setOf(
             "feature/bulletin/data/BulletinRepository.kt",
             "feature/campusmap/data/CampusMapRepository.kt",
-            "feature/settings/data/UpdateApkInstaller.kt",
-            "feature/settings/data/UpdateDownloader.kt",
+            "feature/settings/data/update/UpdateApkInstaller.kt",
+            "feature/settings/data/update/UpdateDownloader.kt",
         )
 
         val violations = linkedMapOf<String, List<String>>()
@@ -1183,6 +1183,42 @@ class ArchitectureBoundaryTest {
         if (oversized.isNotEmpty()) {
             val detail = oversized.joinToString { (name, lines) -> "$name ($lines > $maxLines)" }
             fail("ui-shared app layer files exceeded modular size limit: $detail")
+        }
+    }
+
+    @Test
+    fun sharedAndUiSharedFeaturesMustStayAligned() {
+        val repoRoot = generateSequence(File(".").canonicalFile) { it.parentFile }
+            .firstOrNull { File(it, "gradle.properties").isFile && File(it, "settings.gradle.kts").isFile }
+            ?: error("Unable to locate repository root")
+        val sharedFeatures = File(repoRoot, "shared/src/commonMain/kotlin/com/wild0408/nanxinshiguang/feature")
+            .listFiles().orEmpty().filter { it.isDirectory }.map { it.name }.toSet()
+        val uiSharedFeatures = File(repoRoot, "ui-shared/src/commonMain/kotlin/com/wild0408/nanxinshiguang/feature")
+            .listFiles().orEmpty().filter { it.isDirectory }.map { it.name }.toSet()
+        if (sharedFeatures != uiSharedFeatures) {
+            fail(
+                "shared/feature and ui-shared/feature domain directories drifted: " +
+                    "onlyInShared=${sharedFeatures - uiSharedFeatures}, onlyInUiShared=${uiSharedFeatures - sharedFeatures}",
+            )
+        }
+    }
+
+    @Test
+    fun noEmptySourceDirectories() {
+        val repoRoot = generateSequence(File(".").canonicalFile) { it.parentFile }
+            .firstOrNull { File(it, "gradle.properties").isFile && File(it, "settings.gradle.kts").isFile }
+            ?: error("Unable to locate repository root")
+        val roots = listOf("app/src", "shared/src", "ui-shared/src", "desktopApp/src", "ohos/src")
+            .map { File(repoRoot, it) }
+            .filter { it.isDirectory }
+        val emptyDirs = roots.flatMap { root ->
+            root.walkTopDown()
+                .filter { it.isDirectory && it.listFiles().isNullOrEmpty() }
+                .map { it.relativeTo(repoRoot).path.replace('\\', '/') }
+                .toList()
+        }
+        if (emptyDirs.isNotEmpty()) {
+            fail("Empty source directories found (remove leftover folders): ${emptyDirs.joinToString()}")
         }
     }
 

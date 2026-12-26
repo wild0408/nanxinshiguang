@@ -47,34 +47,37 @@ app/src/main/kotlin/com/wild0408/nanxinshiguang/
 ├── MyApplication.kt                     # 唯一 @ComponentScan("com.wild0408.nanxinshiguang") AppModule、ScheduleAppConfig 与 WorkManager 工厂装配
 ├── MainActivity.kt                      # 单 Activity 宿主、外部文件 Intent 入口与前台 RealtimeServiceRefreshCoordinator 触发
 │
-├── core/                                # 基础设施与跨功能协调层（9 个子包）
+├── core/                                # 基础设施与跨功能协调层（10 个子包）
 │   ├── common/                          # AppDispatchers, AppCoroutineScope, AppLog, AppStrings, WidgetRefreshTrigger, StartupSnapshots, FileManager, IcsExportTool, ZipUtils
 │   ├── di/                              # SharedModule, DatabaseModule, DataStoreModule, PlatformServices (AppStorage / 版本信息)
-│   ├── navigation/                      # Destination, NanxinApp, AppNavHost, AppRouter, SecondaryScreenHost, AppChannels
-│   ├── network/                         # HttpClientFactory, CampusRequest, CampusRoutePolicy, CampusHosts, CampusNetworkState(CampusNetworkDetector), AndroidCampusNetworkDetector, BulletinDetailCampusProbe, SubnetCampusMatcher, CampusVpnGateway, CampusVpnRuntimeBridge, VpnAuthClient, VpnEndpointParser, VpnTunnel, tunnel/(KotlinVpnTunnel 等)
+│   ├── host/                            # AndroidHostBootstrap, AndroidDeepLinkParser
+│   ├── navigation/                      # Destination, NanxinApp, AppNavHost, AppRouter, SecondaryScreenHost, ThinFeatureScreenBindings, SettingsAndGradeScreenBindings, AppChannels
+│   ├── network/                         # CampusRequest, CampusRoutePolicy (typealias -> :shared), CampusHosts, CampusNetworkState, AndroidCampusNetworkDetector, AndroidBulletinHttpTransport, AndroidLibraryHttpTransport, CampusVpnGateway, CampusVpnRuntimeBridge, VpnAuthClient, VpnTunnel, tunnel/KotlinVpnTunnel
 │   ├── storage/                         # JsonFileStore<T>, SecureCrypto, db/main/(MainAppDatabase + DAOs + DatabaseMigrations), db/widget/(WidgetDatabase + DAOs)
 │   ├── account/                         # AccountScopedStore, AccountSessionCoordinator (DefaultAccountSessionCoordinator)
-│   ├── sync/                            # RealtimeServiceRefreshCoordinator (DefaultRealtimeServiceRefreshCoordinator), AppStartupPreloader, SyncManager, WallpaperPreloader, WidgetDataStore, WidgetDataSynchronizer
+│   ├── sync/                            # RealtimeServiceRefreshCoordinator, AppStartupPreloader, SyncManager, WallpaperPreloader, WidgetDataStore, WidgetDataSynchronizer
 │   ├── platform/                        # CalendarAccountManager, oem/(RomDetector, OemHapticFeedback, OemLauncherBadgeManager, OemLiveNotificationDecorator, OemSettingsNavigator, ExternalFileImportBus, SystemShareAndClipboard)
-│   └── ui/                              # theme/(NanxinTheme, Color), components/(MainTabScaffold, DocumentPageScaffold, NexioPrimitives(NexioIcon), NexioDialogs, NexioPasswordTextField, NexioWheelPickers, AppBottomBar, AdaptiveWindowLayout, MotionPrimitives, OverlayDropdownMenu, PageSwitch, ToastManager, ArrowUpwardIcon)
+│   └── ui/                              # Android 宿主 UI 适配（AndroidPlatformUiHost 等；跨端共享 UI 组件与控制器位于 :ui-shared）
 │
-├── feature/                             # 16 个垂直业务域，域内按 data / ui 分层
+├── feature/                             # 18 个垂直业务域（与 :shared / :ui-shared 1:1 严格对齐），域内按 data / ui 分层
 │   ├── booking/                         # 场馆预约 (data/ + ui/)
-│   ├── bulletin/                        # 信息公告与附件预览 (data/ + ui/)
-│   ├── bus/                             # 校园公交 (data/ + ui/)
-│   ├── campuscard/                      # 校园一卡通 (data/ + ui/)
-│   ├── campusmap/                       # 校园地图 (data/ + ui/)
-│   ├── classroom/                       # 空教室查询 (data/ + ui/)
-│   ├── electricity/                     # 宿舍电费 (data/ + ui/)
+│   ├── bulletin/                        # 信息公告与附件预览 (data/ + ui/；复用 :shared BulletinPublicClient 与 :ui-shared BulletinController)
+│   ├── bus/                             # 校园公交 (ui/；复用 :shared BusRepository 与 :ui-shared BusMapController)
+│   ├── campuscard/                      # 校园一卡通 (data/ + ui/；复用 :shared CampusCardApi)
+│   ├── campusmap/                       # 校园地图 (data/ + ui/；复用 :shared CampusMapClient 与 :ui-shared CampusMapController)
+│   ├── classroom/                       # 空教室查询 (ui/；复用 :ui-shared FreeClassroomController)
+│   ├── electricity/                     # 宿舍电费 (data/ + ui/；复用 :shared ElectricityApi)
 │   ├── exam/                            # 考试安排 (data/ + ui/)
+│   ├── express/                         # 校园快递取件码 (data/ + ui/；复用 :shared ExpressRepository)
 │   ├── grade/                           # 成绩中心、学业概览、劳动积分(LaborScore*)与双创学分(InnovationCredit*) (data/ + ui/)
-│   ├── library/                         # 图书馆（公开检索 + 门户借阅） (data/ + ui/)
+│   ├── library/                         # 图书馆（ui/；复用 :shared KtorLibraryClient 与 :ui-shared LibraryController）
 │   ├── onboarding/                      # 首次引导流程与后台预同步 (data/ + ui/)
 │   ├── pocketuni/                       # PU 第二课堂（独立账号体系） (data/ + ui/)
 │   ├── portal/                          # 统一门户（PortalSession / PortalCredentialRepository / PortalNativeBinder / 账号 / 绑定 / 扫码） (data/ + ui/)
 │   ├── schedule/                        # 课表核心（今日/周课表、作息、导入导出、自动同步、每日一言） (data/ + ui/)
 │   ├── servicehub/                      # 服务聚合首页（ui/: ServiceScreen, ServiceHubCards, ServiceOverviewViewModel）
-│   └── settings/                        # 设置、外观、主题、语言、通知、课程/作息管理、备份与 WebDAV、应用内更新、系统诊断、开源协议 (data/ + ui/)
+│   ├── settings/                        # 设置与子域分组：data/(含 update/) + ui/(含 schedule/、update/、widgetgallery/、easteregg/)
+│   └── sevenma/                         # 7MA 校园出行（data/: SevenMaRepository + SevenMaWsClient + ui/；HTTP 协议复用 :shared SevenMaApiClient）
 │
 ├── service/                             # 【Manifest 冻结包名】Receiver / TileService / WorkManager Worker 薄壳
 │   ├── BulletinSubscriptionWorker.kt
