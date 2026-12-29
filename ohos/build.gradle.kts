@@ -154,7 +154,9 @@ arrayOf("debug" to "Debug", "release" to "Release").forEach { (mode, capitalized
             if (includeX64) add("link${capitalized}SharedOhosX64")
         }
         dependsOn(linkTasks)
-        // The packaging script may strip the staged copies between invocations.
+        // The packaging script may strip the staged copies between invocations, and ohosApp contains
+        // ohpm Windows junctions (oh_modules/@cpf-kmp-cmp/compose) that Gradle state tracking cannot walk.
+        doNotTrackState("Destination ohosApp contains ohpm junctions and script-managed staged outputs")
         outputs.upToDateWhen { false }
         duplicatesStrategy = DuplicatesStrategy.INCLUDE
         into(rootProject.projectDir.resolve("../ohosApp"))
