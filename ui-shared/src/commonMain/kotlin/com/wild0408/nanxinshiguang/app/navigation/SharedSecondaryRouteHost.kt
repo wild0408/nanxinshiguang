@@ -206,17 +206,14 @@ internal fun SharedSecondaryRouteHost(entry: SharedRoute) {
             val activeCourses = app.scheduleState.activeCourses
             val studentId = (app.portalState as? PortalBindingState.Bound)?.bundle?.studentId.orEmpty()
             val studentName = app.portalProfile?.name.orEmpty().ifBlank { "南信学子" }
-            val cardBalance = app.services.card?.primaryDisplayBalanceYuan ?: app.services.summary?.elecBalanceYuan
-            val gpa = app.services.grades.summary?.gpa?.toDoubleOrNull()?.takeIf { it > 0.0 }
-            val totalCredits = app.services.grades.summary?.totalCredits?.toDoubleOrNull()?.takeIf { it > 0.0 }
             val todayStr = remember {
                 Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date.toString()
             }
-            val report = remember(activeTable, activeCourses, studentId, studentName, cardBalance, gpa, totalCredits, todayStr) {
+            val report = remember(activeTable, activeCourses, studentId, studentName, todayStr) {
                 SemesterReportGenerator.generate(
                     studentName = studentName,
                     studentId = studentId,
-                    semesterName = activeTable?.name ?: "当前学期",
+                    semesterName = activeTable?.name ?: "本学期",
                     generatedDate = todayStr,
                     courses = activeCourses.map { c ->
                         val start = c.startSection ?: 1
@@ -230,26 +227,27 @@ internal fun SharedSecondaryRouteHost(entry: SharedRoute) {
                             teacher = c.teacher,
                         )
                     },
-                    campusCardBalanceYuan = cardBalance,
-                    gpa = gpa,
-                    totalCredits = totalCredits,
                 )
             }
             var exporting by remember { mutableStateOf(false) }
             SemesterReportContent(
                 report = report,
                 exporting = exporting,
-                onExportPng = { darkTheme ->
+                onExportPng = { darkTheme, hidePersonalInfo ->
                     if (exporting) return@SemesterReportContent
                     exporting = true
-                    val bytes = renderSemesterReportPng(report, darkTheme)
+                    val bytes = renderSemesterReportPng(
+                        report = report,
+                        darkTheme = darkTheme,
+                        hidePersonalInfo = hidePersonalInfo,
+                    )
                     exporting = false
                     if (bytes == null) {
                         ToastManager.show("长图渲染失败")
                     } else {
                         val fileName = "NanxinReport_${report.generatedDate.ifBlank { "semester" }}.png"
                         val started = app.platformHost.saveFileBytes(fileName, bytes) { saved ->
-                            if (saved) ToastManager.show("液态玻璃学期长图已保存")
+                            if (saved) ToastManager.show("学期长图已保存")
                             else ToastManager.show("已取消保存")
                         }
                         if (!started) ToastManager.show("当前平台暂不支持保存长图")

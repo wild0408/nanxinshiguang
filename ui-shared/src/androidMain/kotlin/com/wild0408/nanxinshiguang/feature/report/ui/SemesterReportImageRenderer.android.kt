@@ -2,187 +2,164 @@ package com.wild0408.nanxinshiguang.feature.report.ui
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.RadialGradient
 import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
-import com.wild0408.nanxinshiguang.core.ui.utils.formatDecimal
 import com.wild0408.nanxinshiguang.feature.report.data.SemesterReportSnapshot
 import java.io.ByteArrayOutputStream
 
 actual fun renderSemesterReportPng(
     report: SemesterReportSnapshot,
     darkTheme: Boolean,
+    hidePersonalInfo: Boolean,
 ): ByteArray? = runCatching<ByteArray?> {
     val width = 1080
     val height = 1920
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
 
-    // 1. 极光渐变背景 + 液态光晕球
-    val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        shader = LinearGradient(
-            0f, 0f, width.toFloat(), height.toFloat(),
-            if (darkTheme) intArrayOf(0xFF0A1228.toInt(), 0xFF132245.toInt(), 0xFF091020.toInt())
-            else intArrayOf(0xFFEAF3FF.toInt(), 0xFFF3EEFF.toInt(), 0xFFE6F7FF.toInt()),
-            floatArrayOf(0f, 0.52f, 1f),
-            Shader.TileMode.CLAMP,
+    // 纯色高反差基底（零渐变）
+    val bgColor = if (darkTheme) 0xFF0B0C0E.toInt() else 0xFFF4F4F0.toInt()
+    val cardColor = if (darkTheme) 0xFF14161B.toInt() else 0xFFFFFFFF.toInt()
+    val cardAltColor = if (darkTheme) 0xFF1B1E26.toInt() else 0xFFECECE6.toInt()
+    val borderColor = if (darkTheme) 0xFF262A34.toInt() else 0xFFDFDFD7.toInt()
+    val textPrimary = if (darkTheme) 0xFFF6F7F9.toInt() else 0xFF101216.toInt()
+    val textMuted = if (darkTheme) 0xFF7C8494.toInt() else 0xFF6B7280.toInt()
+    val accentColor = if (darkTheme) 0xFF38BDF8.toInt() else 0xFF0E6CE0.toInt()
+    val accentOnColor = if (darkTheme) 0xFF07131D.toInt() else 0xFFFFFFFF.toInt()
+    val barInactive = if (darkTheme) 0xFF262B36.toInt() else 0xFFE2E2DA.toInt()
+
+    canvas.drawColor(bgColor)
+
+    fun drawCard(left: Float, top: Float, right: Float, bottom: Float, fill: Int = cardColor, radius: Float = 44f) {
+        val rect = RectF(left, top, right, bottom)
+        canvas.drawRoundRect(rect, radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fill })
+        canvas.drawRoundRect(
+            rect, radius, radius,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 2f
+                color = borderColor
+            },
         )
     }
-    canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
 
-    fun drawOrb(cx: Float, cy: Float, radius: Float, centerColor: Int) {
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = RadialGradient(
-                cx, cy, radius,
-                intArrayOf(centerColor, Color.TRANSPARENT),
-                floatArrayOf(0f, 1f),
-                Shader.TileMode.CLAMP,
-            )
+    fun paintText(size: Float, color: Int, bold: Boolean = false, align: Paint.Align = Paint.Align.LEFT) =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = size
+            this.color = color
+            textAlign = align
+            typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         }
-        canvas.drawCircle(cx, cy, radius, p)
-    }
-    if (darkTheme) {
-        drawOrb(180f, 260f, 440f, 0x663A86FF)
-        drawOrb(920f, 680f, 480f, 0x558B5CF6)
-        drawOrb(260f, 1480f, 460f, 0x4406B6D4)
+
+    // 1. 刊头区
+    canvas.drawText("NUIST · TERM REPORT", 72f, 132f, paintText(26f, textMuted, bold = true))
+    val identityText = if (hidePersonalInfo) {
+        "NUISTer"
     } else {
-        drawOrb(180f, 260f, 440f, 0x5560A5FA)
-        drawOrb(920f, 680f, 480f, 0x44A78BFA)
-        drawOrb(260f, 1480f, 460f, 0x4438BDF8)
-    }
-
-    val textPrimary = if (darkTheme) 0xFFF8FAFC.toInt() else 0xFF0F172A.toInt()
-    val textSecondary = if (darkTheme) 0xFFB8C7E0.toInt() else 0xFF475569.toInt()
-    val accentBlue = if (darkTheme) 0xFF73CAF8.toInt() else 0xFF1D7FE2.toInt()
-    val glassFill = if (darkTheme) 0x26FFFFFF else 0xB8FFFFFF.toInt()
-    val glassStroke = if (darkTheme) 0x4DFFFFFF else 0xE6FFFFFF.toInt()
-
-    fun drawGlassCard(left: Float, top: Float, right: Float, bottom: Float, radius: Float = 44f) {
-        val rect = RectF(left, top, right, bottom)
-        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = glassFill }
-        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 2.5f
-            color = glassStroke
+        buildString {
+            append(report.studentName)
+            if (report.studentId.isNotBlank()) append(" · ").append(report.studentId)
         }
-        canvas.drawRoundRect(rect, radius, radius, fill)
-        canvas.drawRoundRect(rect, radius, radius, stroke)
     }
+    canvas.drawText(identityText, width - 72f, 132f, paintText(26f, textPrimary, bold = true, align = Paint.Align.RIGHT))
+    canvas.drawLine(72f, 168f, width - 72f, 168f, Paint().apply { color = borderColor; strokeWidth = 2f })
 
-    fun textPaint(size: Float, color: Int, bold: Boolean = false) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = size
-        this.color = color
-        typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-    }
+    canvas.drawText(report.semesterName, 72f, 242f, paintText(44f, textPrimary, bold = true))
 
-    // 2. 顶部标题区
-    canvas.drawText("南信拾光 · 学期报告", 72f, 142f, textPaint(34f, accentBlue, bold = true))
-    canvas.drawText(report.semesterName, 72f, 222f, textPaint(56f, textPrimary, bold = true))
-    val identity = buildString {
-        append(report.studentName)
-        if (report.studentId.isNotBlank()) append("  ·  ").append(report.studentId)
-    }
-    canvas.drawText(identity, 72f, 282f, textPaint(30f, textSecondary))
-
-    // 3. 校园人设主玻璃卡
-    drawGlassCard(64f, 336f, 1016f, 606f, 48f)
-    val badgeRect = RectF(108f, 380f, 358f, 434f)
+    // 2. 视觉焦点 Hero 大卡（超大课时数 + 实心人格印章）
+    drawCard(64f, 296f, 1016f, 686f, fill = cardColor, radius = 48f)
+    val badgePaint = paintText(28f, accentOnColor, bold = true)
+    val badgeW = badgePaint.measureText(report.personaTag) + 56f
     canvas.drawRoundRect(
-        badgeRect, 27f, 27f,
-        Paint(Paint.ANTI_ALIAS_FLAG).apply { color = (accentBlue and 0x00FFFFFF) or 0x33000000 },
+        RectF(112f, 344f, 112f + badgeW, 404f),
+        30f, 30f,
+        Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentColor },
     )
-    canvas.drawText("本学期校园画像", 136f, 417f, textPaint(26f, accentBlue, bold = true))
-    canvas.drawText(report.personaTitle, 108f, 514f, textPaint(62f, textPrimary, bold = true))
-    canvas.drawText(report.personaSubtitle, 108f, 568f, textPaint(28f, textSecondary))
+    canvas.drawText(report.personaTag, 140f, 384f, badgePaint)
 
-    // 4. 2x2 核心课表数据玻璃卡
-    val cards = listOf(
-        Triple("修读课程", "${report.totalUniqueCourses} 门", "总计 ${report.totalSemesterSessions} 节课时"),
-        Triple("早八出勤", "${report.earlyMorningCount} 次", if (report.weekendSessionCount > 0) "周末加练 ${report.weekendSessionCount} 次" else "周末无课，惬意满分"),
-        Triple("最常去教学楼", report.topBuilding ?: "暂无记录", if (report.topBuildingVisits > 0) "累计打卡 ${report.topBuildingVisits} 次" else "导入课表后解锁"),
-        Triple("最忙星期", report.busiestDayLabel, if (report.busiestDaySessions > 0) "累计排课 ${report.busiestDaySessions} 次" else "日程均衡"),
+    val heroNumber = report.totalSemesterSessions.toString()
+    val heroPaint = paintText(176f, textPrimary, bold = true)
+    canvas.drawText(heroNumber, 106f, 594f, heroPaint)
+    val heroNumW = heroPaint.measureText(heroNumber)
+    canvas.drawText("课时", 122f + heroNumW, 590f, paintText(42f, textMuted, bold = true))
+    canvas.drawText("TOTAL SESSIONS", 112f, 642f, paintText(24f, textMuted, bold = true))
+
+    // 3. 2x2 Bento 精炼数字网格
+    val gridItems = listOf(
+        Triple("早八出勤", "${report.earlyMorningCount}", "次"),
+        Triple("修读课程", "${report.totalUniqueCourses}", "门"),
+        Triple("常驻教学楼", report.topBuilding ?: "--", if (report.topBuildingVisits > 0) "${report.topBuildingVisits}次" else ""),
+        Triple("最忙星期", report.busiestDayLabel, if (report.busiestDaySessions > 0) "${report.busiestDaySessions}节" else ""),
     )
     val cardW = 460f
-    val cardH = 224f
-    cards.forEachIndexed { idx, (label, value, sub) ->
+    val cardH = 264f
+    gridItems.forEachIndexed { idx, (label, value, unit) ->
         val col = idx % 2
         val row = idx / 2
         val left = 64f + col * (cardW + 32f)
-        val top = 642f + row * (cardH + 28f)
-        drawGlassCard(left, top, left + cardW, top + cardH, 40f)
-        canvas.drawText(label, left + 36f, top + 62f, textPaint(28f, textSecondary))
-        canvas.drawText(value, left + 36f, top + 138f, textPaint(52f, textPrimary, bold = true))
-        canvas.drawText(sub, left + 36f, top + 188f, textPaint(24f, accentBlue))
+        val top = 720f + row * (cardH + 28f)
+        drawCard(left, top, left + cardW, top + cardH, fill = cardColor, radius = 42f)
+        canvas.drawText(label, left + 40f, top + 72f, paintText(28f, textMuted, bold = true))
+        if (unit.isNotBlank()) {
+            canvas.drawText(unit, left + cardW - 40f, top + 72f, paintText(26f, accentColor, bold = true, align = Paint.Align.RIGHT))
+        }
+        val valueSize = if (value.length >= 4) 56f else 84f
+        canvas.drawText(value, left + 40f, top + 198f, paintText(valueSize, textPrimary, bold = true))
     }
 
-    // 5. 一周课程密度分布柱状图卡
-    drawGlassCard(64f, 1152f, 1016f, 1470f, 44f)
-    canvas.drawText("一周课程密度分布", 108f, 1218f, textPaint(32f, textPrimary, bold = true))
-    val dayNames = listOf("一", "二", "三", "四", "五", "六", "日")
+    // 4. 一周 7 天节奏柱图卡
+    drawCard(64f, 1308f, 1016f, 1684f, fill = cardColor, radius = 46f)
+    canvas.drawText("周节奏分布", 112f, 1380f, paintText(30f, textPrimary, bold = true))
+    canvas.drawText("WEEKLY RHYTHM", width - 112f, 1380f, paintText(22f, textMuted, bold = true, align = Paint.Align.RIGHT))
+
+    val dayLabels = listOf("一", "二", "三", "四", "五", "六", "日")
     val maxDay = (report.weeklyDayDistribution.maxOrNull() ?: 1).coerceAtLeast(1)
-    val barBaseY = 1404f
-    val maxBarH = 136f
+    val barBaseY = 1592f
+    val maxBarH = 154f
     report.weeklyDayDistribution.take(7).forEachIndexed { i, count ->
-        val cx = 158f + i * 126f
-        val barH = if (count == 0) 14f else (count.toFloat() / maxDay * maxBarH).coerceAtLeast(22f)
+        val cx = 160f + i * 126f
+        val barH = if (count == 0) 16f else (count.toFloat() / maxDay * maxBarH).coerceAtLeast(28f)
         val isBusiest = report.busiestDayOfWeek == i + 1
-        val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (isBusiest) accentBlue else ((accentBlue and 0x00FFFFFF) or 0x55000000)
-        }
-        canvas.drawRoundRect(RectF(cx - 26f, barBaseY - barH, cx + 26f, barBaseY), 16f, 16f, barPaint)
-        if (count > 0) {
-            val numPaint = textPaint(22f, if (isBusiest) accentBlue else textSecondary, bold = isBusiest).apply {
-                textAlign = Paint.Align.CENTER
-            }
-            canvas.drawText("$count", cx, barBaseY - barH - 12f, numPaint)
-        }
-        val labelPaint = textPaint(24f, textSecondary).apply { textAlign = Paint.Align.CENTER }
-        canvas.drawText("周${dayNames[i]}", cx, 1442f, labelPaint)
-    }
-
-    // 6. 校园生活足迹卡（一卡通 / 图书馆 / 7MA / 绩点）
-    drawGlassCard(64f, 1506f, 1016f, 1770f, 44f)
-    canvas.drawText("校园生活足迹", 108f, 1572f, textPaint(32f, textPrimary, bold = true))
-    val lifeItems = buildList {
-        report.campusCardMonthExpenseYuan?.let { add("本月一卡通消费" to "¥${formatDecimal(it, 1)}") }
-            ?: report.campusCardBalanceYuan?.let { add("一卡通当前余额" to "¥${formatDecimal(it, 2)}") }
-        report.libraryCurrentLoans?.let { loans ->
-            val hist = report.libraryHistoryCount
-            val desc = if (hist != null && hist > 0) "在借 $loans 本 · 累计 $hist 本" else "当前在借 $loans 本"
-            add("图书馆借阅" to desc)
-        }
-        report.sevenMaRideCount?.let { rides ->
-            val km = report.sevenMaTotalKm?.let { " · ${formatDecimal(it, 1)} km" }.orEmpty()
-            add("7MA 校园骑行" to "$rides 次$km")
-        }
-        report.gpa?.let { gpa ->
-            add("平均学分绩点" to formatDecimal(gpa, 2))
-        }
-    }
-    if (lifeItems.isEmpty()) {
-        canvas.drawText(
-            "使用一卡通、图书馆、7MA 骑行与成绩中心后，将自动点亮更多足迹",
-            108f, 1666f, textPaint(26f, textSecondary),
+        canvas.drawRoundRect(
+            RectF(cx - 30f, barBaseY - barH, cx + 30f, barBaseY),
+            16f, 16f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (isBusiest) accentColor else barInactive },
         )
-    } else {
-        lifeItems.take(4).forEachIndexed { idx, (k, v) ->
-            val col = idx % 2
-            val row = idx / 2
-            val x = 108f + col * 448f
-            val y = 1636f + row * 72f
-            canvas.drawText(k, x, y, textPaint(24f, textSecondary))
-            canvas.drawText(v, x, y + 34f, textPaint(30f, textPrimary, bold = true))
+        if (count > 0) {
+            canvas.drawText(
+                "$count",
+                cx,
+                barBaseY - barH - 14f,
+                paintText(24f, if (isBusiest) accentColor else textMuted, bold = isBusiest, align = Paint.Align.CENTER),
+            )
+        }
+        canvas.drawText(dayLabels[i], cx, 1640f, paintText(26f, if (isBusiest) textPrimary else textMuted, bold = isBusiest, align = Paint.Align.CENTER))
+    }
+
+    // 5. 可选极简足迹条（仅非敏感数据，且无数据时不占位）
+    val badges = buildList {
+        if (report.weekendSessionCount > 0) add("周末 ${report.weekendSessionCount} 次")
+        report.libraryLoansCount?.let { add("借阅 $it 本") }
+        report.sevenMaRideCount?.let { add("骑行 $it 次") }
+    }
+    if (badges.isNotEmpty()) {
+        var bx = 64f
+        val by = 1718f
+        badges.take(3).forEach { label ->
+            val tp = paintText(26f, textPrimary, bold = true)
+            val bw = tp.measureText(label) + 56f
+            drawCard(bx, by, bx + bw, by + 68f, fill = cardAltColor, radius = 34f)
+            canvas.drawText(label, bx + 28f, by + 44f, tp)
+            bx += bw + 20f
         }
     }
 
-    // 7. 底部品牌水印
-    val footerPaint = textPaint(24f, textSecondary).apply { textAlign = Paint.Align.CENTER }
-    val dateSuffix = if (report.generatedDate.isNotBlank()) " · ${report.generatedDate}" else ""
-    canvas.drawText("南信拾光 · 液态玻璃学期纪念卡$dateSuffix", width / 2f, 1858f, footerPaint)
+    // 6. 极简页脚
+    canvas.drawLine(72f, 1824f, width - 72f, 1824f, Paint().apply { color = borderColor; strokeWidth = 2f })
+    canvas.drawText("南信拾光", 72f, 1872f, paintText(26f, textPrimary, bold = true))
+    val dateLabel = report.generatedDate.ifBlank { "NUIST" }
+    canvas.drawText(dateLabel, width - 72f, 1872f, paintText(24f, textMuted, align = Paint.Align.RIGHT))
 
     val out = ByteArrayOutputStream()
     if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) return@runCatching null

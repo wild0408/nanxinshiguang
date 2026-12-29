@@ -3,12 +3,13 @@ package com.wild0408.nanxinshiguang.feature.report.ui
 import com.wild0408.nanxinshiguang.feature.report.data.SemesterReportSnapshot
 
 /**
- * 跨平台液态玻璃「本学期校园报告」高清长图渲染器（输出 1080×1920 PNG 字节）。
+ * 跨平台极简杂志风「本学期校园报告」高清长图渲染器（1080×1920 PNG，纯色无渐变）。
  *
- * - Android：`android.graphics.Bitmap` + `Canvas` 高清绘制；
- * - Desktop / iOS / 鸿蒙：`org.jetbrains.skia.Surface` + `Canvas` 矢量绘制并编码 PNG。
+ * @param darkTheme `true` 为曜石黑，`false` 为宣纸白
+ * @param hidePersonalInfo `true` 时隐藏姓名与学号，仅展示匿名标识
  */
 expect fun renderSemesterReportPng(
     report: SemesterReportSnapshot,
     darkTheme: Boolean,
+    hidePersonalInfo: Boolean = false,
 ): ByteArray?

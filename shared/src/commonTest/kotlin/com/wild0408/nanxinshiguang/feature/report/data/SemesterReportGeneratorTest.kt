@@ -49,12 +49,9 @@ class SemesterReportGeneratorTest {
             semesterName = "2025-2026学年第二学期",
             generatedDate = "2026-06-01",
             courses = courses,
-            campusCardBalanceYuan = 68.5,
-            campusCardMonthExpenseYuan = 412.0,
-            libraryCurrentLoans = 3,
+            libraryLoansCount = 5,
             sevenMaRideCount = 12,
             sevenMaTotalKm = 18.6,
-            gpa = 3.85,
         )
 
         assertEquals(3, report.totalUniqueCourses)
@@ -67,6 +64,7 @@ class SemesterReportGeneratorTest {
         assertEquals("明德楼", report.topBuilding)
         assertEquals(32, report.topBuildingVisits)
         assertEquals(listOf(28, 0, 16, 0, 0, 3, 0), report.weeklyDayDistribution)
+        assertEquals(5, report.libraryLoansCount)
     }
 
     @Test
@@ -80,11 +78,11 @@ class SemesterReportGeneratorTest {
         )
 
         assertEquals("南信学子", report.studentName)
-        assertEquals("当前学期", report.semesterName)
+        assertEquals("本学期", report.semesterName)
         assertEquals(0, report.totalUniqueCourses)
         assertNull(report.busiestDayOfWeek)
         assertNull(report.topBuilding)
-        assertEquals("南信新程启航", report.personaTitle)
+        assertEquals("南信新程", report.personaTag)
     }
 
     @Test
@@ -104,6 +102,6 @@ class SemesterReportGeneratorTest {
         )
 
         assertEquals(48, report.earlyMorningCount)
-        assertEquals("早八特种兵", report.personaTitle)
+        assertEquals("早八特种兵", report.personaTag)
     }
 }

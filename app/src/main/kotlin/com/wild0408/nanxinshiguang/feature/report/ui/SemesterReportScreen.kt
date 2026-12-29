@@ -30,13 +30,16 @@ fun SemesterReportScreen(
     SemesterReportContent(
         report = report,
         exporting = exporting,
-        onExportPng = { darkTheme ->
+        onExportPng = { darkTheme, hidePersonalInfo ->
             if (exporting) return@SemesterReportContent
             scope.launch {
                 exporting = true
                 val result = withContext(Dispatchers.IO) {
-                    val bytes = renderSemesterReportPng(report, darkTheme)
-                        ?: return@withContext Result.failure<Unit>(IllegalStateException("长图渲染失败"))
+                    val bytes = renderSemesterReportPng(
+                        report = report,
+                        darkTheme = darkTheme,
+                        hidePersonalInfo = hidePersonalInfo,
+                    ) ?: return@withContext Result.failure<Unit>(IllegalStateException("长图渲染失败"))
                     val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
                         ?: return@withContext Result.failure<Unit>(IllegalStateException("位图解码失败"))
                     try {
@@ -48,7 +51,7 @@ fun SemesterReportScreen(
                 }
                 exporting = false
                 result.onSuccess {
-                    ToastManager.show("液态玻璃学期长图已保存到相册 Pictures/NanxinShiguang")
+                    ToastManager.show("已保存至相册 Pictures/NanxinShiguang")
                 }.onFailure { err ->
                     ToastManager.show(err.message ?: "保存失败")
                 }

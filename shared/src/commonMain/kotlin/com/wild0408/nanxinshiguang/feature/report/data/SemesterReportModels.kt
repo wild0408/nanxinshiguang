@@ -14,15 +14,8 @@ data class SemesterCourseEntry(
 )
 
 /**
- * 学期报告亮点标签。
- */
-data class SemesterReportHighlight(
-    val label: String,
-    val value: String,
-)
-
-/**
- * 「本学期校园报告」聚合快照，用于页面展示与液态玻璃长图渲染。
+ * 「本学期校园报告」聚合快照：
+ * 仅保留课表节奏与非敏感校园足迹，不包含余额、消费、GPA 等敏感隐私信息。
  */
 data class SemesterReportSnapshot(
     val studentName: String,
@@ -39,16 +32,8 @@ data class SemesterReportSnapshot(
     val topBuilding: String?,
     val topBuildingVisits: Int,
     val weeklyDayDistribution: List<Int>,
-    val campusCardBalanceYuan: Double? = null,
-    val campusCardMonthExpenseYuan: Double? = null,
-    val campusCardTopCategory: String? = null,
-    val libraryCurrentLoans: Int? = null,
-    val libraryHistoryCount: Int? = null,
+    val libraryLoansCount: Int? = null,
     val sevenMaRideCount: Int? = null,
     val sevenMaTotalKm: Double? = null,
-    val gpa: Double? = null,
-    val totalCredits: Double? = null,
-    val personaTitle: String,
-    val personaSubtitle: String,
-    val highlights: List<SemesterReportHighlight>,
+    val personaTag: String,
 )

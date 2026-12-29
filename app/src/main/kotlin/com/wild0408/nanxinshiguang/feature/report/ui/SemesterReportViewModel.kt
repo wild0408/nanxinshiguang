@@ -2,10 +2,6 @@ package com.wild0408.nanxinshiguang.feature.report.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardRepository
-import com.wild0408.nanxinshiguang.feature.grade.data.GradeRepository
-import com.wild0408.nanxinshiguang.feature.grade.data.latestGradeSemester
-import com.wild0408.nanxinshiguang.feature.grade.data.summarizeGradeRecords
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalCredentialRepository
 import com.wild0408.nanxinshiguang.feature.report.data.SemesterCourseEntry
@@ -29,8 +25,6 @@ class SemesterReportViewModel(
     appSettingsRepository: AppSettingsRepository,
     courseTableRepository: CourseTableRepository,
     portalCredentialRepository: PortalCredentialRepository,
-    campusCardRepository: CampusCardRepository,
-    gradeRepository: GradeRepository,
 ) : ViewModel() {
 
     private val activeTableAndCourses = combine(
@@ -38,8 +32,7 @@ class SemesterReportViewModel(
         courseTableRepository.getAllCourseTables(),
     ) { settings, tables ->
         val activeId = settings.currentCourseTableId.ifBlank { tables.firstOrNull()?.id.orEmpty() }
-        val activeTable = tables.firstOrNull { it.id == activeId } ?: tables.firstOrNull()
-        activeTable
+        tables.firstOrNull { it.id == activeId } ?: tables.firstOrNull()
     }.flatMapLatest { table ->
         if (table == null) {
             flowOf(null to emptyList())
@@ -54,9 +47,7 @@ class SemesterReportViewModel(
         activeTableAndCourses,
         portalCredentialRepository.state,
         portalCredentialRepository.profile,
-        campusCardRepository.summaryCacheFlow,
-        gradeRepository.observeAll(),
-    ) { (activeTable, coursesWithWeeks), portalState, portalProfile, cardSummary, grades ->
+    ) { (activeTable, coursesWithWeeks), portalState, portalProfile ->
         val studentId = (portalState as? PortalBindingState.Bound)?.bundle?.studentId.orEmpty()
         val studentName = portalProfile?.name.orEmpty().ifBlank { "南信学子" }
         val courseEntries = coursesWithWeeks.map { cw ->
@@ -72,17 +63,12 @@ class SemesterReportViewModel(
                 teacher = cw.course.teacher,
             )
         }
-        val latestSem = latestGradeSemester(grades.map { it.semester })
-        val gradeStats = if (latestSem != null) summarizeGradeRecords(grades, latestSem) else null
         SemesterReportGenerator.generate(
             studentName = studentName,
             studentId = studentId,
-            semesterName = activeTable?.name ?: "当前学期",
+            semesterName = activeTable?.name ?: "本学期",
             generatedDate = LocalDate.now().toString(),
             courses = courseEntries,
-            campusCardBalanceYuan = cardSummary?.elecBalanceYuan,
-            gpa = gradeStats?.gpa?.toDoubleOrNull()?.takeIf { it > 0.0 },
-            totalCredits = gradeStats?.totalCredits?.toDoubleOrNull()?.takeIf { it > 0.0 },
         )
     }.stateIn(
         scope = viewModelScope,
@@ -90,7 +76,7 @@ class SemesterReportViewModel(
         initialValue = SemesterReportGenerator.generate(
             studentName = "南信学子",
             studentId = "",
-            semesterName = "当前学期",
+            semesterName = "本学期",
             generatedDate = LocalDate.now().toString(),
             courses = emptyList(),
         ),

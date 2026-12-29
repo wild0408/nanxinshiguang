@@ -1,8 +1,13 @@
 package com.wild0408.nanxinshiguang.feature.report.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,11 +17,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,487 +37,566 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.ChevronBackward
 import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.text.NexioText
-import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.wild0408.nanxinshiguang.core.ui.components.AdaptiveContentContainer
-import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
-import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
 import com.wild0408.nanxinshiguang.core.ui.components.TabularNumberFontFeature
-import com.wild0408.nanxinshiguang.core.ui.utils.formatDecimal
+import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 import com.wild0408.nanxinshiguang.feature.report.data.SemesterReportSnapshot
 
+/**
+ * 沉浸式瑞士网格 / 杂志风「本学期校园报告」页面（纯色零渐变、零大段文字、零敏感财务/绩点信息）。
+ */
 @Composable
 fun SemesterReportContent(
     report: SemesterReportSnapshot,
     exporting: Boolean,
-    onExportPng: (darkTheme: Boolean) -> Unit,
+    onExportPng: (darkTheme: Boolean, hidePersonalInfo: Boolean) -> Unit,
     onBack: () -> Unit,
     initialDarkPoster: Boolean = true,
 ) {
     val haptic = LocalHapticFeedback.current
     var darkPoster by remember { mutableStateOf(initialDarkPoster) }
+    var hidePersonalInfo by remember { mutableStateOf(false) }
+    var selectedDayIndex by remember(report.busiestDayOfWeek) {
+        mutableStateOf((report.busiestDayOfWeek ?: 1) - 1)
+    }
 
-    DocumentPageScaffold(
-        title = "本学期校园报告",
-        onBack = onBack,
-    ) { contentPadding, scrollBehavior, _ ->
+    val canvasBg by animateColorAsState(
+        targetValue = if (darkPoster) Color(0xFF0B0C0E) else Color(0xFFF4F4F0),
+        animationSpec = tween(260),
+        label = "reportCanvasBg",
+    )
+    val cardBg by animateColorAsState(
+        targetValue = if (darkPoster) Color(0xFF14161B) else Color(0xFFFFFFFF),
+        animationSpec = tween(260),
+        label = "reportCardBg",
+    )
+    val cardAltBg by animateColorAsState(
+        targetValue = if (darkPoster) Color(0xFF1B1E26) else Color(0xFFECECE6),
+        animationSpec = tween(260),
+        label = "reportCardAltBg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (darkPoster) Color(0xFF262A34) else Color(0xFFDFDFD7),
+        animationSpec = tween(260),
+        label = "reportBorder",
+    )
+    val textPrimary by animateColorAsState(
+        targetValue = if (darkPoster) Color(0xFFF6F7F9) else Color(0xFF101216),
+        animationSpec = tween(260),
+        label = "reportTextPrimary",
+    )
+    val textMuted by animateColorAsState(
+        targetValue = if (darkPoster) Color(0xFF7C8494) else Color(0xFF6B7280),
+        animationSpec = tween(260),
+        label = "reportTextMuted",
+    )
+    val accent by animateColorAsState(
+        targetValue = if (darkPoster) Color(0xFF38BDF8) else Color(0xFF0E6CE0),
+        animationSpec = tween(260),
+        label = "reportAccent",
+    )
+    val accentOn by animateColorAsState(
+        targetValue = if (darkPoster) Color(0xFF07131D) else Color(0xFFFFFFFF),
+        animationSpec = tween(260),
+        label = "reportAccentOn",
+    )
+    val barInactive by animateColorAsState(
+        targetValue = if (darkPoster) Color(0xFF262B36) else Color(0xFFE2E2DA),
+        animationSpec = tween(260),
+        label = "reportBarInactive",
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(canvasBg),
+    ) {
         AdaptiveContentContainer {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .overScrollVertical()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                    .overScrollVertical(),
                 contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = contentPadding.calculateTopPadding() + 8.dp,
-                    bottom = contentPadding.calculateBottomPadding() + 28.dp,
+                    start = 18.dp,
+                    end = 18.dp,
+                    top = 78.dp,
+                    bottom = 112.dp,
                 ),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item(key = "theme_switcher") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                // 1. 瑞士刊头栏
+                item(key = "masthead") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        NexioText(
-                            text = "液态玻璃海报风格",
-                            style = NexioTheme.textStyles.body2,
-                            color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                        )
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            NexioText(
+                                text = "NUIST · TERM REPORT",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.2.sp,
+                                color = textMuted,
+                            )
+                            AnimatedContent(
+                                targetState = hidePersonalInfo,
+                                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                                label = "identityMask",
+                            ) { hidden ->
+                                val identity = if (hidden) {
+                                    "NUISTer"
+                                } else {
+                                    buildString {
+                                        append(report.studentName)
+                                        if (report.studentId.isNotBlank()) append(" · ").append(report.studentId)
+                                    }
+                                }
+                                NexioText(
+                                    text = identity,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(borderColor),
+                        )
+                        NexioText(
+                            text = report.semesterName,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = textPrimary,
+                        )
+                    }
+                }
+
+                // 2. Hero 视觉焦点大卡（超大总课时数字 + 实心人格印章）
+                item(key = "hero_block") {
+                    EditorialCard(bg = cardBg, border = borderColor, radius = 24.dp) {
+                        Box(
                             modifier = Modifier
                                 .clip(ContinuousCapsule)
-                                .background(NexioTheme.colorScheme.surfaceContainerHigh)
-                                .padding(3.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                .background(accent)
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
                         ) {
-                            PosterThemePill(
-                                label = "深空极光",
-                                selected = darkPoster,
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    darkPoster = true
-                                },
+                            NexioText(
+                                text = report.personaTag,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = accentOn,
                             )
-                            PosterThemePill(
-                                label = "冰晶浅蓝",
-                                selected = !darkPoster,
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    darkPoster = false
-                                },
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            NexioText(
+                                text = report.totalSemesterSessions.toString(),
+                                style = TextStyle(
+                                    fontSize = 68.sp,
+                                    lineHeight = 70.sp,
+                                    fontWeight = FontWeight.Black,
+                                    fontFeatureSettings = TabularNumberFontFeature,
+                                ),
+                                color = textPrimary,
                             )
+                            NexioText(
+                                text = "课时",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = textMuted,
+                                modifier = Modifier.padding(bottom = 10.dp),
+                            )
+                        }
+                        NexioText(
+                            text = "TOTAL SESSIONS",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.4.sp,
+                            color = textMuted,
+                        )
+                    }
+                }
+
+                // 3. 2x2 Bento 精密数据块
+                item(key = "bento_row_1") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        MetricTile(
+                            label = "早八出勤",
+                            value = "${report.earlyMorningCount}",
+                            unit = "次",
+                            bg = cardBg,
+                            border = borderColor,
+                            textPrimary = textPrimary,
+                            textMuted = textMuted,
+                            accent = accent,
+                            modifier = Modifier.weight(1f),
+                        )
+                        MetricTile(
+                            label = "修读课程",
+                            value = "${report.totalUniqueCourses}",
+                            unit = "门",
+                            bg = cardBg,
+                            border = borderColor,
+                            textPrimary = textPrimary,
+                            textMuted = textMuted,
+                            accent = accent,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                item(key = "bento_row_2") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        MetricTile(
+                            label = "常驻教学楼",
+                            value = report.topBuilding ?: "--",
+                            unit = if (report.topBuildingVisits > 0) "${report.topBuildingVisits}次" else "",
+                            bg = cardBg,
+                            border = borderColor,
+                            textPrimary = textPrimary,
+                            textMuted = textMuted,
+                            accent = accent,
+                            compactValue = (report.topBuilding?.length ?: 0) >= 4,
+                            modifier = Modifier.weight(1f),
+                        )
+                        MetricTile(
+                            label = "最忙星期",
+                            value = report.busiestDayLabel,
+                            unit = if (report.busiestDaySessions > 0) "${report.busiestDaySessions}节" else "",
+                            bg = cardBg,
+                            border = borderColor,
+                            textPrimary = textPrimary,
+                            textMuted = textMuted,
+                            accent = accent,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+
+                // 4. 一周 7 日节奏柱图（支持点选任意一天查看）
+                item(key = "weekly_rhythm") {
+                    val dayLabels = listOf("一", "二", "三", "四", "五", "六", "日")
+                    val maxDay = (report.weeklyDayDistribution.maxOrNull() ?: 1).coerceAtLeast(1)
+                    EditorialCard(bg = cardBg, border = borderColor, radius = 24.dp) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            NexioText(
+                                text = "周节奏分布",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = textPrimary,
+                            )
+                            val activeCount = report.weeklyDayDistribution.getOrNull(selectedDayIndex) ?: 0
+                            val activeDayLabel = dayLabels.getOrNull(selectedDayIndex) ?: "一"
+                            NexioText(
+                                text = "周$activeDayLabel · ${activeCount} 节",
+                                style = TextStyle(
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFeatureSettings = TabularNumberFontFeature,
+                                ),
+                                color = accent,
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(118.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Bottom,
+                        ) {
+                            report.weeklyDayDistribution.take(7).forEachIndexed { idx, count ->
+                                val isSelected = selectedDayIndex == idx
+                                val targetH = if (count == 0) 10.dp else (78f * (count.toFloat() / maxDay)).coerceAtLeast(18f).dp
+                                val animatedH by animateDpAsState(
+                                    targetValue = targetH,
+                                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 360f),
+                                    label = "barH_$idx",
+                                )
+                                val barColor by animateColorAsState(
+                                    targetValue = if (isSelected) accent else barInactive,
+                                    animationSpec = tween(200),
+                                    label = "barColor_$idx",
+                                )
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(ContinuousRoundedRectangle(10.dp))
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            selectedDayIndex = idx
+                                        }
+                                        .padding(vertical = 4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Bottom,
+                                ) {
+                                    if (count > 0) {
+                                        NexioText(
+                                            text = "$count",
+                                            style = TextStyle(
+                                                fontSize = 11.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                fontFeatureSettings = TabularNumberFontFeature,
+                                            ),
+                                            color = if (isSelected) accent else textMuted,
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .width(22.dp)
+                                            .height(animatedH)
+                                            .clip(ContinuousRoundedRectangle(7.dp))
+                                            .background(barColor),
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    NexioText(
+                                        text = dayLabels[idx],
+                                        fontSize = 12.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (isSelected) textPrimary else textMuted,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
 
-                item(key = "poster_preview") {
-                    SemesterReportPosterCard(
-                        report = report,
-                        darkTheme = darkPoster,
-                    )
+                // 5. 可选非敏感足迹印章（无数据时不渲染）
+                val badges = buildList {
+                    if (report.weekendSessionCount > 0) add("周末 ${report.weekendSessionCount} 次")
+                    report.libraryLoansCount?.let { add("借阅 $it 本") }
+                    report.sevenMaRideCount?.let { add("骑行 $it 次") }
+                }
+                if (badges.isNotEmpty()) {
+                    item(key = "footprint_badges") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            badges.take(3).forEach { label ->
+                                Box(
+                                    modifier = Modifier
+                                        .clip(ContinuousCapsule)
+                                        .background(cardAltBg)
+                                        .border(1.dp, borderColor, ContinuousCapsule)
+                                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                                ) {
+                                    NexioText(
+                                        text = label,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = textPrimary,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
-                item(key = "export_action") {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                // 6. 极简页脚
+                item(key = "footer") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        NexioTextButton(
-                            text = if (exporting) "正在生成高清长图..." else "保存液态玻璃长图 (1080×1920)",
-                            primary = true,
-                            enabled = !exporting,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onExportPng(darkPoster)
-                            },
-                            modifier = Modifier.fillMaxWidth(),
+                        NexioText(
+                            text = "南信拾光",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = textPrimary,
                         )
                         NexioText(
-                            text = "所有数据仅在本地汇总渲染，可直接分享至 QQ 空间或朋友圈。",
-                            fontSize = 12.sp,
-                            color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                            modifier = Modifier.padding(horizontal = 4.dp),
+                            text = report.generatedDate.ifBlank { "NUIST" },
+                            fontSize = 11.sp,
+                            color = textMuted,
                         )
                     }
                 }
+            }
+        }
+
+        // 顶部极简浮层控制栏
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter)
+                .background(canvasBg.copy(alpha = 0.92f))
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(ContinuousCapsule)
+                    .background(cardBg)
+                    .border(1.dp, borderColor, ContinuousCapsule)
+                    .pressSpringClickable(onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) {
+                androidx.compose.foundation.Image(
+                    imageVector = NexioIcons.ChevronBackward,
+                    contentDescription = "返回",
+                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(textPrimary),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ToolbarPill(
+                    label = if (darkPoster) "曜石黑" else "宣纸白",
+                    active = false,
+                    bg = cardBg,
+                    activeBg = accent,
+                    border = borderColor,
+                    textColor = textPrimary,
+                    activeTextColor = accentOn,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        darkPoster = !darkPoster
+                    },
+                )
+                ToolbarPill(
+                    label = if (hidePersonalInfo) "已隐藏信息" else "隐藏信息",
+                    active = hidePersonalInfo,
+                    bg = cardBg,
+                    activeBg = accent,
+                    border = borderColor,
+                    textColor = textPrimary,
+                    activeTextColor = accentOn,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        hidePersonalInfo = !hidePersonalInfo
+                    },
+                )
+            }
+        }
+
+        // 底部悬浮操作 Dock
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+                .background(canvasBg.copy(alpha = 0.94f))
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+                .padding(horizontal = 18.dp, vertical = 12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .clip(ContinuousCapsule)
+                    .background(if (exporting) cardAltBg else textPrimary)
+                    .pressSpringClickable(
+                        enabled = !exporting,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onExportPng(darkPoster, hidePersonalInfo)
+                        },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                NexioText(
+                    text = if (exporting) "正在生成..." else "保存高清长图",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (exporting) textMuted else canvasBg,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun PosterThemePill(
+private fun ToolbarPill(
     label: String,
-    selected: Boolean,
+    active: Boolean,
+    bg: Color,
+    activeBg: Color,
+    border: Color,
+    textColor: Color,
+    activeTextColor: Color,
     onClick: () -> Unit,
 ) {
-    val bg by animateColorAsState(
-        targetValue = if (selected) NexioTheme.colorScheme.primary else Color.Transparent,
-        animationSpec = tween(220),
-        label = "posterThemePillBg",
-    )
     Box(
         modifier = Modifier
+            .height(38.dp)
             .clip(ContinuousCapsule)
-            .background(bg)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .background(if (active) activeBg else bg)
+            .border(1.dp, if (active) activeBg else border, ContinuousCapsule)
+            .pressSpringClickable(onClick = onClick)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
     ) {
         NexioText(
             text = label,
             fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) Color.White else NexioTheme.colorScheme.onSurfaceVariantSummary,
+            fontWeight = FontWeight.SemiBold,
+            color = if (active) activeTextColor else textColor,
         )
     }
 }
 
 @Composable
-private fun SemesterReportPosterCard(
-    report: SemesterReportSnapshot,
-    darkTheme: Boolean,
-) {
-    val bgColors = if (darkTheme) {
-        listOf(Color(0xFF0A1228), Color(0xFF132245), Color(0xFF091020))
-    } else {
-        listOf(Color(0xFFEAF3FF), Color(0xFFF3EEFF), Color(0xFFE6F7FF))
-    }
-    val textPrimary = if (darkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A)
-    val textSecondary = if (darkTheme) Color(0xFFB8C7E0) else Color(0xFF475569)
-    val accent = if (darkTheme) Color(0xFF73CAF8) else Color(0xFF1D7FE2)
-    val glassFill = if (darkTheme) Color(0x26FFFFFF) else Color(0xB8FFFFFF)
-    val glassStroke = if (darkTheme) Color(0x4DFFFFFF) else Color(0xE6FFFFFF)
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(ContinuousRoundedRectangle(28.dp))
-            .background(Brush.linearGradient(bgColors))
-            .border(1.dp, glassStroke, ContinuousRoundedRectangle(28.dp)),
-    ) {
-        // 液态极光背景光晕球
-        Canvas(modifier = Modifier.matchParentSize()) {
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        if (darkTheme) Color(0x553A86FF) else Color(0x4460A5FA),
-                        Color.Transparent,
-                    ),
-                    center = Offset(size.width * 0.16f, size.height * 0.12f),
-                    radius = size.width * 0.55f,
-                ),
-                radius = size.width * 0.55f,
-                center = Offset(size.width * 0.16f, size.height * 0.12f),
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        if (darkTheme) Color(0x448B5CF6) else Color(0x38A78BFA),
-                        Color.Transparent,
-                    ),
-                    center = Offset(size.width * 0.88f, size.height * 0.38f),
-                    radius = size.width * 0.58f,
-                ),
-                radius = size.width * 0.58f,
-                center = Offset(size.width * 0.88f, size.height * 0.38f),
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        if (darkTheme) Color(0x3806B6D4) else Color(0x3338BDF8),
-                        Color.Transparent,
-                    ),
-                    center = Offset(size.width * 0.24f, size.height * 0.82f),
-                    radius = size.width * 0.54f,
-                ),
-                radius = size.width * 0.54f,
-                center = Offset(size.width * 0.24f, size.height * 0.82f),
-            )
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            // 顶部品牌与身份
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                NexioText(
-                    text = "南信拾光 · 学期报告",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = accent,
-                )
-                NexioText(
-                    text = report.semesterName,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = textPrimary,
-                )
-                val identity = buildString {
-                    append(report.studentName)
-                    if (report.studentId.isNotBlank()) append("  ·  ").append(report.studentId)
-                }
-                NexioText(
-                    text = identity,
-                    fontSize = 13.sp,
-                    color = textSecondary,
-                )
-            }
-
-            // 校园画像主卡
-            GlassPanel(fill = glassFill, stroke = glassStroke) {
-                Box(
-                    modifier = Modifier
-                        .clip(ContinuousCapsule)
-                        .background(accent.copy(alpha = 0.2f))
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                ) {
-                    NexioText(
-                        text = "本学期校园画像",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = accent,
-                    )
-                }
-                NexioText(
-                    text = report.personaTitle,
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = textPrimary,
-                )
-                NexioText(
-                    text = report.personaSubtitle,
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp,
-                    color = textSecondary,
-                )
-            }
-
-            // 2x2 核心课表统计网格
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                ReportMetricGlassCard(
-                    label = "修读课程",
-                    value = "${report.totalUniqueCourses} 门",
-                    sub = "共 ${report.totalSemesterSessions} 节课时",
-                    textPrimary = textPrimary,
-                    textSecondary = textSecondary,
-                    accent = accent,
-                    fill = glassFill,
-                    stroke = glassStroke,
-                    modifier = Modifier.weight(1f),
-                )
-                ReportMetricGlassCard(
-                    label = "早八出勤",
-                    value = "${report.earlyMorningCount} 次",
-                    sub = if (report.weekendSessionCount > 0) "周末加练 ${report.weekendSessionCount} 次" else "周末无课",
-                    textPrimary = textPrimary,
-                    textSecondary = textSecondary,
-                    accent = accent,
-                    fill = glassFill,
-                    stroke = glassStroke,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                ReportMetricGlassCard(
-                    label = "最常去教学楼",
-                    value = report.topBuilding ?: "暂无记录",
-                    sub = if (report.topBuildingVisits > 0) "累计打卡 ${report.topBuildingVisits} 次" else "导入课表后解锁",
-                    textPrimary = textPrimary,
-                    textSecondary = textSecondary,
-                    accent = accent,
-                    fill = glassFill,
-                    stroke = glassStroke,
-                    modifier = Modifier.weight(1f),
-                )
-                ReportMetricGlassCard(
-                    label = "最忙星期",
-                    value = report.busiestDayLabel,
-                    sub = if (report.busiestDaySessions > 0) "累计排课 ${report.busiestDaySessions} 次" else "日程均衡",
-                    textPrimary = textPrimary,
-                    textSecondary = textSecondary,
-                    accent = accent,
-                    fill = glassFill,
-                    stroke = glassStroke,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
-            // 一周课程密度柱状图
-            GlassPanel(fill = glassFill, stroke = glassStroke) {
-                NexioText(
-                    text = "一周课程密度分布",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = textPrimary,
-                )
-                Spacer(Modifier.height(4.dp))
-                val dayNames = listOf("一", "二", "三", "四", "五", "六", "日")
-                val maxDay = (report.weeklyDayDistribution.maxOrNull() ?: 1).coerceAtLeast(1)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(104.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    report.weeklyDayDistribution.take(7).forEachIndexed { idx, count ->
-                        val isBusiest = report.busiestDayOfWeek == idx + 1
-                        val ratio = if (count == 0) 0.1f else (count.toFloat() / maxDay).coerceIn(0.18f, 1f)
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Bottom,
-                        ) {
-                            if (count > 0) {
-                                NexioText(
-                                    text = "$count",
-                                    style = TextStyle(
-                                        fontSize = 10.sp,
-                                        fontWeight = if (isBusiest) FontWeight.Bold else FontWeight.Normal,
-                                        fontFeatureSettings = TabularNumberFontFeature,
-                                    ),
-                                    color = if (isBusiest) accent else textSecondary,
-                                )
-                                Spacer(Modifier.height(3.dp))
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .width(18.dp)
-                                    .height((60f * ratio).dp)
-                                    .clip(ContinuousRoundedRectangle(6.dp))
-                                    .background(if (isBusiest) accent else accent.copy(alpha = 0.36f)),
-                            )
-                            Spacer(Modifier.height(5.dp))
-                            NexioText(
-                                text = "周${dayNames[idx]}",
-                                fontSize = 11.sp,
-                                color = textSecondary,
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 校园生活足迹卡
-            val lifeItems = remember(report) {
-                buildList {
-                    report.campusCardMonthExpenseYuan?.let { add("本月一卡通消费" to "¥${formatDecimal(it, 1)}") }
-                        ?: report.campusCardBalanceYuan?.let { add("一卡通当前余额" to "¥${formatDecimal(it, 2)}") }
-                    report.libraryCurrentLoans?.let { loans ->
-                        val hist = report.libraryHistoryCount
-                        val desc = if (hist != null && hist > 0) "在借 $loans 本 · 累计 $hist 本" else "当前在借 $loans 本"
-                        add("图书馆借阅" to desc)
-                    }
-                    report.sevenMaRideCount?.let { rides ->
-                        val km = report.sevenMaTotalKm?.let { " · ${formatDecimal(it, 1)} km" }.orEmpty()
-                        add("7MA 校园骑行" to "$rides 次$km")
-                    }
-                    report.gpa?.let { gpa ->
-                        add("平均学分绩点" to formatDecimal(gpa, 2))
-                    }
-                }
-            }
-            GlassPanel(fill = glassFill, stroke = glassStroke) {
-                NexioText(
-                    text = "校园生活足迹",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = textPrimary,
-                )
-                if (lifeItems.isEmpty()) {
-                    NexioText(
-                        text = "浏览一卡通、图书馆、7MA 骑行与成绩中心后，将自动点亮更多校园足迹。",
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp,
-                        color = textSecondary,
-                    )
-                } else {
-                    lifeItems.chunked(2).forEach { rowItems ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            rowItems.forEach { (k, v) ->
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                                ) {
-                                    NexioText(text = k, fontSize = 11.sp, color = textSecondary)
-                                    NexioText(
-                                        text = v,
-                                        style = TextStyle(
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            fontFeatureSettings = TabularNumberFontFeature,
-                                        ),
-                                        color = textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                            if (rowItems.size == 1) Spacer(Modifier.weight(1f))
-                        }
-                    }
-                }
-            }
-
-            // 底部水印
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
-                val dateSuffix = if (report.generatedDate.isNotBlank()) " · ${report.generatedDate}" else ""
-                NexioText(
-                    text = "南信拾光 · 液态玻璃学期纪念卡$dateSuffix",
-                    fontSize = 11.sp,
-                    color = textSecondary.copy(alpha = 0.8f),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun GlassPanel(
-    fill: Color,
-    stroke: Color,
+private fun EditorialCard(
+    bg: Color,
+    border: Color,
+    radius: androidx.compose.ui.unit.Dp,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(ContinuousRoundedRectangle(20.dp))
-            .background(fill)
-            .border(1.dp, stroke, ContinuousRoundedRectangle(20.dp))
-            .padding(16.dp),
+            .clip(ContinuousRoundedRectangle(radius))
+            .background(bg)
+            .border(1.dp, border, ContinuousRoundedRectangle(radius))
+            .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         content()
@@ -514,34 +604,49 @@ private fun GlassPanel(
 }
 
 @Composable
-private fun ReportMetricGlassCard(
+private fun MetricTile(
     label: String,
     value: String,
-    sub: String,
+    unit: String,
+    bg: Color,
+    border: Color,
     textPrimary: Color,
-    textSecondary: Color,
+    textMuted: Color,
     accent: Color,
-    fill: Color,
-    stroke: Color,
+    compactValue: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    GlassPanel(fill = fill, stroke = stroke, modifier = modifier) {
-        NexioText(text = label, fontSize = 12.sp, color = textSecondary)
+    EditorialCard(bg = bg, border = border, radius = 22.dp, modifier = modifier) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            NexioText(
+                text = label,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = textMuted,
+            )
+            if (unit.isNotBlank()) {
+                NexioText(
+                    text = unit,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = accent,
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
         NexioText(
             text = value,
             style = TextStyle(
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
+                fontSize = if (compactValue) 24.sp else 36.sp,
+                lineHeight = if (compactValue) 30.sp else 40.sp,
+                fontWeight = FontWeight.Black,
                 fontFeatureSettings = TabularNumberFontFeature,
             ),
             color = textPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        NexioText(
-            text = sub,
-            fontSize = 11.sp,
-            color = accent,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
