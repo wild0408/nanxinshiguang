@@ -57,8 +57,8 @@ import okio.SYSTEM
 @Immutable
 data class MultiplatformHostInfo(
     val platformLabel: String,
-    val versionName: String = "2.19.0",
-    val versionCode: Int = 37,
+    val versionName: String = "2.20.0",
+    val versionCode: Int = 38,
 )
 
 /**
