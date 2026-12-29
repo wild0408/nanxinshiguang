@@ -1,12 +1,17 @@
 package com.wild0408.nanxinshiguang.feature
 
+import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinAttachment
+import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinBlock
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinCategory
+import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinDetail
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinItem
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinPage
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinSearchScope
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinSubscriptionConfig
 import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinController
 import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinControllerDataSource
+import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinDetailController
+import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinDetailControllerDataSource
 import com.wild0408.nanxinshiguang.feature.bus.data.BusSnapshot
 import com.wild0408.nanxinshiguang.feature.bus.data.BusVehicle
 import com.wild0408.nanxinshiguang.feature.bus.ui.BusMapController
@@ -424,6 +429,63 @@ class SharedControllersTest {
 
         controller.clearRoute()
         assertNull(controller.uiState.value.activeRoute)
+        scope.cancel()
+    }
+
+    @Test
+    fun bulletinDetailControllerHandlesPrefetchArticleSwitchAndAttachmentDownload() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val item1 = BulletinItem("1", "公告一", "https://www.nuist.edu.cn/1.htm", "教务处", "2026-12-26", "教学")
+        val item2 = BulletinItem("2", "公告二", "https://www.nuist.edu.cn/2.htm", "学工处", "2026-12-25", "通知")
+        val attachment = BulletinAttachment(name = "附件.pdf", url = "https://www.nuist.edu.cn/a.pdf", extension = "pdf")
+        var downloadedPayload: String? = null
+
+        val controller = BulletinDetailController(
+            scope = scope,
+            dataSource = object : BulletinDetailControllerDataSource<String, String> {
+                override suspend fun fetchDetail(item: BulletinItem): BulletinDetail = BulletinDetail(
+                    title = item.title,
+                    publisher = item.publisher,
+                    publishDate = item.publishDate,
+                    categoryLabel = item.categoryLabel,
+                    url = item.url,
+                    blocks = if (item.id == "1") {
+                        listOf(
+                            BulletinBlock.Image("https://www.nuist.edu.cn/ok.png"),
+                            BulletinBlock.Image("https://www.nuist.edu.cn/fail.png"),
+                        )
+                    } else {
+                        emptyList()
+                    },
+                    attachments = listOf(attachment),
+                )
+
+                override suspend fun loadImage(imageUrl: String): String {
+                    if (imageUrl.endsWith("fail.png")) error("404")
+                    return "img:$imageUrl"
+                }
+
+                override suspend fun loadAttachment(attachment: BulletinAttachment): String =
+                    "file:${attachment.name}"
+            },
+        )
+
+        controller.load(item1)
+        assertFalse(controller.state.value.isLoading)
+        assertEquals("公告一", controller.state.value.detail?.title)
+        assertEquals("img:https://www.nuist.edu.cn/ok.png", controller.state.value.images["https://www.nuist.edu.cn/ok.png"])
+        assertTrue("https://www.nuist.edu.cn/fail.png" in controller.state.value.failedImageUrls)
+
+        // Switching article clears previous images and failures
+        controller.load(item2)
+        assertEquals("公告二", controller.state.value.detail?.title)
+        assertTrue(controller.state.value.images.isEmpty())
+        assertTrue(controller.state.value.failedImageUrls.isEmpty())
+
+        // Attachment download invokes callback and resets downloadingUrl
+        controller.downloadAttachment(attachment) { downloadedPayload = it }
+        assertEquals("file:附件.pdf", downloadedPayload)
+        assertNull(controller.state.value.downloadingUrl)
         scope.cancel()
     }
 }

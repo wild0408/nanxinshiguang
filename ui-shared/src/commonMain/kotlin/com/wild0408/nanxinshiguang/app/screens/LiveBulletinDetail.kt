@@ -5,39 +5,35 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
-import com.wild0408.nanxinshiguang.core.common.AppLog
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
 import com.wild0408.nanxinshiguang.core.ui.platform.decodeImageBitmap
 import com.wild0408.nanxinshiguang.core.vpn.CampusVpnGateway
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinAttachment
-import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinBlock
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinDetail
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinItem
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinPublicClient
 import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinDetailActions
 import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinDetailContent
+import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinDetailController
+import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinDetailControllerDataSource
 import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinDetailScreenState
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
+private data class DecodedBulletinImage(
+    val bitmap: ImageBitmap,
+    val bytes: ByteArray,
+)
+
 /**
- * 共享信息公告详情页（Live 接线层）：对齐 Android `BulletinDetailViewModel`：
- * - 通过 [SharedBulletinRepository] 持久化已读、图片/附件磁盘缓存与并发限流；
- * - 切换公告时重置详情与图片状态；
- * - 附件先下载到本地磁盘缓存，再调用系统应用内预览（QuickLook）或系统分享，失败时回退原网页。
+ * 共享信息公告详情页（Live 接线层）：委托共享 [BulletinDetailController]：
+ * - 通过 [SharedBulletinRepository] 持久化已读、图片/附件磁盘缓存与 4 路并发限流；
+ * - 切换公告时自动清空上一篇详情与图片状态并丢弃过期回调；
+ * - 附件下载后调用系统应用内预览（QuickLook / PreviewKit / 系统查看器）或系统分享，失败时回退原网页。
  */
 @Composable
 fun LiveBulletinDetail(
@@ -52,7 +48,7 @@ fun LiveBulletinDetail(
             headerItem = item,
             onBack = onBack,
             isVpnConnecting = vpnState is CampusVpnGateway.State.Connecting,
-            fetchDetail = { repo.fetchDetail(item) },
+            fetchDetail = { repo.fetchDetail(it) },
             loadImageBytes = { imageUrl -> repo.loadImageBytes(imageUrl) },
             loadAttachmentBytes = { attachment -> repo.loadAttachmentBytes(attachment) },
         )
@@ -113,95 +109,39 @@ private fun LiveBulletinDetailStateful(
     headerItem: BulletinItem,
     onBack: () -> Unit,
     isVpnConnecting: Boolean,
-    fetchDetail: suspend () -> BulletinDetail,
+    fetchDetail: suspend (BulletinItem) -> BulletinDetail,
     loadImageBytes: suspend (String) -> ByteArray,
     loadAttachmentBytes: suspend (BulletinAttachment) -> ByteArray,
 ) {
     val host = LocalPlatformUiHost.current
     val scope = rememberCoroutineScope()
-    val keyUrl = headerItem.url
-    var state by remember(keyUrl) {
-        mutableStateOf(BulletinDetailScreenState(isLoading = true))
-    }
-    var retry by remember(keyUrl) { mutableIntStateOf(0) }
-    val images = remember(keyUrl) { mutableStateMapOf<String, ImageBitmap>() }
-    val imageBytes = remember(keyUrl) { mutableStateMapOf<String, ByteArray>() }
-    var failedImageUrls by remember(keyUrl) { mutableStateOf(emptySet<String>()) }
-    val imageSemaphore = remember(keyUrl) { Semaphore(MAX_CONCURRENT_IMAGE_DECODES) }
+    val controller = remember(headerItem.url, scope) {
+        BulletinDetailController(
+            scope = scope,
+            formatError = { err, fallback -> friendlyErrorMessage(err, fallback) },
+            dataSource = object : BulletinDetailControllerDataSource<DecodedBulletinImage, ByteArray> {
+                override suspend fun fetchDetail(item: BulletinItem): BulletinDetail = fetchDetail(item)
 
-    suspend fun loadImageSafe(imageUrl: String): ByteArray? = try {
-        loadImageBytes(imageUrl)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Throwable) {
-        null
-    }
-
-    suspend fun prefetchImages(detail: BulletinDetail) {
-        val imageUrls = detail.blocks
-            .filterIsInstance<BulletinBlock.Image>()
-            .map { it.url }
-            .distinct()
-        coroutineScope {
-            imageUrls.forEach { imageUrl ->
-                if (imageUrl in images) return@forEach
-                launch {
-                    imageSemaphore.withPermit {
-                        val rawBytes = loadImageSafe(imageUrl)
-                        val bitmap = rawBytes?.let { raw ->
-                            try {
-                                withContext(Dispatchers.Default) { decodeImageBitmap(raw) }
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                                null
-                            }
-                        }
-                        if (bitmap != null) {
-                            imageBytes[imageUrl] = rawBytes
-                            images[imageUrl] = bitmap
-                            if (imageUrl in failedImageUrls) failedImageUrls = failedImageUrls - imageUrl
-                        } else {
-                            failedImageUrls = failedImageUrls + imageUrl
-                        }
-                    }
+                override suspend fun loadImage(imageUrl: String): DecodedBulletinImage {
+                    val raw = loadImageBytes(imageUrl)
+                    val bitmap = withContext(Dispatchers.Default) { decodeImageBitmap(raw) }
+                        ?: throw IllegalStateException("图片解码失败")
+                    return DecodedBulletinImage(bitmap = bitmap, bytes = raw)
                 }
-            }
-        }
+
+                override suspend fun loadAttachment(attachment: BulletinAttachment): ByteArray =
+                    loadAttachmentBytes(attachment)
+            },
+        )
+    }
+    val detailState by controller.state.collectAsState()
+
+    LaunchedEffect(controller, headerItem.url) {
+        controller.load(headerItem)
     }
 
-    LaunchedEffect(keyUrl, retry) {
-        state = state.copy(isLoading = true, errorMessage = null)
-        request { fetchDetail() }
-            .onSuccess { detail ->
-                state = state.copy(isLoading = false, detail = detail, errorMessage = null)
-                prefetchImages(detail)
-            }
-            .onFailure { error ->
-                AppLog.w("LiveBulletinDetail", "load failed: ${error::class.simpleName}: ${error.message}")
-                state = state.copy(
-                    isLoading = false,
-                    errorMessage = friendlyErrorMessage(error, "公告详情加载失败"),
-                )
-            }
-    }
-
-    fun downloadAttachment(
-        attachment: BulletinAttachment,
-        after: suspend (ByteArray) -> Unit,
-    ) {
-        if (state.downloadingAttachmentUrl != null) return
-        state = state.copy(downloadingAttachmentUrl = attachment.url)
-        scope.launch {
-            val result = request { loadAttachmentBytes(attachment) }
-            state = state.copy(downloadingAttachmentUrl = null)
-            result
-                .onSuccess { bytes -> after(bytes) }
-                .onFailure { error ->
-                    ToastManager.show(friendlyErrorMessage(error, "附件下载失败"))
-                }
-        }
-    }
+    val images = remember(detailState.images) { detailState.images.mapValues { it.value.bitmap } }
+    val imageBytes = remember(detailState.images) { detailState.images.mapValues { it.value.bytes } }
 
     fun openAttachment(attachment: BulletinAttachment, bytes: ByteArray) {
         val fileName = buildAttachmentFileName(attachment)
@@ -221,15 +161,20 @@ private fun LiveBulletinDetailStateful(
     }
 
     BulletinDetailContent(
-        uiState = state,
+        uiState = BulletinDetailScreenState(
+            isLoading = detailState.isLoading,
+            detail = detailState.detail,
+            errorMessage = detailState.errorMessage,
+            downloadingAttachmentUrl = detailState.downloadingUrl,
+        ),
         item = headerItem,
         images = images,
         imageBytes = imageBytes,
-        failedImageUrls = failedImageUrls,
+        failedImageUrls = detailState.failedImageUrls,
         isVpnConnecting = isVpnConnecting,
         actions = BulletinDetailActions(
             onBack = onBack,
-            onRefresh = { retry++ },
+            onRefresh = { controller.load(headerItem, force = true) },
             onOpenUrl = { link -> if (link.isNotBlank()) host.openUrl(link) },
             onShareArticle = { title, link ->
                 if (link.isNotBlank()) {
@@ -238,16 +183,22 @@ private fun LiveBulletinDetailStateful(
                 }
             },
             onOpenAttachment = { attachment ->
-                downloadAttachment(attachment) { bytes -> openAttachment(attachment, bytes) }
+                controller.downloadAttachment(
+                    attachment = attachment,
+                    onError = { ToastManager.show(it) },
+                    onDownloaded = { bytes -> openAttachment(attachment, bytes) },
+                )
             },
             onShareAttachment = { attachment ->
-                downloadAttachment(attachment) { bytes -> shareAttachment(attachment, bytes) }
+                controller.downloadAttachment(
+                    attachment = attachment,
+                    onError = { ToastManager.show(it) },
+                    onDownloaded = { bytes -> shareAttachment(attachment, bytes) },
+                )
             },
         ),
     )
 }
-
-private const val MAX_CONCURRENT_IMAGE_DECODES = 4
 
 private fun buildAttachmentFileName(attachment: BulletinAttachment): String {
     val raw = attachment.name.trim().ifEmpty { "附件文件" }
