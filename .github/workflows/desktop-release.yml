@@ -55,7 +55,7 @@ jobs:
         id: ver
         shell: bash
         run: |
-          VER=$(grep -E 'packageVersion\s*=' desktopApp/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+          VER=$(grep -E '^nanxin\.versionName=' gradle.properties | head -n1 | cut -d'=' -f2 | tr -d '\r\n ')
           echo "version=${VER}" >> "$GITHUB_OUTPUT"
           echo "Detected Desktop packageVersion=${VER}"
 
