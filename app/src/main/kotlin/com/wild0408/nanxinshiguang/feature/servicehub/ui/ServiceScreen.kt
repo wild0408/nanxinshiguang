@@ -150,6 +150,11 @@ fun ServiceScreen(
             onBulletinRetry = bulletinViewModel::refreshPreview,
             onMarkExpressPickedUp = overviewViewModel::markExpressParcelPickedUp,
             onRefreshWeather = overviewViewModel::refreshWeather,
+            onRefreshAll = {
+                overviewViewModel.loadLocalCaches()
+                overviewViewModel.refreshWeather()
+                bulletinViewModel.refreshPreview()
+            },
             onEnsureWeatherRadarLoaded = overviewViewModel::ensureWeatherRadarLoaded,
             onFetchRadarTileBytes = overviewViewModel::fetchRadarTileBytes,
             onConsumeLastAddedCardEvent = overviewViewModel::consumeLastAddedCardEvent,
@@ -177,6 +182,7 @@ fun ServiceScreen(
             actions = actions,
             isTabActive = isTabActive,
             reselectCounter = reselectCounter,
+            isRefreshing = bulletinPreview.isLoading || overviewState.weatherState.isRefreshing,
         )
     }
 }

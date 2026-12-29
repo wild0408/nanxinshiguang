@@ -285,6 +285,7 @@ internal fun SharedMainTabShell(
                 isTabActive = isForeground && selectedTab == 2,
                 reselectCounter = serviceReselect,
                 extraSheetOpen = qrScanSheetOpen,
+                isRefreshing = renderData.bulletinLoading || renderData.weatherState.isRefreshing,
                 actions = ServiceHubActions(
                     onNavigate = { target ->
                         when (target) {
@@ -344,6 +345,12 @@ internal fun SharedMainTabShell(
                     },
                     onRefreshWeather = {
                         scope.launch { runtime.weatherRepository.refresh(force = true) }
+                    },
+                    onRefreshAll = {
+                        scope.launch {
+                            runtime.weatherRepository.refresh(force = true)
+                            runtime.bulletinRepository.refreshPreview()
+                        }
                     },
                     onEnsureWeatherRadarLoaded = {
                         scope.launch { runtime.weatherRepository.ensureRadarLoaded() }

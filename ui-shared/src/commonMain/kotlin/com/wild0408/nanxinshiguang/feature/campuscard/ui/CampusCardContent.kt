@@ -23,7 +23,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -101,6 +103,7 @@ fun CampusCardContent(
     onBack: () -> Unit,
     onManageExternally: (() -> Unit)? = null,
 ) {
+    val haptic = LocalHapticFeedback.current
     var selectedBill by remember { mutableStateOf<CampusCardBillItem?>(null) }
     var showLostConfirm by remember { mutableStateOf(false) }
     var showLimitSheet by remember { mutableStateOf(false) }
@@ -117,7 +120,10 @@ fun CampusCardContent(
             onBack = onBack,
             endAction = { backdropAlpha, shadowAlpha, backdrop ->
                 IconButton(
-                    onClick = { actions.onRefreshAll(true) },
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        actions.onRefreshAll(true)
+                    },
                     backdrop = backdrop,
                     icon = NexioIcons.Refresh,
                     contentDescription = stringResource(Res.string.campus_card_refresh_a11y),

@@ -52,6 +52,7 @@ import com.wild0408.nanxinshiguang.core.ui.components.AdaptiveContentContainer
 import com.wild0408.nanxinshiguang.core.ui.components.AdaptiveWindowTier
 import com.wild0408.nanxinshiguang.core.ui.components.MainTabScaffold
 import com.wild0408.nanxinshiguang.core.ui.components.NexioInputDialog
+import com.wild0408.nanxinshiguang.core.ui.components.NexioPullRefreshBox
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.core.ui.components.rememberAdaptiveWindowMetrics
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinItem
@@ -78,6 +79,7 @@ data class ServiceHubActions(
     val onBulletinRetry: () -> Unit,
     val onMarkExpressPickedUp: (String) -> Unit,
     val onRefreshWeather: () -> Unit,
+    val onRefreshAll: (() -> Unit)? = null,
     val onEnsureWeatherRadarLoaded: () -> Unit,
     val onFetchRadarTileBytes: suspend (String) -> ByteArray?,
     val onConsumeLastAddedCardEvent: () -> Unit,
@@ -108,6 +110,7 @@ fun ServiceContent(
     isTabActive: Boolean = true,
     reselectCounter: Int = 0,
     extraSheetOpen: Boolean = false,
+    isRefreshing: Boolean = false,
     idleEndAction: (@Composable (backdropAlpha: Float, shadowAlpha: Float, backdrop: GlassBackdrop) -> Unit)? = null,
 ) {
     val haptic = LocalHapticFeedback.current
@@ -244,25 +247,27 @@ fun ServiceContent(
             }
 
             AdaptiveContentContainer(metrics = windowMetrics) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .onSizeChanged { size -> viewportHeightPx = size.height.toFloat() },
-                ) {
-                    Column(
+                val refreshAction = actions.onRefreshAll
+                val bentoBody: @Composable () -> Unit = {
+                    Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .scrollEdge(scrollState, scrollBehavior, overscroll = false)
-                            .overScrollVertical()
-                            .nestedScroll(scrollBehavior.nestedScrollConnection)
-                            .verticalScroll(scrollState)
-                            .padding(
-                                start = 16.dp,
-                                end = 16.dp,
-                                top = contentPadding.calculateTopPadding() + 6.dp,
-                                bottom = contentPadding.calculateBottomPadding() + 12.dp,
-                            ),
+                            .onSizeChanged { size -> viewportHeightPx = size.height.toFloat() },
                     ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .scrollEdge(scrollState, scrollBehavior, overscroll = false)
+                                .overScrollVertical()
+                                .nestedScroll(scrollBehavior.nestedScrollConnection)
+                                .verticalScroll(scrollState)
+                                .padding(
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    top = contentPadding.calculateTopPadding() + 6.dp,
+                                    bottom = contentPadding.calculateBottomPadding() + 12.dp,
+                                ),
+                        ) {
                         AnimatedVisibility(
                             visible = isEditMode,
                             enter = fadeIn() + expandVertically(),
@@ -368,6 +373,22 @@ fun ServiceContent(
 
                         Spacer(modifier = Modifier.height(6.dp))
                     }
+                }
+                }
+                if (refreshAction != null && !isEditMode) {
+                    NexioPullRefreshBox(
+                        isRefreshing = isRefreshing,
+                        onRefresh = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            refreshAction()
+                        },
+                        indicatorTopPadding = contentPadding.calculateTopPadding(),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        bentoBody()
+                    }
+                } else {
+                    bentoBody()
                 }
             }
         }

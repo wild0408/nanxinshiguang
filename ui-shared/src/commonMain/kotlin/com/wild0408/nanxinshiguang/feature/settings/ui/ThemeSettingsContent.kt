@@ -43,6 +43,8 @@ import com.haooz.nexioui.overscroll.overScrollVertical
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.platform.isRenderEffectSupported
+import com.haooz.softglass.platform.isRuntimeShaderEffectSupported
 import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
 import com.wild0408.nanxinshiguang.core.ui.components.NexioSwitchPreference
 import com.wild0408.nanxinshiguang.core.ui.components.OverlayDropdownMenu
@@ -166,6 +168,19 @@ fun ThemeSettingsContent(
                             onCheckedChange = actions.onTrueProgressiveBlurChanged,
                             title = stringResource(Res.string.nexio_true_progressive_blur),
                             summary = stringResource(Res.string.nexio_true_progressive_blur_summary),
+                        )
+                    }
+                    if (!isRuntimeShaderEffectSupported()) {
+                        val compatHint = if (isRenderEffectSupported()) {
+                            "当前系统版本暂不支持液态折射，已自动启用圆角磨砂玻璃效果"
+                        } else {
+                            "当前系统版本暂不支持实时模糊与液态折射，已自动启用圆角纯色表面"
+                        }
+                        NexioText(
+                            text = compatHint,
+                            style = NexioTheme.textStyles.footnote1,
+                            color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                         )
                     }
                 }

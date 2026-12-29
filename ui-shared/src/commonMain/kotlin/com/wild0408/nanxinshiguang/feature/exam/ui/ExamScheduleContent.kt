@@ -47,7 +47,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -86,6 +88,7 @@ fun ExamScheduleContent(
     onOpenPortalAccount: () -> Unit,
     onBack: () -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     val today = remember {
         Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
     }
@@ -107,7 +110,12 @@ fun ExamScheduleContent(
         onBack = onBack,
         endAction = { backdropAlpha, shadowAlpha, backdrop ->
             IconButton(
-                onClick = { if (!state.loading) onRefresh() },
+                onClick = {
+                    if (!state.loading) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onRefresh()
+                    }
+                },
                 backdrop = backdrop,
                 icon = NexioIcons.Refresh,
                 contentDescription = stringResource(Res.string.exam_refresh_a11y),

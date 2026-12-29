@@ -49,6 +49,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -110,6 +112,7 @@ fun BusMapContent(
         }
     }
 
+    val haptic = LocalHapticFeedback.current
     val palette = BusMapPalette(
         mapBackground = NexioTheme.colorScheme.surface,
         stationBackground = NexioTheme.colorScheme.surfaceContainerHigh,
@@ -205,7 +208,10 @@ fun BusMapContent(
             }
 
             IconButton(
-                onClick = { onRefresh() },
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onRefresh()
+                },
                 backdrop = mapBackdrop,
                 icon = NexioIcons.Refresh,
                 contentDescription = stringResource(Res.string.bus_refresh),
