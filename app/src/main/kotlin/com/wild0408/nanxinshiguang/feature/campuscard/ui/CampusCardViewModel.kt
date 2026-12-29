@@ -1,45 +1,91 @@
 package com.wild0408.nanxinshiguang.feature.campuscard.ui
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.wild0408.nanxinshiguang.core.common.AppLog
+import com.wild0408.nanxinshiguang.core.ui.viewmodel.SharedCampusCardViewModel
+import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardRepository
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardTurnoverCount
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CashierPayMethod
 import com.wild0408.nanxinshiguang.feature.campuscard.data.ElecLocationOption
-import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardRepository
 import com.wild0408.nanxinshiguang.feature.electricity.data.ElectricityRepository
-import com.wild0408.nanxinshiguang.core.common.AppLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.koin.core.annotation.KoinViewModel
-import java.util.Calendar
-import java.util.Locale
+
+private class AndroidCampusCardDataSource(
+    private val repository: CampusCardRepository,
+) : CampusCardControllerDataSource {
+    @Volatile
+    var onReloadBills: (reset: Boolean, forceNetwork: Boolean) -> Unit = { _, _ -> }
+
+    @Volatile
+    var onRefreshAll: (forceNetwork: Boolean) -> Unit = {}
+
+    @Volatile
+    var onCashierPassword: suspend (String) -> Unit = {}
+
+    override suspend fun getTurnoverCount(
+        timeFrom: String?,
+        timeTo: String?,
+        turnoverType: String?,
+    ) = repository.getTurnoverCount(timeFrom, timeTo, turnoverType)
+
+    override suspend fun getTurnoverTrend(dateStr: String, yearly: Boolean) =
+        repository.getTurnoverTrend(dateStr, yearly)
+
+    override suspend fun getTurnoverCategoryStats(
+        timeFrom: String,
+        timeTo: String,
+        type: Int,
+    ) = repository.getTurnoverCategoryStats(timeFrom, timeTo, type)
+
+    override suspend fun lostCard(account: String) = repository.lostCard(account)
+
+    override suspend fun unlostCard(account: String, encodedPassword: String) =
+        repository.unlostCard(account, encodedPassword)
+
+    override suspend fun getSecureNumberKeyboard() = repository.getSecureNumberKeyboard()
+
+    override suspend fun modifyPayLimit(
+        account: String,
+        accType: String,
+        dayCostLimitYuan: Double,
+        singleLimitYuan: Double,
+        nonPwdLimitYuan: Double,
+    ) = repository.modifyPayLimit(
+        account = account,
+        accType = accType,
+        dayCostLimitYuan = dayCostLimitYuan,
+        singleLimitYuan = singleLimitYuan,
+        nonPwdLimitYuan = nonPwdLimitYuan,
+    )
+
+    override fun onReloadBillsRequested(reset: Boolean, forceNetwork: Boolean) =
+        onReloadBills(reset, forceNetwork)
+
+    override fun onRefreshAllRequested(forceNetwork: Boolean) = onRefreshAll(forceNetwork)
+
+    override suspend fun onCashierPasswordSubmitted(encodedPassword: String) =
+        onCashierPassword(encodedPassword)
+}
 
 @KoinViewModel
 class CampusCardViewModel(
     private val repository: CampusCardRepository,
     private val electricityRepository: ElectricityRepository,
-) : ViewModel() {
-
-    private enum class KeyboardPurpose { UNLOST_CARD, CASHIER_PAY }
-
-    private val _state = MutableStateFlow(CampusCardUiState())
-    val state: StateFlow<CampusCardUiState> = _state.asStateFlow()
+) : SharedCampusCardViewModel(
+    cardDataSource = AndroidCampusCardDataSource(repository),
+) {
 
     private var turnoverTypesStudentId: String? = null
     private var refreshJob: Job? = null
     private var resumeOverviewJob: Job? = null
     private var billsJob: Job? = null
-    private var statsJob: Job? = null
-    private var keyboardJob: Job? = null
-    private var keyboardPurpose: KeyboardPurpose = KeyboardPurpose.UNLOST_CARD
     @Volatile private var lastCardLoadedAt: Long = 0L
     @Volatile private var lastOverviewRefreshAt: Long = 0L
 
@@ -51,28 +97,39 @@ class CampusCardViewModel(
         scope = viewModelScope,
         repository = repository,
         electricityRepository = electricityRepository,
-        state = _state,
+        state = mutableState,
     )
 
     private val rechargeDelegate = CampusCardRechargeDelegate(
         scope = viewModelScope,
         repository = repository,
-        state = _state,
+        state = mutableState,
         elecLocationHelper = elecLocationHelper,
         onRefreshAll = { refreshAll(forceNetwork = true) },
         onRequestCashierPassword = { title, subtitle ->
-            keyboardPurpose = KeyboardPurpose.CASHIER_PAY
-            openSecureKeyboard(title = title, subtitle = subtitle)
+            openCashierKeyboard(title = title, subtitle = subtitle)
         },
     )
 
     init {
+        val ds = cardDataSource as AndroidCampusCardDataSource
+        ds.onReloadBills = ::loadBills
+        ds.onRefreshAll = ::refreshAll
+        ds.onCashierPassword = { encodedPassword ->
+            val sheet = mutableState.value.rechargeSheet
+            val order = sheet.orderInfo
+            val method = sheet.selectedPayMethod
+            if (order != null && method != null) {
+                rechargeDelegate.executeCashierPay(order.orderId, method, encodedPassword)
+            }
+        }
+
         viewModelScope.launch {
             repository.summaryCacheFlow.collect { cached ->
                 val studentId = repository.currentPortalStudentId()
                 val matching = cached?.takeIf { studentId != null && it.studentId == studentId }
                 var clearedStaleCard = false
-                _state.update { state ->
+                mutableState.update { state ->
                     val currentCard = state.card
                     val staleCard = matching != null &&
                         currentCard != null &&
@@ -98,17 +155,6 @@ class CampusCardViewModel(
         refreshAll()
     }
 
-    fun consumeToast() {
-        _state.update { it.copy(toastMessage = null) }
-    }
-
-    fun switchTab(tab: CampusCardTab) {
-        _state.update { it.copy(activeTab = tab) }
-        if (tab == CampusCardTab.STATS && _state.value.trendPoints.isEmpty() && !_state.value.statsLoading) {
-            loadStats()
-        }
-    }
-
     fun refreshOverviewOnResume(ignoreThrottle: Boolean = false) {
         val now = System.currentTimeMillis()
         if (refreshJob?.isActive == true || resumeOverviewJob?.isActive == true) return
@@ -117,19 +163,19 @@ class CampusCardViewModel(
         resumeOverviewJob = viewModelScope.launch {
             val studentId = repository.currentPortalStudentId()
             if (studentId.isNullOrBlank()) return@launch
-            if (_state.value.notLoggedIn) {
+            if (mutableState.value.notLoggedIn) {
                 refreshAll(forceNetwork = true)
                 return@launch
             }
-            val previousCard = _state.value.card
-            _state.update { it.copy(loadingOverview = true) }
+            val previousCard = mutableState.value.card
+            mutableState.update { it.copy(loadingOverview = true) }
             try {
                 val card = repository.loadCardOverview()
                 lastCardLoadedAt = System.currentTimeMillis()
                 val balanceChanged = previousCard == null ||
                     previousCard.account != card.account ||
                     kotlin.math.abs(previousCard.primaryDisplayBalanceYuan - card.primaryDisplayBalanceYuan) >= 0.005
-                _state.update {
+                mutableState.update {
                     it.copy(
                         initialized = true,
                         loadingOverview = false,
@@ -143,7 +189,7 @@ class CampusCardViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                _state.update { it.copy(loadingOverview = false) }
+                mutableState.update { it.copy(loadingOverview = false) }
             }
         }
     }
@@ -156,10 +202,10 @@ class CampusCardViewModel(
             val studentId = repository.currentPortalStudentId()
             if (turnoverTypesStudentId != studentId) {
                 turnoverTypesStudentId = studentId
-                _state.update { it.copy(turnoverTypes = emptyList(), selectedTypeId = null) }
+                mutableState.update { it.copy(turnoverTypes = emptyList(), selectedTypeId = null) }
             }
             if (studentId.isNullOrBlank()) {
-                _state.update {
+                mutableState.update {
                     it.copy(
                         initialized = true,
                         notLoggedIn = true,
@@ -177,13 +223,13 @@ class CampusCardViewModel(
                 return@launch
             }
 
-            val previous = _state.value
+            val previous = mutableState.value
             val persistedSummary = previous.cachedSummary ?: repository.readSummaryCache()
             val currentSummary = persistedSummary?.takeIf { it.studentId == studentId }
             val hasMatchingCache = previous.cachedSummary?.studentId == studentId
             if (!hasMatchingCache) {
                 billsJob?.cancel()
-                _state.update {
+                mutableState.update {
                     it.copy(
                         cachedSummary = currentSummary,
                         card = null,
@@ -199,22 +245,22 @@ class CampusCardViewModel(
                     )
                 }
             }
-            _state.update { it.copy(notLoggedIn = false, loadingOverview = true, error = null) }
+            mutableState.update { it.copy(notLoggedIn = false, loadingOverview = true, error = null) }
             launch {
                 repository.turnoverTypes(studentId, forceNetwork)
                     .catch { AppLog.d("CampusCardVM", "Transaction types refresh failed") }
                     .collect { types ->
                         if (repository.currentPortalStudentId() == studentId) {
-                            _state.update { it.copy(turnoverTypes = types) }
+                            mutableState.update { it.copy(turnoverTypes = types) }
                         }
                     }
             }
-            val cachedAccount = _state.value.card?.account
-                ?: _state.value.cachedSummary?.takeIf { it.studentId == studentId }?.account
+            val cachedAccount = mutableState.value.card?.account
+                ?: mutableState.value.cachedSummary?.takeIf { it.studentId == studentId }?.account
             if (!cachedAccount.isNullOrBlank()) {
                 loadBills(reset = true, forceNetwork = forceNetwork)
             }
-            if (_state.value.activeTab == CampusCardTab.STATS) {
+            if (mutableState.value.activeTab == CampusCardTab.STATS) {
                 loadStats()
             }
 
@@ -224,7 +270,7 @@ class CampusCardViewModel(
                 lastCardLoadedAt = System.currentTimeMillis()
                 AppLog.d("CampusCardVM", "card overview ready in ${System.currentTimeMillis() - t0}ms")
                 val accountChanged = cachedAccount != card.account
-                _state.update {
+                mutableState.update {
                     it.copy(
                         initialized = true,
                         loadingOverview = false,
@@ -239,7 +285,7 @@ class CampusCardViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update {
+                mutableState.update {
                     it.copy(
                         initialized = true,
                         loadingOverview = false,
@@ -250,52 +296,10 @@ class CampusCardViewModel(
         }
     }
 
-    // ==================== 账单流水 ====================
-
-    fun updateSearchQuery(query: String) {
-        _state.update { it.copy(searchQuery = query) }
-    }
-
-    fun clearSearch() {
-        if (_state.value.searchQuery.isEmpty()) return
-        _state.update { it.copy(searchQuery = "") }
-        loadBills(reset = true)
-    }
-
-    fun submitSearch() {
-        loadBills(reset = true)
-    }
-
-    fun selectTurnoverType(typeId: String?) {
-        _state.update { it.copy(selectedTypeId = typeId) }
-        loadBills(reset = true)
-    }
-
-    fun shiftBillMonth(delta: Int) {
-        val (y, m) = campusCardParseYearMonth(_state.value.selectedYearMonth)
-        val cal = Calendar.getInstance().apply {
-            set(Calendar.YEAR, y)
-            set(Calendar.MONTH, m - 1)
-            set(Calendar.DAY_OF_MONTH, 1)
-            add(Calendar.MONTH, delta)
-        }
-        val nextY = cal.get(Calendar.YEAR)
-        val nextM = cal.get(Calendar.MONTH) + 1
-        val curY = campusCardCurrentYearInt()
-        val curM = campusCardCurrentMonthInt()
-        if (nextY > curY || (nextY == curY && nextM > curM)) return
-        val nextYm = String.format(Locale.US, "%04d-%02d", nextY, nextM)
-        _state.update { it.copy(selectedYearMonth = nextYm, filterByMonth = true) }
-        loadBills(reset = true)
-    }
-
-    fun toggleFilterByMonth(enabled: Boolean) {
-        _state.update { it.copy(filterByMonth = enabled) }
-        loadBills(reset = true)
-    }
+    // ==================== 账单流水（Android Room 增量缓存） ====================
 
     fun loadBills(reset: Boolean, forceNetwork: Boolean = false) {
-        val current = _state.value
+        val current = mutableState.value
         if (current.notLoggedIn) return
         if (!reset && (
                 current.loadingBills ||
@@ -324,7 +328,7 @@ class CampusCardViewModel(
 
         if (reset) billsJob?.cancel()
         billsJob = viewModelScope.launch {
-            _state.update {
+            mutableState.update {
                 if (reset) it.copy(loadingBills = true, loadingMoreBills = false, billSyncing = false)
                 else it.copy(loadingMoreBills = true)
             }
@@ -335,7 +339,7 @@ class CampusCardViewModel(
 
                 val cached = repository.readCachedBills(studentId, account, query)
                 if (reset) {
-                    _state.update { state ->
+                    mutableState.update { state ->
                         if (!isCurrentBillQuery(state, query, account)) {
                             state
                         } else if (cached != null) {
@@ -375,14 +379,14 @@ class CampusCardViewModel(
                     cached.updatedAt > 0L &&
                     now - cached.updatedAt < freshnessWindow
                 if (reset && cacheIsFresh && !forceNetwork) {
-                    _state.update { state ->
+                    mutableState.update { state ->
                         if (!isCurrentBillQuery(state, query, account)) state
                         else state.copy(loadingBills = false, billSyncing = false)
                     }
                     return@launch
                 }
 
-                _state.update {
+                mutableState.update {
                     it.copy(
                         loadingBills = reset && it.bills.isEmpty(),
                         loadingMoreBills = !reset,
@@ -416,7 +420,7 @@ class CampusCardViewModel(
                 if (reset && count != null) {
                     repository.saveCachedBillSummary(studentId, account, query, count)
                 }
-                _state.update { state ->
+                mutableState.update { state ->
                     if (!isCurrentBillQuery(state, query, account)) state
                     else state.copy(
                         loadingBills = false,
@@ -433,7 +437,7 @@ class CampusCardViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update {
+                mutableState.update {
                     it.copy(
                         loadingBills = false,
                         loadingMoreBills = false,
@@ -471,280 +475,22 @@ class CampusCardViewModel(
         return currentQuery == query && currentAccount == account
     }
 
-    // ==================== 消费统计 ====================
-
-    fun setStatsYearly(yearly: Boolean) {
-        _state.update { it.copy(statsYearly = yearly) }
-        loadStats()
-    }
-
-    fun shiftStatsPeriod(delta: Int) {
-        val cur = _state.value
-        val curY = campusCardCurrentYearInt()
-        val curM = campusCardCurrentMonthInt()
-        if (cur.statsYearly) {
-            val nextY = (cur.statsYear + delta).coerceIn(2015, curY)
-            if (nextY == cur.statsYear) return
-            _state.update { it.copy(statsYear = nextY) }
-        } else {
-            val cal = Calendar.getInstance().apply {
-                set(Calendar.YEAR, cur.statsYear)
-                set(Calendar.MONTH, cur.statsMonth - 1)
-                set(Calendar.DAY_OF_MONTH, 1)
-                add(Calendar.MONTH, delta)
-            }
-            val nextY = cal.get(Calendar.YEAR)
-            val nextM = cal.get(Calendar.MONTH) + 1
-            if (nextY > curY || (nextY == curY && nextM > curM)) return
-            _state.update {
-                it.copy(
-                    statsYear = nextY,
-                    statsMonth = nextM,
-                )
-            }
-        }
-        loadStats()
-    }
-
-    fun loadStats() {
-        val cur = _state.value
-        if (cur.notLoggedIn) return
-        val dateStr = if (cur.statsYearly) {
-            cur.statsYear.toString()
-        } else {
-            String.format(Locale.US, "%04d-%02d", cur.statsYear, cur.statsMonth)
-        }
-        val (timeFrom, timeTo) = if (cur.statsYearly) {
-            "${cur.statsYear}-01-01" to "${cur.statsYear}-12-31"
-        } else {
-            campusCardMonthDateBounds(dateStr)
-        }
-
-        statsJob?.cancel()
-        statsJob = viewModelScope.launch {
-            _state.update { it.copy(statsLoading = true) }
-            try {
-                val (summary, trend, categories) = coroutineScope {
-                    val countDeferred = async { repository.getTurnoverCount(timeFrom, timeTo) }
-                    val trendDeferred = async { repository.getTurnoverTrend(dateStr, cur.statsYearly) }
-                    val catDeferred = async { repository.getTurnoverCategoryStats(timeFrom, timeTo, type = 2) }
-                    Triple(countDeferred.await(), trendDeferred.await(), catDeferred.await())
-                }
-                _state.update {
-                    it.copy(
-                        statsLoading = false,
-                        statsSummary = summary,
-                        trendPoints = trend,
-                        expenseCategories = categories,
-                    )
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _state.update {
-                    it.copy(
-                        statsLoading = false,
-                        toastMessage = e.message ?: "消费统计加载失败",
-                    )
-                }
-            }
-        }
-    }
-
-    // ==================== 挂失 / 安全键盘解挂 / 限额修改 ====================
-
-    fun lostCard() {
-        val account = _state.value.card?.account ?: return
-        viewModelScope.launch {
-            _state.update { it.copy(actionLoading = true) }
-            try {
-                val msg = repository.lostCard(account)
-                _state.update { it.copy(actionLoading = false, toastMessage = msg) }
-                refreshAll()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _state.update { it.copy(actionLoading = false, toastMessage = e.message ?: "挂失失败") }
-            }
-        }
-    }
-
-    fun openUnlostKeyboard() {
-        keyboardPurpose = KeyboardPurpose.UNLOST_CARD
-        openSecureKeyboard(
-            title = "输入校园卡密码解挂",
-            subtitle = "请点击下方安全键盘输入 6 位查询密码",
-        )
-    }
-
-    private fun openSecureKeyboard(title: String, subtitle: String) {
-        _state.update {
-            it.copy(
-                keyboardDialog = SecureKeyboardDialogState(
-                    visible = true,
-                    title = title,
-                    subtitle = subtitle,
-                    loading = true,
-                ),
-            )
-        }
-        reloadSecureKeyboard()
-    }
-
-    fun reloadSecureKeyboard() {
-        keyboardJob?.cancel()
-        keyboardJob = viewModelScope.launch {
-            _state.update {
-                it.copy(keyboardDialog = it.keyboardDialog.copy(loading = true, inputMapped = "", error = null))
-            }
-            try {
-                val kb = repository.getSecureNumberKeyboard()
-                _state.update {
-                    it.copy(keyboardDialog = it.keyboardDialog.copy(loading = false, keyboard = kb))
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _state.update {
-                    it.copy(
-                        keyboardDialog = it.keyboardDialog.copy(
-                            loading = false,
-                            error = e.message ?: "安全键盘加载失败",
-                        ),
-                    )
-                }
-            }
-        }
-    }
-
-    fun dismissSecureKeyboard() {
-        _state.update { it.copy(keyboardDialog = SecureKeyboardDialogState()) }
-    }
-
-    fun onSecureKeyClick(index: Int) {
-        val dlg = _state.value.keyboardDialog
-        if (dlg.submitting || dlg.loading) return
-        val kb = dlg.keyboard ?: return
-        val mapped = kb.charAt(index) ?: return
-        if (dlg.inputMapped.length >= 6) return
-        val updated = dlg.inputMapped + mapped
-        _state.update {
-            it.copy(keyboardDialog = it.keyboardDialog.copy(inputMapped = updated, error = null))
-        }
-        if (updated.length == 6) {
-            submitSecureKeyboardPassword(kb.encodePassword(updated))
-        }
-    }
-
-    fun onSecureKeyBackspace() {
-        val dlg = _state.value.keyboardDialog
-        if (dlg.submitting || dlg.inputMapped.isEmpty()) return
-        _state.update {
-            it.copy(keyboardDialog = it.keyboardDialog.copy(inputMapped = dlg.inputMapped.dropLast(1)))
-        }
-    }
-
-    private fun submitSecureKeyboardPassword(encodedPassword: String) {
-        viewModelScope.launch {
-            _state.update { it.copy(keyboardDialog = it.keyboardDialog.copy(submitting = true, error = null)) }
-            when (keyboardPurpose) {
-                KeyboardPurpose.UNLOST_CARD -> {
-                    val account = _state.value.card?.account ?: return@launch
-                    try {
-                        val msg = repository.unlostCard(account, encodedPassword)
-                        _state.update {
-                            it.copy(
-                                keyboardDialog = SecureKeyboardDialogState(),
-                                toastMessage = msg,
-                            )
-                        }
-                        refreshAll()
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        _state.update {
-                            it.copy(
-                                keyboardDialog = it.keyboardDialog.copy(
-                                    submitting = false,
-                                    inputMapped = "",
-                                    error = e.message ?: "密码错误或解挂失败",
-                                ),
-                            )
-                        }
-                        reloadSecureKeyboard()
-                    }
-                }
-
-                KeyboardPurpose.CASHIER_PAY -> {
-                    val sheet = _state.value.rechargeSheet
-                    val order = sheet.orderInfo ?: return@launch
-                    val method = sheet.selectedPayMethod ?: return@launch
-                    _state.update { it.copy(keyboardDialog = SecureKeyboardDialogState()) }
-                    rechargeDelegate.executeCashierPay(order.orderId, method, encodedPassword)
-                }
-            }
-        }
-    }
-
-    fun modifyPayLimit(
-        accType: String,
-        dayCostLimitYuan: Double,
-        singleLimitYuan: Double,
-        nonPwdLimitYuan: Double,
-        onSuccess: () -> Unit,
-    ) {
-        val account = _state.value.card?.account ?: return
-        viewModelScope.launch {
-            _state.update { it.copy(actionLoading = true) }
-            try {
-                val msg = repository.modifyPayLimit(
-                    account = account,
-                    accType = accType,
-                    dayCostLimitYuan = dayCostLimitYuan,
-                    singleLimitYuan = singleLimitYuan,
-                    nonPwdLimitYuan = nonPwdLimitYuan,
-                )
-                _state.update { it.copy(actionLoading = false, toastMessage = msg) }
-                onSuccess()
-                refreshAll()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _state.update { it.copy(actionLoading = false, toastMessage = e.message ?: "限额修改失败") }
-            }
-        }
-    }
-
     // ==================== 原生充值（委托给 CampusCardRechargeDelegate） ====================
 
     fun openRechargeSheet() = rechargeDelegate.openRechargeSheet()
-
     fun openElectricityRechargeSheet() = rechargeDelegate.openElectricityRechargeSheet()
-
     fun startEditingElecRoom() = rechargeDelegate.startEditingElecRoom()
-
     fun cancelEditingElecRoom() = rechargeDelegate.cancelEditingElecRoom()
-
     fun selectElecCampus(campus: ElecLocationOption) = rechargeDelegate.selectElecCampus(campus)
-
     fun selectElecBuilding(building: ElecLocationOption) = rechargeDelegate.selectElecBuilding(building)
-
     fun selectElecRoom(room: ElecLocationOption) = rechargeDelegate.selectElecRoom(room)
-
     fun updateRechargeTarget(targetId: String) = rechargeDelegate.updateRechargeTarget(targetId)
-
     fun updateRechargeAmount(raw: String) = rechargeDelegate.updateRechargeAmount(raw)
-
     fun proceedToPayMethod() = rechargeDelegate.proceedToPayMethod()
-
     fun selectPayMethod(method: CashierPayMethod) = rechargeDelegate.selectPayMethod(method)
-
     fun confirmCashierPay() = rechargeDelegate.confirmCashierPay()
-
     fun checkQrPaymentNow() = rechargeDelegate.checkQrPaymentNow()
-
     fun stepBackRechargeSheet() = rechargeDelegate.stepBackRechargeSheet()
-
     fun dismissRechargeSheet() = rechargeDelegate.dismissRechargeSheet()
 
     override fun onCleared() {

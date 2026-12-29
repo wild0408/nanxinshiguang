@@ -16,6 +16,10 @@ import com.wild0408.nanxinshiguang.feature.bulletin.ui.SharedBulletinDetailState
 import com.wild0408.nanxinshiguang.feature.bus.data.BusSnapshot
 import com.wild0408.nanxinshiguang.feature.bus.ui.BusMapController
 import com.wild0408.nanxinshiguang.feature.bus.ui.BusMapUiState
+import com.wild0408.nanxinshiguang.feature.campuscard.ui.CampusCardController
+import com.wild0408.nanxinshiguang.feature.campuscard.ui.CampusCardControllerDataSource
+import com.wild0408.nanxinshiguang.feature.campuscard.ui.CampusCardTab
+import com.wild0408.nanxinshiguang.feature.campuscard.ui.CampusCardUiState
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapGroup
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapPoint
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusPoi
@@ -305,4 +309,44 @@ open class SharedExpressViewModel(
     fun deleteParcel(id: String) = expressController.deleteParcel(id)
     fun clearPickedUp() = expressController.clearPickedUp()
     fun consumeFeedback() = expressController.consumeFeedback()
+}
+
+open class SharedCampusCardViewModel(
+    protected val cardDataSource: CampusCardControllerDataSource,
+    initialState: CampusCardUiState = CampusCardUiState(),
+) : ViewModel() {
+    protected val cardController = CampusCardController(
+        scope = viewModelScope,
+        dataSource = cardDataSource,
+        initialState = initialState,
+    )
+
+    protected val mutableState = cardController.mutableState
+    val state: StateFlow<CampusCardUiState> = cardController.state
+
+    fun consumeToast() = cardController.consumeToast()
+    fun switchTab(tab: CampusCardTab) = cardController.switchTab(tab)
+    fun updateSearchQuery(query: String) = cardController.updateSearchQuery(query)
+    fun clearSearch() = cardController.clearSearch()
+    fun submitSearch() = cardController.submitSearch()
+    fun selectTurnoverType(typeId: String?) = cardController.selectTurnoverType(typeId)
+    fun shiftBillMonth(delta: Int) = cardController.shiftBillMonth(delta)
+    fun toggleFilterByMonth(enabled: Boolean) = cardController.toggleFilterByMonth(enabled)
+    fun setStatsYearly(yearly: Boolean) = cardController.setStatsYearly(yearly)
+    fun shiftStatsPeriod(delta: Int) = cardController.shiftStatsPeriod(delta)
+    fun loadStats() = cardController.loadStats()
+    fun lostCard() = cardController.lostCard()
+    fun openUnlostKeyboard() = cardController.openUnlostKeyboard()
+    fun openCashierKeyboard(title: String, subtitle: String) = cardController.openCashierKeyboard(title, subtitle)
+    fun reloadSecureKeyboard() = cardController.reloadSecureKeyboard()
+    fun dismissSecureKeyboard() = cardController.dismissSecureKeyboard()
+    fun onSecureKeyClick(index: Int) = cardController.onSecureKeyClick(index)
+    fun onSecureKeyBackspace() = cardController.onSecureKeyBackspace()
+    fun modifyPayLimit(
+        accType: String,
+        dayCostLimitYuan: Double,
+        singleLimitYuan: Double,
+        nonPwdLimitYuan: Double,
+        onSuccess: () -> Unit,
+    ) = cardController.modifyPayLimit(accType, dayCostLimitYuan, singleLimitYuan, nonPwdLimitYuan, onSuccess)
 }
