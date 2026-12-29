@@ -1,6 +1,9 @@
 package com.wild0408.nanxinshiguang.app
 
 import androidx.compose.runtime.*
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.wild0408.nanxinshiguang.core.ui.viewmodel.SharedFreeClassroomViewModel
+import com.wild0408.nanxinshiguang.core.ui.viewmodel.SharedLibraryViewModel
 import com.wild0408.nanxinshiguang.core.vpn.CampusVpnGateway
 import com.wild0408.nanxinshiguang.feature.classroom.data.CampusBuilding
 import com.wild0408.nanxinshiguang.feature.classroom.ui.*
@@ -31,11 +34,10 @@ fun LiveExams(services: CampusServices, bind: () -> Unit, back: () -> Unit) {
 
 @Composable
 fun LiveClassrooms(services: CampusServices, bind: () -> Unit, back: () -> Unit) = key(services) {
-    val scope = rememberCoroutineScope()
-    val controller = remember(services, scope) {
-        FreeClassroomController(
-            scope = scope,
+    val vm: SharedFreeClassroomViewModel = viewModel(key = "classroom_${services.account.orEmpty()}") {
+        SharedFreeClassroomViewModel(
             initialNotLoggedIn = !services.bound,
+            autoLoad = false,
             dataSource = object : FreeClassroomDataSource {
                 override suspend fun isLoggedIn(): Boolean = services.bound
 
@@ -55,17 +57,17 @@ fun LiveClassrooms(services: CampusServices, bind: () -> Unit, back: () -> Unit)
             },
         )
     }
-    LaunchedEffect(controller, services.bound) {
-        if (services.bound) controller.loadBuildings()
+    LaunchedEffect(vm, services.bound) {
+        if (services.bound) vm.loadBuildings()
     }
-    val state by controller.uiState.collectAsState()
+    val state by vm.uiState.collectAsState()
     FreeClassroomContent(
         state = state,
-        onSelectDate = controller::selectDate,
-        onSelectBuilding = controller::selectBuilding,
-        onTogglePeriodGroup = controller::togglePeriodGroup,
-        onSelectFloor = controller::selectFloor,
-        onRefresh = { if (services.bound) controller.refresh() else bind() },
+        onSelectDate = vm::selectDate,
+        onSelectBuilding = vm::selectBuilding,
+        onTogglePeriodGroup = vm::togglePeriodGroup,
+        onSelectFloor = vm::selectFloor,
+        onRefresh = { if (services.bound) vm.refresh() else bind() },
         onOpenPortalAccount = bind,
         onBack = back,
     )
@@ -132,11 +134,9 @@ fun LiveGrades(services: CampusServices, bind: () -> Unit, back: () -> Unit) = k
 @Composable
 fun LiveLibrary(services: CampusServices, bind: () -> Unit, back: () -> Unit) = key(services) {
     val client = services.runtime.libraryClient
-    val scope = rememberCoroutineScope()
     val vpnState by services.vpnState.collectAsState()
-    val controller = remember(services, scope) {
-        LibraryController(
-            scope = scope,
+    val vm: SharedLibraryViewModel = viewModel(key = "library_${services.account.orEmpty()}") {
+        SharedLibraryViewModel(
             initialLoansNotLoggedIn = !services.bound,
             formatError = { err, fallback -> friendlyErrorMessage(err, fallback) },
             dataSource = object : LibraryControllerDataSource {
@@ -164,19 +164,19 @@ fun LiveLibrary(services: CampusServices, bind: () -> Unit, back: () -> Unit) = 
             },
         )
     }
-    val state by controller.uiState.collectAsState()
+    val state by vm.uiState.collectAsState()
     LibraryContent(
         uiState = state,
         isTunnelConnecting = vpnState is CampusVpnGateway.State.Connecting,
-        onSelectTab = controller::selectTab,
-        onUpdateQuery = controller::updateQuery,
-        onSelectField = controller::selectField,
-        onSubmitSearch = controller::submitSearch,
-        onLoadMoreSearch = controller::loadMoreSearch,
-        onRefreshLoans = controller::refreshLoans,
-        onLoadMoreLoans = controller::loadMoreLoans,
-        onOpenBookDetail = controller::openBookDetail,
-        onDismissBookDetail = controller::dismissBookDetail,
+        onSelectTab = vm::selectTab,
+        onUpdateQuery = vm::updateQuery,
+        onSelectField = vm::selectField,
+        onSubmitSearch = vm::submitSearch,
+        onLoadMoreSearch = vm::loadMoreSearch,
+        onRefreshLoans = vm::refreshLoans,
+        onLoadMoreLoans = vm::loadMoreLoans,
+        onOpenBookDetail = vm::openBookDetail,
+        onDismissBookDetail = vm::dismissBookDetail,
         onOpenPortalBind = bind,
         onBack = back,
     )

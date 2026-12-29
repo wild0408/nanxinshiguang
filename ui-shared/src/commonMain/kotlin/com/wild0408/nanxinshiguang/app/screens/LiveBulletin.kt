@@ -1,9 +1,11 @@
 package com.wild0408.nanxinshiguang.app
 
 import androidx.compose.runtime.*
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
 import com.wild0408.nanxinshiguang.core.ui.platform.PlatformNotificationPermission
+import com.wild0408.nanxinshiguang.core.ui.viewmodel.SharedBulletinViewModel
 import com.wild0408.nanxinshiguang.core.vpn.CampusVpnGateway
 import com.wild0408.nanxinshiguang.feature.bulletin.data.*
 import com.wild0408.nanxinshiguang.feature.bulletin.ui.*
@@ -17,14 +19,12 @@ fun LiveBulletin(
 ) = key(services) {
     val host = LocalPlatformUiHost.current
     val repo = services.runtime.bulletinRepository
-    val scope = rememberCoroutineScope()
     val vpnState by services.vpnState.collectAsState()
     val initialTabId = remember(services) {
         if (services.openSubscribed) BULLETIN_TAB_SUBSCRIBED else BulletinCategory.ALL.id
     }
-    val controller = remember(repo, scope, initialTabId) {
-        BulletinController(
-            scope = scope,
+    val vm: SharedBulletinViewModel = viewModel(key = "bulletin_${services.account.orEmpty()}_$initialTabId") {
+        SharedBulletinViewModel(
             initialTabId = initialTabId,
             formatError = { err, fallback -> friendlyErrorMessage(err, fallback) },
             dataSource = object : BulletinControllerDataSource {
@@ -57,7 +57,8 @@ fun LiveBulletin(
             },
         )
     }
-    val uiState by controller.listState.collectAsState()
+    val controller = vm.controller
+    val uiState by vm.listState.collectAsState()
     var notifPermission by remember { mutableStateOf(PlatformNotificationPermission.GRANTED) }
     LaunchedEffect(host) {
         if (host.capabilities.supportsLocalNotifications) {

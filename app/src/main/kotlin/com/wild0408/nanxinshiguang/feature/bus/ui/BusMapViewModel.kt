@@ -1,8 +1,8 @@
 package com.wild0408.nanxinshiguang.feature.bus.ui
 
 import android.graphics.Bitmap
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.wild0408.nanxinshiguang.core.ui.viewmodel.SharedBusMapViewModel
 import com.wild0408.nanxinshiguang.feature.bus.data.BusRepository
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapProjection
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapRepository
@@ -16,17 +16,11 @@ import java.util.concurrent.atomic.AtomicInteger
 
 @KoinViewModel
 class BusMapViewModel(
-    private val repository: BusRepository,
+    repository: BusRepository,
     private val campusMapRepository: CampusMapRepository? = null,
-) : ViewModel() {
-
-    private val controller = BusMapController(
-        scope = viewModelScope,
-        fetchSnapshot = repository::fetchSnapshot,
-    )
-
-    val uiState: StateFlow<BusMapUiState> = controller.uiState
-
+) : SharedBusMapViewModel(
+    fetchSnapshot = repository::fetchSnapshot,
+) {
     private val tileRevisionCounter = AtomicInteger(0)
     private val _tileRevision = MutableStateFlow(0)
     val tileRevision: StateFlow<Int> = _tileRevision.asStateFlow()
@@ -65,12 +59,4 @@ class BusMapViewModel(
             }
         }
     }
-
-    fun startPolling() = controller.startPolling()
-
-    fun stopPolling() = controller.stopPolling()
-
-    fun refresh() = controller.refresh()
-
-    internal suspend fun refreshNow() = controller.refreshNow()
 }

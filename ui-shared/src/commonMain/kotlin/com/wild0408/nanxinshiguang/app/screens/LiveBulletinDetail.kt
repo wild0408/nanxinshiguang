@@ -6,11 +6,12 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
 import com.wild0408.nanxinshiguang.core.ui.platform.decodeImageBitmap
+import com.wild0408.nanxinshiguang.core.ui.viewmodel.SharedBulletinDetailViewModel
 import com.wild0408.nanxinshiguang.core.vpn.CampusVpnGateway
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinAttachment
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinDetail
@@ -18,7 +19,6 @@ import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinItem
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinPublicClient
 import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinDetailActions
 import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinDetailContent
-import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinDetailController
 import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinDetailControllerDataSource
 import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinDetailScreenState
 import kotlinx.coroutines.Dispatchers
@@ -29,12 +29,6 @@ private data class DecodedBulletinImage(
     val bytes: ByteArray,
 )
 
-/**
- * 共享信息公告详情页（Live 接线层）：委托共享 [BulletinDetailController]：
- * - 通过 [SharedBulletinRepository] 持久化已读、图片/附件磁盘缓存与 4 路并发限流；
- * - 切换公告时自动清空上一篇详情与图片状态并丢弃过期回调；
- * - 附件下载后调用系统应用内预览（QuickLook / PreviewKit / 系统查看器）或系统分享，失败时回退原网页。
- */
 @Composable
 fun LiveBulletinDetail(
     services: CampusServices,
@@ -55,10 +49,6 @@ fun LiveBulletinDetail(
     }
 }
 
-/**
- * 按 URL 打开公告详情的通用入口（适用于通知点击、深链等无列表条目场景）。
- * 缺省元信息（标题 / 发布单位 / 日期 / 分类）会在详情页解析时从 HTML 自动补齐。
- */
 @Composable
 fun LiveBulletinDetail(
     client: BulletinPublicClient,
@@ -114,27 +104,27 @@ private fun LiveBulletinDetailStateful(
     loadAttachmentBytes: suspend (BulletinAttachment) -> ByteArray,
 ) {
     val host = LocalPlatformUiHost.current
-    val scope = rememberCoroutineScope()
-    val controller = remember(headerItem.url, scope) {
-        BulletinDetailController(
-            scope = scope,
-            formatError = { err, fallback -> friendlyErrorMessage(err, fallback) },
-            dataSource = object : BulletinDetailControllerDataSource<DecodedBulletinImage, ByteArray> {
-                override suspend fun fetchDetail(item: BulletinItem): BulletinDetail = fetchDetail(item)
+    val vm: SharedBulletinDetailViewModel<DecodedBulletinImage, ByteArray> =
+        viewModel(key = "bulletin_detail_${headerItem.url}") {
+            SharedBulletinDetailViewModel(
+                formatError = { err, fallback -> friendlyErrorMessage(err, fallback) },
+                dataSource = object : BulletinDetailControllerDataSource<DecodedBulletinImage, ByteArray> {
+                    override suspend fun fetchDetail(item: BulletinItem): BulletinDetail = fetchDetail(item)
 
-                override suspend fun loadImage(imageUrl: String): DecodedBulletinImage {
-                    val raw = loadImageBytes(imageUrl)
-                    val bitmap = withContext(Dispatchers.Default) { decodeImageBitmap(raw) }
-                        ?: throw IllegalStateException("图片解码失败")
-                    return DecodedBulletinImage(bitmap = bitmap, bytes = raw)
-                }
+                    override suspend fun loadImage(imageUrl: String): DecodedBulletinImage {
+                        val raw = loadImageBytes(imageUrl)
+                        val bitmap = withContext(Dispatchers.Default) { decodeImageBitmap(raw) }
+                            ?: throw IllegalStateException("图片解码失败")
+                        return DecodedBulletinImage(bitmap = bitmap, bytes = raw)
+                    }
 
-                override suspend fun loadAttachment(attachment: BulletinAttachment): ByteArray =
-                    loadAttachmentBytes(attachment)
-            },
-        )
-    }
-    val detailState by controller.state.collectAsState()
+                    override suspend fun loadAttachment(attachment: BulletinAttachment): ByteArray =
+                        loadAttachmentBytes(attachment)
+                },
+            )
+        }
+    val controller = vm.controller
+    val detailState by vm.state.collectAsState()
 
     LaunchedEffect(controller, headerItem.url) {
         controller.load(headerItem)
