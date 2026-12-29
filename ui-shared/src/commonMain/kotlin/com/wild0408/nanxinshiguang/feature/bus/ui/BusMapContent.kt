@@ -92,21 +92,19 @@ fun BusMapContent(
     val mapBackdrop = rememberLayerBackdrop()
     val latestSnapshot = rememberUpdatedState(mapState.snapshot)
     val mapRecordPredicate = remember(viewportState) {
-        var lastCenterX = Float.NaN
-        var lastCenterY = Float.NaN
-        var lastPpp = Float.NaN
-        var lastRev = -1
+        var lastScale = Float.NaN
+        var lastOffsetX = Float.NaN
+        var lastOffsetY = Float.NaN
         var lastSnap: Any? = null
         {
-            val cx = viewportState.centerX
-            val cy = viewportState.centerY
-            val p = viewportState.ppp
+            val s = viewportState.scale
+            val ox = viewportState.offset.x
+            val oy = viewportState.offset.y
             val snap = latestSnapshot.value
-            val changed = cx != lastCenterX || cy != lastCenterY || p != lastPpp || tileRevision != lastRev || snap !== lastSnap
-            lastCenterX = cx
-            lastCenterY = cy
-            lastPpp = p
-            lastRev = tileRevision
+            val changed = s != lastScale || ox != lastOffsetX || oy != lastOffsetY || snap !== lastSnap
+            lastScale = s
+            lastOffsetX = ox
+            lastOffsetY = oy
             lastSnap = snap
             changed
         }
@@ -166,9 +164,6 @@ fun BusMapContent(
                 vehicles = mapState.snapshot?.vehicles.orEmpty(),
                 palette = palette,
                 labelTextStyle = NexioTheme.textStyles.footnote1,
-                tileRevision = tileRevision,
-                peekTileImage = peekTileImage,
-                onRequestTiles = onRequestTiles,
                 onVehicleClick = { selectedVehicle = it },
                 modifier = Modifier.fillMaxSize(),
             )
