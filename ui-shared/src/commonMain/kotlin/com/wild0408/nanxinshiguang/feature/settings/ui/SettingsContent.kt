@@ -1,7 +1,6 @@
 package com.wild0408.nanxinshiguang.feature.settings.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -224,85 +223,82 @@ fun SettingsContent(
 
                 actions.onOpenSemesterReport?.let { openReport ->
                     item(key = "semester_report_entry") {
-                        Row(
+                        Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(ContinuousRoundedRectangle(22.dp))
-                                .background(NexioTheme.colorScheme.surfaceContainer)
-                                .border(
-                                    1.dp,
-                                    NexioTheme.colorScheme.outline.copy(alpha = 0.16f),
-                                    ContinuousRoundedRectangle(22.dp),
-                                )
-                                .pressSpringClickable(onClick = openReport)
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                                .pressSpringClickable(onClick = openReport),
                         ) {
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                // 极简柱状印章图标（纯色零渐变）
-                                Row(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(ContinuousRoundedRectangle(12.dp))
-                                        .background(NexioTheme.colorScheme.onSurface)
-                                        .padding(horizontal = 9.dp, vertical = 10.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                    verticalAlignment = Alignment.Bottom,
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .width(4.dp)
-                                            .height(9.dp)
-                                            .clip(ContinuousCapsule)
-                                            .background(NexioTheme.colorScheme.surface.copy(alpha = 0.55f)),
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .width(4.dp)
-                                            .height(18.dp)
-                                            .clip(ContinuousCapsule)
-                                            .background(NexioTheme.colorScheme.primary),
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .width(4.dp)
-                                            .height(13.dp)
-                                            .clip(ContinuousCapsule)
-                                            .background(NexioTheme.colorScheme.surface.copy(alpha = 0.85f)),
-                                    )
-                                }
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    NexioText(
-                                        text = "学期报告",
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = NexioTheme.colorScheme.onSurface,
-                                    )
-                                    NexioText(
-                                        text = "TERM REPORT",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 1.sp,
-                                        color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                                    )
-                                }
-                            }
-                            Box(
                                 modifier = Modifier
-                                    .clip(ContinuousCapsule)
-                                    .background(NexioTheme.colorScheme.onSurface)
-                                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                NexioText(
-                                    text = "查看",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = NexioTheme.colorScheme.surface,
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .clip(ContinuousRoundedRectangle(11.dp))
+                                            .background(NexioTheme.colorScheme.onSurface)
+                                            .padding(horizontal = 8.dp, vertical = 9.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                        verticalAlignment = Alignment.Bottom,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(4.dp)
+                                                .height(8.dp)
+                                                .clip(ContinuousCapsule)
+                                                .background(NexioTheme.colorScheme.surface.copy(alpha = 0.55f)),
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .width(4.dp)
+                                                .height(17.dp)
+                                                .clip(ContinuousCapsule)
+                                                .background(NexioTheme.colorScheme.primary),
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .width(4.dp)
+                                                .height(12.dp)
+                                                .clip(ContinuousCapsule)
+                                                .background(NexioTheme.colorScheme.surface.copy(alpha = 0.85f)),
+                                        )
+                                    }
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        NexioText(
+                                            text = "学期报告",
+                                            style = NexioTheme.textStyles.title4,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = NexioTheme.colorScheme.onSurface,
+                                        )
+                                        NexioText(
+                                            text = "TERM REPORT",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 1.sp,
+                                            color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                                        )
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(ContinuousCapsule)
+                                        .background(NexioTheme.colorScheme.primary.copy(alpha = 0.14f))
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                ) {
+                                    NexioText(
+                                        text = "查看",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = NexioTheme.colorScheme.primary,
+                                    )
+                                }
                             }
                         }
                     }
