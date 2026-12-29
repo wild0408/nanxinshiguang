@@ -27,6 +27,10 @@ import com.wild0408.nanxinshiguang.feature.classroom.data.CampusBuilding
 import com.wild0408.nanxinshiguang.feature.classroom.ui.FreeClassroomController
 import com.wild0408.nanxinshiguang.feature.classroom.ui.FreeClassroomDataSource
 import com.wild0408.nanxinshiguang.feature.classroom.ui.FreeClassroomUiState
+import com.wild0408.nanxinshiguang.feature.electricity.data.ElectricityLocation
+import com.wild0408.nanxinshiguang.feature.electricity.ui.ElectricityController
+import com.wild0408.nanxinshiguang.feature.electricity.ui.ElectricityControllerDataSource
+import com.wild0408.nanxinshiguang.feature.electricity.ui.ElectricityUiState
 import com.wild0408.nanxinshiguang.feature.library.data.LibrarySearchField
 import com.wild0408.nanxinshiguang.feature.library.ui.LibraryController
 import com.wild0408.nanxinshiguang.feature.library.ui.LibraryControllerDataSource
@@ -226,4 +230,37 @@ open class SharedCampusMapViewModel(
         controller.stopBusOverlayPolling()
         super.onCleared()
     }
+}
+
+open class SharedElectricityViewModel(
+    dataSource: ElectricityControllerDataSource,
+    formatError: (Throwable, String) -> String = { err, fallback -> err.message ?: fallback },
+    autoConfigureWhenUnbound: Boolean = false,
+    autoStart: Boolean = true,
+) : ViewModel() {
+    val controller = ElectricityController(
+        scope = viewModelScope,
+        dataSource = dataSource,
+        formatError = formatError,
+        autoConfigureWhenUnbound = autoConfigureWhenUnbound,
+    )
+
+    val state: StateFlow<ElectricityUiState> = controller.state
+
+    init {
+        if (autoStart) {
+            controller.start()
+        }
+    }
+
+    fun loginAndLoadCampuses() = controller.loginAndLoadCampuses()
+    fun loadCampuses() = controller.loadCampuses()
+    fun selectCampus(campus: ElectricityLocation) = controller.selectCampus(campus)
+    fun selectBuilding(building: ElectricityLocation) = controller.selectBuilding(building)
+    fun selectRoom(room: ElectricityLocation) = controller.selectRoom(room)
+    fun saveAndQuery() = controller.saveAndQuery()
+    fun refresh() = controller.refresh()
+    fun editConfiguration() = controller.editConfiguration()
+    fun dismissError() = controller.dismissError()
+    fun clearConfiguration() = controller.clearConfiguration()
 }

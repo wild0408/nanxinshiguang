@@ -1,9 +1,11 @@
 package com.wild0408.nanxinshiguang.app
 
 import androidx.compose.runtime.*
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
 import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
+import com.wild0408.nanxinshiguang.core.ui.viewmodel.SharedElectricityViewModel
 import com.wild0408.nanxinshiguang.feature.campuscard.ui.*
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardTurnoverCount
 import com.wild0408.nanxinshiguang.feature.campuscard.ui.SharedCampusCardRechargeController
@@ -15,72 +17,75 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun LiveDorm(services: CampusServices, bind: () -> Unit, back: () -> Unit) = key(services) {
-    val scope = rememberCoroutineScope()
     val api = services.runtime.electricityApi
-    var job by remember { mutableStateOf<Job?>(null) }
-    fun initial(): ElectricityUiState {
-        val d = services.dorm
-        return ElectricityUiState(isInitializing = false, isConfigured = d != null, studentId = services.account.orEmpty(),
-            selectedCampus = d?.campus, selectedBuilding = d?.building, selectedRoom = d?.room,
-            history = d?.history.orEmpty(), balance = d?.history?.lastOrNull()?.second, lastUpdated = d?.history?.lastOrNull()?.first)
+    val vm = viewModel(key = "dorm_${services.account.orEmpty()}") {
+        SharedElectricityViewModel(
+            dataSource = object : ElectricityControllerDataSource {
+                override suspend fun currentStudentId(): String = services.account.orEmpty()
+
+                override suspend fun loadSavedSelection(): ElectricitySavedSelection? {
+                    if (!services.bound) return null
+                    val stored = request { services.dormStore?.read() }.getOrNull()?.also { services.dorm = it }
+                        ?: services.dorm
+                        ?: return null
+                    return ElectricitySavedSelection(
+                        studentId = services.account.orEmpty(),
+                        campus = stored.campus,
+                        building = stored.building,
+                        room = stored.room,
+                        cachedBalance = stored.history.lastOrNull()?.second,
+                        lastUpdated = stored.history.lastOrNull()?.first,
+                        initialHistory = stored.history,
+                    )
+                }
+
+                override suspend fun fetchCampuses() =
+                    services.withCard { api.locations(it, 0) }.ifEmpty { error("未获得校区列表") }
+
+                override suspend fun fetchBuildings(campusValue: String) =
+                    services.withCard { api.locations(it, 1, campusValue) }.ifEmpty { error("未获得楼栋列表") }
+
+                override suspend fun fetchRooms(campusValue: String, buildingValue: String) =
+                    services.withCard { api.locations(it, 2, campusValue, buildingValue) }
+                        .ifEmpty { error("未获得房间列表") }
+
+                override suspend fun queryAndSave(
+                    campus: com.wild0408.nanxinshiguang.feature.electricity.data.ElectricityLocation,
+                    building: com.wild0408.nanxinshiguang.feature.electricity.data.ElectricityLocation,
+                    room: com.wild0408.nanxinshiguang.feature.electricity.data.ElectricityLocation,
+                ): ElectricityBalanceSnapshot {
+                    val saved = services.dorm?.takeIf {
+                        it.campus == campus && it.building == building && it.room == room
+                    }
+                    services.queryDorm(saved ?: DormReading(campus, building, room))
+                    val updated = services.dorm ?: error("电费查询结果为空")
+                    val latest = updated.history.lastOrNull()
+                    return ElectricityBalanceSnapshot(
+                        studentId = services.account.orEmpty(),
+                        balance = latest?.second ?: 0.0,
+                        queriedAt = latest?.first ?: currentTimeMillis(),
+                        history = updated.history,
+                    )
+                }
+            },
+            formatError = { err, fallback -> friendlyErrorMessage(err, fallback) },
+            autoConfigureWhenUnbound = services.bound,
+        )
     }
-    var state by remember { mutableStateOf(initial()) }
-    fun runQuery(select: Boolean, block: suspend () -> Unit) {
-        if (!services.bound) return bind()
-        job?.cancel()
-        state = state.copy(isLoadingLocations = select, isLoading = !select, errorMessage = null)
-        job = scope.launch {
-            val result = request { block() }
-            state = state.copy(
-                isLoadingLocations = false,
-                isLoading = false,
-                errorMessage = result.exceptionOrNull()?.let { friendlyErrorMessage(it, "电费服务请求失败") },
-            )
-            if (result.isFailure) ToastManager.show("电费服务请求失败，请检查网络和门户登录状态")
-        }
+    val state by vm.state.collectAsState()
+    fun requireBound(action: () -> Unit) {
+        if (!services.bound) bind() else action()
     }
-    fun configure() = runQuery(true) {
-        state = state.copy(editing = true)
-        val list = services.withCard { api.locations(it, 0) }
-        state = ElectricityUiState(isInitializing = false, editing = true, isLoggedIn = true,
-            campuses = list.ifEmpty { error("未获得校区列表") })
-    }
-    fun query() {
-        val c = state.selectedCampus ?: return
-        val b = state.selectedBuilding ?: return
-        val r = state.selectedRoom ?: return
-        runQuery(false) {
-            val saved = services.dorm?.takeIf { it.campus == c && it.building == b && it.room == r }
-            services.queryDorm(saved ?: DormReading(c, b, r))
-            state = initial()
-        }
-    }
-    LaunchedEffect(services) {
-        if (services.bound) {
-            request { services.dormStore?.read() } .getOrNull()?.let { services.dorm = it }
-            state = initial()
-            if (state.isConfigured) query() else configure()
-        }
-    }
-    ElectricityCenterContent(state = state, onBack = back, onEditConfiguration = ::configure,
-        onLoginAndLoadCampuses = ::configure, onRefresh = ::query, onSaveAndQuery = ::query,
-        onSelectCampus = { c ->
-            state = state.copy(selectedCampus = c, selectedBuilding = null, selectedRoom = null,
-                buildings = emptyList(), rooms = emptyList())
-            runQuery(true) {
-                val list = services.withCard { api.locations(it, 1, c.value) }
-                state = state.copy(buildings = list.ifEmpty { error("未获得楼栋列表") })
-            }
-        },
-        onSelectBuilding = { b ->
-            val campus = state.selectedCampus
-            state = state.copy(selectedBuilding = b, selectedRoom = null, rooms = emptyList())
-            runQuery(true) {
-                val list = services.withCard { api.locations(it, 2, campus?.value, b.value) }
-                state = state.copy(rooms = list.ifEmpty { error("未获得房间列表") })
-            }
-        },
-        onSelectRoom = { state = state.copy(selectedRoom = it) },
+    ElectricityCenterContent(
+        state = state,
+        onBack = back,
+        onEditConfiguration = { requireBound(vm::editConfiguration) },
+        onLoginAndLoadCampuses = { requireBound(vm::loginAndLoadCampuses) },
+        onRefresh = { requireBound(vm::refresh) },
+        onSaveAndQuery = { requireBound(vm::saveAndQuery) },
+        onSelectCampus = { campus -> requireBound { vm.selectCampus(campus) } },
+        onSelectBuilding = { building -> requireBound { vm.selectBuilding(building) } },
+        onSelectRoom = vm::selectRoom,
     )
 }
 
