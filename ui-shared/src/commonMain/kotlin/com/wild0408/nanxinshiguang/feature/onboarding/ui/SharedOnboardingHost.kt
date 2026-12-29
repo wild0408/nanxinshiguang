@@ -3,7 +3,6 @@ package com.wild0408.nanxinshiguang.feature.onboarding.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -36,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -425,35 +425,57 @@ fun SharedOnboardingHost(
                             onSelectStep = { goToScene(it) },
                         )
 
+                        val backRevealRaw = currentProgress.coerceIn(0f, 1f)
+                        val backReveal = backRevealRaw * backRevealRaw * (3f - 2f * backRevealRaw)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center,
                         ) {
-                            if (targetScene > 0) {
+                            if (backReveal > 0.005f) {
                                 Box(
                                     modifier = Modifier
-                                        .size(52.dp)
-                                        .keynoteLiquidGlass(
-                                            backdrop = studioBackdrop,
-                                            shape = ContinuousCapsule,
-                                            borderAlpha = 0.50f,
-                                        )
-                                        .pressSpringClickable(
-                                            pressedScale = 0.92f,
-                                            hapticOnClick = true,
-                                            onClick = { goToScene(targetScene - 1) },
-                                        ),
-                                    contentAlignment = Alignment.Center,
+                                        .width(52.dp * backReveal)
+                                        .height(52.dp),
+                                    contentAlignment = Alignment.CenterStart,
                                 ) {
-                                    NexioIcon(
-                                        imageVector = NexioIcons.ChevronBackward,
-                                        contentDescription = "上一幕",
-                                        tint = NexioTheme.colorScheme.onSurface,
-                                        modifier = Modifier.size(20.dp),
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .requiredSize(52.dp)
+                                            .graphicsLayer {
+                                                alpha = backReveal
+                                                val s = 0.72f + 0.28f * backReveal
+                                                scaleX = s
+                                                scaleY = s
+                                                translationX = (-14.dp).toPx() * (1f - backReveal)
+                                            }
+                                            .keynoteLiquidGlass(
+                                                backdrop = studioBackdrop,
+                                                shape = ContinuousCapsule,
+                                                borderAlpha = 0.50f,
+                                            )
+                                            .then(
+                                                if (backReveal > 0.5f) {
+                                                    Modifier.pressSpringClickable(
+                                                        pressedScale = 0.92f,
+                                                        hapticOnClick = true,
+                                                        onClick = { goToScene(targetScene - 1) },
+                                                    )
+                                                } else {
+                                                    Modifier
+                                                },
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        NexioIcon(
+                                            imageVector = NexioIcons.ChevronBackward,
+                                            contentDescription = "上一幕",
+                                            tint = NexioTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
                                 }
-                                Spacer(modifier = Modifier.width(12.dp))
+                                Spacer(modifier = Modifier.width(12.dp * backReveal))
                             }
 
                             val primaryLabel = when {
@@ -467,7 +489,6 @@ fun SharedOnboardingHost(
                             val ctaShape = remember { ContinuousRoundedRectangle(26.dp) }
                             Box(
                                 modifier = Modifier
-                                    .animateContentSize(spring(dampingRatio = 0.82f, stiffness = 320f))
                                     .weight(1f)
                                     .height(52.dp)
                                     .clip(ctaShape)
@@ -487,8 +508,7 @@ fun SharedOnboardingHost(
                                                 else -> beginFinale()
                                             }
                                         },
-                                    )
-                                    .padding(horizontal = 28.dp),
+                                    ),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Canvas(modifier = Modifier.fillMaxSize()) {
@@ -509,6 +529,7 @@ fun SharedOnboardingHost(
                                 AnimatedContent(
                                     targetState = primaryLabel,
                                     transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(130)) },
+                                    modifier = Modifier.padding(horizontal = 28.dp),
                                     label = "keynoteCtaLabel",
                                 ) { text ->
                                     NexioText(

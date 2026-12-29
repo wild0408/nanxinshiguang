@@ -41,7 +41,7 @@ enum class NexioMaterialLevel {
  */
 object NexioMaterial {
 
-    var level: NexioMaterialLevel by mutableStateOf(NexioMaterialLevel.Soft)
+    var level: NexioMaterialLevel by mutableStateOf(NexioMaterialLevel.Liquid)
 
     private val glassLevel: GlassMaterialLevel
         get() = when (level) {
