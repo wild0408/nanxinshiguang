@@ -1,44 +1,50 @@
 package com.wild0408.nanxinshiguang.app
 
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinItem
+import kotlinx.serialization.Serializable
 
-internal sealed interface SharedRoute {
-    data object QuickActions : SharedRoute
-    data object Tweak : SharedRoute
-    data object QuickDelete : SharedRoute
-    data object TimeSlots : SharedRoute
-    data class EditSingleTimeSchedule(val scheduleId: String?, val isPublic: Boolean) : SharedRoute
-    data class EditComboTimeSchedule(val comboId: String?) : SharedRoute
-    data object Shell : SharedRoute
-    data object PortalAccount : SharedRoute
-    data object Exam : SharedRoute
-    data object Classroom : SharedRoute
-    data object Library : SharedRoute
-    data object Electricity : SharedRoute
-    data object Grade : SharedRoute
-    data object PocketUni : SharedRoute
-    data object Booking : SharedRoute
-    data object CampusCard : SharedRoute
-    data class SevenMa(val autoOpenScan: Boolean = false) : SharedRoute
-    data object Bus : SharedRoute
-    data class CampusMap(val initialQuery: String = "") : SharedRoute
-    data object Express : SharedRoute
-    data object Bulletin : SharedRoute
-    data class BulletinDetail(val item: BulletinItem) : SharedRoute
-    data object ThemeSettings : SharedRoute
-    data object StyleSettings : SharedRoute
-    data object NotificationSettings : SharedRoute
-    data object Backup : SharedRoute
-    data object MoreOptions : SharedRoute
-    data object SystemDiagnostics : SharedRoute
-    data object OpenSourceLicenses : SharedRoute
-    data object ManageCourseTables : SharedRoute
-    data object CourseTableConversion : SharedRoute
-    data object CourseManagement : SharedRoute
-    data class CourseDetail(val courseName: String) : SharedRoute
+/**
+ * 跨平台统一类型安全路由定义（`@Serializable`）：
+ * 供 Desktop / iOS / HarmonyOS NEXT 共享栈与 Android `DestinationRouteBridge` 严格对齐。
+ */
+@Serializable
+sealed interface SharedRoute {
+    @Serializable data object Shell : SharedRoute
+    @Serializable data object QuickActions : SharedRoute
+    @Serializable data object Tweak : SharedRoute
+    @Serializable data object QuickDelete : SharedRoute
+    @Serializable data object TimeSlots : SharedRoute
+    @Serializable data class EditSingleTimeSchedule(val scheduleId: String?, val isPublic: Boolean) : SharedRoute
+    @Serializable data class EditComboTimeSchedule(val comboId: String?) : SharedRoute
+    @Serializable data object PortalAccount : SharedRoute
+    @Serializable data object Exam : SharedRoute
+    @Serializable data object Classroom : SharedRoute
+    @Serializable data object Library : SharedRoute
+    @Serializable data object Electricity : SharedRoute
+    @Serializable data object Grade : SharedRoute
+    @Serializable data object PocketUni : SharedRoute
+    @Serializable data object Booking : SharedRoute
+    @Serializable data object CampusCard : SharedRoute
+    @Serializable data class SevenMa(val autoOpenScan: Boolean = false) : SharedRoute
+    @Serializable data object Bus : SharedRoute
+    @Serializable data class CampusMap(val initialQuery: String = "") : SharedRoute
+    @Serializable data object Express : SharedRoute
+    @Serializable data object Bulletin : SharedRoute
+    @Serializable data class BulletinDetail(val item: BulletinItem) : SharedRoute
+    @Serializable data object ThemeSettings : SharedRoute
+    @Serializable data object StyleSettings : SharedRoute
+    @Serializable data object NotificationSettings : SharedRoute
+    @Serializable data object Backup : SharedRoute
+    @Serializable data object MoreOptions : SharedRoute
+    @Serializable data object SystemDiagnostics : SharedRoute
+    @Serializable data object OpenSourceLicenses : SharedRoute
+    @Serializable data object ManageCourseTables : SharedRoute
+    @Serializable data object CourseTableConversion : SharedRoute
+    @Serializable data object CourseManagement : SharedRoute
+    @Serializable data class CourseDetail(val courseName: String) : SharedRoute
 }
 
-internal fun SharedRoute.routeKey(): String = when (this) {
+fun SharedRoute.routeKey(): String = when (this) {
     SharedRoute.QuickActions -> "QuickActions"
     SharedRoute.Tweak -> "Tweak"
     SharedRoute.QuickDelete -> "QuickDelete"
