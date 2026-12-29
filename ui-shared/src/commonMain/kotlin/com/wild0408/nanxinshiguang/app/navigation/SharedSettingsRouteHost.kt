@@ -7,17 +7,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.ImageBitmap
-import com.haooz.nexioui.material.NexioMaterialLevel
-import com.wild0408.nanxinshiguang.core.app.MultiplatformRuntime
 import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
-import com.wild0408.nanxinshiguang.core.ui.platform.PlatformUiHost
 import com.wild0408.nanxinshiguang.core.ui.platform.decodeImageBitmap
-import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinSubscriptionConfig
-import com.wild0408.nanxinshiguang.feature.schedule.data.MultiplatformScheduleState
-import com.wild0408.nanxinshiguang.feature.schedule.ui.ScheduleGridStyleComposed
-import com.wild0408.nanxinshiguang.feature.settings.data.MultiplatformAppPrefs
 import com.wild0408.nanxinshiguang.feature.settings.ui.BackupContent
 import com.wild0408.nanxinshiguang.feature.settings.ui.BackupContentActions
 import com.wild0408.nanxinshiguang.feature.settings.ui.BackupContentUiState
@@ -37,52 +29,32 @@ import com.wild0408.nanxinshiguang.feature.settings.ui.SharedNotificationSetting
 import com.wild0408.nanxinshiguang.feature.settings.ui.SharedNotificationSettingsContent
 import com.wild0408.nanxinshiguang.feature.settings.ui.SharedNotificationSettingsState
 import com.wild0408.nanxinshiguang.feature.settings.ui.SharedSystemDiagnostics
-import com.wild0408.nanxinshiguang.feature.settings.ui.SharedThemeMode
 import com.wild0408.nanxinshiguang.feature.settings.ui.StyleSettingsContent
 import com.wild0408.nanxinshiguang.feature.settings.ui.StyleSettingsContentActions
 import com.wild0408.nanxinshiguang.feature.settings.ui.SystemDiagnosticsContent
 import com.wild0408.nanxinshiguang.feature.settings.ui.ThemeSettingsActions
 import com.wild0408.nanxinshiguang.feature.settings.ui.ThemeSettingsContent
 import com.wild0408.nanxinshiguang.feature.settings.ui.ThemeSettingsUiState
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okio.FileSystem
 import okio.SYSTEM
 
 /**
- * 跨平台设置、外观、备份、课表管理类二级路由宿主（从 NanxinMultiplatformApp.kt 拆出）。
+ * 跨平台设置、外观、备份、课表管理类二级路由宿主（通过 [LocalMultiplatformApp] 消费应用图，零参数透传）。
  */
 @Composable
-internal fun SharedSettingsRouteHost(
-    entry: SharedRoute,
-    runtime: MultiplatformRuntime,
-    platformHost: PlatformUiHost,
-    hostInfo: MultiplatformHostInfo,
-    scope: CoroutineScope,
-    prefs: MultiplatformAppPrefs,
-    themeMode: SharedThemeMode,
-    materialLevel: NexioMaterialLevel,
-    scheduleStyle: ScheduleGridStyleComposed,
-    scheduleState: MultiplatformScheduleState,
-    wallpaperBitmap: ImageBitmap?,
-    onWallpaperBitmapChanged: (ImageBitmap?) -> Unit,
-    bulletinSubscription: BulletinSubscriptionConfig,
-    scheduledReminderCount: Int,
-    portalBound: Boolean,
-    portalSyncingSchedule: Boolean,
-    onSyncPortalSchedule: (openPortalOnMissing: Boolean) -> Unit,
-    onOpenCourseEditor: (courseId: String?) -> Unit,
-    onReplayOnboarding: () -> Unit,
-    onPush: (SharedRoute) -> Unit,
-    onBack: () -> Unit,
-) {
+internal fun SharedSettingsRouteHost(entry: SharedRoute) {
+    val app = LocalMultiplatformApp.current
+    val runtime = app.runtime
+    val scope = app.scope
+
     when (entry) {
         SharedRoute.ThemeSettings -> ThemeSettingsContent(
             uiState = ThemeSettingsUiState(
-                themeMode = themeMode,
-                materialLevel = materialLevel,
-                trueProgressiveBlur = prefs.trueProgressiveBlur,
+                themeMode = app.themeMode,
+                materialLevel = app.materialLevel,
+                trueProgressiveBlur = app.prefs.trueProgressiveBlur,
                 showInteractionSection = false,
             ),
             actions = ThemeSettingsActions(
@@ -102,18 +74,18 @@ internal fun SharedSettingsRouteHost(
                     }
                 },
             ),
-            onBack = onBack,
+            onBack = app::pop,
         )
 
         SharedRoute.StyleSettings -> StyleSettingsContent(
-            style = scheduleStyle,
-            savedWallpaperDim = prefs.wallpaperDimAlpha,
-            savedWallpaperBlur = prefs.wallpaperBlurDp,
-            wallpaperBitmap = wallpaperBitmap,
+            style = app.scheduleStyle,
+            savedWallpaperDim = app.prefs.wallpaperDimAlpha,
+            savedWallpaperBlur = app.prefs.wallpaperBlurDp,
+            wallpaperBitmap = app.wallpaperBitmap,
             showWallpaperSection = true,
             actions = StyleSettingsContentActions(
                 onPickWallpaper = {
-                    val started = platformHost.pickFileBytes { bytes ->
+                    val started = app.platformHost.pickFileBytes { bytes ->
                         if (bytes == null) return@pickFileBytes
                         scope.launch {
                             val decoded = withContext(runtime.dispatchers.io) {
@@ -128,7 +100,7 @@ internal fun SharedSettingsRouteHost(
                                 runCatching {
                                     val dir = runtime.filesDir / "wallpaper"
                                     FileSystem.SYSTEM.createDirectories(dir)
-                                    val old = prefs.wallpaperFileName
+                                    val old = app.prefs.wallpaperFileName
                                     FileSystem.SYSTEM.write(dir / fileName) { write(bytes) }
                                     if (old.isNotBlank() && old != fileName) {
                                         runCatching { FileSystem.SYSTEM.delete(dir / old) }
@@ -137,7 +109,7 @@ internal fun SharedSettingsRouteHost(
                                 }.getOrDefault(false)
                             }
                             if (savedOk) {
-                                onWallpaperBitmapChanged(decoded)
+                                app.wallpaperBitmap = decoded
                                 runtime.prefsRepository.update { it.copy(wallpaperFileName = fileName) }
                                 ToastManager.show("已更新课表壁纸")
                             } else {
@@ -149,13 +121,13 @@ internal fun SharedSettingsRouteHost(
                 },
                 onRemoveWallpaper = {
                     scope.launch {
-                        val old = prefs.wallpaperFileName
+                        val old = app.prefs.wallpaperFileName
                         if (old.isNotBlank()) {
                             withContext(runtime.dispatchers.io) {
                                 runCatching { FileSystem.SYSTEM.delete(runtime.filesDir / "wallpaper" / old) }
                             }
                         }
-                        onWallpaperBitmapChanged(null)
+                        app.wallpaperBitmap = null
                         runtime.prefsRepository.update { it.copy(wallpaperFileName = "") }
                     }
                 },
@@ -201,7 +173,7 @@ internal fun SharedSettingsRouteHost(
                     scope.launch { runtime.prefsRepository.resetStyle() }
                 },
             ),
-            onBack = onBack,
+            onBack = app::pop,
         )
 
         SharedRoute.Backup -> {
@@ -240,9 +212,7 @@ internal fun SharedSettingsRouteHost(
                                         ToastManager.show("WebDAV 连接成功并已保存")
                                         BackupTestStatus.Success
                                     },
-                                    onFailure = { e ->
-                                        BackupTestStatus.Error(e.message ?: "连接失败")
-                                    },
+                                    onFailure = { e -> BackupTestStatus.Error(e.message ?: "连接失败") },
                                 )
                             }
                         }
@@ -262,8 +232,8 @@ internal fun SharedSettingsRouteHost(
                                 isBusy = true
                                 testStatus = BackupTestStatus.Idle
                                 val result = runtime.webDavBackupService.backupToWebDav(
-                                    appVersionCode = hostInfo.versionCode,
-                                    appVersionName = hostInfo.versionName,
+                                    appVersionCode = app.hostInfo.versionCode,
+                                    appVersionName = app.hostInfo.versionName,
                                 )
                                 isBusy = false
                                 testStatus = result.fold(
@@ -271,9 +241,7 @@ internal fun SharedSettingsRouteHost(
                                         ToastManager.show("已备份 $count 张课表到 WebDAV")
                                         BackupTestStatus.Success
                                     },
-                                    onFailure = { e ->
-                                        BackupTestStatus.Error(e.message ?: "上传备份失败")
-                                    },
+                                    onFailure = { e -> BackupTestStatus.Error(e.message ?: "上传备份失败") },
                                 )
                             }
                         }
@@ -290,27 +258,25 @@ internal fun SharedSettingsRouteHost(
                                         ToastManager.show("已从 WebDAV 恢复 $count 张课表")
                                         BackupTestStatus.Success
                                     },
-                                    onFailure = { e ->
-                                        BackupTestStatus.Error(e.message ?: "恢复备份失败")
-                                    },
+                                    onFailure = { e -> BackupTestStatus.Error(e.message ?: "恢复备份失败") },
                                 )
                             }
                         }
                     },
                 ),
-                onBack = onBack,
+                onBack = app::pop,
             )
         }
 
         SharedRoute.NotificationSettings -> SharedNotificationSettingsContent(
             state = SharedNotificationSettingsState(
-                platformLabel = hostInfo.platformLabel,
-                reminderEnabled = prefs.reminderEnabled,
-                remindBeforeMinutes = prefs.remindBeforeMinutes,
-                scheduledCount = scheduledReminderCount,
-                skippedDatesCount = prefs.skippedDates.size,
-                bulletinNotifyEnabled = bulletinSubscription.notifyEnabled && bulletinSubscription.hasRules,
-                bulletinRuleCount = bulletinSubscription.categoryIds.size + bulletinSubscription.keywords.size,
+                platformLabel = app.hostInfo.platformLabel,
+                reminderEnabled = app.prefs.reminderEnabled,
+                remindBeforeMinutes = app.prefs.remindBeforeMinutes,
+                scheduledCount = app.scheduledReminderCount,
+                skippedDatesCount = app.prefs.skippedDates.size,
+                bulletinNotifyEnabled = app.bulletinSubscription.notifyEnabled && app.bulletinSubscription.hasRules,
+                bulletinRuleCount = app.bulletinSubscription.categoryIds.size + app.bulletinSubscription.keywords.size,
             ),
             actions = SharedNotificationSettingsActions(
                 onReminderEnabledChanged = { enabled ->
@@ -330,54 +296,54 @@ internal fun SharedSettingsRouteHost(
                         runtime.prefsRepository.update { it.copy(skippedDates = emptySet()) }
                     }
                 },
-                onOpenBulletinSubscription = { onPush(SharedRoute.Bulletin) },
-                onOpenSystemDiagnostics = { onPush(SharedRoute.SystemDiagnostics) },
-                onBack = onBack,
+                onOpenBulletinSubscription = { app.push(SharedRoute.Bulletin) },
+                onOpenSystemDiagnostics = { app.push(SharedRoute.SystemDiagnostics) },
+                onBack = app::pop,
             ),
         )
 
         SharedRoute.MoreOptions -> MoreOptionsContent(
             state = MoreOptionsContentState(
-                versionName = hostInfo.versionName,
-                versionCode = hostInfo.versionCode,
-                platformFooterLabel = hostInfo.platformLabel,
-                diagnosticsText = "南信拾光 · ${hostInfo.platformLabel} v${hostInfo.versionName} (${hostInfo.versionCode})\n数据目录：${runtime.filesDir}",
+                versionName = app.hostInfo.versionName,
+                versionCode = app.hostInfo.versionCode,
+                platformFooterLabel = app.hostInfo.platformLabel,
+                diagnosticsText = "南信拾光 · ${app.hostInfo.platformLabel} v${app.hostInfo.versionName} (${app.hostInfo.versionCode})\n数据目录：${runtime.filesDir}",
                 showUpdateSection = false,
                 showReplayOnboarding = true,
                 showSystemDiagnostics = true,
                 showOpenSourceLicenses = true,
             ),
             actions = MoreOptionsContentActions(
-                onReplayOnboarding = onReplayOnboarding,
-                onOpenSystemDiagnostics = { onPush(SharedRoute.SystemDiagnostics) },
-                onOpenSourceLicenses = { onPush(SharedRoute.OpenSourceLicenses) },
+                onReplayOnboarding = { app.onboardingReplay = true },
+                onOpenSystemDiagnostics = { app.push(SharedRoute.SystemDiagnostics) },
+                onOpenSourceLicenses = { app.push(SharedRoute.OpenSourceLicenses) },
             ),
-            onBack = onBack,
+            onBack = app::pop,
         )
 
         SharedRoute.SystemDiagnostics -> SystemDiagnosticsContent(
             state = SharedSystemDiagnostics.createState(
-                versionName = hostInfo.versionName,
-                versionCode = hostInfo.versionCode,
-                platformLabel = hostInfo.platformLabel,
+                versionName = app.hostInfo.versionName,
+                versionCode = app.hostInfo.versionCode,
+                platformLabel = app.hostInfo.platformLabel,
                 dataDirectory = runtime.filesDir.toString(),
-                capabilities = platformHost.capabilities,
-                diagnosticsText = "南信拾光 · ${hostInfo.platformLabel} v${hostInfo.versionName} (${hostInfo.versionCode})\n数据目录：${runtime.filesDir}",
+                capabilities = app.platformHost.capabilities,
+                diagnosticsText = "南信拾光 · ${app.hostInfo.platformLabel} v${app.hostInfo.versionName} (${app.hostInfo.versionCode})\n数据目录：${runtime.filesDir}",
             ),
-            onBack = onBack,
+            onBack = app::pop,
         )
 
         SharedRoute.OpenSourceLicenses -> OpenSourceLicensesContent(
-            onBack = onBack,
+            onBack = app::pop,
         )
 
         SharedRoute.ManageCourseTables -> {
-            val tables = remember(scheduleState.tables) {
-                scheduleState.tables.map { CourseTableSummaryItem(it.id, it.name) }
+            val tables = remember(app.scheduleState.tables) {
+                app.scheduleState.tables.map { CourseTableSummaryItem(it.id, it.name) }
             }
             ManageCourseTablesContent(
                 courseTables = tables,
-                currentActiveTableId = scheduleState.activeTableId,
+                currentActiveTableId = app.scheduleState.activeTableId,
                 onSwitchCourseTable = { id ->
                     scope.launch { runtime.scheduleRepository.switchTable(id) }
                 },
@@ -390,25 +356,25 @@ internal fun SharedSettingsRouteHost(
                 onDeleteCourseTable = { id ->
                     scope.launch { runtime.scheduleRepository.deleteTable(id) }
                 },
-                onBack = onBack,
+                onBack = app::pop,
             )
         }
 
         SharedRoute.CourseTableConversion -> {
-            val activeTable = scheduleState.activeTable
+            val activeTable = app.scheduleState.activeTable
             CourseTableConversionContent(
                 tableName = activeTable?.name ?: "当前学期课表",
-                courseCount = scheduleState.activeCourses.size,
-                portalBound = portalBound,
-                syncing = portalSyncingSchedule,
-                supportsFileTransfer = platformHost.capabilities.supportsKeyFileTransfer,
-                onSyncFromPortal = { onSyncPortalSchedule(true) },
-                onOpenPortalAccount = { onPush(SharedRoute.PortalAccount) },
+                courseCount = app.scheduleState.activeCourses.size,
+                portalBound = app.portalBound,
+                syncing = app.portalSyncingSchedule,
+                supportsFileTransfer = app.platformHost.capabilities.supportsKeyFileTransfer,
+                onSyncFromPortal = { app.syncPortalSchedule(openPortalOnMissing = true) },
+                onOpenPortalAccount = { app.push(SharedRoute.PortalAccount) },
                 onExportJson = {
                     scope.launch {
                         val json = runtime.scheduleRepository.exportCurrentTableJson()
                         val fileName = "nanxinshiguang-schedule-${currentTimeMillis()}.json"
-                        val started = platformHost.saveFileBytes(
+                        val started = app.platformHost.saveFileBytes(
                             suggestedFileName = fileName,
                             bytes = json.encodeToByteArray(),
                         ) { ok ->
@@ -418,7 +384,7 @@ internal fun SharedSettingsRouteHost(
                     }
                 },
                 onImportJson = {
-                    val started = platformHost.pickFileBytes { bytes ->
+                    val started = app.platformHost.pickFileBytes { bytes ->
                         if (bytes != null) {
                             val raw = bytes.decodeToString()
                             scope.launch {
@@ -431,7 +397,7 @@ internal fun SharedSettingsRouteHost(
                     }
                     if (!started) ToastManager.show("当前平台暂不支持文件导入")
                 },
-                onBack = onBack,
+                onBack = app::pop,
             )
         }
 
@@ -441,27 +407,27 @@ internal fun SharedSettingsRouteHost(
         SharedRoute.TimeSlots,
         is SharedRoute.EditSingleTimeSchedule,
         is SharedRoute.EditComboTimeSchedule ->
-            ScheduleTools(entry, scheduleState, runtime.scheduleRepository, onPush, onBack)
+            ScheduleTools(entry, app.scheduleState, runtime.scheduleRepository, app::push, app::pop)
 
         SharedRoute.CourseManagement -> {
-            val courses = remember(scheduleState.activeCourses) {
-                scheduleState.activeCourses
+            val courses = remember(app.scheduleState.activeCourses) {
+                app.scheduleState.activeCourses
                     .groupBy { it.name }
                     .map { (name, list) -> CourseNameSummaryItem(name, list.size) }
                     .sortedBy { it.name }
             }
             CourseNameListContent(
                 courses = courses,
-                onAddCourse = { onOpenCourseEditor(null) },
-                onOpenCourseDetail = { name -> onPush(SharedRoute.CourseDetail(name)) },
-                onBack = onBack,
+                onAddCourse = { app.openCourseEditor(null) },
+                onOpenCourseDetail = { name -> app.push(SharedRoute.CourseDetail(name)) },
+                onBack = app::pop,
             )
         }
 
         is SharedRoute.CourseDetail -> {
             val courseName = entry.courseName
-            val instances = remember(courseName, scheduleState.activeCourses) {
-                scheduleState.activeCourses
+            val instances = remember(courseName, app.scheduleState.activeCourses) {
+                app.scheduleState.activeCourses
                     .filter { it.name == courseName }
                     .map { c ->
                         CourseInstanceSummaryItem(
@@ -501,8 +467,8 @@ internal fun SharedSettingsRouteHost(
                         ToastManager.show("已删除选中时段")
                     }
                 },
-                onEditCourse = { courseId -> onOpenCourseEditor(courseId) },
-                onBack = onBack,
+                onEditCourse = { courseId -> app.openCourseEditor(courseId) },
+                onBack = app::pop,
             )
         }
 

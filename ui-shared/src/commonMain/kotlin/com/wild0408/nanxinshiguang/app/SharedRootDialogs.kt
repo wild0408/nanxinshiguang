@@ -4,122 +4,92 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
-import com.haooz.nexioui.material.NexioMaterialLevel
-import com.wild0408.nanxinshiguang.core.app.MultiplatformRuntime
 import com.wild0408.nanxinshiguang.core.platform.randomUuidV4
 import com.wild0408.nanxinshiguang.core.ui.components.NexioInputDialog
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
-import com.wild0408.nanxinshiguang.feature.onboarding.OnboardingExperienceMode
 import com.wild0408.nanxinshiguang.feature.onboarding.OnboardingReleaseConfig
 import com.wild0408.nanxinshiguang.feature.onboarding.ui.SharedOnboardingHost
-import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalCredentialImportResult
-import com.wild0408.nanxinshiguang.feature.portal.data.PortalUserProfile
 import com.wild0408.nanxinshiguang.feature.portal.ui.SharedPortalBindSheet
 import com.wild0408.nanxinshiguang.feature.portal.ui.SharedPortalQrScanSheet
 import com.wild0408.nanxinshiguang.feature.portal.ui.SharedVerifyBadgeState
 import com.wild0408.nanxinshiguang.feature.schedule.data.DEFAULT_SCHEDULE_COLOR_MAPS
-import com.wild0408.nanxinshiguang.feature.schedule.data.MultiplatformScheduleState
 import com.wild0408.nanxinshiguang.feature.schedule.data.ScheduleCourseItem
 import com.wild0408.nanxinshiguang.feature.settings.ui.AddEditCourseContentActions
 import com.wild0408.nanxinshiguang.feature.settings.ui.AddEditCourseContentState
 import com.wild0408.nanxinshiguang.feature.settings.ui.AddEditCourseSheetContent
 import com.wild0408.nanxinshiguang.feature.settings.ui.SharedCourseScheme
-import com.wild0408.nanxinshiguang.feature.settings.ui.SharedStartScreen
-import com.wild0408.nanxinshiguang.feature.settings.ui.SharedThemeMode
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /**
- * 跨平台根级弹窗与浮层宿主：统一门户绑定、课程编辑、扫码登录、密钥导入口令与引导页。
+ * 跨平台根级弹窗与浮层宿主（通过 [LocalMultiplatformApp] 消费应用图，零参数透传）。
  */
 @Composable
-internal fun SharedRootOverlays(
-    runtime: MultiplatformRuntime,
-    scope: CoroutineScope,
-    portalState: PortalBindingState,
-    portalProfile: PortalUserProfile?,
-    scheduleState: MultiplatformScheduleState,
-    showPortalBindSheet: Boolean,
-    onDismissPortalBindSheet: () -> Unit,
-    onPortalBoundSuccess: () -> Unit,
-    showCourseSheet: Boolean,
-    courseSheetToken: Int,
-    editingOriginalCourseName: String?,
-    draftCourseName: String,
-    draftSchemes: List<SharedCourseScheme>,
-    onDraftCourseNameChange: (String) -> Unit,
-    onDraftSchemesChange: (List<SharedCourseScheme>) -> Unit,
-    onDismissCourseSheet: () -> Unit,
-    showQrScanSheet: Boolean,
-    onDismissQrScanSheet: () -> Unit,
-    showImportKeyPwdDialog: Boolean,
-    pendingImportKeyBytes: ByteArray?,
-    onClearPendingImportKey: () -> Unit,
-    onResetPortalVerifyBadge: (SharedVerifyBadgeState) -> Unit,
-    showOnboarding: Boolean,
-    onboardingMode: OnboardingExperienceMode,
-    startScreen: SharedStartScreen,
-    themeMode: SharedThemeMode,
-    materialLevel: NexioMaterialLevel,
-    onFinishOnboarding: () -> Unit,
-    onRequestOnboardingPortalLogin: (onSuccess: () -> Unit) -> Unit,
-) {
-    val portalBound = portalState is PortalBindingState.Bound
+internal fun SharedRootOverlays() {
+    val app = LocalMultiplatformApp.current
+    val runtime = app.runtime
+    val scope = app.scope
 
     Box(modifier = Modifier.zIndex(20f)) {
         SharedPortalBindSheet(
-            show = showPortalBindSheet,
+            show = app.showPortalBindSheet,
             createBinder = { runtime.createPortalNativeBinder() },
             onBound = { bundle ->
                 scope.launch {
                     runtime.portalCredentialRepository.save(bundle)
-                    onResetPortalVerifyBadge(SharedVerifyBadgeState.VERIFIED)
+                    app.portalVerifyBadge = SharedVerifyBadgeState.VERIFIED
+                    app.portalVerifyDetail = null
                     runtime.portalSession.fetchUserProfile(force = false)
-                    onPortalBoundSuccess()
+                    val continuation = app.onboardingLoginContinuation
+                    app.onboardingLoginContinuation = null
+                    if (continuation != null) {
+                        continuation()
+                        app.syncPortalSchedule(openPortalOnMissing = false)
+                    }
                 }
             },
-            onDismiss = onDismissPortalBindSheet,
+            onDismiss = {
+                app.showPortalBindSheet = false
+                app.onboardingLoginContinuation = null
+            },
         )
     }
 
     AddEditCourseSheetContent(
-        show = showCourseSheet,
-        requestToken = courseSheetToken,
+        show = app.showCourseSheet,
+        requestToken = app.courseSheetToken,
         state = AddEditCourseContentState(
-            isEditing = !editingOriginalCourseName.isNullOrBlank(),
-            name = draftCourseName,
-            schemes = draftSchemes,
+            isEditing = !app.editingOriginalCourseName.isNullOrBlank(),
+            name = app.draftCourseName,
+            schemes = app.draftSchemes,
             courseColorMaps = DEFAULT_SCHEDULE_COLOR_MAPS,
-            maxSlot = scheduleState.timeSlots.size.coerceAtLeast(12),
-            semesterTotalWeeks = (scheduleState.activeTable?.totalWeeks ?: 20).coerceAtLeast(1),
+            maxSlot = app.scheduleState.timeSlots.size.coerceAtLeast(12),
+            semesterTotalWeeks = (app.scheduleState.activeTable?.totalWeeks ?: 20).coerceAtLeast(1),
         ),
         actions = AddEditCourseContentActions(
-            onNameChange = onDraftCourseNameChange,
+            onNameChange = { app.draftCourseName = it },
             onUpdateAllSchemesColor = { idx ->
-                onDraftSchemesChange(draftSchemes.map { it.copy(colorIndex = idx) })
+                app.draftSchemes = app.draftSchemes.map { it.copy(colorIndex = idx) }
             },
             onUpdateScheme = { id, transform ->
-                onDraftSchemesChange(draftSchemes.map { if (it.id == id) transform(it) else it })
+                app.draftSchemes = app.draftSchemes.map { if (it.id == id) transform(it) else it }
             },
-            onRemoveScheme = { id -> onDraftSchemesChange(draftSchemes.filterNot { it.id == id }) },
+            onRemoveScheme = { id -> app.draftSchemes = app.draftSchemes.filterNot { it.id == id } },
             onAddScheme = {
-                val totalWeeks = (scheduleState.activeTable?.totalWeeks ?: 20).coerceAtLeast(1)
-                onDraftSchemesChange(
-                    draftSchemes + SharedCourseScheme(
-                        id = "scheme_${randomUuidV4().take(8)}",
-                        day = 1,
-                        startSection = 1,
-                        endSection = 2,
-                        weeks = (1..totalWeeks).toSet(),
-                        colorIndex = draftSchemes.firstOrNull()?.colorIndex ?: 0,
-                    ),
+                val totalWeeks = (app.scheduleState.activeTable?.totalWeeks ?: 20).coerceAtLeast(1)
+                app.draftSchemes = app.draftSchemes + SharedCourseScheme(
+                    id = "scheme_${randomUuidV4().take(8)}",
+                    day = 1,
+                    startSection = 1,
+                    endSection = 2,
+                    weeks = (1..totalWeeks).toSet(),
+                    colorIndex = app.draftSchemes.firstOrNull()?.colorIndex ?: 0,
                 )
             },
             onSave = {
-                val cleanName = draftCourseName.trim()
-                if (cleanName.isNotEmpty() && draftSchemes.isNotEmpty()) {
-                    val instances = draftSchemes.map { sc ->
+                val cleanName = app.draftCourseName.trim()
+                if (cleanName.isNotEmpty() && app.draftSchemes.isNotEmpty()) {
+                    val instances = app.draftSchemes.map { sc ->
                         ScheduleCourseItem(
                             id = sc.id.ifBlank { "course_${randomUuidV4().take(8)}" },
                             name = cleanName,
@@ -134,43 +104,44 @@ internal fun SharedRootOverlays(
                     }
                     scope.launch {
                         runtime.scheduleRepository.saveCourseInstances(
-                            originalCourseName = editingOriginalCourseName,
+                            originalCourseName = app.editingOriginalCourseName,
                             newCourseName = cleanName,
                             instances = instances,
                         )
                     }
                     ToastManager.show("已保存课程「$cleanName」")
-                    onDismissCourseSheet()
+                    app.showCourseSheet = false
                 }
             },
             onDelete = {
-                val target = editingOriginalCourseName ?: draftCourseName.trim()
+                val target = app.editingOriginalCourseName ?: app.draftCourseName.trim()
                 if (target.isNotEmpty()) {
                     scope.launch { runtime.scheduleRepository.deleteCoursesByName(target) }
                     ToastManager.show("已删除课程「$target」")
                 }
-                onDismissCourseSheet()
+                app.showCourseSheet = false
             },
         ),
-        onDismiss = onDismissCourseSheet,
+        onDismiss = { app.showCourseSheet = false },
     )
 
     SharedPortalQrScanSheet(
-        show = showQrScanSheet,
-        portalState = portalState,
-        profile = portalProfile,
+        show = app.showQrScanSheet,
+        portalState = app.portalState,
+        profile = app.portalProfile,
         createSession = { runtime.portalSession },
-        onDismiss = onDismissQrScanSheet,
+        onDismiss = { app.showQrScanSheet = false },
         onConfirmed = { ToastManager.show("已确认电脑端统一身份认证登录") },
     )
 
     NexioInputDialog(
-        show = showImportKeyPwdDialog,
+        show = app.showImportKeyPwdDialog,
         title = "输入密钥导入口令",
         label = "请输入导出时设置的加密口令",
         onConfirm = { pwd ->
-            val bytes = pendingImportKeyBytes
-            onClearPendingImportKey()
+            val bytes = app.pendingImportKeyBytes
+            app.pendingImportKeyBytes = null
+            app.showImportKeyPwdDialog = false
             if (bytes != null && pwd.isNotBlank()) {
                 when (val result = runtime.portalCredentialTransfer.import(bytes, pwd)) {
                     is PortalCredentialImportResult.Success -> {
@@ -179,7 +150,8 @@ internal fun SharedRootOverlays(
                             result.profile?.let {
                                 runtime.portalCredentialRepository.saveProfile(it)
                             }
-                            onResetPortalVerifyBadge(SharedVerifyBadgeState.IDLE)
+                            app.portalVerifyBadge = SharedVerifyBadgeState.IDLE
+                            app.portalVerifyDetail = null
                             ToastManager.show("通行密钥导入成功")
                         }
                     }
@@ -190,32 +162,35 @@ internal fun SharedRootOverlays(
                 }
             }
         },
-        onDismiss = onClearPendingImportKey,
+        onDismiss = {
+            app.pendingImportKeyBytes = null
+            app.showImportKeyPwdDialog = false
+        },
     )
 
     SharedOnboardingHost(
-        show = showOnboarding,
-        mode = onboardingMode,
-        startScreen = startScreen,
+        show = app.showOnboarding,
+        mode = app.onboardingMode,
+        startScreen = app.startScreen,
         onStartScreenChanged = { screen ->
             scope.launch {
                 runtime.prefsRepository.update { it.copy(startScreenName = screen.name) }
             }
         },
-        themeMode = themeMode,
+        themeMode = app.themeMode,
         onThemeModeChanged = { nextTheme ->
             scope.launch {
                 runtime.prefsRepository.update { it.copy(themeModeName = nextTheme.name) }
             }
         },
-        materialLevel = materialLevel,
+        materialLevel = app.materialLevel,
         onMaterialLevelChanged = { nextLevel ->
             scope.launch {
                 runtime.prefsRepository.update { it.copy(materialLevelName = nextLevel.name) }
             }
         },
         onComplete = {
-            onFinishOnboarding()
+            app.onboardingReplay = false
             scope.launch {
                 runtime.prefsRepository.update {
                     it.copy(
@@ -226,7 +201,7 @@ internal fun SharedRootOverlays(
             }
         },
         onDismiss = {
-            onFinishOnboarding()
+            app.onboardingReplay = false
             scope.launch {
                 runtime.prefsRepository.update {
                     it.copy(
@@ -236,9 +211,12 @@ internal fun SharedRootOverlays(
                 }
             }
         },
-        isAlreadyBound = portalBound,
-        onRequestPortalLogin = onRequestOnboardingPortalLogin,
-        userName = portalProfile?.name,
-        courseCount = scheduleState.activeCourses.size,
+        isAlreadyBound = app.portalBound,
+        onRequestPortalLogin = { onSuccess ->
+            app.onboardingLoginContinuation = onSuccess
+            app.showPortalBindSheet = true
+        },
+        userName = app.portalProfile?.name,
+        courseCount = app.scheduleState.activeCourses.size,
     )
 }
