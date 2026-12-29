@@ -84,7 +84,7 @@ fun CampusBookingContent(
         uiState.activeTab == CampusBookingTab.VENUES && uiState.selectedVenue != null
 
     val pageTitle = if (isViewingVenueDetail) {
-        uiState.selectedVenue?.name.orEmpty().ifBlank { "场馆预约" }
+        uiState.selectedVenue.name.ifBlank { "场馆预约" }
     } else {
         "场馆预约"
     }

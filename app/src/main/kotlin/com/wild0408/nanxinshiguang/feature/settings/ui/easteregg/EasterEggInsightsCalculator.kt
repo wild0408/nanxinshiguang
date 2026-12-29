@@ -74,14 +74,14 @@ object EasterEggInsightsCalculator {
             }
 
             val candidateName = course.name.trim()
-            if (candidateName.isNotEmpty() && startMinutes != null && resolvedStartTime != null) {
+            if (candidateName.isNotEmpty() && startMinutes != null) {
                 val isEarlier = startMinutes < earliestMinutes ||
                     (startMinutes == earliestMinutes && course.day < earliestDay)
                 if (isEarlier) {
                     earliestMinutes = startMinutes
                     earliestDay = course.day
                     earliestCourseName = candidateName
-                    earliestStartTime = resolvedStartTime
+                    earliestStartTime = resolvedStartTime.orEmpty()
                 }
             }
         }

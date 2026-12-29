@@ -220,7 +220,7 @@ fun BusMapContent(
         val vehicles = mapState.snapshot?.vehicles.orEmpty()
         val onlineCount = vehicles.count { it.online }
         val statusText = when {
-            mapState.error != null -> mapState.error!!
+            mapState.error != null -> mapState.error
             mapState.loading && mapState.snapshot == null -> stringResource(Res.string.bus_connecting)
             else -> {
                 val updated = mapState.lastUpdatedMillis?.let { formatBusTime(it) }

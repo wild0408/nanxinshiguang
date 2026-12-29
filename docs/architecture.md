@@ -16,7 +16,7 @@
 | 编译环境 | AGP 9.5.3 / Kotlin 2.5.0 / Gradle 9.9.3 / Java 21 / `minSdk 26` / `compileSdk 37.1` / `targetSdk 37` | 启用 R8 混淆压缩与分 ABI 打包（`armeabi-v7a`、`arm64-v8a`、`x86_64`） |
 | UI 与动效 | Jetpack Compose + 本地统一 **NexioUI (0.2.1)** + **SoftGlass (0.1.12)** | 源码统一收敛至 `third_party/{nexioui,softglass}`（含 `commonMain` / `androidMain` / `skikoMain`），四端单一真相源、零远程 JitPack/maven-repo 依赖 |
 | 依赖注入 | Android: Koin 4.2.2 + `koin-compiler`；多端共享壳: 纯 Kotlin `MultiplatformAppGraph` + `LocalMultiplatformApp` | Android 唯一根 `@ComponentScan` 构造器注入，数据/核心层零服务定位器；`:ui-shared` 使用纯 Kotlin 手动图（100% 兼容鸿蒙，零 Koin OHOS 依赖），彻底消除二级路由参数透传 |
-| ViewModel 与导航 | 官方 KMP `androidx.lifecycle.ViewModel`（`SharedFeatureViewModels`）+ 类型安全 `@Serializable SharedRoute` / `DestinationRouteBridge` | `BusMap`、`FreeClassroom`、`Library`、`Bulletin`、`BulletinDetail`、`CampusMap` 6 个业务域已统一到共享 `Shared*ViewModel` 基类；Android `Destination` 与跨端 `SharedRoute` 具备编译期穷尽桥接与双端 Parity 单元测试 |
+| ViewModel 与导航 | 官方 KMP `androidx.lifecycle.ViewModel`（`SharedFeatureViewModels`）+ 类型安全 `@Serializable SharedRoute` / `DestinationRouteBridge` | `BusMap`、`FreeClassroom`、`Library`、`Bulletin`、`BulletinDetail`、`CampusMap`、`Electricity`、`Express`、`CampusCard` 9 个业务域已统一到共享 `Shared*ViewModel` 基类；Android `Destination` 与跨端 `SharedRoute` 具备编译期穷尽桥接与双端 Parity 单元测试 |
 | 网络与序列化 | Ktor 3.5.2 (CIO/Darwin/Curl) + `kotlinx.serialization` + `HttpClientFactory` + `CampusRequest` | 统一直连工厂、纯 `suspend`（零 `runBlocking`）校园隧道路由与四端校园 VPN 隧道 |
 | 本地持久化 | Room 3.0.2 (`androidx.room3`) / Jetpack DataStore（Wire Proto + Preferences） / `JsonFileStore<T>` / `SecureCrypto` | 分级持久化、原子落盘、`core/data` 层零 `SharedPreferences` |
 | 后台与系统集成 | WorkManager (`KoinWorkerFactory`) / AppWidget / Quick Settings Tile / CameraX + ZXing | 薄壳入口，通过 `WidgetRefreshTrigger` 等端口解耦，业务逻辑收敛在 `feature/*` 与 `core/*` |
@@ -181,7 +181,7 @@ flowchart TD
 | 10 | `noRunBlockingInDataOrCore` | `data/`、`core/`、`feature/*/data/` 严禁出现 `runBlocking` | 已达成零违例（全仓强约束） |
 | 11 | `noSharedPreferencesInDataOrCore` | `data/`、`core/`、`feature/*/data/` 严禁出现 `SharedPreferences` 或 `getSharedPreferences` | 已达成零违例（全仓强约束） |
 | 12 | `noLegacyTopLevelPackages` | `app/src/main/kotlin/com/wild0408/nanxinshiguang/` 下顶层目录必须且仅包含 `core`、`feature`、`service`、`widget` | 已达成零违例（全仓强约束） |
-| 13 | `noGiantKotlinFilesOver1200Lines` | 全仓生产 Kotlin 源码单文件 CI 硬上限 **1,200 行**（防止巨石文件回归；UI 400–600 行 / Data 500–700 行为按职责评审的软基线，不强迫机械按行切分） | 已达成零违例（全仓强约束） |
+| 13 | `noGiantKotlinFilesOver1200Lines` | 全仓（`:app` + `:shared` + `:ui-shared`）生产 Kotlin 源码单文件 CI 硬上限 **1,200 行**（防止巨石文件回归；UI 400–600 行 / Data 500–700 行为按职责评审的软基线，不强迫机械按行切分） | 已达成零违例（全仓强约束） |
 
 ---
 
@@ -226,7 +226,7 @@ flowchart LR
 | `shared/src/commonMain/.../feature` | 业务模型、协议解析和跨端仓库。禁止依赖 Compose 或宿主类型。 |
 | `ui-shared/src/commonMain/.../feature` | 按业务放置可复用的页面、组件和展示逻辑。 |
 | `ui-shared/src/commonMain/.../app` | `MultiplatformAppGraph` / `LocalMultiplatformApp` 承载纯 Kotlin 依赖图；`MainTabScaffold` 管理四端主导航、页面预热和背景采样；`SharedMainTabShell` 绑定跨端数据，`@Serializable SharedRoute` 定义类型安全二级路由，`NanxinMultiplatformRoot` 负责组装与路由栈。 |
-| `ui-shared/src/commonMain/.../core/ui/viewmodel` | `SharedFeatureViewModels.kt` 托管官方 KMP `androidx.lifecycle.ViewModel` 基类（`SharedBusMapViewModel`、`SharedFreeClassroomViewModel`、`SharedLibraryViewModel`、`SharedBulletinViewModel`、`SharedBulletinDetailViewModel`、`SharedCampusMapViewModel`），同时服务于 KMP 端 `viewModel(key = ...)` 与 Android 端 `@KoinViewModel` 子类。 |
+| `ui-shared/src/commonMain/.../core/ui/viewmodel` | `SharedFeatureViewModels.kt` 托管官方 KMP `androidx.lifecycle.ViewModel` 基类（`SharedBusMapViewModel`、`SharedFreeClassroomViewModel`、`SharedLibraryViewModel`、`SharedBulletinViewModel`、`SharedBulletinDetailViewModel`、`SharedCampusMapViewModel`、`SharedElectricityViewModel`、`SharedExpressViewModel`、`SharedCampusCardViewModel`），同时服务于 KMP 端 `viewModel(key = ...)` 与 Android 端 `@KoinViewModel` 子类。 |
 | `app/src/main/.../core/navigation` | Android 的 `AppRouter` 处理深链、返回栈和更新提示，通过 `MainTabScaffold` 注入页面，并通过 `DestinationRouteBridge` 与跨端 `SharedRoute` 保持编译期穷尽映射。保留 Room、DataStore 和现有持久化路径，避免同时写入两套存储。 |
 | `desktopApp`、`iosApp`、`ohosApp` | 挂载共享根入口，承接窗口、系统交互和生命周期。鸿蒙的 Kotlin 适配位于 `ohos/src/ohosMain`。 |
 
