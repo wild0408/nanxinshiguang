@@ -11,6 +11,8 @@ import com.haooz.softglass.glass.GlassTone
 import com.haooz.softglass.glass.SoftGlassStyle
 import com.haooz.softglass.glass.ThemeFill
 import com.haooz.softglass.liquidClear
+import com.haooz.softglass.platform.isRenderEffectSupported
+import com.haooz.softglass.platform.isRuntimeShaderEffectSupported
 import com.haooz.softglass.surfaceAlpha
 import com.haooz.softglass.tuning
 
@@ -61,8 +63,11 @@ object NexioMaterial {
     /** 底部弹层背景采样模糊半径（dp）。 */
     fun glassSheetBlurDp(): Float = glassLevel.tuning().sheetBlurDp
 
-    /** 玻璃材质总开关。 */
+    /** 玻璃材质总开关（含 API 31+ 模糊降级）。 */
     fun glassEffectsEnabled(): Boolean = glassLevel.tuning().glassEffectsEnabled
+
+    /** 是否实际运行 AGSL 柔光/液态/融球着色器（Android 13+ / Skiko 为 true；旧版 Android/非纯血鸿蒙降级为 false）。 */
+    fun glassShaderEffectsEnabled(): Boolean = glassEffectsEnabled() && isRuntimeShaderEffectSupported()
 
     /** 是否柔光档。 */
     fun isSoft(): Boolean = level == NexioMaterialLevel.Soft
@@ -73,12 +78,13 @@ object NexioMaterial {
     /** 是否无材质档。 */
     fun isNone(): Boolean = level == NexioMaterialLevel.None
 
-    /** 玻璃底色 alpha，其余档按材质口径降低。 */
+    /** 玻璃底色 alpha，其余档按材质口径降低；不支持 RenderEffect 模糊的旧系统自动实色化。 */
     fun glassSurfaceAlpha(milledAlpha: Float, isLight: Boolean): Float =
-        glassLevel.surfaceAlpha(milledAlpha, isLight)
+        if (!isRenderEffectSupported()) 1f else glassLevel.surfaceAlpha(milledAlpha, isLight)
 
-    /** 无材质档把半透明底色实色化。 */
-    fun solidSurfaceAlpha(baseAlpha: Float): Float = if (isNone()) 1f else baseAlpha
+    /** 无材质档或不支持 RenderEffect 模糊的旧系统把半透明底色实色化。 */
+    fun solidSurfaceAlpha(baseAlpha: Float): Float =
+        if (isNone() || !isRenderEffectSupported()) 1f else baseAlpha
 
     /** 柔光档底色 alpha 降幅，供上层下发自己的材质令牌。 */
     fun glassSurfaceAlphaDrop(isLight: Boolean): Float {

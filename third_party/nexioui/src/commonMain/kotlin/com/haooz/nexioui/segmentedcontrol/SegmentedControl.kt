@@ -113,7 +113,8 @@ fun SegmentedControl(
     val hapticFeedback = LocalHapticFeedback.current
     val glassBlur = NexioMaterial.glassBlurDp()
     val glassEffectsOn = NexioMaterial.glassEffectsEnabled()
-    val meltBinding = rememberGlassMeltBinding(enabled = glassEffectsOn)
+    val shaderEffectsOn = NexioMaterial.glassShaderEffectsEnabled()
+    val meltBinding = rememberGlassMeltBinding(enabled = shaderEffectsOn)
     val glassStyle = NexioMaterial.chromeGlassStyle(
         isDark = !isLightTheme,
         fill = BarFill,
@@ -140,7 +141,7 @@ fun SegmentedControl(
         InteractiveHighlight(
             animationScope = animationScope,
             isDark = { !isLightTheme },
-            useGlassLight = { NexioMaterial.glassEffectsEnabled() },
+            useGlassLight = { NexioMaterial.glassShaderEffectsEnabled() },
         )
     }
     BoxWithConstraints(
@@ -283,8 +284,8 @@ fun SegmentedControl(
                                 scaleX = drag.scaleX
                                 scaleY = drag.scaleY
                             },
-                            onDrawSurface = if (glassEffectsOn) null else pillSurface,
-                            melt = glassEffectsOn,
+                            onDrawSurface = if (shaderEffectsOn) null else pillSurface,
+                            melt = shaderEffectsOn,
                             meltBinding = meltBinding,
                         ),
                 )

@@ -1108,7 +1108,11 @@ private fun DropdownMaterialLayer(
                             shadow = null,
                             shape = { panelShape },
                             effects = style.glassEffects,
-                            onDrawSurface = null,
+                            onDrawSurface = if (NexioMaterial.glassShaderEffectsEnabled()) {
+                                null
+                            } else {
+                                { drawRect(style.backgroundColor.copy(alpha = style.surfaceAlpha)) }
+                            },
                         )
                     } else {
                         Modifier.drawBehind {

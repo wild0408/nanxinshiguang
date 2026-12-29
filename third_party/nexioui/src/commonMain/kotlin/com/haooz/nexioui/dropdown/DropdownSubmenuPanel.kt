@@ -219,7 +219,7 @@ internal fun DropdownSubmenuPanel(
                 if (dragState != null && coordinates != null) dragState.pointerIn(coordinates) else Offset.Zero
             },
             isDark = { GlassEnvironment.isDark },
-            useGlassLight = { NexioMaterial.glassEffectsEnabled() && backdrop != null },
+            useGlassLight = { NexioMaterial.glassShaderEffectsEnabled() && backdrop != null },
         )
     }
     // 二级展开即接管按压/命中；收起一开始就交还一级，指针不用动。

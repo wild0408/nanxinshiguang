@@ -126,6 +126,7 @@ fun BottomBar(
     val hapticFeedback = LocalHapticFeedback.current
     val glassBlur = NexioMaterial.glassBlurDp()
     val glassEffectsOn = NexioMaterial.glassEffectsEnabled()
+    val shaderEffectsOn = NexioMaterial.glassShaderEffectsEnabled()
     val glassStyle = NexioMaterial.chromeGlassStyle(
         base = NexioGlassStyle,
         isDark = !isLightTheme,
@@ -153,7 +154,7 @@ fun BottomBar(
         InteractiveHighlight(
             animationScope = animationScope,
             isDark = { !isLightTheme },
-            useGlassLight = { NexioMaterial.glassEffectsEnabled() },
+            useGlassLight = { NexioMaterial.glassShaderEffectsEnabled() },
         )
     }
     BoxWithConstraints(
@@ -245,10 +246,10 @@ fun BottomBar(
                         backdrop = backdrop,
                         shape = capsuleShape,
                         effects = pillEffects,
-                        onDrawSurface = if (glassEffectsOn) null else surface,
+                        onDrawSurface = if (shaderEffectsOn) null else surface,
                         // 底栏控件参与融球
 
-                        melt = glassEffectsOn,
+                        melt = shaderEffectsOn,
                         ),
                 ) {
                 Box(

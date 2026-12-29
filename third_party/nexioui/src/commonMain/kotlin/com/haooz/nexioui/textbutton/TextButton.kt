@@ -75,12 +75,13 @@ fun TextButton(
     val colorScheme = NexioTheme.colorScheme
     val isLightTheme = !NexioTheme.isDark
     val glassEffectsOn = NexioMaterial.glassEffectsEnabled()
-    val meltBinding = rememberGlassMeltBinding(enabled = glassEffectsOn)
+    val shaderEffectsOn = NexioMaterial.glassShaderEffectsEnabled()
+    val meltBinding = rememberGlassMeltBinding(enabled = shaderEffectsOn)
     val interactiveHighlight = remember(animationScope) {
         InteractiveHighlight(
             animationScope = animationScope,
             isDark = { !isLightTheme },
-            useGlassLight = { NexioMaterial.glassEffectsEnabled() },
+            useGlassLight = { NexioMaterial.glassShaderEffectsEnabled() },
         )
     }
     val interactionSource = remember { MutableInteractionSource() }
@@ -201,8 +202,8 @@ fun TextButton(
                             scaleX = drag.scaleX
                             scaleY = drag.scaleY
                         },
-                        onDrawSurface = if (glassEffectsOn) null else buttonOnDrawSurface,
-                        melt = glassEffectsOn,
+                        onDrawSurface = if (shaderEffectsOn) null else buttonOnDrawSurface,
+                        melt = shaderEffectsOn,
                         meltBinding = meltBinding,
                     )
                     .then(interactiveHighlight.modifier)

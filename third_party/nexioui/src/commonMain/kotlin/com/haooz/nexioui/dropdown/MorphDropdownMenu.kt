@@ -421,7 +421,7 @@ fun MorphDropdownMenu(
         InteractiveHighlight(
             animationScope = coroutineScope,
             isDark = { GlassEnvironment.isDark },
-            useGlassLight = { NexioMaterial.glassEffectsEnabled() },
+            useGlassLight = { NexioMaterial.glassShaderEffectsEnabled() },
             pressProgressOverride = {
                 if (dragSelectState.pressLayer == 0) pressProgress() else 0f
             },

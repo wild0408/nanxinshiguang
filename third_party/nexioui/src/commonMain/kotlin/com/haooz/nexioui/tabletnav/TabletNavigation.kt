@@ -203,11 +203,12 @@ fun TabletNavigation(
     )
     val sideGlassBlurDp = NexioMaterial.glassPanelBlurDp()
     val sideGlassOn = NexioMaterial.glassEffectsEnabled()
+    val sideShaderOn = NexioMaterial.glassShaderEffectsEnabled()
     val interactiveHighlight = remember(animationScope, state, isDark) {
         InteractiveHighlight(
             animationScope = animationScope,
             isDark = { isDark },
-            useGlassLight = { NexioMaterial.glassEffectsEnabled() && backdrop != null },
+            useGlassLight = { NexioMaterial.glassShaderEffectsEnabled() && backdrop != null },
         )
     }
     val sideGlassEffects: GlassEffectScope.() -> Unit =
@@ -373,8 +374,8 @@ fun TabletNavigation(
                             backdrop = backdrop,
                             shape = sideShapeBlock,
                             effects = sideGlassEffects,
-                            // 柔光自带玻璃色；无材质档必须留实色底
-                            onDrawSurface = if (sideGlassOn) null else sideSurface,
+                            // 柔光着色器自带玻璃色；无材质档或旧系统降级必须留表面底色
+                            onDrawSurface = if (sideShaderOn) null else sideSurface,
                         )
                     } else {
                         Modifier

@@ -168,14 +168,15 @@ fun IconButton(
     val colorScheme = NexioTheme.colorScheme
     val isLightTheme = !NexioTheme.isDark
     val glassEffectsOn = NexioMaterial.glassEffectsEnabled()
-    val meltBinding = rememberGlassMeltBinding(enabled = glassEffectsOn)
+    val shaderEffectsOn = NexioMaterial.glassShaderEffectsEnabled()
+    val meltBinding = rememberGlassMeltBinding(enabled = shaderEffectsOn)
     val interactiveHighlight = remember(animationScope, highlightRadiusScale) {
         InteractiveHighlight(
             animationScope = animationScope,
             isDark = { !isLightTheme },
             radiusScale = { highlightRadiusScale },
             pressFrozen = pressFrozen,
-            useGlassLight = { NexioMaterial.glassEffectsEnabled() },
+            useGlassLight = { NexioMaterial.glassShaderEffectsEnabled() },
         )
     }
     val resolvedContainerColor = when {
@@ -262,10 +263,10 @@ fun IconButton(
                         shape = buttonShapeBlock,
                         effects = buttonEffects,
                         layerBlock = { alpha = backdropAlpha * contentAlpha },
-                        // 无材质档不跑 shader，必须保留容器色，否则按钮会变成透空圆孔。
-                        onDrawSurface = if (glassEffectsOn) null else buttonOnDrawSurface,
+                        // 无材质档或不支持 AGSL 着色器的旧系统必须保留容器色，否则按钮会变成透空圆孔。
+                        onDrawSurface = if (shaderEffectsOn) null else buttonOnDrawSurface,
                         // 控件参与融球
-                        melt = glassEffectsOn,
+                        melt = shaderEffectsOn,
                         meltBinding = meltBinding,
                     )
                     .zIndex(0f),

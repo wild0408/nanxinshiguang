@@ -55,6 +55,7 @@ import com.haooz.softglass.melt.LocalGlassMeltRegistry
 import com.haooz.softglass.melt.meltCornerRadiusPx
 import com.haooz.softglass.melt.nextGlassMeltToken
 import com.haooz.softglass.platform.isRenderEffectSupported
+import com.haooz.softglass.platform.isRuntimeShaderEffectSupported
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -305,7 +306,13 @@ private class DrawBackdropNode(
     override fun ContentDrawScope.draw() {
         backdrop.contentVersion
         if (effectScope.update(this)) observeEffects()
-        if (meltBinding == null && bud == null && pressLight == null) {
+        // 仅当 AGSL RuntimeShader 实际生效并由着色器负责 G2 SDF 轮廓裁切（及融球/水滴外扩）时，
+        // 才跳过外层 clipToOwnShape；在 Android < 13（含旧版非纯血鸿蒙 HarmonyOS 2/3/4）等
+        // 不支持 RuntimeShader 的设备上必须始终按组件圆角/胶囊轮廓裁切，否则玻璃层会退化为矩形。
+        val shaderClipsShape = isRuntimeShaderEffectSupported() &&
+            graphicsLayer?.renderEffect != null &&
+            (meltBinding != null || bud != null || pressLight != null)
+        if (!shaderClipsShape) {
             clipToOwnShape { drawCardContents() }
             return
         }
@@ -452,8 +459,8 @@ private class DrawBackdropNode(
         val shapeRadius = shapeProvider.innerShape.meltCornerRadiusPx(size, Density(density))
         lastMeltRadius = shapeRadius
         if (shapeRadius > 0f) meltBinding?.entry?.updateRadius(shapeRadius)
-        val frame = buildMeltFrame(size, density)
-        val meltPad = meltPaddingPx(frame, density)
+        val frame = if (isRuntimeShaderEffectSupported()) buildMeltFrame(size, density) else null
+        val meltPad = if (frame != null) meltPaddingPx(frame, density) else 0f
         var appliedRadius = Float.NaN
         var appliedAppearance: GlassMeltAppearance? = null
         LiveShaderBuildScope.withMelt(frame, meltToken) {
