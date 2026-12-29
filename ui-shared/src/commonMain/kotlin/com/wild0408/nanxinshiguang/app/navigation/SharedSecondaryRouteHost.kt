@@ -140,17 +140,7 @@ internal fun SharedSecondaryRouteHost(entry: SharedRoute) {
             onGoRecharge = { app.push(SharedRoute.CampusCard) },
         )
         SharedRoute.Grade -> LiveGrades(app.services, bindPortal, app::pop)
-        SharedRoute.CampusCard -> LiveCard(
-            services = app.services,
-            bind = bindPortal,
-            back = app::pop,
-            lowThresholdYuan = app.prefs.campusCardLowThresholdYuan.toDouble(),
-            onLowThresholdChanged = { next ->
-                app.scope.launch {
-                    app.runtime.prefsRepository.update { it.copy(campusCardLowThresholdYuan = next.toFloat()) }
-                }
-            },
-        )
+        SharedRoute.CampusCard -> LiveCard(app.services, bindPortal, app::pop)
         SharedRoute.PocketUni -> LivePocketUni(app.runtime, app::pop)
         SharedRoute.Booking -> LiveBooking(app.runtime, app.services.bound, bindPortal, app::pop)
         SharedRoute.Express -> {

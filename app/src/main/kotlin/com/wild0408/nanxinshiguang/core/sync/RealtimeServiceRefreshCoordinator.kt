@@ -181,17 +181,7 @@ class DefaultRealtimeServiceRefreshCoordinator(
 ) : RealtimeServiceRefreshCoordinator(
     sources = listOf(
         RealtimeRefreshSource("campus card") {
-            val overview = campusCardRepository.loadCardOverview()
-            val settings = appSettingsRepository.getAppSettingsOnce()
-            val alert = BalanceForecastEngine.evaluateCampusCardAlert(
-                currentBalanceYuan = overview.primaryDisplayBalanceYuan,
-                thresholdYuan = settings.campusCardLowThresholdYuan.toDouble(),
-            )
-            val nowMs = System.currentTimeMillis()
-            if (BalanceForecastEngine.shouldNotify(alert.isLowBalance, settings.lastCampusCardAlertAtMs, nowMs)) {
-                BalanceAlertNotifier.notifyLowCampusCard(context, alert.currentBalanceYuan, alert.thresholdYuan)
-                appSettingsRepository.setLastCampusCardAlertAtMs(nowMs)
-            }
+            campusCardRepository.loadCardOverview()
         },
         RealtimeRefreshSource("electricity") {
             val config = electricityRepository.configFlow.first() ?: return@RealtimeRefreshSource

@@ -100,13 +100,7 @@ fun LiveDorm(
 }
 
 @Composable
-fun LiveCard(
-    services: CampusServices,
-    bind: () -> Unit,
-    back: () -> Unit,
-    lowThresholdYuan: Double = 20.0,
-    onLowThresholdChanged: ((Double) -> Unit)? = null,
-) = key(services) {
+fun LiveCard(services: CampusServices, bind: () -> Unit, back: () -> Unit) = key(services) {
     val scope = rememberCoroutineScope()
     val host = LocalPlatformUiHost.current
     val api = services.runtime.campusCardApi
@@ -372,5 +366,5 @@ fun LiveCard(
                 if (!started) ToastManager.show("当前平台暂不支持保存二维码")
             }
         },
-    ), bind, back, lowThresholdYuan = lowThresholdYuan, onLowThresholdChanged = onLowThresholdChanged)
+    ), bind, back)
 }

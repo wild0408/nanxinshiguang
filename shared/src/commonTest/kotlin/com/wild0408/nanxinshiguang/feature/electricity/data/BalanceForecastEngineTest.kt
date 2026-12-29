@@ -52,13 +52,7 @@ class BalanceForecastEngineTest {
     }
 
     @Test
-    fun campusCardAlertAndCooldownWorkCorrectly() {
-        val alert = BalanceForecastEngine.evaluateCampusCardAlert(
-            currentBalanceYuan = 18.5,
-            thresholdYuan = 20.0,
-        )
-        assertTrue(alert.isLowBalance)
-
+    fun alertCooldownWorksCorrectly() {
         val now = 10_000_000_000L
         assertTrue(BalanceForecastEngine.shouldNotify(isLow = true, lastNotifiedAtMs = 0L, nowMillis = now))
         assertFalse(

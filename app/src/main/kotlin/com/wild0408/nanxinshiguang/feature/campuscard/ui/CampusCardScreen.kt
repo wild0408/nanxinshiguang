@@ -21,7 +21,6 @@ fun CampusCardScreen(
     viewModel: CampusCardViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val lowThresholdYuan by viewModel.lowThresholdYuan.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -88,7 +87,5 @@ fun CampusCardScreen(
         actions = actions,
         onOpenPortalBind = { onNavigate(Destination.PortalBind) },
         onBack = onBack,
-        lowThresholdYuan = lowThresholdYuan.toDouble(),
-        onLowThresholdChanged = { next -> viewModel.setLowThresholdYuan(next.toFloat()) },
     )
 }

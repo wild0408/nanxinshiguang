@@ -18,20 +18,10 @@ data class ElectricityForecast(
 }
 
 /**
- * 校园一卡通低余额预警判定结果。
- */
-data class CampusCardBalanceAlert(
-    val currentBalanceYuan: Double,
-    val thresholdYuan: Double,
-    val isLowBalance: Boolean,
-)
-
-/**
- * 跨平台电费 / 一卡通低余额预警与剩余天数预测引擎（纯 Kotlin，四端通用）。
+ * 跨平台宿舍电费低电量预警与剩余天数预测引擎（纯 Kotlin，四端通用）。
  */
 object BalanceForecastEngine {
     const val DEFAULT_ELECTRICITY_THRESHOLD_KWH = 15.0
-    const val DEFAULT_CAMPUS_CARD_THRESHOLD_YUAN = 20.0
     const val URGENT_DAYS_THRESHOLD = 3.0
     const val ALERT_COOLDOWN_MS = 24L * 60L * 60L * 1000L
     private const val SEVEN_DAYS_MS = 7L * 24L * 60L * 60L * 1000L
@@ -92,15 +82,6 @@ object BalanceForecastEngine {
             thresholdKwh = thresholdKwh,
         )
     }
-
-    fun evaluateCampusCardAlert(
-        currentBalanceYuan: Double,
-        thresholdYuan: Double = DEFAULT_CAMPUS_CARD_THRESHOLD_YUAN,
-    ): CampusCardBalanceAlert = CampusCardBalanceAlert(
-        currentBalanceYuan = currentBalanceYuan,
-        thresholdYuan = thresholdYuan,
-        isLowBalance = thresholdYuan > 0.0 && currentBalanceYuan <= thresholdYuan,
-    )
 
     fun shouldNotify(
         isLow: Boolean,

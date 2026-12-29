@@ -8,16 +8,11 @@ import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardTurnoverCou
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CashierPayMethod
 import com.wild0408.nanxinshiguang.feature.campuscard.data.ElecLocationOption
 import com.wild0408.nanxinshiguang.feature.electricity.data.ElectricityRepository
-import com.wild0408.nanxinshiguang.feature.settings.data.AppSettingsRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.koin.core.annotation.KoinViewModel
@@ -83,20 +78,9 @@ private class AndroidCampusCardDataSource(
 class CampusCardViewModel(
     private val repository: CampusCardRepository,
     private val electricityRepository: ElectricityRepository,
-    private val appSettingsRepository: AppSettingsRepository,
 ) : SharedCampusCardViewModel(
     cardDataSource = AndroidCampusCardDataSource(repository),
 ) {
-
-    val lowThresholdYuan: StateFlow<Float> = appSettingsRepository.getAppSettings()
-        .map { it.campusCardLowThresholdYuan }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 20f)
-
-    fun setLowThresholdYuan(thresholdYuan: Float) {
-        viewModelScope.launch {
-            appSettingsRepository.setCampusCardLowThreshold(thresholdYuan)
-        }
-    }
 
     private var turnoverTypesStudentId: String? = null
     private var refreshJob: Job? = null

@@ -54,12 +54,8 @@ data class MultiplatformAppPrefs(
     val dailyAutoSyncSchedule: Boolean = true,
     /** 宿舍电费低余额预警阈值（度，<= 0 表示关闭预警）。 */
     val electricityLowThresholdKwh: Float = 15f,
-    /** 校园一卡通低余额预警阈值（元，<= 0 表示关闭预警）。 */
-    val campusCardLowThresholdYuan: Float = 20f,
     /** 上次电费低余额提醒时间戳（ms，用于 24h 防重复）。 */
     val lastElectricityAlertAtMs: Long = 0L,
-    /** 上次一卡通低余额提醒时间戳（ms，用于 24h 防重复）。 */
-    val lastCampusCardAlertAtMs: Long = 0L,
     /** 上次每日自动同步成功的日期（YYYY-MM-DD）。 */
     val lastScheduleAutoSyncDate: String = "",
 )

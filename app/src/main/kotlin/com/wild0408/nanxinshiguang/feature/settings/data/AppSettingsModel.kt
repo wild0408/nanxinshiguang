@@ -141,12 +141,8 @@ data class AppSettingsModel(
     val completedOnboardingVersion: Int = 0,
     /** 宿舍电费低电量预警阈值（度，<= 0 表示关闭） */
     val electricityLowThresholdKwh: Float = 15f,
-    /** 一卡通低余额预警阈值（元，<= 0 表示关闭） */
-    val campusCardLowThresholdYuan: Float = 20f,
     /** 上次触发低电费本地通知的时间戳（毫秒） */
     val lastElectricityAlertAtMs: Long = 0L,
-    /** 上次触发一卡通低余额本地通知的时间戳（毫秒） */
-    val lastCampusCardAlertAtMs: Long = 0L,
 ) {
     companion object {
         val KEY_CURRENT_COURSE_TABLE_ID = stringPreferencesKey("current_course_table_id")
@@ -182,9 +178,7 @@ data class AppSettingsModel(
         val KEY_HAS_COMPLETED_ONBOARDING = booleanPreferencesKey("has_completed_onboarding")
         val KEY_COMPLETED_ONBOARDING_VERSION = intPreferencesKey("completed_onboarding_version")
         val KEY_ELECTRICITY_LOW_THRESHOLD_KWH = floatPreferencesKey("electricity_low_threshold_kwh")
-        val KEY_CAMPUS_CARD_LOW_THRESHOLD_YUAN = floatPreferencesKey("campus_card_low_threshold_yuan")
         val KEY_LAST_ELECTRICITY_ALERT_AT_MS = longPreferencesKey("last_electricity_alert_at_ms")
-        val KEY_LAST_CAMPUS_CARD_ALERT_AT_MS = longPreferencesKey("last_campus_card_alert_at_ms")
 
         fun fromPreferences(prefs: Preferences, fallbackTableId: String): AppSettingsModel {
             val d = AppSettingsModel()
@@ -224,9 +218,7 @@ data class AppSettingsModel(
                 hasCompletedOnboarding = prefs[KEY_HAS_COMPLETED_ONBOARDING] ?: d.hasCompletedOnboarding,
                 completedOnboardingVersion = prefs[KEY_COMPLETED_ONBOARDING_VERSION] ?: d.completedOnboardingVersion,
                 electricityLowThresholdKwh = (prefs[KEY_ELECTRICITY_LOW_THRESHOLD_KWH] ?: d.electricityLowThresholdKwh).coerceAtLeast(0f),
-                campusCardLowThresholdYuan = (prefs[KEY_CAMPUS_CARD_LOW_THRESHOLD_YUAN] ?: d.campusCardLowThresholdYuan).coerceAtLeast(0f),
                 lastElectricityAlertAtMs = prefs[KEY_LAST_ELECTRICITY_ALERT_AT_MS] ?: d.lastElectricityAlertAtMs,
-                lastCampusCardAlertAtMs = prefs[KEY_LAST_CAMPUS_CARD_ALERT_AT_MS] ?: d.lastCampusCardAlertAtMs,
             )
         }
     }
