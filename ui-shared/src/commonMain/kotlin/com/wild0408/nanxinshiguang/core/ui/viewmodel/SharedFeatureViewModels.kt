@@ -2,8 +2,11 @@ package com.wild0408.nanxinshiguang.core.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinAttachment
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinCategory
+import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinItem
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinPage
+import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinSearchScope
 import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinController
 import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinControllerDataSource
 import com.wild0408.nanxinshiguang.feature.bulletin.ui.BulletinDetailController
@@ -113,7 +116,7 @@ open class SharedLibraryViewModel(
 }
 
 open class SharedBulletinViewModel(
-    dataSource: BulletinControllerDataSource,
+    protected val dataSource: BulletinControllerDataSource,
     initialTabId: String = BulletinCategory.ALL.id,
     initialCachedPage: BulletinPage? = null,
     formatError: (Throwable, String) -> String = { err, fallback -> err.message ?: fallback },
@@ -127,6 +130,22 @@ open class SharedBulletinViewModel(
     )
 
     val listState: StateFlow<BulletinListUiState> = controller.listState
+
+    fun openList(initialTabId: String? = null) = controller.openList(initialTabId)
+    fun selectTab(tabId: String) = controller.selectTab(tabId)
+    fun refreshCurrentTab() = controller.refreshCurrentTab()
+    fun loadMore() = controller.loadMore()
+    fun updateSearchQuery(query: String) = controller.updateSearchQuery(query)
+    fun setSearchScope(scope: BulletinSearchScope) = controller.setSearchScope(scope)
+    fun submitSearch() = controller.submitSearch()
+    fun clearSearch() = controller.clearSearch()
+    fun setSubscriptionSheetVisible(visible: Boolean) = controller.setSubscriptionSheetVisible(visible)
+    fun toggleCategorySubscription(categoryId: String) = controller.toggleCategorySubscription(categoryId)
+    fun addKeyword(raw: String) = controller.addKeyword(raw)
+    fun removeKeyword(keyword: String) = controller.removeKeyword(keyword)
+    fun setNotifyEnabled(enabled: Boolean) = controller.setNotifyEnabled(enabled)
+    fun setCheckIntervalMinutes(minutes: Int) = controller.setCheckIntervalMinutes(minutes)
+    fun markRead(articleId: String) = controller.markRead(articleId)
 }
 
 open class SharedBulletinDetailViewModel<TImage, TAttachment>(
@@ -140,6 +159,15 @@ open class SharedBulletinDetailViewModel<TImage, TAttachment>(
     )
 
     val state: StateFlow<SharedBulletinDetailState<TImage>> = controller.state
+
+    fun load(item: BulletinItem, force: Boolean = false) = controller.load(item, force)
+
+    fun downloadAttachment(
+        attachment: BulletinAttachment,
+        onDownloaded: (TAttachment) -> Unit,
+    ) = controller.downloadAttachment(attachment = attachment, onDownloaded = onDownloaded)
+
+    fun clearDownloadError() = controller.clearDownloadError()
 }
 
 open class SharedCampusMapViewModel(

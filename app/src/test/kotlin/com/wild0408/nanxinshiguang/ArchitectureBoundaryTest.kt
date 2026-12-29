@@ -1222,6 +1222,78 @@ class ArchitectureBoundaryTest {
         }
     }
 
+    /**
+     * KMP 统一 ViewModel 守卫：已收敛到 `:ui-shared` 官方 KMP `androidx.lifecycle.ViewModel` 基类的
+     * 6 个 Android 业务 ViewModel 必须直接继承对应 `Shared*ViewModel`，防止回退为重复样板实现。
+     */
+    @Test
+    fun sharedFeatureViewModelsMustBackAndroidViewModels() {
+        val root = locateProductionKotlinRoot()
+        val expectedBases = mapOf(
+            "com/wild0408/nanxinshiguang/feature/bus/ui/BusMapViewModel.kt" to "SharedBusMapViewModel",
+            "com/wild0408/nanxinshiguang/feature/classroom/ui/FreeClassroomViewModel.kt" to "SharedFreeClassroomViewModel",
+            "com/wild0408/nanxinshiguang/feature/library/ui/LibraryViewModel.kt" to "SharedLibraryViewModel",
+            "com/wild0408/nanxinshiguang/feature/bulletin/ui/BulletinViewModel.kt" to "SharedBulletinViewModel",
+            "com/wild0408/nanxinshiguang/feature/bulletin/ui/BulletinDetailViewModel.kt" to "SharedBulletinDetailViewModel",
+            "com/wild0408/nanxinshiguang/feature/campusmap/ui/CampusMapViewModel.kt" to "SharedCampusMapViewModel",
+        )
+        val regressions = mutableListOf<String>()
+        for ((relPath, expectedBase) in expectedBases) {
+            val file = File(root, relPath)
+            assertTrue(file.isFile, "Missing Android ViewModel: ${file.absolutePath}")
+            val text = stripKotlinComments(file.readText())
+            if (!text.contains(": $expectedBase")) {
+                regressions += "$relPath must inherit from $expectedBase"
+            }
+        }
+        assertTrue(
+            regressions.isEmpty(),
+            "Android ViewModel base-class convergence regressed:\n${regressions.joinToString("\n")}",
+        )
+    }
+
+    /**
+     * 成熟 KMP 工程骨架守卫：`build-logic/` 约定插件、纯 Kotlin `MultiplatformAppGraph`、
+     * 共享 `SharedFeatureViewModels` 与 `@Serializable SharedRoute` + `DestinationRouteBridge` 必须保持完整。
+     */
+    @Test
+    fun kmpArchitectureInfrastructureMustRemainIntact() {
+        val repoRoot = generateSequence(File(".").canonicalFile) { it.parentFile }
+            .firstOrNull { File(it, "gradle.properties").isFile && File(it, "settings.gradle.kts").isFile }
+            ?: fail("Unable to locate repository root")
+
+        val requiredFiles = listOf(
+            "build-logic/settings.gradle.kts",
+            "build-logic/build.gradle.kts",
+            "build-logic/src/main/kotlin/NanxinKmpLibraryConventionPlugin.kt",
+            "build-logic/src/main/kotlin/NanxinCmpLibraryConventionPlugin.kt",
+            "ui-shared/src/commonMain/kotlin/com/wild0408/nanxinshiguang/app/MultiplatformAppGraph.kt",
+            "ui-shared/src/commonMain/kotlin/com/wild0408/nanxinshiguang/core/ui/viewmodel/SharedFeatureViewModels.kt",
+            "ui-shared/src/commonMain/kotlin/com/wild0408/nanxinshiguang/app/SharedRoute.kt",
+            "app/src/main/kotlin/com/wild0408/nanxinshiguang/core/navigation/DestinationRouteBridge.kt",
+        )
+        val missing = requiredFiles.filterNot { File(repoRoot, it).isFile }
+        assertTrue(
+            missing.isEmpty(),
+            "Missing core KMP architecture infrastructure files:\n${missing.joinToString("\n")}",
+        )
+
+        val settingsText = File(repoRoot, "settings.gradle.kts").readText()
+        assertTrue(
+            settingsText.contains("""includeBuild("build-logic")"""),
+            "settings.gradle.kts must includeBuild(\"build-logic\") for Gradle convention plugins.",
+        )
+
+        val sharedRouteText = File(
+            repoRoot,
+            "ui-shared/src/commonMain/kotlin/com/wild0408/nanxinshiguang/app/SharedRoute.kt",
+        ).readText()
+        assertTrue(
+            sharedRouteText.contains("@Serializable") && sharedRouteText.contains("sealed interface SharedRoute"),
+            "SharedRoute must remain a public @Serializable sealed interface.",
+        )
+    }
+
     companion object {
         private const val MAX_PRODUCTION_KOTLIN_LINES = 1200
         private const val ROOT_PACKAGE_PREFIX = "com/wild0408/nanxinshiguang/"

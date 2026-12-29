@@ -4,10 +4,9 @@ import android.graphics.Bitmap
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.wild0408.nanxinshiguang.core.ui.viewmodel.SharedCampusMapViewModel
 import com.wild0408.nanxinshiguang.feature.bus.data.BusRepository
-import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapGroup
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapPoint
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapProjection
 import com.wild0408.nanxinshiguang.feature.campusmap.data.CampusMapRepository
@@ -31,65 +30,40 @@ import java.time.format.DateTimeFormatter
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
-@KoinViewModel
-class CampusMapViewModel(
-    private val repository: CampusMapRepository,
-    private val widgetRepository: WidgetRepository,
-    private val busRepository: BusRepository,
-    private val sevenMaRepository: SevenMaRepository,
-    private val expressRepository: ExpressRepository,
-) : ViewModel() {
+private fun createAndroidCampusMapDataSource(
+    repository: CampusMapRepository,
+    widgetRepository: WidgetRepository,
+    busRepository: BusRepository,
+    sevenMaRepository: SevenMaRepository,
+    expressRepository: ExpressRepository,
+): CampusMapControllerDataSource = object : CampusMapControllerDataSource {
+    override val expressState: StateFlow<ExpressState> = expressRepository.state
+    override suspend fun ensureExpressLoaded() = expressRepository.ensureLoaded()
+    override suspend fun loadCachedPois(): List<CampusPoi> = repository.loadCachedPois()
+    override suspend fun refreshPois(): List<CampusPoi> = repository.refreshPois()
+    override suspend fun downloadPoiPhotoBytes(url: String): ByteArray? =
+        repository.downloadPhoto(url)?.readBytes()
 
-    private val controller = CampusMapController(
-        scope = viewModelScope,
-        dataSource = object : CampusMapControllerDataSource {
-            override val expressState: StateFlow<ExpressState> = expressRepository.state
-            override suspend fun ensureExpressLoaded() = expressRepository.ensureLoaded()
-            override suspend fun loadCachedPois(): List<CampusPoi> = repository.loadCachedPois()
-            override suspend fun refreshPois(): List<CampusPoi> = repository.refreshPois()
-            override suspend fun downloadPoiPhotoBytes(url: String): ByteArray? =
-                repository.downloadPhoto(url)?.readBytes()
+    override suspend fun fetchWalkRoute(
+        start: CampusMapPoint,
+        startLabel: String,
+        target: CampusPoi,
+    ): CampusWalkRoute? = repository.fetchWalkRoute(start, startLabel, target)
 
-            override suspend fun fetchWalkRoute(
-                start: CampusMapPoint,
-                startLabel: String,
-                target: CampusPoi,
-            ): CampusWalkRoute? = repository.fetchWalkRoute(start, startLabel, target)
+    override suspend fun fetchBusSnapshot() = busRepository.fetchSnapshot()
 
-            override suspend fun fetchBusSnapshot() = busRepository.fetchSnapshot()
-
-            override suspend fun isSevenMaLoggedIn(): Boolean {
-                sevenMaRepository.ensureLoaded()
-                return sevenMaRepository.authState.value is SevenMaAuthState.LoggedIn
-            }
-
-            override suspend fun fetchNearbySevenMa(gcjLng: Double, gcjLat: Double) =
-                sevenMaRepository.getSurroundingCars(gcjLng, gcjLat)
-
-            override suspend fun convertGpsToPixel(lng: Double, lat: Double): CampusMapPoint? =
-                repository.convertGpsToPixel(lng, lat)
-
-            override suspend fun resolveNextCourseTarget(pois: List<CampusPoi>): NextCourseMapTarget? =
-                resolveAndroidNextCourseTarget(pois)
-        },
-    )
-
-    val uiState: StateFlow<CampusMapUiState> = controller.uiState
-
-    private val _tileRevision = MutableStateFlow(0)
-    val tileRevision: StateFlow<Int> = _tileRevision.asStateFlow()
-    private val tileRevisionCounter = AtomicInteger(0)
-
-    // UI 层 ImageBitmap 缓存：Canvas 120fps 绘制帧直接命中，零对象分配
-    private val overviewImageCache = ConcurrentHashMap<String, ImageBitmap>()
-    private val detailImageCache = object : LruCache<String, ImageBitmap>(220) {}
-
-    init {
-        controller.start()
-        prewarmOverviewTiles()
+    override suspend fun isSevenMaLoggedIn(): Boolean {
+        sevenMaRepository.ensureLoaded()
+        return sevenMaRepository.authState.value is SevenMaAuthState.LoggedIn
     }
 
-    private suspend fun resolveAndroidNextCourseTarget(pois: List<CampusPoi>): NextCourseMapTarget? {
+    override suspend fun fetchNearbySevenMa(gcjLng: Double, gcjLat: Double) =
+        sevenMaRepository.getSurroundingCars(gcjLng, gcjLat)
+
+    override suspend fun convertGpsToPixel(lng: Double, lat: Double): CampusMapPoint? =
+        repository.convertGpsToPixel(lng, lat)
+
+    override suspend fun resolveNextCourseTarget(pois: List<CampusPoi>): NextCourseMapTarget? {
         val today = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
         val nowTime = LocalTime.now()
         val courses = widgetRepository.getWidgetCoursesByDateRange(today, today).first()
@@ -120,6 +94,36 @@ class CampusMapViewModel(
             pois.firstOrNull { it.title.contains(buildingHint, ignoreCase = true) }?.let { return it }
         }
         return null
+    }
+}
+
+@KoinViewModel
+class CampusMapViewModel(
+    private val repository: CampusMapRepository,
+    widgetRepository: WidgetRepository,
+    busRepository: BusRepository,
+    sevenMaRepository: SevenMaRepository,
+    expressRepository: ExpressRepository,
+) : SharedCampusMapViewModel(
+    dataSource = createAndroidCampusMapDataSource(
+        repository = repository,
+        widgetRepository = widgetRepository,
+        busRepository = busRepository,
+        sevenMaRepository = sevenMaRepository,
+        expressRepository = expressRepository,
+    ),
+) {
+
+    private val _tileRevision = MutableStateFlow(0)
+    val tileRevision: StateFlow<Int> = _tileRevision.asStateFlow()
+    private val tileRevisionCounter = AtomicInteger(0)
+
+    // UI 层 ImageBitmap 缓存：Canvas 120fps 绘制帧直接命中，零对象分配
+    private val overviewImageCache = ConcurrentHashMap<String, ImageBitmap>()
+    private val detailImageCache = object : LruCache<String, ImageBitmap>(220) {}
+
+    init {
+        prewarmOverviewTiles()
     }
 
     private fun prewarmOverviewTiles() {
@@ -169,44 +173,5 @@ class CampusMapViewModel(
                 }
             }
         }
-    }
-
-    fun toggleBusLayer() = controller.toggleBusLayer()
-    fun stopBusOverlayPolling() = controller.stopBusOverlayPolling()
-    fun toggleSevenMaLayer() = controller.toggleSevenMaLayer()
-    fun toggleExpressLayer() = controller.toggleExpressLayer()
-    fun setShowPoiMarkers(show: Boolean) = controller.setShowPoiMarkers(show)
-    fun refreshPois() = controller.refreshPois()
-    fun selectGroup(group: CampusMapGroup) = controller.selectGroup(group)
-    fun updateSearchQuery(query: String) = controller.updateSearchQuery(query)
-    fun clearSearch() = controller.clearSearch()
-    fun selectPoi(poi: CampusPoi?) = controller.selectPoi(poi)
-    fun setRouteStart(poi: CampusPoi) = controller.setRouteStart(poi)
-    fun planWalkRouteTo(target: CampusPoi, onRouteReady: (CampusWalkRoute) -> Unit = {}) =
-        controller.planWalkRouteTo(target, onRouteReady)
-
-    fun planWalkRouteToMapPoint(point: CampusMapPoint, onRouteReady: (CampusWalkRoute) -> Unit = {}) =
-        controller.planWalkRouteToMapPoint(point, onRouteReady)
-
-    fun startNavigation() = controller.startNavigation()
-    fun stopNavigation() = controller.stopNavigation()
-    fun setFollowingLocation(following: Boolean) = controller.setFollowingLocation(following)
-    fun clearRoute() = controller.clearRoute()
-
-    fun updateMyGpsLocation(
-        lng: Double,
-        lat: Double,
-        accuracyMeters: Int? = null,
-        silent: Boolean = false,
-        onLocated: (CampusMapPoint) -> Unit,
-    ) = controller.updateMyGpsLocation(lng, lat, accuracyMeters, silent, onLocated)
-
-    fun setLocating(active: Boolean) = controller.setLocating(active)
-    fun showToast(message: String) = controller.showToast(message)
-    fun consumeToast() = controller.consumeToast()
-
-    override fun onCleared() {
-        controller.stopBusOverlayPolling()
-        super.onCleared()
     }
 }

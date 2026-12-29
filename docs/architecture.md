@@ -12,10 +12,11 @@
 
 | 维度 | 选型与基线 | 说明 |
 |---|---|---|
-| 模块形态 | 6 模块根 Gradle 工程 + iOS/鸿蒙原生宿主 | `:third_party:softglass` → `:third_party:nexioui` → `:shared` → `:ui-shared` → `:app` / `:desktopApp`；`iosApp/` 链接 `:ui-shared` 静态框架，`ohos/` 独立构建直接复用根 `shared/`、`ui-shared/` 与 `third_party/` 同一份源码 |
+| 模块形态 | `build-logic/` 约定插件 + 6 模块根 Gradle 工程 + iOS/鸿蒙原生宿主 | `build-logic/` 提供 `nanxin.kmp.library` / `nanxin.cmp.library` 离线兼容约定插件；模块链 `:third_party:softglass` → `:third_party:nexioui` → `:shared` → `:ui-shared` → `:app` / `:desktopApp`；`iosApp/` 链接 `:ui-shared` 静态框架，`ohos/` 独立构建直接复用根 `shared/`、`ui-shared/` 与 `third_party/` 同一份源码 |
 | 编译环境 | AGP 9.5.3 / Kotlin 2.5.0 / Gradle 9.9.3 / Java 21 / `minSdk 26` / `compileSdk 37.1` / `targetSdk 37` | 启用 R8 混淆压缩与分 ABI 打包（`armeabi-v7a`、`arm64-v8a`、`x86_64`） |
 | UI 与动效 | Jetpack Compose + 本地统一 **NexioUI (0.2.1)** + **SoftGlass (0.1.12)** | 源码统一收敛至 `third_party/{nexioui,softglass}`（含 `commonMain` / `androidMain` / `skikoMain`），四端单一真相源、零远程 JitPack/maven-repo 依赖 |
-| 依赖注入 | Koin 4.2.2 + Koin Annotations (`koin-compiler`) | 唯一根 `@ComponentScan`，构造器注入，数据/核心层零服务定位器 |
+| 依赖注入 | Android: Koin 4.2.2 + `koin-compiler`；多端共享壳: 纯 Kotlin `MultiplatformAppGraph` + `LocalMultiplatformApp` | Android 唯一根 `@ComponentScan` 构造器注入，数据/核心层零服务定位器；`:ui-shared` 使用纯 Kotlin 手动图（100% 兼容鸿蒙，零 Koin OHOS 依赖），彻底消除二级路由参数透传 |
+| ViewModel 与导航 | 官方 KMP `androidx.lifecycle.ViewModel`（`SharedFeatureViewModels`）+ 类型安全 `@Serializable SharedRoute` / `DestinationRouteBridge` | `BusMap`、`FreeClassroom`、`Library`、`Bulletin`、`BulletinDetail`、`CampusMap` 6 个业务域已统一到共享 `Shared*ViewModel` 基类；Android `Destination` 与跨端 `SharedRoute` 具备编译期穷尽桥接与双端 Parity 单元测试 |
 | 网络与序列化 | Ktor 3.5.2 (CIO/Darwin/Curl) + `kotlinx.serialization` + `HttpClientFactory` + `CampusRequest` | 统一直连工厂、纯 `suspend`（零 `runBlocking`）校园隧道路由与四端校园 VPN 隧道 |
 | 本地持久化 | Room 3.0.2 (`androidx.room3`) / Jetpack DataStore（Wire Proto + Preferences） / `JsonFileStore<T>` / `SecureCrypto` | 分级持久化、原子落盘、`core/data` 层零 `SharedPreferences` |
 | 后台与系统集成 | WorkManager (`KoinWorkerFactory`) / AppWidget / Quick Settings Tile / CameraX + ZXing | 薄壳入口，通过 `WidgetRefreshTrigger` 等端口解耦，业务逻辑收敛在 `feature/*` 与 `core/*` |
@@ -24,6 +25,7 @@
 
 ```text
 nanxinshiguang/
+├── build-logic/                         # Gradle 约定插件复合构建（nanxin.kmp.library / nanxin.cmp.library）
 ├── third_party/                         # 四端共享设计系统与玻璃渲染引擎（单一真相源）
 │   ├── softglass/                       # :third_party:softglass (SoftGlass 0.1.12 + 融球透明层补丁)
 │   └── nexioui/                         # :third_party:nexioui   (NexioUI 0.2.1，依赖 :third_party:softglass)
@@ -51,7 +53,7 @@ app/src/main/kotlin/com/wild0408/nanxinshiguang/
 │   ├── common/                          # AppDispatchers, AppCoroutineScope, AppLog, AppStrings, WidgetRefreshTrigger, StartupSnapshots, FileManager, IcsExportTool, ZipUtils
 │   ├── di/                              # SharedModule, DatabaseModule, DataStoreModule, PlatformServices (AppStorage / 版本信息)
 │   ├── host/                            # AndroidHostBootstrap, AndroidDeepLinkParser
-│   ├── navigation/                      # Destination, NanxinApp, AppNavHost, AppRouter, SecondaryScreenHost, ThinFeatureScreenBindings, SettingsAndGradeScreenBindings, AppChannels
+│   ├── navigation/                      # Destination, DestinationRouteBridge, NanxinApp, AppNavHost, AppRouter, SecondaryScreenHost, ThinFeatureScreenBindings, SettingsAndGradeScreenBindings, AppChannels
 │   ├── network/                         # CampusRequest, CampusRoutePolicy (typealias -> :shared), CampusHosts, CampusNetworkState, AndroidCampusNetworkDetector, AndroidBulletinHttpTransport, AndroidLibraryHttpTransport, CampusVpnGateway, CampusVpnRuntimeBridge, VpnAuthClient, VpnTunnel, tunnel/KotlinVpnTunnel
 │   ├── storage/                         # JsonFileStore<T>, SecureCrypto, db/main/(MainAppDatabase + DAOs + DatabaseMigrations), db/widget/(WidgetDatabase + DAOs)
 │   ├── account/                         # AccountScopedStore, AccountSessionCoordinator (DefaultAccountSessionCoordinator)
@@ -223,8 +225,9 @@ flowchart LR
 | --- | --- |
 | `shared/src/commonMain/.../feature` | 业务模型、协议解析和跨端仓库。禁止依赖 Compose 或宿主类型。 |
 | `ui-shared/src/commonMain/.../feature` | 按业务放置可复用的页面、组件和展示逻辑。 |
-| `ui-shared/src/commonMain/.../app` | `MainTabScaffold` 管理四端主导航、页面预热和背景采样。`SharedMainTabShell` 绑定跨端数据，`SharedRoute` 定义二级路由，`NanxinMultiplatformRoot` 负责组装与路由栈。 |
-| `app/src/main/.../core/navigation` | Android 的 `AppRouter` 处理深链、返回栈和更新提示，通过 `MainTabScaffold` 注入页面。保留 Room、DataStore 和现有 ViewModel，避免同时写入两套存储。 |
+| `ui-shared/src/commonMain/.../app` | `MultiplatformAppGraph` / `LocalMultiplatformApp` 承载纯 Kotlin 依赖图；`MainTabScaffold` 管理四端主导航、页面预热和背景采样；`SharedMainTabShell` 绑定跨端数据，`@Serializable SharedRoute` 定义类型安全二级路由，`NanxinMultiplatformRoot` 负责组装与路由栈。 |
+| `ui-shared/src/commonMain/.../core/ui/viewmodel` | `SharedFeatureViewModels.kt` 托管官方 KMP `androidx.lifecycle.ViewModel` 基类（`SharedBusMapViewModel`、`SharedFreeClassroomViewModel`、`SharedLibraryViewModel`、`SharedBulletinViewModel`、`SharedBulletinDetailViewModel`、`SharedCampusMapViewModel`），同时服务于 KMP 端 `viewModel(key = ...)` 与 Android 端 `@KoinViewModel` 子类。 |
+| `app/src/main/.../core/navigation` | Android 的 `AppRouter` 处理深链、返回栈和更新提示，通过 `MainTabScaffold` 注入页面，并通过 `DestinationRouteBridge` 与跨端 `SharedRoute` 保持编译期穷尽映射。保留 Room、DataStore 和现有持久化路径，避免同时写入两套存储。 |
 | `desktopApp`、`iosApp`、`ohosApp` | 挂载共享根入口，承接窗口、系统交互和生命周期。鸿蒙的 Kotlin 适配位于 `ohos/src/ohosMain`。 |
 
 新增能力先确认宿主是否可用。通过 `PlatformUiHost` 和能力标记注入平台行为，通用算法留在共享层。Android 的短信权限、通知监听、微件、磁贴和后台任务仍由 `:app` 管理。

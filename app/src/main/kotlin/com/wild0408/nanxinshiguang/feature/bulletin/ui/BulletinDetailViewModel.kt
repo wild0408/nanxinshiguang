@@ -1,9 +1,9 @@
 package com.wild0408.nanxinshiguang.feature.bulletin.ui
 
 import androidx.compose.runtime.Immutable
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.core.network.CampusVpnGateway
+import com.wild0408.nanxinshiguang.core.ui.viewmodel.SharedBulletinDetailViewModel
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinAttachment
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinDetail
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinItem
@@ -28,46 +28,34 @@ data class BulletinDetailUiState(
 
 @KoinViewModel
 class BulletinDetailViewModel(
-    private val repository: BulletinRepository,
+    repository: BulletinRepository,
     campusVpnGateway: CampusVpnGateway,
-) : ViewModel() {
+) : SharedBulletinDetailViewModel<File, File>(
+    dataSource = object : BulletinDetailControllerDataSource<File, File> {
+        override suspend fun fetchDetail(item: BulletinItem): BulletinDetail =
+            repository.fetchDetail(item)
+
+        override suspend fun loadImage(imageUrl: String): File =
+            repository.downloadImage(imageUrl)
+
+        override suspend fun loadAttachment(attachment: BulletinAttachment): File =
+            repository.downloadAttachment(attachment)
+    },
+) {
 
     val vpnState: StateFlow<CampusVpnGateway.State> = campusVpnGateway.stateFlow
 
-    private val controller = BulletinDetailController(
-        scope = viewModelScope,
-        dataSource = object : BulletinDetailControllerDataSource<File, File> {
-            override suspend fun fetchDetail(item: BulletinItem): BulletinDetail =
-                repository.fetchDetail(item)
-
-            override suspend fun loadImage(imageUrl: String): File =
-                repository.downloadImage(imageUrl)
-
-            override suspend fun loadAttachment(attachment: BulletinAttachment): File =
-                repository.downloadAttachment(attachment)
-        },
-    )
-
-    val uiState: StateFlow<BulletinDetailUiState> = controller.state
-        .map { state ->
+    val uiState: StateFlow<BulletinDetailUiState> = state
+        .map { current ->
             BulletinDetailUiState(
-                isLoading = state.isLoading,
-                detail = state.detail,
-                errorMessage = state.errorMessage,
-                downloadingUrl = state.downloadingUrl,
-                downloadError = state.downloadError,
-                imageFiles = state.images,
-                failedImageUrls = state.failedImageUrls,
+                isLoading = current.isLoading,
+                detail = current.detail,
+                errorMessage = current.errorMessage,
+                downloadingUrl = current.downloadingUrl,
+                downloadError = current.downloadError,
+                imageFiles = current.images,
+                failedImageUrls = current.failedImageUrls,
             )
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, BulletinDetailUiState())
-
-    fun load(item: BulletinItem, force: Boolean = false) = controller.load(item, force)
-
-    fun downloadAttachment(
-        attachment: BulletinAttachment,
-        onDownloaded: (File) -> Unit,
-    ) = controller.downloadAttachment(attachment = attachment, onDownloaded = onDownloaded)
-
-    fun clearDownloadError() = controller.clearDownloadError()
 }
