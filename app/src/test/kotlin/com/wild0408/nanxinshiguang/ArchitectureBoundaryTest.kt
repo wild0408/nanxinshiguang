@@ -374,14 +374,28 @@ class ArchitectureBoundaryTest {
      */
     @Test
     fun noGiantKotlinFilesOver1200Lines() {
+        val repoRoot = generateSequence(File(".").canonicalFile) { it.parentFile }
+            .firstOrNull { File(it, "gradle.properties").isFile && File(it, "settings.gradle.kts").isFile }
+            ?: fail("Unable to locate repository root")
+        val sourceRoots = listOf(
+            "app/src/main/kotlin",
+            "shared/src/commonMain/kotlin",
+            "ui-shared/src/commonMain/kotlin",
+        )
         val violations = linkedMapOf<String, List<String>>()
-        for (source in productionKotlinFiles()) {
-            val lineCount = source.file.readLines().size
-            if (lineCount > MAX_PRODUCTION_KOTLIN_LINES) {
-                violations[source.relativePath] = listOf(
-                    "$lineCount lines (limit: $MAX_PRODUCTION_KOTLIN_LINES)",
-                )
-            }
+        for (rootRel in sourceRoots) {
+            val rootDir = File(repoRoot, rootRel)
+            if (!rootDir.isDirectory) continue
+            rootDir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .sortedBy { it.invariantSeparatorsPath }
+                .forEach { file ->
+                    val lineCount = file.readLines().size
+                    if (lineCount > MAX_PRODUCTION_KOTLIN_LINES) {
+                        val rel = file.relativeTo(repoRoot).invariantSeparatorsPath
+                        violations[rel] = listOf("$lineCount lines (limit: $MAX_PRODUCTION_KOTLIN_LINES)")
+                    }
+                }
         }
 
         assertMatchesBaseline(

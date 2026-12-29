@@ -38,18 +38,19 @@ kotlin {
         iosSimulatorArm64()
     }
 
-    sourceSets {
-        val skikoMain = create("skikoMain") {
-            dependsOn(commonMain.get())
+    @OptIn(org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi::class)
+    applyDefaultHierarchyTemplate {
+        common {
+            group("skiko") {
+                withJvm()
+                if (enableIos) {
+                    withIos()
+                }
+            }
         }
-        getByName("jvmMain").dependsOn(skikoMain)
-        if (enableIos) {
-            val iosMain = maybeCreate("iosMain").apply { dependsOn(commonMain.get()) }
-            iosMain.dependsOn(skikoMain)
-            getByName("iosArm64Main").dependsOn(iosMain)
-            getByName("iosSimulatorArm64Main").dependsOn(iosMain)
-        }
+    }
 
+    sourceSets {
         commonMain.dependencies {
             api(libs.compose.foundation)
             api(libs.compose.ui)
