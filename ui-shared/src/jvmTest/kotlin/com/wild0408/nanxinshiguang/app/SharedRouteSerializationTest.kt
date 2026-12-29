@@ -46,6 +46,7 @@ class SharedRouteSerializationTest {
             SharedRoute.CourseTableConversion,
             SharedRoute.CourseManagement,
             SharedRoute.CourseDetail("高等数学"),
+            SharedRoute.SemesterReport,
         )
 
         val keys = sampleRoutes.map { it.routeKey() }

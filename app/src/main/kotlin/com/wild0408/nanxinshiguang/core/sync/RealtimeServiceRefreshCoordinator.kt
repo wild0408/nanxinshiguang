@@ -8,9 +8,12 @@ import okio.Path.Companion.toOkioPath
 import com.wild0408.nanxinshiguang.feature.portal.data.GradeQueryResult
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalSession
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardRepository
+import com.wild0408.nanxinshiguang.feature.electricity.data.BalanceForecastEngine
 import com.wild0408.nanxinshiguang.feature.electricity.data.ElectricityRepository
 import com.wild0408.nanxinshiguang.feature.exam.data.ExamScheduleRepository
 import com.wild0408.nanxinshiguang.feature.grade.data.GradeRepository
+import com.wild0408.nanxinshiguang.feature.settings.data.AppSettingsRepository
+import com.wild0408.nanxinshiguang.service.notification.BalanceAlertNotifier
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
@@ -173,16 +176,44 @@ class DefaultRealtimeServiceRefreshCoordinator(
     gradeRepository: GradeRepository,
     portalSession: PortalSession,
     accountSessionCoordinator: AccountSessionCoordinator,
+    appSettingsRepository: AppSettingsRepository,
     context: Context,
 ) : RealtimeServiceRefreshCoordinator(
     sources = listOf(
         RealtimeRefreshSource("campus card") {
-            campusCardRepository.loadCardOverview()
+            val overview = campusCardRepository.loadCardOverview()
+            val settings = appSettingsRepository.getAppSettingsOnce()
+            val alert = BalanceForecastEngine.evaluateCampusCardAlert(
+                currentBalanceYuan = overview.primaryDisplayBalanceYuan,
+                thresholdYuan = settings.campusCardLowThresholdYuan.toDouble(),
+            )
+            val nowMs = System.currentTimeMillis()
+            if (BalanceForecastEngine.shouldNotify(alert.isLowBalance, settings.lastCampusCardAlertAtMs, nowMs)) {
+                BalanceAlertNotifier.notifyLowCampusCard(context, alert.currentBalanceYuan, alert.thresholdYuan)
+                appSettingsRepository.setLastCampusCardAlertAtMs(nowMs)
+            }
         },
         RealtimeRefreshSource("electricity") {
             val config = electricityRepository.configFlow.first() ?: return@RealtimeRefreshSource
             val auth = electricityRepository.authenticateWithPortal()
-            electricityRepository.query(config, auth.token)
+            val snapshot = electricityRepository.query(config, auth.token)
+            val historyPoints = electricityRepository.history(config).first()
+                .map { it.recordedAt to it.balance }
+            val settings = appSettingsRepository.getAppSettingsOnce()
+            val forecast = BalanceForecastEngine.forecastElectricity(
+                currentBalanceKwh = snapshot.balance,
+                history = historyPoints,
+                thresholdKwh = settings.electricityLowThresholdKwh.toDouble(),
+            )
+            val nowMs = System.currentTimeMillis()
+            val isLowOrUrgent = forecast.isLowBalance || forecast.isUrgentDaysLeft
+            if (BalanceForecastEngine.shouldNotify(isLowOrUrgent, settings.lastElectricityAlertAtMs, nowMs)) {
+                val roomLabel = listOf(config.building.name, config.room.name)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" ")
+                BalanceAlertNotifier.notifyLowElectricity(context, roomLabel, forecast)
+                appSettingsRepository.setLastElectricityAlertAtMs(nowMs)
+            }
         },
         RealtimeRefreshSource("grades") {
             val epochBefore = accountSessionCoordinator.accountEpoch.value

@@ -136,6 +136,7 @@ data class SettingsContentActions(
     val onOpenWidgetGallery: () -> Unit = {},
     val onOpenBackupAndRestore: () -> Unit = {},
     val onOpenMoreOptions: () -> Unit = {},
+    val onOpenSemesterReport: (() -> Unit)? = null,
 )
 
 /**
@@ -213,6 +214,18 @@ fun SettingsContent(
                 if (headerCard != null) {
                     item(key = "portal_passport") {
                         headerCard()
+                    }
+                }
+
+                actions.onOpenSemesterReport?.let { openReport ->
+                    item(key = "semester_report_entry") {
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            ArrowPreference(
+                                title = "本学期校园报告",
+                                summary = "一键生成液态玻璃学期长图（早八、常去教学楼、校园足迹）",
+                                onClick = openReport,
+                            )
+                        }
                     }
                 }
 

@@ -1,13 +1,19 @@
 package com.wild0408.nanxinshiguang.feature.electricity.ui
 
+import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.core.ui.viewmodel.SharedElectricityViewModel
 import com.wild0408.nanxinshiguang.feature.electricity.data.ElectricityConfig
 import com.wild0408.nanxinshiguang.feature.electricity.data.ElectricityLocation
 import com.wild0408.nanxinshiguang.feature.electricity.data.ElectricityPortalAuth
 import com.wild0408.nanxinshiguang.feature.electricity.data.ElectricityRepository
+import com.wild0408.nanxinshiguang.feature.settings.data.AppSettingsRepository
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import org.koin.core.annotation.KoinViewModel
 
 private class AndroidElectricityDataSource(
@@ -125,6 +131,17 @@ private class AndroidElectricityDataSource(
 @KoinViewModel
 class ElectricityViewModel(
     repository: ElectricityRepository,
+    private val appSettingsRepository: AppSettingsRepository,
 ) : SharedElectricityViewModel(
     dataSource = AndroidElectricityDataSource(repository),
-)
+) {
+    val lowThresholdKwh: StateFlow<Float> = appSettingsRepository.getAppSettings()
+        .map { it.electricityLowThresholdKwh }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 15f)
+
+    fun setLowThresholdKwh(thresholdKwh: Float) {
+        viewModelScope.launch {
+            appSettingsRepository.setElectricityLowThreshold(thresholdKwh)
+        }
+    }
+}

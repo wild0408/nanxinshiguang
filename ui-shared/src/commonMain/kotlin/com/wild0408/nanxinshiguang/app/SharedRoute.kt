@@ -42,6 +42,7 @@ sealed interface SharedRoute {
     @Serializable data object CourseTableConversion : SharedRoute
     @Serializable data object CourseManagement : SharedRoute
     @Serializable data class CourseDetail(val courseName: String) : SharedRoute
+    @Serializable data object SemesterReport : SharedRoute
 }
 
 fun SharedRoute.routeKey(): String = when (this) {
@@ -78,4 +79,5 @@ fun SharedRoute.routeKey(): String = when (this) {
     SharedRoute.CourseTableConversion -> "course_table_conversion"
     SharedRoute.CourseManagement -> "course_management"
     is SharedRoute.CourseDetail -> "course_detail:$courseName"
+    SharedRoute.SemesterReport -> "semester_report"
 }

@@ -450,6 +450,7 @@ internal fun SharedMainTabShell(
                     onOpenNotificationSettings = { onNavigateSubRoute(SharedRoute.NotificationSettings) },
                     onOpenBackupAndRestore = { onNavigateSubRoute(SharedRoute.Backup) },
                     onOpenMoreOptions = { onNavigateSubRoute(SharedRoute.MoreOptions) },
+                    onOpenSemesterReport = { onNavigateSubRoute(SharedRoute.SemesterReport) },
                 ),
             )
         }

@@ -18,6 +18,7 @@ import com.wild0408.nanxinshiguang.feature.express.ui.ExpressScreen
 import com.wild0408.nanxinshiguang.feature.portal.ui.PortalAccountScreen
 import com.wild0408.nanxinshiguang.feature.portal.ui.PortalBindScreen
 import com.wild0408.nanxinshiguang.feature.portal.ui.PortalQrScanScreen
+import com.wild0408.nanxinshiguang.feature.report.ui.SemesterReportScreen
 import com.wild0408.nanxinshiguang.feature.sevenma.ui.SevenMaScreen
 import com.wild0408.nanxinshiguang.feature.settings.ui.AddEditCourseScreen
 import com.wild0408.nanxinshiguang.feature.settings.ui.CourseTableConversionScreen
@@ -71,7 +72,7 @@ internal fun SecondaryScreenHost(
             ),
             onBack = onBack,
         )
-        Destination.ElectricityCenter -> ElectricityCenterScreen(onBack)
+        Destination.ElectricityCenter -> ElectricityCenterScreen(onNavigate = onNavigate, onBack = onBack)
         Destination.CampusCard -> CampusCardScreen(onNavigate = onNavigate, onBack = onBack)
         Destination.BusMap -> BusMapScreen(onBack)
         is Destination.CampusMap -> CampusMapScreen(
@@ -104,6 +105,7 @@ internal fun SecondaryScreenHost(
         Destination.CourseTableConversion -> CourseTableConversionScreen(onNavigate, onBack)
         Destination.ThemeSettings -> ThemeSettingsScreen(onBack, settingsViewModel)
         Destination.MoreOptions -> MoreOptionsScreen(onNavigate, onBack, settingsViewModel)
+        Destination.SemesterReport -> SemesterReportScreen(onBack = onBack)
         Destination.OpenSourceLicenses -> OpenSourceLicensesScreen(onBack)
         Destination.BackupAndRestore -> BackupScreen(onBack)
         Destination.ManageCourseTables -> ManageCourseTablesScreen(onBack)

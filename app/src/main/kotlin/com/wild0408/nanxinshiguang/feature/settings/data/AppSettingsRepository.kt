@@ -115,6 +115,10 @@ class AppSettingsRepository(
             prefs[AppSettingsModel.KEY_CACHED_FOUND_UPDATE_JSON] = newSettings.cachedFoundUpdateJson
             prefs[AppSettingsModel.KEY_HAS_COMPLETED_ONBOARDING] = newSettings.hasCompletedOnboarding
             prefs[AppSettingsModel.KEY_COMPLETED_ONBOARDING_VERSION] = newSettings.completedOnboardingVersion
+            prefs[AppSettingsModel.KEY_ELECTRICITY_LOW_THRESHOLD_KWH] = newSettings.electricityLowThresholdKwh.coerceAtLeast(0f)
+            prefs[AppSettingsModel.KEY_CAMPUS_CARD_LOW_THRESHOLD_YUAN] = newSettings.campusCardLowThresholdYuan.coerceAtLeast(0f)
+            prefs[AppSettingsModel.KEY_LAST_ELECTRICITY_ALERT_AT_MS] = newSettings.lastElectricityAlertAtMs
+            prefs[AppSettingsModel.KEY_LAST_CAMPUS_CARD_ALERT_AT_MS] = newSettings.lastCampusCardAlertAtMs
         }
     }
 
@@ -214,6 +218,34 @@ class AppSettingsRepository(
     suspend fun setWallpaperBlurDp(blurDp: Float) {
         dataStore.edit { prefs ->
             prefs[AppSettingsModel.KEY_WALLPAPER_BLUR_DP] = blurDp.coerceIn(0f, 24f)
+        }
+    }
+
+    /** 原子更新宿舍电费低电量预警阈值（度，<= 0 表示关闭）。 */
+    suspend fun setElectricityLowThreshold(thresholdKwh: Float) {
+        dataStore.edit { prefs ->
+            prefs[AppSettingsModel.KEY_ELECTRICITY_LOW_THRESHOLD_KWH] = thresholdKwh.coerceAtLeast(0f)
+        }
+    }
+
+    /** 原子更新一卡通低余额预警阈值（元，<= 0 表示关闭）。 */
+    suspend fun setCampusCardLowThreshold(thresholdYuan: Float) {
+        dataStore.edit { prefs ->
+            prefs[AppSettingsModel.KEY_CAMPUS_CARD_LOW_THRESHOLD_YUAN] = thresholdYuan.coerceAtLeast(0f)
+        }
+    }
+
+    /** 原子记录上次触发低电费本地提醒时间戳（毫秒）。 */
+    suspend fun setLastElectricityAlertAtMs(timestampMs: Long) {
+        dataStore.edit { prefs ->
+            prefs[AppSettingsModel.KEY_LAST_ELECTRICITY_ALERT_AT_MS] = timestampMs
+        }
+    }
+
+    /** 原子记录上次触发一卡通低余额本地提醒时间戳（毫秒）。 */
+    suspend fun setLastCampusCardAlertAtMs(timestampMs: Long) {
+        dataStore.edit { prefs ->
+            prefs[AppSettingsModel.KEY_LAST_CAMPUS_CARD_ALERT_AT_MS] = timestampMs
         }
     }
 

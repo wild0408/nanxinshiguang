@@ -16,6 +16,7 @@ fun Destination.toSharedRouteOrNull(): SharedRoute? = when (this) {
     Destination.NotificationSettings -> SharedRoute.NotificationSettings
     Destination.SystemDiagnostics -> SharedRoute.SystemDiagnostics
     Destination.MoreOptions -> SharedRoute.MoreOptions
+    Destination.SemesterReport -> SharedRoute.SemesterReport
     Destination.OpenSourceLicenses -> SharedRoute.OpenSourceLicenses
     Destination.QuickActions -> SharedRoute.QuickActions
     Destination.TweakSchedule -> SharedRoute.Tweak
@@ -98,6 +99,7 @@ fun SharedRoute.toAndroidDestination(): Destination = when (this) {
     SharedRoute.NotificationSettings -> Destination.NotificationSettings
     SharedRoute.Backup -> Destination.BackupAndRestore
     SharedRoute.MoreOptions -> Destination.MoreOptions
+    SharedRoute.SemesterReport -> Destination.SemesterReport
     SharedRoute.SystemDiagnostics -> Destination.SystemDiagnostics
     SharedRoute.OpenSourceLicenses -> Destination.OpenSourceLicenses
     SharedRoute.ManageCourseTables -> Destination.ManageCourseTables

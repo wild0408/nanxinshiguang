@@ -98,6 +98,7 @@ fun SettingsScreen(
             onOpenWidgetGallery = { onNavigate(Destination.WidgetGallery) },
             onOpenBackupAndRestore = { onNavigate(Destination.BackupAndRestore) },
             onOpenMoreOptions = { onNavigate(Destination.MoreOptions) },
+            onOpenSemesterReport = { onNavigate(Destination.SemesterReport) },
         )
     }
 

@@ -56,6 +56,7 @@ import com.wild0408.nanxinshiguang.core.ui.utils.formatMonthDayHourMinute
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardAccount
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardBillItem
 import com.wild0408.nanxinshiguang.feature.campuscard.data.CampusCardSummaryCache
+import com.wild0408.nanxinshiguang.feature.electricity.data.BalanceForecastEngine
 import com.wild0408.nanxinshiguang.uishared.resources.Res
 import com.wild0408.nanxinshiguang.uishared.resources.campus_card_account_no_format
 import com.wild0408.nanxinshiguang.uishared.resources.campus_card_action_electricity
@@ -102,6 +103,8 @@ fun CampusCardContent(
     onOpenPortalBind: () -> Unit,
     onBack: () -> Unit,
     onManageExternally: (() -> Unit)? = null,
+    lowThresholdYuan: Double = 20.0,
+    onLowThresholdChanged: ((Double) -> Unit)? = null,
 ) {
     val haptic = LocalHapticFeedback.current
     var selectedBill by remember { mutableStateOf<CampusCardBillItem?>(null) }
@@ -199,6 +202,95 @@ fun CampusCardContent(
                             },
                             onEditLimit = onManageExternally ?: { showLimitSheet = true },
                         )
+                    }
+
+                    val activeBalance: Double? = state.card?.primaryDisplayBalanceYuan ?: state.cachedSummary?.elecBalanceYuan
+                    val cardAlert = activeBalance?.let { bal ->
+                        BalanceForecastEngine.evaluateCampusCardAlert(
+                            currentBalanceYuan = bal,
+                            thresholdYuan = lowThresholdYuan,
+                        )
+                    }
+                    if (cardAlert?.isLowBalance == true || onLowThresholdChanged != null) {
+                        item(key = "balance_alert_panel") {
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    if (cardAlert?.isLowBalance == true && activeBalance != null) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(ContinuousRoundedRectangle(12.dp))
+                                                .background(CampusCardWarnAmber.copy(alpha = 0.12f))
+                                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            NexioText(
+                                                text = "余额 ¥${formatDecimal(activeBalance, 2)} 低于 ¥${formatDecimal(lowThresholdYuan, 0)} 预警线",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = CampusCardWarnAmber,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            NexioText(
+                                                text = "去充值",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = CampusCardWarnAmber,
+                                                modifier = Modifier
+                                                    .clip(ContinuousCapsule)
+                                                    .background(CampusCardWarnAmber.copy(alpha = 0.18f))
+                                                    .clickable(onClick = actions.onOpenRechargeSheet)
+                                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                                            )
+                                        }
+                                    }
+                                    if (onLowThresholdChanged != null) {
+                                        val presets = listOf(0.0 to "关闭", 10.0 to "¥10", 20.0 to "¥20", 30.0 to "¥30", 50.0 to "¥50")
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            NexioText(
+                                                text = "低余额预警",
+                                                fontSize = 11.sp,
+                                                color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                                                modifier = Modifier.padding(end = 2.dp),
+                                            )
+                                            presets.forEach { (value, label) ->
+                                                val selected = kotlin.math.abs(lowThresholdYuan - value) < 0.5
+                                                Box(
+                                                    modifier = Modifier
+                                                        .clip(ContinuousCapsule)
+                                                        .background(
+                                                            if (selected) NexioTheme.colorScheme.primary.copy(alpha = 0.18f)
+                                                            else NexioTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f),
+                                                        )
+                                                        .clickable {
+                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            onLowThresholdChanged(value)
+                                                        }
+                                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                                ) {
+                                                    NexioText(
+                                                        text = label,
+                                                        fontSize = 11.sp,
+                                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                                        color = if (selected) NexioTheme.colorScheme.primary else NexioTheme.colorScheme.onSurfaceVariantSummary,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     state.error?.let { err ->

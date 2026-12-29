@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wild0408.nanxinshiguang.core.network.CampusVpnGateway
@@ -139,10 +140,12 @@ internal fun InnovationCreditScreen(
 
 @Composable
 internal fun ElectricityCenterScreen(
+    onNavigate: (Destination) -> Unit,
     onBack: () -> Unit,
     viewModel: ElectricityViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val lowThresholdKwh by viewModel.lowThresholdKwh.collectAsStateWithLifecycle()
     ElectricityCenterContent(
         state = state,
         onBack = onBack,
@@ -153,6 +156,9 @@ internal fun ElectricityCenterScreen(
         onSelectBuilding = viewModel::selectBuilding,
         onSelectRoom = viewModel::selectRoom,
         onSaveAndQuery = viewModel::saveAndQuery,
+        lowThresholdKwh = lowThresholdKwh.toDouble(),
+        onLowThresholdChanged = { next -> viewModel.setLowThresholdKwh(next.toFloat()) },
+        onGoRecharge = { onNavigate(Destination.CampusCard) },
     )
 }
 

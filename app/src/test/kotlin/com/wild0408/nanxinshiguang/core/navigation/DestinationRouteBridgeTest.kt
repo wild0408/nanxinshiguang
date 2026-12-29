@@ -46,6 +46,7 @@ class DestinationRouteBridgeTest {
             SharedRoute.CourseTableConversion,
             SharedRoute.CourseManagement,
             SharedRoute.CourseDetail("高等数学"),
+            SharedRoute.SemesterReport,
         )
 
         for (route in routes) {

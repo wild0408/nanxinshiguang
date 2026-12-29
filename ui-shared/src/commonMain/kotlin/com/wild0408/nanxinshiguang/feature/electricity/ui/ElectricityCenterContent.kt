@@ -68,6 +68,7 @@ import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
 import com.wild0408.nanxinshiguang.core.ui.utils.formatDecimal
 import com.wild0408.nanxinshiguang.core.ui.utils.formatMonthDayHourMinute
+import com.wild0408.nanxinshiguang.feature.electricity.data.BalanceForecastEngine
 import com.wild0408.nanxinshiguang.feature.electricity.data.ElectricityLocation
 import com.wild0408.nanxinshiguang.core.ui.components.NexioPullRefreshBox
 import com.wild0408.nanxinshiguang.core.ui.components.NexioSkeletonListCard
@@ -92,6 +93,9 @@ fun ElectricityCenterContent(
     onSelectBuilding: (ElectricityLocation) -> Unit,
     onSelectRoom: (ElectricityLocation) -> Unit,
     onSaveAndQuery: () -> Unit,
+    lowThresholdKwh: Double = BalanceForecastEngine.DEFAULT_ELECTRICITY_THRESHOLD_KWH,
+    onLowThresholdChanged: ((Double) -> Unit)? = null,
+    onGoRecharge: (() -> Unit)? = null,
 ) {
     var trendRange by remember { mutableStateOf(ElectricityTrendRange.DAYS_7) }
     var chartMode by remember { mutableStateOf(ElectricityChartMode.BALANCE) }
@@ -110,24 +114,17 @@ fun ElectricityCenterContent(
             .takeLast(30)
             .reversed()
     }
-    val avgDailyUsage = remember(state.history) {
-        val recent = state.history.forRange(ElectricityTrendRange.DAYS_7)
-        if (recent.size < 2) null
-        else {
-            var totalDrop = 0.0
-            for (i in 1 until recent.size) {
-                val diff = recent[i - 1].balance - recent[i].balance
-                if (diff > 0.0) totalDrop += diff
-            }
-            val spanDays = ((recent.last().time - recent.first().time).toDouble() / 86_400_000.0).coerceAtLeast(1.0)
-            if (totalDrop > 0.05) totalDrop / spanDays else null
+    val forecast = remember(state.balance, state.history, lowThresholdKwh) {
+        state.balance?.let { bal ->
+            BalanceForecastEngine.forecastElectricity(
+                currentBalanceKwh = bal,
+                history = state.history,
+                thresholdKwh = lowThresholdKwh,
+            )
         }
     }
-    val estimatedDaysLeft = remember(state.balance, avgDailyUsage) {
-        val bal = state.balance ?: return@remember null
-        val avg = avgDailyUsage ?: return@remember null
-        if (bal <= 0.0 || avg <= 0.05) null else (bal / avg).toInt().coerceIn(0, 999)
-    }
+    val avgDailyUsage = forecast?.dailyUsageKwh
+    val estimatedDaysLeft = forecast?.estimatedDaysRounded
     val lastUpdatedLabel = remember(state.history) {
         state.history.maxOfOrNull { it.first }?.let { ts ->
             formatMonthDayHourMinute(ts)
@@ -329,6 +326,90 @@ fun ElectricityCenterContent(
                                     value = lastUpdatedLabel ?: "--",
                                     modifier = Modifier.weight(1f),
                                 )
+                            }
+
+                            // 低电量 / 剩余天数预警条
+                            if (forecast != null && (forecast.isLowBalance || forecast.isUrgentDaysLeft)) {
+                                val alertTint = if (forecast.isUrgentDaysLeft || (balance ?: 0.0) < 10.0) {
+                                    NexioTheme.colorScheme.error
+                                } else {
+                                    StatusAmber
+                                }
+                                val alertMsg = buildString {
+                                    if (forecast.isLowBalance && lowThresholdKwh > 0.0) {
+                                        append("已低于 ${formatDecimal(lowThresholdKwh, 0)} 度预警线")
+                                    } else {
+                                        append("电量告急")
+                                    }
+                                    estimatedDaysLeft?.let { append("，预计仅剩约 $it 天") }
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(ContinuousRoundedRectangle(12.dp))
+                                        .background(alertTint.copy(alpha = 0.12f))
+                                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    NexioText(
+                                        text = alertMsg,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = alertTint,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (onGoRecharge != null) {
+                                        NexioText(
+                                            text = "去充值",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = alertTint,
+                                            modifier = Modifier
+                                                .clip(ContinuousCapsule)
+                                                .background(alertTint.copy(alpha = 0.16f))
+                                                .clickable(onClick = onGoRecharge)
+                                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                                        )
+                                    }
+                                }
+                            }
+
+                            // 自定义低电量预警阈值快捷选择
+                            if (onLowThresholdChanged != null) {
+                                val presets = listOf(0.0 to "关闭", 10.0 to "10度", 15.0 to "15度", 20.0 to "20度", 30.0 to "30度")
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    NexioText(
+                                        text = "低电预警",
+                                        fontSize = 11.sp,
+                                        color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                                        modifier = Modifier.padding(end = 2.dp),
+                                    )
+                                    presets.forEach { (value, label) ->
+                                        val selected = kotlin.math.abs(lowThresholdKwh - value) < 0.5
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(ContinuousCapsule)
+                                                .background(
+                                                    if (selected) NexioTheme.colorScheme.primary.copy(alpha = 0.18f)
+                                                    else NexioTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f),
+                                                )
+                                                .clickable { onLowThresholdChanged(value) }
+                                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                                        ) {
+                                            NexioText(
+                                                text = label,
+                                                fontSize = 11.sp,
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                                color = if (selected) NexioTheme.colorScheme.primary else NexioTheme.colorScheme.onSurfaceVariantSummary,
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

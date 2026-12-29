@@ -16,7 +16,14 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 @Composable
-fun LiveDorm(services: CampusServices, bind: () -> Unit, back: () -> Unit) = key(services) {
+fun LiveDorm(
+    services: CampusServices,
+    bind: () -> Unit,
+    back: () -> Unit,
+    lowThresholdKwh: Double = 15.0,
+    onLowThresholdChanged: ((Double) -> Unit)? = null,
+    onGoRecharge: (() -> Unit)? = null,
+) = key(services) {
     val api = services.runtime.electricityApi
     val vm = viewModel(key = "dorm_${services.account.orEmpty()}") {
         SharedElectricityViewModel(
@@ -86,11 +93,20 @@ fun LiveDorm(services: CampusServices, bind: () -> Unit, back: () -> Unit) = key
         onSelectCampus = { campus -> requireBound { vm.selectCampus(campus) } },
         onSelectBuilding = { building -> requireBound { vm.selectBuilding(building) } },
         onSelectRoom = vm::selectRoom,
+        lowThresholdKwh = lowThresholdKwh,
+        onLowThresholdChanged = onLowThresholdChanged,
+        onGoRecharge = onGoRecharge,
     )
 }
 
 @Composable
-fun LiveCard(services: CampusServices, bind: () -> Unit, back: () -> Unit) = key(services) {
+fun LiveCard(
+    services: CampusServices,
+    bind: () -> Unit,
+    back: () -> Unit,
+    lowThresholdYuan: Double = 20.0,
+    onLowThresholdChanged: ((Double) -> Unit)? = null,
+) = key(services) {
     val scope = rememberCoroutineScope()
     val host = LocalPlatformUiHost.current
     val api = services.runtime.campusCardApi
@@ -356,5 +372,5 @@ fun LiveCard(services: CampusServices, bind: () -> Unit, back: () -> Unit) = key
                 if (!started) ToastManager.show("当前平台暂不支持保存二维码")
             }
         },
-    ), bind, back)
+    ), bind, back, lowThresholdYuan = lowThresholdYuan, onLowThresholdChanged = onLowThresholdChanged)
 }

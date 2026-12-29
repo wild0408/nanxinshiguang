@@ -28,6 +28,7 @@ sealed interface Destination {
     @Serializable data object WidgetGallery : Destination
     @Serializable data object SystemDiagnostics : Destination
     @Serializable data object MoreOptions : Destination
+    @Serializable data object SemesterReport : Destination
     @Serializable data object OpenSourceLicenses : Destination
     @Serializable data object QuickActions : Destination
     @Serializable data object TweakSchedule : Destination
