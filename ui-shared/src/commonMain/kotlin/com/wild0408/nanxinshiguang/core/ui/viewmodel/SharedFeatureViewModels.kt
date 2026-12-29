@@ -31,6 +31,13 @@ import com.wild0408.nanxinshiguang.feature.electricity.data.ElectricityLocation
 import com.wild0408.nanxinshiguang.feature.electricity.ui.ElectricityController
 import com.wild0408.nanxinshiguang.feature.electricity.ui.ElectricityControllerDataSource
 import com.wild0408.nanxinshiguang.feature.electricity.ui.ElectricityUiState
+import com.wild0408.nanxinshiguang.feature.express.data.ExpressParcel
+import com.wild0408.nanxinshiguang.feature.express.data.ExpressRepository
+import com.wild0408.nanxinshiguang.feature.express.data.ExpressState
+import com.wild0408.nanxinshiguang.feature.express.ui.ExpressController
+import com.wild0408.nanxinshiguang.feature.express.ui.ExpressFeedbackMessages
+import com.wild0408.nanxinshiguang.feature.express.ui.ExpressFilterTab
+import com.wild0408.nanxinshiguang.feature.express.ui.SharedExpressUiState
 import com.wild0408.nanxinshiguang.feature.library.data.LibrarySearchField
 import com.wild0408.nanxinshiguang.feature.library.ui.LibraryController
 import com.wild0408.nanxinshiguang.feature.library.ui.LibraryControllerDataSource
@@ -263,4 +270,39 @@ open class SharedElectricityViewModel(
     fun editConfiguration() = controller.editConfiguration()
     fun dismissError() = controller.dismissError()
     fun clearConfiguration() = controller.clearConfiguration()
+}
+
+open class SharedExpressViewModel(
+    protected val repository: ExpressRepository,
+    messages: ExpressFeedbackMessages = ExpressFeedbackMessages.Default,
+) : ViewModel() {
+    protected val expressController = ExpressController(
+        scope = viewModelScope,
+        repository = repository,
+        messages = messages,
+    )
+
+    val expressState: StateFlow<ExpressState> = expressController.expressState
+    val sharedUiState: StateFlow<SharedExpressUiState> = expressController.sharedUiState
+
+    fun selectTab(tab: ExpressFilterTab) = expressController.selectTab(tab)
+    fun selectStation(station: String?) = expressController.selectStation(station)
+    fun importFromSmsText(rawText: String, onDone: (Boolean) -> Unit = {}) =
+        expressController.importFromSmsText(rawText, onDone)
+
+    fun addManualParcel(
+        pickupCode: String,
+        station: String,
+        carrier: String,
+        onDone: (Boolean) -> Unit = {},
+    ) = expressController.addManualParcel(pickupCode, station, carrier, onDone)
+
+    fun updateParcel(id: String, pickupCode: String, station: String, carrier: String) =
+        expressController.updateParcel(id, pickupCode, station, carrier)
+
+    fun togglePickedUp(parcel: ExpressParcel) = expressController.togglePickedUp(parcel)
+    fun markStationPickedUp(station: String) = expressController.markStationPickedUp(station)
+    fun deleteParcel(id: String) = expressController.deleteParcel(id)
+    fun clearPickedUp() = expressController.clearPickedUp()
+    fun consumeFeedback() = expressController.consumeFeedback()
 }

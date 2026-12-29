@@ -76,7 +76,6 @@ internal class MultiplatformAppGraph(
     var onboardingReplay by mutableStateOf(false)
     var onboardingLoginContinuation by mutableStateOf<(() -> Unit)?>(null)
     var showQrScanSheet by mutableStateOf(false)
-    var expressUiState by mutableStateOf(ExpressContentUiState())
 
     // 课程编辑 Sheet 草稿状态
     var showCourseSheet by mutableStateOf(false)

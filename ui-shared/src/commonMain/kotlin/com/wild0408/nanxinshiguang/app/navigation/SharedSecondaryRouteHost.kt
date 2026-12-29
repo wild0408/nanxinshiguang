@@ -1,10 +1,16 @@
 package com.wild0408.nanxinshiguang.app
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.wild0408.nanxinshiguang.core.ui.components.ToastManager
+import com.wild0408.nanxinshiguang.core.ui.viewmodel.SharedExpressViewModel
 import com.wild0408.nanxinshiguang.feature.booking.ui.LiveBooking
 import com.wild0408.nanxinshiguang.feature.express.ui.ExpressActions
 import com.wild0408.nanxinshiguang.feature.express.ui.ExpressContent
+import com.wild0408.nanxinshiguang.feature.express.ui.ExpressContentUiState
 import com.wild0408.nanxinshiguang.feature.pocketuni.ui.LivePocketUni
 import com.wild0408.nanxinshiguang.feature.portal.data.KtorPortalLoginOutcome
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
@@ -116,53 +122,37 @@ internal fun SharedSecondaryRouteHost(entry: SharedRoute) {
         SharedRoute.CampusCard -> LiveCard(app.services, bindPortal, app::pop)
         SharedRoute.PocketUni -> LivePocketUni(app.runtime, app::pop)
         SharedRoute.Booking -> LiveBooking(app.runtime, app.services.bound, bindPortal, app::pop)
-        SharedRoute.Express -> ExpressContent(
-            expressState = app.expressState,
-            uiState = app.expressUiState,
-            actions = ExpressActions(
-                onBack = app::pop,
-                onSelectTab = { tab ->
-                    app.expressUiState = app.expressUiState.copy(selectedTab = tab, selectedStation = null)
-                },
-                onSelectStation = { station ->
-                    app.expressUiState = app.expressUiState.copy(selectedStation = station)
-                },
-                onImportSmsText = { raw, onDone ->
-                    app.scope.launch {
-                        val result = app.runtime.expressRepository.importFromSmsText(raw)
-                        if (result.matchedCount == 0) {
-                            ToastManager.show("未识别到取件码")
-                            onDone(false)
-                        } else {
-                            ToastManager.show("已导入 ${result.addedCount} 件（重复 ${result.duplicateCount} 件）")
-                            onDone(true)
-                        }
-                    }
-                },
-                onAddManualParcel = { code, station, carrier, onDone ->
-                    app.scope.launch {
-                        val added = app.runtime.expressRepository.addManualParcel(code, station, carrier)
-                        onDone(added != null)
-                    }
-                },
-                onUpdateParcel = { id, code, station, carrier ->
-                    app.scope.launch { app.runtime.expressRepository.updateParcel(id, code, station, carrier) }
-                },
-                onTogglePickedUp = { target ->
-                    app.scope.launch { app.runtime.expressRepository.togglePickedUp(target.id) }
-                },
-                onMarkStationPickedUp = { station ->
-                    app.scope.launch { app.runtime.expressRepository.markStationPickedUp(station) }
-                },
-                onDeleteParcel = { id ->
-                    app.scope.launch { app.runtime.expressRepository.deleteParcel(id) }
-                },
-                onClearPickedUp = {
-                    app.scope.launch { app.runtime.expressRepository.clearPickedUp() }
-                },
-                onOpenCampusMap = { app.push(SharedRoute.CampusMap(it)) },
-            ),
-        )
+        SharedRoute.Express -> {
+            val vm = viewModel(key = "express") {
+                SharedExpressViewModel(app.runtime.expressRepository)
+            }
+            val sharedUi by vm.sharedUiState.collectAsState()
+            LaunchedEffect(sharedUi.feedbackMessage) {
+                val msg = sharedUi.feedbackMessage ?: return@LaunchedEffect
+                ToastManager.show(msg)
+                vm.consumeFeedback()
+            }
+            ExpressContent(
+                expressState = app.expressState,
+                uiState = ExpressContentUiState(
+                    selectedTab = sharedUi.selectedTab,
+                    selectedStation = sharedUi.selectedStation,
+                ),
+                actions = ExpressActions(
+                    onBack = app::pop,
+                    onSelectTab = vm::selectTab,
+                    onSelectStation = vm::selectStation,
+                    onImportSmsText = vm::importFromSmsText,
+                    onAddManualParcel = vm::addManualParcel,
+                    onUpdateParcel = vm::updateParcel,
+                    onTogglePickedUp = vm::togglePickedUp,
+                    onMarkStationPickedUp = vm::markStationPickedUp,
+                    onDeleteParcel = vm::deleteParcel,
+                    onClearPickedUp = vm::clearPickedUp,
+                    onOpenCampusMap = { app.push(SharedRoute.CampusMap(it)) },
+                ),
+            )
+        }
 
         SharedRoute.Bulletin -> LiveBulletin(
             services = app.services,

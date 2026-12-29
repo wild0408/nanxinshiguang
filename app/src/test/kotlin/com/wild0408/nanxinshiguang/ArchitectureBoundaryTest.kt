@@ -1251,6 +1251,7 @@ class ArchitectureBoundaryTest {
             "com/wild0408/nanxinshiguang/feature/bulletin/ui/BulletinDetailViewModel.kt" to "SharedBulletinDetailViewModel",
             "com/wild0408/nanxinshiguang/feature/campusmap/ui/CampusMapViewModel.kt" to "SharedCampusMapViewModel",
             "com/wild0408/nanxinshiguang/feature/electricity/ui/ElectricityViewModel.kt" to "SharedElectricityViewModel",
+            "com/wild0408/nanxinshiguang/feature/express/ui/ExpressViewModel.kt" to "SharedExpressViewModel",
         )
         val regressions = mutableListOf<String>()
         for ((relPath, expectedBase) in expectedBases) {
