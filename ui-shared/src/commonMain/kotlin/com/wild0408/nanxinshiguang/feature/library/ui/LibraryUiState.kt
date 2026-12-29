@@ -43,5 +43,6 @@ data class LibraryUiState(
     val loansPage: Int = 1,
     val loansNotLoggedIn: Boolean = false,
     val loansError: String? = null,
+    val coverCache: Map<String, ByteArray> = emptyMap(),
     val detailSheet: LibraryDetailSheetState? = null,
 )

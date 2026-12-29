@@ -355,6 +355,7 @@ fun LibraryContent(
                     ) { book ->
                         LibraryBookCard(
                             book = book,
+                            coverBytes = uiState.coverCache[book.bibId],
                             onClick = { onOpenBookDetail(book.bibId, book.title) },
                         )
                     }
@@ -491,6 +492,7 @@ fun LibraryContent(
 @Composable
 private fun LibraryBookCard(
     book: LibraryBookSummary,
+    coverBytes: ByteArray?,
     onClick: () -> Unit,
 ) {
     val available = book.availableCopies
@@ -500,6 +502,9 @@ private fun LibraryBookCard(
     else NexioTheme.colorScheme.secondaryContainer
     val badgeFg = if (hasAvailable) AvailableGreen
     else NexioTheme.colorScheme.onSurfaceVariantSummary
+    val coverBitmap = remember(coverBytes) {
+        coverBytes?.let { bytes -> runCatching { decodeImageBitmap(bytes) }.getOrNull() }
+    }
 
     Card(
         modifier = Modifier
@@ -507,17 +512,46 @@ private fun LibraryBookCard(
             .semantics(mergeDescendants = true) {}
             .pressSpringClickable(pressedScale = 0.98f, onClick = onClick),
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.Top,
+            Box(
+                modifier = Modifier
+                    .width(54.dp)
+                    .height(74.dp)
+                    .clip(ContinuousRoundedRectangle(10.dp))
+                    .background(NexioTheme.colorScheme.surfaceContainerHigh),
+                contentAlignment = Alignment.Center,
             ) {
+                if (coverBitmap != null) {
+                    Image(
+                        bitmap = coverBitmap,
+                        contentDescription = book.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    NexioText(
+                        text = book.title.trim().take(1).ifBlank { "书" },
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = NexioTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.65f),
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
                 NexioText(
                     text = book.title,
                     modifier = Modifier.weight(1f),
@@ -563,15 +597,16 @@ private fun LibraryBookCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (book.callNumber.isNotBlank()) {
-                NexioText(
-                    text = stringResource(Res.string.library_call_number_format, book.callNumber),
-                    style = TextStyle(
-                        fontSize = 12.sp,
-                        fontFeatureSettings = TabularNumberFontFeature,
-                    ),
-                    color = NexioTheme.colorScheme.primary,
-                )
+                if (book.callNumber.isNotBlank()) {
+                    NexioText(
+                        text = stringResource(Res.string.library_call_number_format, book.callNumber),
+                        style = TextStyle(
+                            fontSize = 12.sp,
+                            fontFeatureSettings = TabularNumberFontFeature,
+                        ),
+                        color = NexioTheme.colorScheme.primary,
+                    )
+                }
             }
         }
     }

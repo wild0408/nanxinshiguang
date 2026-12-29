@@ -25,6 +25,7 @@ data class LibraryBookSummary(
     val callNumber: String,
     val totalCopies: Int?,
     val availableCopies: Int?,
+    val isbn: String = "",
 )
 
 data class LibraryBookDetail(

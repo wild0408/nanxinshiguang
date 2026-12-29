@@ -161,6 +161,7 @@ fun LiveLibrary(services: CampusServices, bind: () -> Unit, back: () -> Unit) = 
                 override suspend fun fetchBookDetail(bibId: String) = request { client.detail(bibId) }
                 override suspend fun fetchHoldings(bibId: String) = request { client.holdings(bibId) }
                 override suspend fun fetchCover(bibId: String, isbns: List<String>) = client.fetchCover(bibId, isbns)
+                override suspend fun fetchCoversBatch(items: List<Pair<String, String>>) = client.fetchCoversBatch(items)
             },
         )
     }

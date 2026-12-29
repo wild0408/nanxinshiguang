@@ -16,6 +16,9 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.encodeURLPathPart
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -140,21 +143,69 @@ class KtorLibraryClient(
         }
     }
 
+    /**
+     * 批量拉取检索结果页的图书封面（单次 `extend3?coversOnly=true` + 并发下载）。
+     * @param items `(bibId, isbn)` 列表
+     */
+    suspend fun fetchCoversBatch(items: List<Pair<String, String>>): Map<String, ByteArray> {
+        val valid = items.filter { (bibId, isbn) -> bibId.isNotBlank() && isbn.isNotBlank() }
+        if (valid.isEmpty()) return emptyMap()
+        return try {
+            val payload = buildJsonObject {
+                put("isbns", buildJsonArray { valid.forEach { (_, isbn) -> add(JsonPrimitive(isbn)) } })
+                put("bibIds", buildJsonArray { valid.forEach { (bibId, _) -> add(JsonPrimitive(bibId)) } })
+            }.toString()
+            val raw = executeOpac("POST", "$base/search/extend3?coversOnly=true", payload)
+            val root = json.parseToJsonElement(raw) as? JsonObject ?: return emptyMap()
+            if (root["code"]?.jsonPrimitive?.intOrNull != 0) return emptyMap()
+            val data = root["data"] as? JsonObject ?: return emptyMap()
+            coroutineScope {
+                valid.map { (bibId, _) ->
+                    async {
+                        val covers = data[bibId] as? JsonArray ?: return@async null
+                        for (el in covers) {
+                            val rawUrl = (el as? JsonObject)?.get("imageUrl")?.jsonPrimitive?.contentOrNull?.trim()
+                                ?: continue
+                            val normalized = sanitizeCoverUrl(rawUrl) ?: continue
+                            val bytes = downloadCoverBytes(normalized)
+                            if (bytes != null && bytes.isNotEmpty()) return@async bibId to bytes
+                        }
+                        null
+                    }
+                }.awaitAll().filterNotNull().toMap()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            emptyMap()
+        }
+    }
+
     internal fun sanitizeCoverUrl(raw: String): String? {
         val trimmed = raw.trim()
-        val schemeSeparator = trimmed.indexOf("://")
+        if (trimmed.isBlank()) return null
+        val withScheme = when {
+            trimmed.startsWith("//") -> "https:$trimmed"
+            trimmed.startsWith("/") -> "https://elib.nuist.edu.cn$trimmed"
+            else -> trimmed
+        }
+        val schemeSeparator = withScheme.indexOf("://")
         if (schemeSeparator <= 0) return null
-        val scheme = trimmed.substring(0, schemeSeparator).lowercase()
+        val scheme = withScheme.substring(0, schemeSeparator).lowercase()
         if (scheme != "http" && scheme != "https") return null
-        val afterScheme = trimmed.substring(schemeSeparator + 3)
+        val afterScheme = withScheme.substring(schemeSeparator + 3)
         val authority = afterScheme.substringBefore('/').substringBefore('?').substringBefore('#')
         if (authority.isBlank() || '@' in authority) return null
         val host = authority.substringBefore(':').lowercase()
         val portText = authority.substringAfter(':', "")
         if (portText.isNotEmpty() && portText != "80" && portText != "443") return null
         val allowed = host == "elib.nuist.edu.cn" ||
-            host == "img.hwlsp.cn" ||
-            DANGDANG_COVER_HOST.matches(host)
+            host == "cover.duxiu.com" ||
+            host.endsWith(".hwlsp.cn") ||
+            host.endsWith(".ddimg.cn") ||
+            host.endsWith(".360buyimg.com") ||
+            host.endsWith(".doubanio.com") ||
+            host.endsWith(".chaoxing.com")
         if (!allowed) return null
         val pathAndQuery = afterScheme.substring(authority.length)
         return "https://$host$pathAndQuery"
@@ -218,7 +269,6 @@ class KtorLibraryClient(
 
     private companion object {
         const val MAX_COVER_BYTES = 2 * 1024 * 1024
-        val DANGDANG_COVER_HOST = Regex("""^img3m[0-9]\.ddimg\.cn$""")
         const val LIBRARY_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/128.0.0.0 Mobile Safari/537.36"
     }

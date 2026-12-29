@@ -55,6 +55,7 @@ object LibraryParser {
                 callNumber = obj["callno"].asCleanText(),
                 totalCopies = obj["itemCount"].asInt(),
                 availableCopies = obj["circCount"].asInt(),
+                isbn = obj["isbn"].asCleanText(),
             )
         }
         return LibraryPage(items = books, total = total)

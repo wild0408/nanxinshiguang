@@ -35,6 +35,7 @@ class LibraryViewModel(
         override suspend fun fetchBookDetail(bibId: String) = publicClient.fetchBookDetail(bibId)
         override suspend fun fetchHoldings(bibId: String) = publicClient.fetchHoldings(bibId)
         override suspend fun fetchCover(bibId: String, isbns: List<String>) = publicClient.fetchCover(bibId, isbns)
+        override suspend fun fetchCoversBatch(items: List<Pair<String, String>>) = publicClient.fetchCoversBatch(items)
     },
 ) {
     val vpnState: StateFlow<CampusVpnGateway.State> = campusVpnGateway.stateFlow

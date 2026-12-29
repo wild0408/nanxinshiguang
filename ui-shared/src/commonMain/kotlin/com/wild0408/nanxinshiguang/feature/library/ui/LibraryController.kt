@@ -33,6 +33,7 @@ interface LibraryControllerDataSource {
     suspend fun fetchBookDetail(bibId: String): Result<LibraryBookDetail>
     suspend fun fetchHoldings(bibId: String): Result<List<LibraryHolding>>
     suspend fun fetchCover(bibId: String, isbns: List<String>): ByteArray?
+    suspend fun fetchCoversBatch(items: List<Pair<String, String>>): Map<String, ByteArray> = emptyMap()
 }
 
 class LibraryController(
@@ -46,6 +47,7 @@ class LibraryController(
 
     private var submittedQuery: Pair<String, LibrarySearchField> = "" to LibrarySearchField.TITLE
     private var searchJob: Job? = null
+    private var coverBatchJob: Job? = null
     private var loansJob: Job? = null
     private var detailJob: Job? = null
     private var loansLoadedOnce = false
@@ -99,6 +101,7 @@ class LibraryController(
                             searchError = null,
                         )
                     }
+                    prefetchCovers(page.items)
                 }
                 .onFailure { err ->
                     _uiState.update {
@@ -134,6 +137,7 @@ class LibraryController(
                             searchPage = nextPage,
                         )
                     }
+                    prefetchCovers(page.items)
                 }
                 .onFailure { err ->
                     _uiState.update {
@@ -222,15 +226,33 @@ class LibraryController(
         }
     }
 
+    private fun prefetchCovers(items: List<LibraryBookSummary>) {
+        val pending = items
+            .filter { it.bibId.isNotBlank() && it.isbn.isNotBlank() && it.bibId !in _uiState.value.coverCache }
+            .map { it.bibId to it.isbn }
+        if (pending.isEmpty()) return
+        coverBatchJob?.cancel()
+        coverBatchJob = scope.launch {
+            val fetched = dataSource.fetchCoversBatch(pending)
+            if (fetched.isNotEmpty()) {
+                _uiState.update { state ->
+                    state.copy(coverCache = state.coverCache + fetched)
+                }
+            }
+        }
+    }
+
     fun openBookDetail(bibId: String, title: String) {
         if (bibId.isBlank()) return
         detailJob?.cancel()
+        val cachedCover = _uiState.value.coverCache[bibId]
         _uiState.update {
             it.copy(
                 detailSheet = LibraryDetailSheetState(
                     bibId = bibId,
                     fallbackTitle = title,
                     loading = true,
+                    coverBytes = cachedCover,
                 ),
             )
         }
@@ -245,7 +267,8 @@ class LibraryController(
                 else -> null
             }
             val detail = detailRes.getOrNull()
-            val hasIsbns = !detail?.isbns.isNullOrEmpty()
+            val existingCover = _uiState.value.coverCache[bibId]
+            val needFetchCover = existingCover == null && !detail?.isbns.isNullOrEmpty()
             _uiState.update { state ->
                 val sheet = state.detailSheet ?: return@update state
                 if (sheet.bibId != bibId) return@update state
@@ -253,23 +276,29 @@ class LibraryController(
                     detailSheet = sheet.copy(
                         loading = false,
                         detail = detail,
-                        loadingCover = hasIsbns,
+                        coverBytes = existingCover ?: sheet.coverBytes,
+                        loadingCover = needFetchCover,
                         holdings = holdingsRes.getOrNull().orEmpty(),
                         error = errorMsg,
                     ),
                 )
             }
-            if (detail != null && detail.isbns.isNotEmpty()) {
+            if (needFetchCover && detail != null) {
                 val cover = dataSource.fetchCover(bibId, detail.isbns)
                 _uiState.update { state ->
-                    val sheet = state.detailSheet ?: return@update state
-                    if (sheet.bibId != bibId) return@update state
-                    state.copy(
-                        detailSheet = sheet.copy(
-                            coverBytes = cover,
-                            loadingCover = false,
-                        ),
-                    )
+                    val nextCache = if (cover != null) state.coverCache + (bibId to cover) else state.coverCache
+                    val sheet = state.detailSheet
+                    if (sheet == null || sheet.bibId != bibId) {
+                        state.copy(coverCache = nextCache)
+                    } else {
+                        state.copy(
+                            coverCache = nextCache,
+                            detailSheet = sheet.copy(
+                                coverBytes = cover,
+                                loadingCover = false,
+                            ),
+                        )
+                    }
                 }
             }
         }
