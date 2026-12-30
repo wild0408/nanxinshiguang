@@ -18,6 +18,10 @@ internal const val IDS_LOGIN_URL = "$IDS_ORIGIN/authserver/login"
 internal const val IDS_BFP_INFO_URL = "$IDS_ORIGIN/authserver/bfp/info"
 internal const val IDS_CHECK_CAPTCHA_URL = "$IDS_ORIGIN/authserver/checkNeedCaptcha.htl"
 internal const val IDS_GET_CAPTCHA_URL = "$IDS_ORIGIN/authserver/getCaptcha.htl"
+internal const val IDS_DYNAMIC_CODE_URL = "$IDS_ORIGIN/authserver/dynamicCode/getDynamicCode.htl"
+internal const val IDS_QR_TOKEN_URL = "$IDS_ORIGIN/authserver/qrCode/getToken"
+internal const val IDS_QR_CODE_URL = "$IDS_ORIGIN/authserver/qrCode/getCode"
+internal const val IDS_QR_STATUS_URL = "$IDS_ORIGIN/authserver/qrCode/getStatus.htl"
 internal const val PERSON_CENTER_SECURITY_URL = "$IDS_ORIGIN/personalInfo/personCenter/index.html#/accountsecurity"
 internal const val PERSONAL_API_BASE = "$IDS_ORIGIN/personalInfo"
 internal const val PERSONAL_CAPTCHA_URL = "$PERSONAL_API_BASE/captcha/checkCode"
@@ -213,6 +217,19 @@ internal class PortalNativeBinderHttpClient(
         conn.requestMethod = "GET"
         conn.setRequestProperty("User-Agent", NATIVE_UA)
         conn.setRequestProperty("Referer", IDS_LOGIN_URL)
+        attachCookies(conn, url)
+        captureCookies(conn, url)
+        return conn.inputStream.use { it.readBytes() }
+    }
+
+    fun fetchQrCodeBytes(uuid: String): ByteArray {
+        val url = "$IDS_QR_CODE_URL?uuid=${URLEncoder.encode(uuid, "UTF-8")}"
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.connectTimeout = 15_000
+        conn.readTimeout = 15_000
+        conn.requestMethod = "GET"
+        conn.setRequestProperty("User-Agent", NATIVE_UA)
+        conn.setRequestProperty("Referer", "$IDS_LOGIN_URL?type=qrLogin")
         attachCookies(conn, url)
         captureCookies(conn, url)
         return conn.inputStream.use { it.readBytes() }

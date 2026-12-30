@@ -14,10 +14,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import com.wild0408.nanxinshiguang.feature.portal.data.NativeDynamicCodeSendResult
+import com.wild0408.nanxinshiguang.feature.portal.data.PortalLoginMethod
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalPasskeyBundle
 import com.wild0408.nanxinshiguang.feature.portal.data.NativeLoginOutcome
 import com.wild0408.nanxinshiguang.feature.portal.data.NativeMultiFactorCodeSent
 import com.wild0408.nanxinshiguang.feature.portal.data.NativeMultiFactorSubmitResult
+import com.wild0408.nanxinshiguang.feature.portal.data.NativeQrCodeStatus
 import com.wild0408.nanxinshiguang.feature.portal.data.NativeRecheckSubmitResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -60,6 +63,7 @@ internal class PortalBindController(
     var webFallbackReturnStage by mutableStateOf(PortalBindStage.Login)
 
     // 原生登录表单状态
+    var loginMethod by mutableStateOf(PortalLoginMethod.PASSWORD)
     var username by mutableStateOf("")
     var password by mutableStateOf("")
     var pendingRecheckPassword by mutableStateOf("")
@@ -70,6 +74,19 @@ internal class PortalBindController(
     var isSubmitting by mutableStateOf(false)
     var nativeStatus by mutableStateOf<String?>(null)
     var nativeError by mutableStateOf<String?>(null)
+
+    // 短信验证码登录状态
+    var smsAccount by mutableStateOf("")
+    var smsCode by mutableStateOf("")
+    var smsCountdown by mutableIntStateOf(0)
+    var smsSending by mutableStateOf(false)
+
+    // 扫码登录状态
+    var qrUuid by mutableStateOf<String?>(null)
+    var qrImageBytes by mutableStateOf<ByteArray?>(null)
+    var qrStatus by mutableStateOf(NativeQrCodeStatus.WAITING)
+    var qrLoading by mutableStateOf(false)
+    var qrSubmitting by mutableStateOf(false)
 
     // 短信多因素状态
     var mfaCode by mutableStateOf("")
@@ -114,6 +131,7 @@ internal class PortalBindController(
         destroyWebView()
         viewModel.resetNativeBinder()
         stage = PortalBindStage.Login
+        loginMethod = PortalLoginMethod.PASSWORD
         webFallbackReturnStage = PortalBindStage.Login
         captcha = ""
         captchaBytes = null
@@ -122,6 +140,14 @@ internal class PortalBindController(
         isSubmitting = false
         nativeStatus = null
         nativeError = null
+        smsCode = ""
+        smsCountdown = 0
+        smsSending = false
+        qrUuid = null
+        qrImageBytes = null
+        qrStatus = NativeQrCodeStatus.WAITING
+        qrLoading = false
+        qrSubmitting = false
         mfaCode = ""
         mfaMaskedMobile = ""
         mfaCountdown = 0
@@ -388,6 +414,107 @@ internal class PortalBindController(
                     needCaptcha = true
                 }
             }
+        }
+    }
+
+    fun selectLoginMethod(next: PortalLoginMethod) {
+        if (next == loginMethod) return
+        loginMethod = next
+        nativeError = null
+        nativeStatus = null
+        if (next == PortalLoginMethod.SMS_CODE && smsAccount.isBlank() && username.isNotBlank()) {
+            smsAccount = username
+        }
+        if (next == PortalLoginMethod.QR_CODE && !isPreparing && (qrUuid == null || qrStatus == NativeQrCodeStatus.EXPIRED)) {
+            loadQrCode(qrUuid)
+        }
+    }
+
+    fun sendDynamicLoginCode() {
+        scope.launch {
+            smsSending = true
+            nativeError = null
+            nativeStatus = null
+            val res = viewModel.sendDynamicLoginCode(
+                mobileOrUsername = smsAccount,
+                captcha = captcha,
+            )
+            smsSending = false
+            when (res) {
+                is NativeDynamicCodeSendResult.Sent -> {
+                    smsCountdown = res.cooldownSeconds
+                    nativeStatus = res.message
+                }
+                is NativeDynamicCodeSendResult.Failed -> {
+                    nativeError = res.message
+                    if (res.needCaptcha || res.freshCaptchaBytes != null) {
+                        needCaptcha = true
+                        if (res.freshCaptchaBytes != null) {
+                            captchaBytes = res.freshCaptchaBytes
+                            captcha = ""
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun submitSmsLoginForm() {
+        scope.launch {
+            isSubmitting = true
+            nativeError = null
+            nativeStatus = "正在验证短信动态码…"
+            val outcome = viewModel.loginWithDynamicCodeAndRegisterPasskey(
+                mobileOrUsername = smsAccount,
+                dynamicCode = smsCode,
+                captcha = captcha,
+            )
+            isSubmitting = false
+            finishWithOutcome(outcome)
+        }
+    }
+
+    fun loadQrCode(previousUuid: String? = null) {
+        scope.launch {
+            qrLoading = true
+            qrSubmitting = false
+            nativeError = null
+            nativeStatus = null
+            viewModel.fetchQrCode(previousUuid)
+                .onSuccess { session ->
+                    qrUuid = session.uuid
+                    qrImageBytes = session.imageBytes
+                    qrStatus = NativeQrCodeStatus.WAITING
+                }
+                .onFailure { err ->
+                    nativeError = err.message ?: "获取登录二维码失败，请重试"
+                }
+            qrLoading = false
+        }
+    }
+
+    suspend fun pollQrCodeOnce(activeUuid: String): Boolean {
+        val nextStatus = viewModel.checkQrCodeStatus(activeUuid).getOrNull() ?: return true
+        qrStatus = nextStatus
+        return when (nextStatus) {
+            NativeQrCodeStatus.CONFIRMED -> {
+                qrSubmitting = true
+                nativeStatus = "扫码已确认，正在签发通行密钥…"
+                nativeError = null
+                val outcome = viewModel.loginWithQrCodeAndRegisterPasskey(activeUuid)
+                qrSubmitting = false
+                finishWithOutcome(outcome)
+                false
+            }
+            NativeQrCodeStatus.EXPIRED -> {
+                nativeStatus = "二维码已过期，请点击刷新"
+                false
+            }
+            NativeQrCodeStatus.SCANNED -> {
+                nativeStatus = "已扫码，请在手机端点击确认登录"
+                true
+            }
+            NativeQrCodeStatus.WAITING -> true
         }
     }
 

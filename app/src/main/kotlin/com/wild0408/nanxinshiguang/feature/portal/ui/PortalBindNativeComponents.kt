@@ -1,6 +1,10 @@
 package com.wild0408.nanxinshiguang.feature.portal.ui
 
 import android.graphics.BitmapFactory
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -34,17 +38,24 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.overscroll.overScrollVertical
+import com.haooz.nexioui.progressindicator.CircularProgressIndicator
 import com.haooz.nexioui.scrolledge.LocalScrollEdgeState
 import com.haooz.nexioui.scrolledge.scrollEdge
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedControl
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedOption
+import com.wild0408.nanxinshiguang.core.ui.components.NexioSegmentedStyle
 import com.wild0408.nanxinshiguang.core.ui.components.NexioSwitch
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
 import com.wild0408.nanxinshiguang.core.ui.components.NexioPasswordTextField
 import com.wild0408.nanxinshiguang.core.ui.components.NexioTextButton
+import com.wild0408.nanxinshiguang.feature.portal.data.NativeQrCodeStatus
+import com.wild0408.nanxinshiguang.feature.portal.data.PortalLoginMethod
 import kotlinx.coroutines.delay
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 
@@ -55,18 +66,33 @@ internal fun PortalNativeLoginStage(
     isSheet: Boolean,
     sheetExpanded: Boolean,
     paddingValues: PaddingValues,
+    loginMethod: PortalLoginMethod,
     username: String,
     password: String,
     captcha: String,
     needCaptcha: Boolean,
     captchaBytes: ByteArray?,
+    smsAccount: String,
+    smsCode: String,
+    smsCountdown: Int,
+    smsSending: Boolean,
+    qrImageBytes: ByteArray?,
+    qrStatus: NativeQrCodeStatus,
+    qrLoading: Boolean,
+    qrSubmitting: Boolean,
     isPreparing: Boolean,
     isSubmitting: Boolean,
     nativeStatus: String?,
     nativeError: String?,
+    onSelectLoginMethod: (PortalLoginMethod) -> Unit,
     onUsernameChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onCaptchaChange: (String) -> Unit,
+    onSmsAccountChange: (String) -> Unit,
+    onSmsCodeChange: (String) -> Unit,
+    onSendSmsCode: () -> Unit,
+    onSubmitSmsLogin: () -> Unit,
+    onRefreshQrCode: () -> Unit,
     onRefreshCaptcha: () -> Unit,
     onSubmitLogin: () -> Unit,
     onOpenWebFallback: () -> Unit,
@@ -77,6 +103,20 @@ internal fun PortalNativeLoginStage(
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
             }.getOrNull()
         }
+    }
+    val qrBitmap = remember(qrImageBytes) {
+        qrImageBytes?.let { bytes ->
+            runCatching {
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+            }.getOrNull()
+        }
+    }
+    val methodOptions = remember {
+        listOf(
+            NexioSegmentedOption("账号密码"),
+            NexioSegmentedOption("短信登录"),
+            NexioSegmentedOption("扫码登录"),
+        )
     }
 
     val scrollState = rememberScrollState()
@@ -96,113 +136,368 @@ internal fun PortalNativeLoginStage(
             ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                val canSubmitLogin = !isPreparing && !isSubmitting &&
-                    username.isNotBlank() && password.isNotBlank() &&
-                    (!needCaptcha || captcha.isNotBlank())
+        NexioSegmentedControl(
+            options = methodOptions,
+            selectedIndex = loginMethod.ordinal,
+            onSelect = { idx ->
+                val next = PortalLoginMethod.entries.getOrElse(idx) { PortalLoginMethod.PASSWORD }
+                onSelectLoginMethod(next)
+            },
+            style = NexioSegmentedStyle.COMPACT,
+            modifier = Modifier.fillMaxWidth(),
+        )
 
-                TextField(
-                    value = username,
-                    onValueChange = onUsernameChange,
-                    label = "学号 / 工号",
-                    useLabelAsPlaceholder = true,
-                    singleLine = true,
-                    enabled = !isSubmitting,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                NexioPasswordTextField(
-                    value = password,
-                    onValueChange = onPasswordChange,
-                    label = "统一身份认证密码",
-                    enabled = !isSubmitting,
-                    imeAction = if (needCaptcha || captchaBitmap != null) ImeAction.Next else ImeAction.Done,
-                    keyboardActions = KeyboardActions(
-                        onDone = { if (canSubmitLogin) onSubmitLogin() },
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                if (needCaptcha || captchaBitmap != null) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        TextField(
-                            value = captcha,
-                            onValueChange = onCaptchaChange,
-                            label = "图形验证码",
-                            useLabelAsPlaceholder = true,
-                            singleLine = true,
-                            enabled = !isSubmitting,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Box(
+        AnimatedContent(
+            targetState = loginMethod,
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            label = "androidPortalLoginMethod",
+        ) { activeMethod ->
+            when (activeMethod) {
+                PortalLoginMethod.PASSWORD -> {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(
                             modifier = Modifier
-                                .width(116.dp)
-                                .height(48.dp)
-                                .clip(ContinuousRoundedRectangle(12.dp))
-                                .background(NexioTheme.colorScheme.surfaceContainerHigh)
-                                .clickable(enabled = !isPreparing && !isSubmitting) {
-                                    onRefreshCaptcha()
-                                },
-                            contentAlignment = Alignment.Center,
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            if (captchaBitmap != null) {
-                                Image(
-                                    bitmap = captchaBitmap,
-                                    contentDescription = "刷新图形验证码",
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(4.dp),
-                                )
-                            } else {
+                            val canSubmitLogin = !isPreparing && !isSubmitting &&
+                                username.isNotBlank() && password.isNotBlank() &&
+                                (!needCaptcha || captcha.isNotBlank())
+
+                            TextField(
+                                value = username,
+                                onValueChange = onUsernameChange,
+                                label = "学号 / 工号",
+                                useLabelAsPlaceholder = true,
+                                singleLine = true,
+                                enabled = !isSubmitting,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            NexioPasswordTextField(
+                                value = password,
+                                onValueChange = onPasswordChange,
+                                label = "统一身份认证密码",
+                                enabled = !isSubmitting,
+                                imeAction = if (needCaptcha || captchaBitmap != null) ImeAction.Next else ImeAction.Done,
+                                keyboardActions = KeyboardActions(
+                                    onDone = { if (canSubmitLogin) onSubmitLogin() },
+                                ),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+
+                            if (needCaptcha || captchaBitmap != null) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    TextField(
+                                        value = captcha,
+                                        onValueChange = onCaptchaChange,
+                                        label = "图形验证码",
+                                        useLabelAsPlaceholder = true,
+                                        singleLine = true,
+                                        enabled = !isSubmitting,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .width(116.dp)
+                                            .height(48.dp)
+                                            .clip(ContinuousRoundedRectangle(12.dp))
+                                            .background(NexioTheme.colorScheme.surfaceContainerHigh)
+                                            .clickable(enabled = !isPreparing && !isSubmitting) {
+                                                onRefreshCaptcha()
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (captchaBitmap != null) {
+                                            Image(
+                                                bitmap = captchaBitmap,
+                                                contentDescription = "刷新图形验证码",
+                                                contentScale = ContentScale.Fit,
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .padding(4.dp),
+                                            )
+                                        } else {
+                                            NexioText(
+                                                text = if (isPreparing) "加载中…" else "点击刷新",
+                                                style = NexioTheme.textStyles.footnote1,
+                                                color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (!nativeError.isNullOrBlank()) {
                                 NexioText(
-                                    text = if (isPreparing) "加载中…" else "点击刷新",
+                                    text = nativeError,
+                                    style = NexioTheme.textStyles.footnote1,
+                                    color = NexioTheme.colorScheme.error,
+                                )
+                            } else if (!nativeStatus.isNullOrBlank()) {
+                                NexioText(
+                                    text = nativeStatus,
                                     style = NexioTheme.textStyles.footnote1,
                                     color = NexioTheme.colorScheme.onSurfaceVariantSummary,
                                 )
                             }
+
+                            NexioTextButton(
+                                text = if (isSubmitting) "登录中…" else "登录并绑定",
+                                onClick = { if (canSubmitLogin) onSubmitLogin() },
+                                enabled = canSubmitLogin,
+                                primary = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+
+                            NexioTextButton(
+                                text = "网页登录兜底",
+                                onClick = onOpenWebFallback,
+                                enabled = !isSubmitting,
+                                primary = false,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         }
                     }
                 }
 
-                if (!nativeError.isNullOrBlank()) {
-                    NexioText(
-                        text = nativeError,
-                        style = NexioTheme.textStyles.footnote1,
-                        color = NexioTheme.colorScheme.error,
-                    )
-                } else if (!nativeStatus.isNullOrBlank()) {
-                    NexioText(
-                        text = nativeStatus,
-                        style = NexioTheme.textStyles.footnote1,
-                        color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                    )
+                PortalLoginMethod.SMS_CODE -> {
+                    val canSubmitSms = !isPreparing && !isSubmitting &&
+                        smsAccount.isNotBlank() && smsCode.isNotBlank()
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            TextField(
+                                value = smsAccount,
+                                onValueChange = onSmsAccountChange,
+                                label = "手机号 / 学号",
+                                useLabelAsPlaceholder = true,
+                                singleLine = true,
+                                enabled = !isSubmitting,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+
+                            if (needCaptcha || captchaBitmap != null) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    TextField(
+                                        value = captcha,
+                                        onValueChange = onCaptchaChange,
+                                        label = "图形验证码",
+                                        useLabelAsPlaceholder = true,
+                                        singleLine = true,
+                                        enabled = !isSubmitting && !smsSending,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .width(116.dp)
+                                            .height(48.dp)
+                                            .clip(ContinuousRoundedRectangle(12.dp))
+                                            .background(NexioTheme.colorScheme.surfaceContainerHigh)
+                                            .clickable(enabled = !isPreparing && !isSubmitting && !smsSending) {
+                                                onRefreshCaptcha()
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (captchaBitmap != null) {
+                                            Image(
+                                                bitmap = captchaBitmap,
+                                                contentDescription = "刷新图形验证码",
+                                                contentScale = ContentScale.Fit,
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .padding(4.dp),
+                                            )
+                                        } else {
+                                            NexioText(
+                                                text = if (isPreparing) "加载中…" else "点击刷新",
+                                                style = NexioTheme.textStyles.footnote1,
+                                                color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                TextField(
+                                    value = smsCode,
+                                    onValueChange = onSmsCodeChange,
+                                    label = "短信验证码",
+                                    useLabelAsPlaceholder = true,
+                                    singleLine = true,
+                                    maxLength = 6,
+                                    enabled = !isSubmitting,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                NexioTextButton(
+                                    text = when {
+                                        smsSending -> "发送中…"
+                                        smsCountdown > 0 -> "${smsCountdown}s"
+                                        else -> "获取验证码"
+                                    },
+                                    onClick = onSendSmsCode,
+                                    enabled = !isPreparing && !isSubmitting && !smsSending &&
+                                        smsCountdown == 0 && smsAccount.isNotBlank(),
+                                    primary = false,
+                                )
+                            }
+
+                            if (!nativeError.isNullOrBlank()) {
+                                NexioText(
+                                    text = nativeError,
+                                    style = NexioTheme.textStyles.footnote1,
+                                    color = NexioTheme.colorScheme.error,
+                                )
+                            } else if (!nativeStatus.isNullOrBlank()) {
+                                NexioText(
+                                    text = nativeStatus,
+                                    style = NexioTheme.textStyles.footnote1,
+                                    color = NexioTheme.colorScheme.onSurfaceVariantSummary,
+                                )
+                            }
+
+                            NexioTextButton(
+                                text = if (isSubmitting) "登录中…" else "登录并绑定",
+                                onClick = { if (canSubmitSms) onSubmitSmsLogin() },
+                                enabled = canSubmitSms,
+                                primary = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+
+                            NexioTextButton(
+                                text = "网页登录兜底",
+                                onClick = onOpenWebFallback,
+                                enabled = !isSubmitting,
+                                primary = false,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
                 }
 
-                NexioTextButton(
-                    text = if (isSubmitting) "登录中…" else "登录并绑定",
-                    onClick = { if (canSubmitLogin) onSubmitLogin() },
-                    enabled = canSubmitLogin,
-                    primary = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                PortalLoginMethod.QR_CODE -> {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(204.dp)
+                                    .clip(ContinuousRoundedRectangle(18.dp))
+                                    .background(Color.White)
+                                    .clickable(enabled = !qrLoading && !qrSubmitting) {
+                                        onRefreshQrCode()
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (qrBitmap != null) {
+                                    Image(
+                                        bitmap = qrBitmap,
+                                        contentDescription = "统一门户登录二维码",
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(12.dp),
+                                    )
+                                }
+                                if (qrLoading || qrSubmitting) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(Color.White.copy(alpha = 0.82f)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        CircularProgressIndicator(size = 28.dp)
+                                    }
+                                } else if (qrStatus == NativeQrCodeStatus.EXPIRED || qrBitmap == null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(Color.Black.copy(alpha = 0.56f)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        NexioText(
+                                            text = if (qrStatus == NativeQrCodeStatus.EXPIRED) "二维码已失效\n点击刷新" else "点击加载二维码",
+                                            style = NexioTheme.textStyles.footnote1,
+                                            fontWeight = FontWeight.Medium,
+                                            color = Color.White,
+                                            textAlign = TextAlign.Center,
+                                        )
+                                    }
+                                } else if (qrStatus == NativeQrCodeStatus.SCANNED) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(Color.White.copy(alpha = 0.88f)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        NexioText(
+                                            text = "已扫码\n请在手机端确认",
+                                            style = NexioTheme.textStyles.body2,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = BindSuccessGreen,
+                                            textAlign = TextAlign.Center,
+                                        )
+                                    }
+                                }
+                            }
 
-                NexioTextButton(
-                    text = "网页 / 微信扫码登录",
-                    onClick = onOpenWebFallback,
-                    enabled = !isSubmitting,
-                    primary = false,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                            NexioText(
+                                text = when {
+                                    qrSubmitting -> "扫码已确认，正在自动绑定通行密钥…"
+                                    qrStatus == NativeQrCodeStatus.SCANNED -> "已扫描二维码，请在手机端点击确认登录"
+                                    qrStatus == NativeQrCodeStatus.EXPIRED -> "二维码已过期，请点击下方刷新"
+                                    else -> "使用已登录的「南信时光」或企业微信扫码即可登录"
+                                },
+                                style = NexioTheme.textStyles.footnote1,
+                                color = if (qrStatus == NativeQrCodeStatus.SCANNED) {
+                                    BindSuccessGreen
+                                } else {
+                                    NexioTheme.colorScheme.onSurfaceVariantSummary
+                                },
+                                textAlign = TextAlign.Center,
+                            )
+
+                            if (!nativeError.isNullOrBlank()) {
+                                NexioText(
+                                    text = nativeError,
+                                    style = NexioTheme.textStyles.footnote1,
+                                    color = NexioTheme.colorScheme.error,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+
+                            NexioTextButton(
+                                text = if (qrLoading) "正在刷新…" else "刷新二维码",
+                                onClick = onRefreshQrCode,
+                                enabled = !qrLoading && !qrSubmitting && !isPreparing,
+                                primary = false,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
             }
         }
     }

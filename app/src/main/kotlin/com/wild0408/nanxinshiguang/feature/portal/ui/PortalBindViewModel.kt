@@ -4,10 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.core.account.AccountSessionCoordinator
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalPasskeyBundle
+import com.wild0408.nanxinshiguang.feature.portal.data.NativeDynamicCodeSendResult
 import com.wild0408.nanxinshiguang.feature.portal.data.NativeLoginInitState
 import com.wild0408.nanxinshiguang.feature.portal.data.NativeLoginOutcome
 import com.wild0408.nanxinshiguang.feature.portal.data.NativeMultiFactorCodeSent
 import com.wild0408.nanxinshiguang.feature.portal.data.NativeMultiFactorSubmitResult
+import com.wild0408.nanxinshiguang.feature.portal.data.NativeQrCodeSession
+import com.wild0408.nanxinshiguang.feature.portal.data.NativeQrCodeStatus
 import com.wild0408.nanxinshiguang.feature.portal.data.NativeRecheckSubmitResult
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalLoginResult
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalNativeBinder
@@ -48,6 +51,33 @@ class PortalBindViewModel(
         password = password,
         captcha = captcha,
     )
+
+    suspend fun sendDynamicLoginCode(
+        mobileOrUsername: String,
+        captcha: String,
+    ): NativeDynamicCodeSendResult = nativeBinder.sendDynamicLoginCode(
+        mobileOrUsername = mobileOrUsername,
+        captcha = captcha,
+    )
+
+    suspend fun loginWithDynamicCodeAndRegisterPasskey(
+        mobileOrUsername: String,
+        dynamicCode: String,
+        captcha: String,
+    ): NativeLoginOutcome = nativeBinder.loginWithDynamicCodeAndRegisterPasskey(
+        mobileOrUsername = mobileOrUsername,
+        dynamicCode = dynamicCode,
+        captcha = captcha,
+    )
+
+    suspend fun fetchQrCode(previousUuid: String? = null): Result<NativeQrCodeSession> =
+        nativeBinder.fetchQrCode(previousUuid)
+
+    suspend fun checkQrCodeStatus(uuid: String): Result<NativeQrCodeStatus> =
+        nativeBinder.checkQrCodeStatus(uuid)
+
+    suspend fun loginWithQrCodeAndRegisterPasskey(uuid: String): NativeLoginOutcome =
+        nativeBinder.loginWithQrCodeAndRegisterPasskey(uuid)
 
     suspend fun sendMultiFactorCode(): Result<NativeMultiFactorCodeSent> =
         try {

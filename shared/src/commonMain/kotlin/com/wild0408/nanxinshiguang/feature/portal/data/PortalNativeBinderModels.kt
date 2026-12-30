@@ -1,9 +1,48 @@
 package com.wild0408.nanxinshiguang.feature.portal.data
 
+/** 统一门户原生登录方式。 */
+enum class PortalLoginMethod {
+    PASSWORD,
+    SMS_CODE,
+    QR_CODE,
+}
+
 data class NativeLoginInitState(
     val needCaptcha: Boolean,
     val captchaImageBytes: ByteArray?,
 )
+
+/** 短信动态码登录下发结果。 */
+sealed interface NativeDynamicCodeSendResult {
+    data class Sent(
+        val cooldownSeconds: Int,
+        val message: String,
+    ) : NativeDynamicCodeSendResult
+
+    data class Failed(
+        val message: String,
+        val needCaptcha: Boolean = false,
+        val freshCaptchaBytes: ByteArray? = null,
+    ) : NativeDynamicCodeSendResult
+}
+
+/** 扫码登录二维码会话。 */
+data class NativeQrCodeSession(
+    val uuid: String,
+    val imageBytes: ByteArray,
+)
+
+/** 扫码登录轮询状态（对应 `/authserver/qrCode/getStatus.htl`）。 */
+enum class NativeQrCodeStatus {
+    /** 0：等待扫码 */
+    WAITING,
+    /** 2：已扫码，等待手机端确认 */
+    SCANNED,
+    /** 1：已确认，可提交登录 */
+    CONFIRMED,
+    /** 3：已失效，需重新拉取 */
+    EXPIRED,
+}
 
 /** 多因素短信发送成功后的展示信息。 */
 data class NativeMultiFactorCodeSent(

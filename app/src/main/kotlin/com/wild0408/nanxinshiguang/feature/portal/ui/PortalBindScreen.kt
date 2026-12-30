@@ -44,7 +44,10 @@ import com.haooz.nexioui.icon.extended.Refresh
 import com.haooz.nexioui.iconbutton.IconButton
 import com.wild0408.nanxinshiguang.R
 import com.wild0408.nanxinshiguang.core.ui.components.DocumentPageScaffold
+import com.wild0408.nanxinshiguang.feature.portal.data.NativeQrCodeStatus
+import com.wild0408.nanxinshiguang.feature.portal.data.PortalLoginMethod
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import org.koin.compose.viewmodel.koinViewModel
 
 enum class PortalBindPresentation {
@@ -89,6 +92,41 @@ fun PortalBindScreen(
             if (!keepWebViewAlive) {
                 controller.destroyWebView()
             }
+        }
+    }
+
+    LaunchedEffect(controller.smsCountdown) {
+        if (controller.smsCountdown > 0) {
+            delay(1_000L)
+            controller.smsCountdown = (controller.smsCountdown - 1).coerceAtLeast(0)
+        }
+    }
+
+    LaunchedEffect(show, presentation, controller.stage, controller.loginMethod, controller.isPreparing) {
+        val visible = presentation == PortalBindPresentation.Page || show
+        if (visible &&
+            controller.stage == PortalBindStage.Login &&
+            controller.loginMethod == PortalLoginMethod.QR_CODE &&
+            !controller.isPreparing &&
+            (controller.qrUuid == null || controller.qrStatus == NativeQrCodeStatus.EXPIRED)
+        ) {
+            controller.loadQrCode(controller.qrUuid)
+        }
+    }
+
+    LaunchedEffect(show, presentation, controller.stage, controller.loginMethod, controller.qrUuid) {
+        val visible = presentation == PortalBindPresentation.Page || show
+        val activeUuid = controller.qrUuid ?: return@LaunchedEffect
+        if (!visible ||
+            controller.stage != PortalBindStage.Login ||
+            controller.loginMethod != PortalLoginMethod.QR_CODE
+        ) {
+            return@LaunchedEffect
+        }
+        while (isActive) {
+            delay(1_200L)
+            val keepPolling = controller.pollQrCodeOnce(activeUuid)
+            if (!keepPolling) break
         }
     }
 
@@ -191,18 +229,33 @@ fun PortalBindScreen(
                         isSheet = isSheet,
                         sheetExpanded = sheetExpanded,
                         paddingValues = paddingValues,
+                        loginMethod = controller.loginMethod,
                         username = controller.username,
                         password = controller.password,
                         captcha = controller.captcha,
                         needCaptcha = controller.needCaptcha,
                         captchaBytes = controller.captchaBytes,
+                        smsAccount = controller.smsAccount,
+                        smsCode = controller.smsCode,
+                        smsCountdown = controller.smsCountdown,
+                        smsSending = controller.smsSending,
+                        qrImageBytes = controller.qrImageBytes,
+                        qrStatus = controller.qrStatus,
+                        qrLoading = controller.qrLoading,
+                        qrSubmitting = controller.qrSubmitting,
                         isPreparing = controller.isPreparing,
                         isSubmitting = controller.isSubmitting,
                         nativeStatus = controller.nativeStatus,
                         nativeError = controller.nativeError,
+                        onSelectLoginMethod = controller::selectLoginMethod,
                         onUsernameChange = { controller.username = it },
                         onPasswordChange = { controller.password = it },
                         onCaptchaChange = { controller.captcha = it },
+                        onSmsAccountChange = { controller.smsAccount = it },
+                        onSmsCodeChange = { controller.smsCode = it },
+                        onSendSmsCode = controller::sendDynamicLoginCode,
+                        onSubmitSmsLogin = controller::submitSmsLoginForm,
+                        onRefreshQrCode = { controller.loadQrCode(controller.qrUuid) },
                         onRefreshCaptcha = controller::refreshCaptchaImage,
                         onSubmitLogin = controller::submitLoginForm,
                         onOpenWebFallback = {

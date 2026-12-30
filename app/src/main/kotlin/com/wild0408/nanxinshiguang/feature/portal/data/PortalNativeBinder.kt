@@ -154,51 +154,7 @@ class PortalNativeBinder {
             )
 
             val resp = http.followPostForm(IDS_LOGIN_URL, form, referer = IDS_LOGIN_URL)
-            AppLog.i(
-                BINDER_LOG_TAG,
-                "login response url=${resp.url} status=${resp.status} location=${resp.location?.substringBefore('?')}",
-            )
-            if (isMultiFactorUrl(resp.url)) {
-                // 新设备/异常地点登录：必须先完成 CAS 短信校验，不能继续走注册
-                val challengeUrl = resp.url
-                val page = runCatching { http.followGet(challengeUrl) }.getOrNull()
-                AppLog.i(
-                    BINDER_LOG_TAG,
-                    "mfa challenge url=${challengeUrl.substringBefore('?')} pageStatus=${page?.status} pageLength=${page?.body?.length}",
-                )
-                http.syncCookiesToWebView()
-                page?.let { captureMultiFactorContext(challengeUrl, it.body) }
-                if (mfaUserId == null) {
-                    // 解析不到挑战参数时退回网页兜底，避免卡死
-                    return@withContext NativeLoginOutcome.FallbackToWebView(
-                        challengeUrl,
-                        "需要在新设备上完成一次校验，请通过网页完成",
-                    )
-                }
-                return@withContext NativeLoginOutcome.NeedsMultiFactor(
-                    "新设备登录，需要短信验证",
-                )
-            }
-            if (resp.url.contains("/authserver/login", ignoreCase = true)) {
-                extractFormTokens(resp.body)
-                val errMsg = extractLoginError(resp.body)
-                if (resp.body.contains("sliderCaptcha", ignoreCase = true) && errMsg.contains("滑块")) {
-                    http.syncCookiesToWebView()
-                    return@withContext NativeLoginOutcome.FallbackToWebView(
-                        IDS_LOGIN_URL,
-                        "触发滑块校验，请通过网页完成登录",
-                    )
-                }
-                val nextCaptcha = runCatching { http.fetchCaptchaBytes() }.getOrNull()
-                return@withContext NativeLoginOutcome.Failed(
-                    message = errMsg.ifBlank { "登录未通过，请检查学号、密码或验证码" },
-                    captchaImageBytes = nextCaptcha,
-                )
-            }
-
-            val alreadyAtCenter = resp.status == 200 &&
-                resp.url.contains("/personalInfo/personCenter/", ignoreCase = true)
-            finishAfterAuthentication(alreadyAtPersonCenter = alreadyAtCenter)
+            handlePostLoginResponse(resp, defaultError = "登录未通过，请检查学号、密码或验证码")
         } catch (e: IOException) {
             NativeLoginOutcome.Failed("网络连接异常，请检查网络后重试", runCatching { http.fetchCaptchaBytes() }.getOrNull())
         } catch (e: Exception) {
@@ -208,6 +164,245 @@ class PortalNativeBinder {
                 e.message ?: "原生绑定未完成，已为你切换到网页继续",
             )
         }
+    }
+
+    /** 发送短信验证码登录所需的动态码（支持手机号或学号）。 */
+    suspend fun sendDynamicLoginCode(
+        mobileOrUsername: String,
+        captcha: String = "",
+    ): NativeDynamicCodeSendResult = withContext(Dispatchers.IO) {
+        val target = mobileOrUsername.trim()
+        if (target.isBlank()) {
+            return@withContext NativeDynamicCodeSendResult.Failed("请输入手机号或学号")
+        }
+        try {
+            if (execution.isBlank()) {
+                val init = prepare(target)
+                if (init.isFailure) {
+                    return@withContext NativeDynamicCodeSendResult.Failed(
+                        init.exceptionOrNull()?.message ?: "初始化登录页失败，请重试",
+                    )
+                }
+            }
+            val body = "mobile=${URLEncoder.encode(target, "UTF-8")}&captcha=${URLEncoder.encode(captcha.trim(), "UTF-8")}"
+            val resp = http.rawRequest(
+                method = "POST",
+                url = IDS_DYNAMIC_CODE_URL,
+                body = body,
+                contentType = "application/x-www-form-urlencoded; charset=UTF-8",
+                referer = "$IDS_LOGIN_URL?type=dynamicLogin",
+                accept = "application/json, text/javascript, */*; q=0.01",
+                xhr = true,
+            )
+            val obj = runCatching { json.parseToJsonElement(resp.body).jsonObject }.getOrNull()
+                ?: return@withContext NativeDynamicCodeSendResult.Failed(
+                    message = "验证码发送返回异常，请重试",
+                    freshCaptchaBytes = runCatching { http.fetchCaptchaBytes() }.getOrNull(),
+                )
+            val res = obj["res"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val code = obj["code"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val msg = obj["returnMessage"]?.jsonPrimitive?.contentOrNull
+                ?: obj["message"]?.jsonPrimitive?.contentOrNull
+                ?: ""
+            if (res.equals("success", ignoreCase = true) || code.equals("success", ignoreCase = true)) {
+                val cooldown = obj["time"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
+                    ?: obj["codeTime"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
+                    ?: 60
+                NativeDynamicCodeSendResult.Sent(
+                    cooldownSeconds = cooldown.coerceIn(30, 180),
+                    message = msg.ifBlank { "短信验证码已发送，请注意查收" },
+                )
+            } else {
+                val captchaRequired = code.contains("captcha", ignoreCase = true) ||
+                    msg.contains("验证码")
+                val freshBytes = if (captchaRequired) runCatching { http.fetchCaptchaBytes() }.getOrNull() else null
+                NativeDynamicCodeSendResult.Failed(
+                    message = msg.ifBlank { "短信验证码发送失败，请检查手机号或学号" },
+                    needCaptcha = captchaRequired,
+                    freshCaptchaBytes = freshBytes,
+                )
+            }
+        } catch (e: IOException) {
+            NativeDynamicCodeSendResult.Failed("网络连接异常，请稍后重试")
+        } catch (e: Exception) {
+            AppLog.w(BINDER_LOG_TAG, "sendDynamicLoginCode failed: ${e.message}")
+            NativeDynamicCodeSendResult.Failed(e.message ?: "验证码发送失败，请稍后重试")
+        }
+    }
+
+    /** 短信验证码登录（cllt=dynamicLogin）并自动签发 Passkey。 */
+    suspend fun loginWithDynamicCodeAndRegisterPasskey(
+        mobileOrUsername: String,
+        dynamicCode: String,
+        captcha: String = "",
+    ): NativeLoginOutcome = withContext(Dispatchers.IO) {
+        try {
+            if (execution.isBlank()) {
+                val init = prepare(mobileOrUsername)
+                if (init.isFailure) {
+                    return@withContext NativeLoginOutcome.FallbackToWebView(
+                        IDS_LOGIN_URL,
+                        init.exceptionOrNull()?.message ?: "初始化登录页失败，已切换网页登录",
+                    )
+                }
+            }
+            val form = linkedMapOf(
+                "username" to mobileOrUsername.trim(),
+                "dynamicCode" to dynamicCode.trim(),
+                "captcha" to captcha.trim(),
+                "_eventId" to "submit",
+                "cllt" to "dynamicLogin",
+                "dllt" to "generalLogin",
+                "lt" to lt,
+                "execution" to execution,
+                "rmShown" to "1",
+            )
+            val resp = http.followPostForm(
+                url = IDS_LOGIN_URL,
+                form = form,
+                referer = "$IDS_LOGIN_URL?type=dynamicLogin",
+            )
+            handlePostLoginResponse(resp, defaultError = "短信登录未通过，请检查手机号/学号或验证码")
+        } catch (e: IOException) {
+            NativeLoginOutcome.Failed("网络连接异常，请检查网络后重试", runCatching { http.fetchCaptchaBytes() }.getOrNull())
+        } catch (e: Exception) {
+            http.syncCookiesToWebView()
+            NativeLoginOutcome.FallbackToWebView(
+                PERSON_CENTER_SECURITY_URL,
+                e.message ?: "原生绑定未完成，已为你切换到网页继续",
+            )
+        }
+    }
+
+    /** 拉取扫码登录二维码（uuid + 图片字节流）。 */
+    suspend fun fetchQrCode(previousUuid: String? = null): Result<NativeQrCodeSession> = withContext(Dispatchers.IO) {
+        runCatching {
+            if (execution.isBlank()) {
+                val init = prepare()
+                if (init.isFailure) throw init.exceptionOrNull() ?: IllegalStateException("初始化登录页失败")
+            }
+            val ts = System.currentTimeMillis()
+            val tokenUrl = buildString {
+                append(IDS_QR_TOKEN_URL)
+                append("?ts=").append(ts)
+                if (!previousUuid.isNullOrBlank()) {
+                    append("&uuid=").append(URLEncoder.encode(previousUuid, "UTF-8"))
+                }
+            }
+            val tokenResp = http.rawRequest(
+                method = "GET",
+                url = tokenUrl,
+                referer = "$IDS_LOGIN_URL?type=qrLogin",
+                accept = "text/plain, */*",
+                xhr = true,
+            )
+            val uuid = tokenResp.body.trim()
+            if (tokenResp.status >= 400 || uuid.isBlank() || uuid.length > 128 || uuid.contains('<')) {
+                error("获取登录二维码令牌失败，请重试")
+            }
+            val imageBytes = http.fetchQrCodeBytes(uuid)
+            if (imageBytes.isEmpty()) error("二维码图片为空，请刷新重试")
+            NativeQrCodeSession(uuid = uuid, imageBytes = imageBytes)
+        }
+    }
+
+    /** 轮询扫码登录状态（0=等待，2=已扫待确认，1=已确认，3=已过期）。 */
+    suspend fun checkQrCodeStatus(uuid: String): Result<NativeQrCodeStatus> = withContext(Dispatchers.IO) {
+        runCatching {
+            val url = "$IDS_QR_STATUS_URL?ts=${System.currentTimeMillis()}&uuid=${URLEncoder.encode(uuid, "UTF-8")}"
+            val resp = http.rawRequest(
+                method = "GET",
+                url = url,
+                referer = "$IDS_LOGIN_URL?type=qrLogin",
+                accept = "text/plain, */*",
+                xhr = true,
+            )
+            when (resp.body.trim()) {
+                "1" -> NativeQrCodeStatus.CONFIRMED
+                "2" -> NativeQrCodeStatus.SCANNED
+                "3" -> NativeQrCodeStatus.EXPIRED
+                else -> NativeQrCodeStatus.WAITING
+            }
+        }
+    }
+
+    /** 扫码确认后提交 qrLoginForm（cllt=qrLogin）并自动签发 Passkey。 */
+    suspend fun loginWithQrCodeAndRegisterPasskey(uuid: String): NativeLoginOutcome = withContext(Dispatchers.IO) {
+        try {
+            if (execution.isBlank()) {
+                return@withContext NativeLoginOutcome.Failed("登录会话已失效，请刷新二维码重试", null)
+            }
+            val form = linkedMapOf(
+                "lt" to lt,
+                "uuid" to uuid.trim(),
+                "cllt" to "qrLogin",
+                "dllt" to "generalLogin",
+                "execution" to execution,
+                "_eventId" to "submit",
+                "rmShown" to "1",
+            )
+            val resp = http.followPostForm(
+                url = "$IDS_LOGIN_URL?display=qrLogin",
+                form = form,
+                referer = "$IDS_LOGIN_URL?type=qrLogin",
+            )
+            handlePostLoginResponse(resp, defaultError = "扫码登录未通过，请刷新二维码重试")
+        } catch (e: IOException) {
+            NativeLoginOutcome.Failed("网络连接异常，请检查网络后重试", null)
+        } catch (e: Exception) {
+            http.syncCookiesToWebView()
+            NativeLoginOutcome.FallbackToWebView(
+                PERSON_CENTER_SECURITY_URL,
+                e.message ?: "原生绑定未完成，已为你切换到网页继续",
+            )
+        }
+    }
+
+    private fun handlePostLoginResponse(
+        resp: PortalNativeBinderHttpClient.SimpleResp,
+        defaultError: String,
+    ): NativeLoginOutcome {
+        AppLog.i(
+            BINDER_LOG_TAG,
+            "login response url=${resp.url} status=${resp.status} location=${resp.location?.substringBefore('?')}",
+        )
+        if (isMultiFactorUrl(resp.url)) {
+            val challengeUrl = resp.url
+            val page = runCatching { http.followGet(challengeUrl) }.getOrNull()
+            AppLog.i(
+                BINDER_LOG_TAG,
+                "mfa challenge url=${challengeUrl.substringBefore('?')} pageStatus=${page?.status} pageLength=${page?.body?.length}",
+            )
+            http.syncCookiesToWebView()
+            page?.let { captureMultiFactorContext(challengeUrl, it.body) }
+            if (mfaUserId == null) {
+                return NativeLoginOutcome.FallbackToWebView(
+                    challengeUrl,
+                    "需要在新设备上完成一次校验，请通过网页完成",
+                )
+            }
+            return NativeLoginOutcome.NeedsMultiFactor("新设备登录，需要短信验证")
+        }
+        if (resp.url.contains("/authserver/login", ignoreCase = true)) {
+            extractFormTokens(resp.body)
+            val errMsg = extractLoginError(resp.body)
+            if (resp.body.contains("sliderCaptcha", ignoreCase = true) && errMsg.contains("滑块")) {
+                http.syncCookiesToWebView()
+                return NativeLoginOutcome.FallbackToWebView(
+                    IDS_LOGIN_URL,
+                    "触发滑块校验，请通过网页完成登录",
+                )
+            }
+            val nextCaptcha = runCatching { http.fetchCaptchaBytes() }.getOrNull()
+            return NativeLoginOutcome.Failed(
+                message = errMsg.ifBlank { defaultError },
+                captchaImageBytes = nextCaptcha,
+            )
+        }
+
+        val alreadyAtCenter = resp.status == 200 &&
+            resp.url.contains("/personalInfo/personCenter/", ignoreCase = true)
+        return finishAfterAuthentication(alreadyAtPersonCenter = alreadyAtCenter)
     }
 
     /**
