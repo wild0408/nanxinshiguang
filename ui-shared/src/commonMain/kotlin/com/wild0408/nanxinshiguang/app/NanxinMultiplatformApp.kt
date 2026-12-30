@@ -357,7 +357,15 @@ fun NanxinMultiplatformRoot(
                     }
                 }
 
-                SharedRootOverlays()
+                // 根级弹窗、扫码、统一门户登录与引导页必须高于二级路由栈（zIndex = 50f），
+                // 避免在二级页面中触发登录弹窗或重温引导时被当前页面遮挡。
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .zIndex(100f),
+                ) {
+                    SharedRootOverlays()
+                }
             }
         }
     }
