@@ -18,6 +18,7 @@ kotlin {
         jvmMain.dependencies {
             implementation(project(":ui-shared"))
             implementation(compose.desktop.currentOs)
+            implementation(libs.kotlinx.coroutines.swing)
         }
     }
 }
