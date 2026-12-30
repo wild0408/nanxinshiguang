@@ -375,19 +375,20 @@ fun ServiceContent(
                     }
                 }
                 }
-                if (refreshAction != null && !isEditMode) {
-                    NexioPullRefreshBox(
-                        isRefreshing = isRefreshing,
-                        onRefresh = {
+                // 始终保持 NexioPullRefreshBox 节点稳定，避免切换 isEditMode 时销毁重建
+                // ServiceBentoGrid 导致进入/退出编辑模式的过渡动画丢失。
+                NexioPullRefreshBox(
+                    isRefreshing = isRefreshing && refreshAction != null && !isEditMode,
+                    onRefresh = {
+                        if (refreshAction != null && !isEditMode) {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             refreshAction()
-                        },
-                        indicatorTopPadding = contentPadding.calculateTopPadding(),
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        bentoBody()
-                    }
-                } else {
+                        }
+                    },
+                    indicatorTopPadding = contentPadding.calculateTopPadding(),
+                    enabled = refreshAction != null && !isEditMode,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
                     bentoBody()
                 }
             }

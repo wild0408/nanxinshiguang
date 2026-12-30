@@ -64,6 +64,7 @@ fun NexioPullRefreshBox(
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     indicatorTopPadding: Dp = 0.dp,
+    enabled: Boolean = true,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -79,6 +80,7 @@ fun NexioPullRefreshBox(
 
     val currentRefreshing by rememberUpdatedState(isRefreshing)
     val currentOnRefresh by rememberUpdatedState(onRefresh)
+    val currentEnabled by rememberUpdatedState(enabled)
 
     val contentOffset = remember { Animatable(0f) }
     val indicatorOffset = remember { Animatable(restingTopMarginPx) }
@@ -87,8 +89,32 @@ fun NexioPullRefreshBox(
     var rawPullPx by remember { mutableFloatStateOf(0f) }
     var thresholdHapticFired by remember { mutableStateOf(false) }
 
-    LaunchedEffect(isRefreshing) {
-        if (isRefreshing) {
+    LaunchedEffect(isRefreshing, enabled) {
+        if (!enabled) {
+            rawPullPx = 0f
+            isDragging = false
+            thresholdHapticFired = false
+            launch {
+                if (contentOffset.value > 0f) {
+                    contentOffset.animateTo(
+                        targetValue = 0f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMediumLow,
+                        ),
+                    )
+                }
+            }
+            if (refreshReveal.value > 0f) {
+                refreshReveal.animateTo(
+                    targetValue = 0f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMedium,
+                    ),
+                )
+            }
+        } else if (isRefreshing) {
             if (contentOffset.value > 0.5f) {
                 // Transitioning from an active user pull: keep full reveal without shrinking.
                 refreshReveal.snapTo((contentOffset.value / pillRevealDistancePx).coerceIn(0f, 1f))
@@ -150,7 +176,7 @@ fun NexioPullRefreshBox(
     val nestedScrollConnection = remember(thresholdPx, maxPullPx, pillSizePx, restingTopMarginPx, haptic) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (source != NestedScrollSource.UserInput || currentRefreshing) {
+                if (!currentEnabled || source != NestedScrollSource.UserInput || currentRefreshing) {
                     return Offset.Zero
                 }
                 if (available.y < 0f && rawPullPx > 0f) {
@@ -177,7 +203,7 @@ fun NexioPullRefreshBox(
                 available: Offset,
                 source: NestedScrollSource,
             ): Offset {
-                if (source != NestedScrollSource.UserInput || currentRefreshing) {
+                if (!currentEnabled || source != NestedScrollSource.UserInput || currentRefreshing) {
                     return Offset.Zero
                 }
                 if (available.y > 0f) {
@@ -203,7 +229,7 @@ fun NexioPullRefreshBox(
             override suspend fun onPreFling(available: Velocity): Velocity {
                 if (rawPullPx > 0f || isDragging) {
                     val damped = dampedPull(rawPullPx, maxPullPx)
-                    val shouldRefresh = !currentRefreshing && damped >= thresholdPx
+                    val shouldRefresh = currentEnabled && !currentRefreshing && damped >= thresholdPx
                     rawPullPx = 0f
                     isDragging = false
                     thresholdHapticFired = false
