@@ -123,12 +123,22 @@ jobs:
             (Resolve-Path "desktopApp\installer\Languages\ChineseSimplified.isl").Path
           }
           Write-Host "Using Chinese language file: $islArg"
-          $srcDir = (Resolve-Path "desktopApp\build\compose\binaries\main\app\NanxinShiguang").Path
+          $appDir = Get-ChildItem "desktopApp\build\compose\binaries\main\app" -Directory | Select-Object -First 1
+          if (-not $appDir) {
+            throw "No distributable app directory found in desktopApp\build\compose\binaries\main\app"
+          }
+          $srcDir = $appDir.FullName
+          $exeFile = Get-ChildItem $srcDir -Filter "*.exe" | Select-Object -First 1
+          if (-not $exeFile) {
+            throw "No launcher .exe found in $srcDir"
+          }
           $outDir = (Resolve-Path "dist-out").Path
           $iconFile = (Resolve-Path "desktopApp\src\jvmMain\resources\icon.ico").Path
+          Write-Host "Packaging distributable: $srcDir (exe=$($exeFile.Name))"
           & $iscc `
             "/DAppVersion=${{ steps.ver.outputs.version }}" `
             "/DSourceDir=$srcDir" `
+            "/DAppExeName=$($exeFile.Name)" `
             "/DOutputDir=$outDir" `
             "/DIconFile=$iconFile" `
             "/DChineseIsl=$islArg" `

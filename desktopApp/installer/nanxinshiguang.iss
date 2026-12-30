@@ -22,8 +22,11 @@
   #define ChineseIsl "Languages\ChineseSimplified.isl"
 #endif
 
+#ifndef AppExeName
+  #define AppExeName "NanxinShiguang.exe"
+#endif
+
 #define AppName "南信拾光"
-#define AppExeName "NanxinShiguang.exe"
 #define AppPublisher "wild0408"
 #define AppURL "https://github.com/wild0408/nanxinshiguang"
 

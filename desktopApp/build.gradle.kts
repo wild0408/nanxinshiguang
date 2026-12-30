@@ -31,7 +31,7 @@ compose.desktop {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Dmg, TargetFormat.Deb)
             packageName = "NanxinShiguang"
             packageVersion = project.findProperty("nanxin.versionName") as String
-            description = "NanxinShiguang - NUIST Schedule and Campus Services"
+            description = "南信拾光"
             vendor = "wild0408"
             modules(
                 "java.desktop",
@@ -50,7 +50,7 @@ compose.desktop {
 
             windows {
                 iconFile.set(project.file("src/jvmMain/resources/icon.ico"))
-                menuGroup = "NanxinShiguang"
+                menuGroup = "南信拾光"
                 shortcut = true
                 dirChooser = true
                 perUserInstall = true
