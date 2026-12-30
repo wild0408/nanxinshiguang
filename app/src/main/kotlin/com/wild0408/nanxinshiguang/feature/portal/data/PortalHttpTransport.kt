@@ -2,10 +2,15 @@ package com.wild0408.nanxinshiguang.feature.portal.data
 
 import android.webkit.CookieManager
 import com.wild0408.nanxinshiguang.core.common.AppLog
+import com.wild0408.nanxinshiguang.core.network.CampusHosts
 import com.wild0408.nanxinshiguang.core.network.CampusNetworkDetector
+import com.wild0408.nanxinshiguang.core.network.CampusNetworkState
 import com.wild0408.nanxinshiguang.core.network.CampusRequest
 import com.wild0408.nanxinshiguang.core.network.CampusRoutePolicy
 import com.wild0408.nanxinshiguang.core.network.CampusVpnGateway
+import kotlinx.coroutines.CancellationException
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
@@ -226,10 +231,35 @@ internal class PortalHttpTransport {
     }
 
     suspend fun request(request: PortalHttpRequest): PortalHttpResponse {
-        val connection = openCampusAware(request.url)
+        val host = runCatching { URL(request.url).host }.getOrNull().orEmpty().lowercase()
+        val firstConn = openCampusAware(request.url, host = host, forceTunnel = false)
+        return try {
+            executeHttpRequest(firstConn, request)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IOException) {
+            if (!shouldFallbackToTunnel(host)) throw e
+            AppLog.w(
+                PORTAL_LOG_TAG,
+                "direct request to $host failed (${e::class.simpleName}: ${e.message}), retrying via campus VPN tunnel",
+            )
+            val tunnelConn = openForcedTunnelOrNull(request.url) ?: throw e
+            val resp = executeHttpRequest(tunnelConn, request)
+            rememberTemporaryTunnelHost(host)
+            resp
+        }
+    }
+
+    private fun executeHttpRequest(
+        connection: HttpURLConnection,
+        request: PortalHttpRequest,
+    ): PortalHttpResponse {
         connection.instanceFollowRedirects = false
-        if (connection.connectTimeout <= 0) connection.connectTimeout = 30_000
-        if (connection.readTimeout <= 0) connection.readTimeout = 30_000
+        // 直连建链超时收敛至 8s，避免教务系统校外直连丢包时每次干等 30s 才切 VPN 兜底
+        if (connection.connectTimeout <= 0 || connection.connectTimeout > DIRECT_CONNECT_TIMEOUT_MS) {
+            connection.connectTimeout = DIRECT_CONNECT_TIMEOUT_MS
+        }
+        if (connection.readTimeout <= 0) connection.readTimeout = DEFAULT_READ_TIMEOUT_MS
         connection.requestMethod = request.method
         connection.setRequestProperty("User-Agent", PORTAL_USER_AGENT)
         connection.setRequestProperty("Accept-Encoding", "identity")
@@ -277,16 +307,19 @@ internal class PortalHttpTransport {
     /**
      * 按域名决定是否走校园 VPN。
      *
-     * **只放行双创的两个内容域**（`cxxf` 学分系统、`cxcyjy` 换票平台）。
-     *
-     * 绝不能像通用规则那样「凡是 *.nuist.edu.cn 都走隧道」：CAS 登录需要访问
-     * `authserver.nuist.edu.cn`，而建立隧道又必须先完成 CAS 登录，
-     * 两者会互相等待形成死锁（实测表现为界面一直加载、日志里连一条 HTTP 记录都没有）。
+     * - 白名单域名（如双创 `cxxf` / `cxcyjy`）校外默认走隧道；
+     * - 普通校园业务域（如 `jwxt.nuist.edu.cn`）优先直连；若 10 分钟内曾因校外直连超时成功降级到隧道，
+     *   在非校内状态下直接走隧道，避免后续请求反复踩连接超时。
+     * - `authserver.nuist.edu.cn` 与 VPN 引导域始终强制直连，防止 CAS 登录与建隧道互相等待死锁。
      */
-    private suspend fun openCampusAware(url: String): HttpURLConnection {
-        val host = runCatching { URL(url).host }.getOrNull().orEmpty()
-        // 路由判定统一由 CampusRoutePolicy 决定，避免与公告/图书馆出现两套白名单。
-        if (!CampusRoutePolicy.needsTunnel(host)) {
+    private suspend fun openCampusAware(
+        url: String,
+        host: String,
+        forceTunnel: Boolean,
+    ): HttpURLConnection {
+        val whitelisted = CampusRoutePolicy.needsTunnel(host)
+        val tempTunneled = !whitelisted && isTemporaryTunnelHost(host)
+        if (!forceTunnel && !whitelisted && !tempTunneled) {
             return URL(url).openConnection() as HttpURLConnection
         }
         // 防重入：建立隧道的过程中会回调 CAS 登录（经由本类发起请求）。
@@ -299,15 +332,76 @@ internal class PortalHttpTransport {
                 ?: return URL(url).openConnection() as HttpURLConnection
             val detector = campusNetworkDetectorProvider?.invoke()
                 ?: return URL(url).openConnection() as HttpURLConnection
+            if (tempTunneled && !forceTunnel) {
+                val onCampus = runCatching { detector.detect() == CampusNetworkState.OnCampus }.getOrDefault(false)
+                if (onCampus) {
+                    temporaryTunnelHosts.remove(host)
+                    return URL(url).openConnection() as HttpURLConnection
+                }
+                return runCatching {
+                    CampusRequest.openForcedTunnelConnection(url, gateway, timeoutMs = TUNNEL_TIMEOUT_MS)
+                }.getOrElse {
+                    URL(url).openConnection() as HttpURLConnection
+                }
+            }
             return CampusRequest.openConnection(
                 url = url,
                 gateway = gateway,
                 detector = detector,
-                timeoutMs = 30_000,
+                timeoutMs = TUNNEL_TIMEOUT_MS,
             )
         } finally {
             establishingTunnel.set(false)
         }
+    }
+
+    private fun shouldFallbackToTunnel(host: String): Boolean {
+        if (host.isBlank()) return false
+        if (CampusRoutePolicy.needsTunnel(host)) return false
+        if (!CampusHosts.isCampusHost(host)) return false
+        if (CampusHosts.isVpnBootstrapHost(host)) return false
+        if (host.equals("authserver.nuist.edu.cn", ignoreCase = true)) return false
+        val gateway = campusVpnGatewayProvider?.invoke() ?: return false
+        return gateway.isAvailable
+    }
+
+    private suspend fun openForcedTunnelOrNull(url: String): HttpURLConnection? {
+        if (!establishingTunnel.compareAndSet(false, true)) return null
+        return try {
+            val gateway = campusVpnGatewayProvider?.invoke() ?: return null
+            if (!gateway.isAvailable) return null
+            CampusRequest.openForcedTunnelConnection(url, gateway, timeoutMs = TUNNEL_TIMEOUT_MS)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Throwable) {
+            AppLog.w(PORTAL_LOG_TAG, "vpn tunnel fallback failed: ${e::class.simpleName}: ${e.message}")
+            null
+        } finally {
+            establishingTunnel.set(false)
+        }
+    }
+
+    private fun rememberTemporaryTunnelHost(host: String) {
+        if (host.isNotBlank()) {
+            temporaryTunnelHosts[host] = System.currentTimeMillis() + TEMP_TUNNEL_HOST_TTL_MS
+        }
+    }
+
+    private fun isTemporaryTunnelHost(host: String): Boolean {
+        val expiresAt = temporaryTunnelHosts[host] ?: return false
+        if (System.currentTimeMillis() > expiresAt) {
+            temporaryTunnelHosts.remove(host)
+            return false
+        }
+        return true
+    }
+
+    private companion object {
+        const val DIRECT_CONNECT_TIMEOUT_MS = 8_000
+        const val DEFAULT_READ_TIMEOUT_MS = 25_000
+        const val TUNNEL_TIMEOUT_MS = 25_000
+        const val TEMP_TUNNEL_HOST_TTL_MS = 10 * 60 * 1000L
+        val temporaryTunnelHosts = ConcurrentHashMap<String, Long>()
     }
 
     fun containsTicket(url: String): Boolean =

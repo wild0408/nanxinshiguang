@@ -1,6 +1,7 @@
 package com.wild0408.nanxinshiguang.core.vpn
 
 import com.wild0408.nanxinshiguang.core.common.AppLog
+import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException
 
@@ -9,6 +10,9 @@ import kotlinx.coroutines.CancellationException
  */
 interface CampusVpnRouteProvider {
     suspend fun resolveRoute(url: String): CampusVpnRoute?
+
+    /** 非白名单校园业务域直连失败时的强制隧道兜底路由（默认返回 null）。 */
+    suspend fun resolveFallbackTunnelRoute(url: String): CampusVpnRoute? = null
 
     /** 隧道请求失败后：作废旧引擎、重新探测网络并返回新路由（可能为 null 表示应直连）。 */
     suspend fun recoverRoute(url: String, failedEngineId: Long): CampusVpnRoute?
@@ -30,6 +34,7 @@ class CampusVpnHttpRoute(
 ) {
     private val clientLock = VpnBlockingLock()
     private val tunneledClients = mutableMapOf<Int, HttpClient>()
+    private val tempTunnelHosts = mutableMapOf<String, Long>()
 
     suspend fun <T> execute(
         url: String,
@@ -37,9 +42,12 @@ class CampusVpnHttpRoute(
         block: suspend (HttpClient) -> T,
     ): T {
         val engine = engineProvider() ?: return block(directClient)
-        val needsTunnel = CampusVpnRoutePolicy.needsTunnel(CampusVpnRoutePolicy.hostOfUrl(url))
+        val host = CampusVpnRoutePolicy.hostOfUrl(url)
+        val needsTunnel = CampusVpnRoutePolicy.needsTunnel(host)
+        val supportsFallback = CampusVpnRoutePolicy.supportsTunnelFallback(host)
+        val tempTunneled = supportsFallback && isTempTunnelHost(host)
         var route = try {
-            engine.resolveRoute(url)
+            if (tempTunneled) engine.resolveFallbackTunnelRoute(url) else engine.resolveRoute(url)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Throwable) {
@@ -47,25 +55,27 @@ class CampusVpnHttpRoute(
         }
 
         if (route == null) {
-            if (!needsTunnel) return block(directClient)
-            // 可能探测缓存仍为「校内」：先直连一次，失败后刷新探测并改走隧道。
+            if (!needsTunnel && !supportsFallback) return block(directClient)
+            // 白名单域名（可能缓存误判校内）或普通校园业务域（如 jwxt.nuist.edu.cn 校外直连不通）：
+            // 先直连一次，失败后改走隧道重试。
             val directError = try {
                 return block(directClient)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                AppLog.w(TAG, "direct request failed for tunnel host (${e::class.simpleName}: ${e.message}), refreshing probe")
+                AppLog.w(TAG, "direct request failed for $host (${e::class.simpleName}: ${e.message}), trying VPN tunnel")
                 e
             }
             engine.invalidateNetworkCache()
             route = try {
-                engine.resolveRoute(url)
+                if (needsTunnel) engine.resolveRoute(url) else engine.resolveFallbackTunnelRoute(url)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
                 null
             }
             if (route == null) throw directError
+            if (supportsFallback) rememberTempTunnelHost(host)
         }
 
         var currentRoute: CampusVpnRoute? = route
@@ -113,8 +123,26 @@ class CampusVpnHttpRoute(
         runCatching { removed?.close() }
     }
 
+    private fun rememberTempTunnelHost(host: String) {
+        if (host.isBlank()) return
+        clientLock.withLock {
+            tempTunnelHosts[host] = currentTimeMillis() + TEMP_TUNNEL_HOST_TTL_MS
+        }
+    }
+
+    private fun isTempTunnelHost(host: String): Boolean = clientLock.withLock {
+        val expiresAt = tempTunnelHosts[host] ?: return@withLock false
+        if (currentTimeMillis() > expiresAt) {
+            tempTunnelHosts.remove(host)
+            false
+        } else {
+            true
+        }
+    }
+
     private companion object {
         const val TAG = "CampusVpnHttpRoute"
         const val MAX_TUNNEL_RETRIES = 2
+        const val TEMP_TUNNEL_HOST_TTL_MS = 10 * 60 * 1000L
     }
 }

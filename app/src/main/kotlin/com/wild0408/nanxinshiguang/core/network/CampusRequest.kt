@@ -45,6 +45,22 @@ object CampusRequest {
     }
 
     /**
+     * 强制经校园 VPN 隧道打开连接（用于非白名单校园业务域如 `jwxt.nuist.edu.cn` 在校外直连超时后的自动降级兜底）。
+     * 若网关不可用或建链失败则直接抛出异常，由调用方决定是否保留原始错误。
+     */
+    suspend fun openForcedTunnelConnection(
+        url: String,
+        gateway: CampusVpnGateway,
+        timeoutMs: Int = 20_000,
+    ): HttpURLConnection = withContext(Dispatchers.IO) {
+        if (!gateway.isAvailable) {
+            throw IOException("校园 VPN 隧道不可用")
+        }
+        val session = gateway.ensureReady(userInitiated = true)
+        newConnection(url, session, timeoutMs)
+    }
+
+    /**
      * 在校园路由连接上执行一次请求，并在「命中死隧道」时失效旧引擎后自动重试 1 次。
      *
      * 适用场景：应用从后台唤醒瞬间底层隧道恰好已断，首次代理请求会抛出 [IOException]；

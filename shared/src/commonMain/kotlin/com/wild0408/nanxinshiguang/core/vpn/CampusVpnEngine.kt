@@ -147,6 +147,17 @@ class CampusVpnEngine(
         if (!isSharedVpnPlatformEnabled) return null
         val host = CampusVpnRoutePolicy.hostOfUrl(url)
         if (!CampusVpnRoutePolicy.needsTunnel(host)) return null
+        return resolveTunnelWhenOffCampus()
+    }
+
+    override suspend fun resolveFallbackTunnelRoute(url: String): CampusVpnRoute? {
+        if (!isSharedVpnPlatformEnabled) return null
+        val host = CampusVpnRoutePolicy.hostOfUrl(url)
+        if (!CampusVpnRoutePolicy.supportsTunnelFallback(host)) return null
+        return resolveTunnelWhenOffCampus()
+    }
+
+    private suspend fun resolveTunnelWhenOffCampus(): CampusVpnRoute? {
         if (!gateway.isAvailable) return null
         val onCampus = try {
             withTimeoutOrNull(ROUTE_PROBE_TIMEOUT_MS) { detector.detect() } == VpnNetworkState.OnCampus

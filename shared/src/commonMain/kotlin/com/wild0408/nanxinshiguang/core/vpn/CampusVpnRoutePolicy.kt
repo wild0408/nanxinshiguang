@@ -22,6 +22,16 @@ object CampusVpnRoutePolicy {
 
     fun isBootstrapHost(host: String): Boolean = normalize(host) == VPN_CONTROLLER_HOST
 
+    /** 是否属于支持「直连超时后自动切校园 VPN 隧道兜底」的校园业务域（排除 authserver 与 VPN 引导域）。 */
+    fun supportsTunnelFallback(host: String): Boolean {
+        val normalized = normalize(host)
+        if (normalized.isEmpty()) return false
+        if (needsTunnel(normalized)) return false
+        if (isBootstrapHost(normalized)) return false
+        if (normalized == "authserver.nuist.edu.cn") return false
+        return isCampusHost(normalized)
+    }
+
     fun isCampusHost(host: String): Boolean {
         val normalized = normalize(host)
         return normalized == "nuist.edu.cn" || normalized.endsWith(".nuist.edu.cn")
