@@ -20,7 +20,7 @@ object OnboardingReleaseConfig {
     const val CURRENT_ONBOARDING_VERSION: Int = 2
 
     /** 重大更新迎宾徽章文案 */
-    const val releaseBadge: String = "v2.18 · 全新视界"
+    const val releaseBadge: String = "v2.20.1 · 全新视界"
 
     /** 重大更新模式迎宾副标题 */
     const val releaseSubtitle: String = "SoftGlass 液态玻璃、Bento 形变转场与全端校园服务全面焕新"
