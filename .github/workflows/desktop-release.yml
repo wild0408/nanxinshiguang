@@ -82,11 +82,61 @@ jobs:
         shell: bash
         run: |
           chmod +x ./gradlew
-          ./gradlew :desktopApp:${{ matrix.task }} --no-configuration-cache --stacktrace || {
-            echo "=== jpackage / jlink logs ==="
-            find desktopApp/build/compose/logs -type f -exec head -n 100 {} + 2>/dev/null || true
-            exit 1
+          if [[ "${{ matrix.name }}" == "windows-x64" ]]; then
+            # Windows 同时构建 MSI 与绿色应用目录（供 Inno Setup 打包默认简体中文 EXE 安装器）
+            ./gradlew :desktopApp:packageMsi :desktopApp:createDistributable --no-configuration-cache --stacktrace || {
+              echo "=== jpackage / jlink logs ==="
+              find desktopApp/build/compose/logs -type f -exec head -n 100 {} + 2>/dev/null || true
+              exit 1
+            }
+          else
+            ./gradlew :desktopApp:${{ matrix.task }} --no-configuration-cache --stacktrace || {
+              echo "=== jpackage / jlink logs ==="
+              find desktopApp/build/compose/logs -type f -exec head -n 100 {} + 2>/dev/null || true
+              exit 1
+            }
+          fi
+
+      - name: 构建 Windows Inno Setup 简体中文安装器 (EXE)
+        if: ${{ (inputs.target_platform == 'all' || inputs.target_platform == 'windows-x64') && matrix.name == 'windows-x64' }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path "dist-out" | Out-Null
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) {
+            $candidates = @(
+              "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+              "C:\Program Files\Inno Setup 6\ISCC.exe"
+            )
+            $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
           }
+          if (-not $iscc) {
+            throw "ISCC.exe not found on runner"
+          }
+          Write-Host "Using Inno Setup compiler: $iscc"
+          $compilerDir = Split-Path -Parent $iscc
+          $builtinIsl = Join-Path $compilerDir "Languages\ChineseSimplified.isl"
+          $islArg = if (Test-Path $builtinIsl) {
+            "compiler:Languages\ChineseSimplified.isl"
+          } else {
+            (Resolve-Path "desktopApp\installer\Languages\ChineseSimplified.isl").Path
+          }
+          Write-Host "Using Chinese language file: $islArg"
+          $srcDir = (Resolve-Path "desktopApp\build\compose\binaries\main\app\NanxinShiguang").Path
+          $outDir = (Resolve-Path "dist-out").Path
+          $iconFile = (Resolve-Path "desktopApp\src\jvmMain\resources\icon.ico").Path
+          & $iscc `
+            "/DAppVersion=${{ steps.ver.outputs.version }}" `
+            "/DSourceDir=$srcDir" `
+            "/DOutputDir=$outDir" `
+            "/DIconFile=$iconFile" `
+            "/DChineseIsl=$islArg" `
+            "desktopApp\installer\nanxinshiguang.iss"
+          if ($LASTEXITCODE -ne 0) {
+            throw "ISCC.exe failed with exit code $LASTEXITCODE"
+          }
+          Get-ChildItem "dist-out" | Select-Object Name, Length
 
       - name: 规范化产物文件名
         if: ${{ inputs.target_platform == 'all' || inputs.target_platform == matrix.name }}
@@ -101,15 +151,14 @@ jobs:
           fi
           DEST="dist-out/nanxinshiguang-v${{ steps.ver.outputs.version }}-${{ matrix.name }}.${{ matrix.ext }}"
           cp "$SRC" "$DEST"
-          ls -lh "$DEST"
-          echo "file=$DEST" >> "$GITHUB_OUTPUT"
+          ls -lh dist-out/
 
       - name: 上传 Artifact
         if: ${{ inputs.target_platform == 'all' || inputs.target_platform == matrix.name }}
         uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.name }}
-          path: ${{ steps.pkg.outputs.file }}
+          path: dist-out/*
           retention-days: 14
 
       - name: 上传安装包至 GitHub Release
@@ -119,4 +168,4 @@ jobs:
           RELEASE_TAG: ${{ inputs.release_tag }}
         shell: bash
         run: |
-          gh release upload "$RELEASE_TAG" "${{ steps.pkg.outputs.file }}" --clobber
+          gh release upload "$RELEASE_TAG" dist-out/* --clobber
