@@ -157,7 +157,7 @@ fun <T> ConcurrentMorphOverlayHost(
     hasHigherOverlay: Boolean,
     modifier: Modifier = Modifier,
     startCornerRadiusDp: Float = 22f,
-    speed: Float = 0.72f,
+    speed: Float = 0.85f,
     content: @Composable (route: T, onBack: () -> Unit) -> Unit,
 ) {
     val morphCardShape = remember(startCornerRadiusDp) {

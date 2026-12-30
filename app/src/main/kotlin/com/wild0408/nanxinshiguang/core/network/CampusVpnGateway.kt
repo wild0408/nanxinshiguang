@@ -1,11 +1,13 @@
 package com.wild0408.nanxinshiguang.core.network
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeout
 import java.io.IOException
 import kotlin.math.min
 
@@ -84,11 +86,17 @@ class CampusVpnGateway(
             }
             state = State.Connecting(System.nanoTime())
             try {
-                val session = tunnel.establish()
+                val session = withTimeout(ESTABLISH_TIMEOUT_MS) {
+                    tunnel.establish()
+                }
                 state = State.Ready(session)
                 consecutiveFailures = 0
                 blockedUntilMillis = 0L
                 session
+            } catch (e: TimeoutCancellationException) {
+                state = State.Disconnected
+                recordFailure()
+                throw IOException("校园 VPN 建链超时，请检查网络后重试", e)
             } catch (e: CancellationException) {
                 state = State.Disconnected
                 throw e
@@ -130,5 +138,7 @@ class CampusVpnGateway(
     private companion object {
         /** 2^5 = 32 倍，配合 2s 基数正好触及 30s 上限。 */
         const val MAX_FAILURE_SHIFT = 5
+        /** 单次建链总超时上限，避免华为/弱网环境永久卡死在 Connecting 状态。 */
+        const val ESTABLISH_TIMEOUT_MS = 18_000L
     }
 }

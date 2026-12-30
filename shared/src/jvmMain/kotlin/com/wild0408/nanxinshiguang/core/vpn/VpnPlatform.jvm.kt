@@ -104,15 +104,23 @@ private class JvmLoopbackListener(
 actual fun connectVpnTlsSocket(host: String, port: Int, connectTimeoutMs: Int): VpnTlsSocket {
     val raw = Socket()
     try {
+        val safeTimeout = connectTimeoutMs.coerceIn(3_000, 15_000)
         raw.tcpNoDelay = true
-        raw.soTimeout = 0
-        raw.connect(InetSocketAddress(host, port), connectTimeoutMs)
+        // 握手阶段必须设置读超时，防止华为/弱网丢包时 TLS 握手永久阻塞
+        raw.soTimeout = safeTimeout
+        raw.connect(InetSocketAddress(host, port), safeTimeout)
         val ssl = (SSLSocketFactory.getDefault() as SSLSocketFactory)
             .createSocket(raw, host, port, true) as SSLSocket
-        ssl.sslParameters = ssl.sslParameters.apply {
-            serverNames = listOf(SNIHostName(host))
+        ssl.soTimeout = safeTimeout
+        // 仅在 host 为合法域名（非纯 IPv4 字面量）时设置 SNI，避免部分 Android/HarmonyOS Conscrypt 抛异常
+        if (parseIpv4(host) == null && ':' !in host) {
+            ssl.sslParameters = ssl.sslParameters.apply {
+                serverNames = listOf(SNIHostName(host))
+            }
         }
         ssl.startHandshake()
+        // 握手完成后放开长连接空闲读超时，由隧道心跳与保活机制判定死链
+        ssl.soTimeout = 0
         return JvmVpnTlsSocket(ssl)
     } catch (t: Throwable) {
         runCatching { raw.close() }

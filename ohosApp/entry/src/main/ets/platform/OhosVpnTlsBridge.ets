@@ -13,6 +13,26 @@ export class OhosVpnTlsBridge {
   private static sockets: Map<number, socket.TLSSocket> = new Map();
   private static netCon: connection.NetConnection | null = null;
 
+  private static isIpv4(host: string): boolean {
+    return /^(\d{1,3}\.){3}\d{1,3}$/.test(host.trim());
+  }
+
+  private static async resolveHostIpv4(host: string): Promise<string> {
+    const trimmed = host.trim();
+    if (OhosVpnTlsBridge.isIpv4(trimmed)) {
+      return trimmed;
+    }
+    const list = await connection.getAddressesByName(trimmed);
+    const v4 = list.find((item) => item.family === 1 && item.address && item.address.length > 0);
+    if (v4) {
+      return v4.address;
+    }
+    if (list.length > 0 && list[0].address) {
+      return list[0].address;
+    }
+    return trimmed;
+  }
+
   static connect(
     handle: number,
     host: string,
@@ -21,6 +41,12 @@ export class OhosVpnTlsBridge {
     onData: (buf: ArrayBuffer) => void,
     onClosed: () => void,
   ): void {
+    let settled = false;
+    const finishConnect = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      onConnected(ok);
+    };
     try {
       const tls = socket.constructTLSSocketInstance();
       OhosVpnTlsBridge.sockets.set(handle, tls);
@@ -32,39 +58,52 @@ export class OhosVpnTlsBridge {
       });
       tls.on('close', () => {
         OhosVpnTlsBridge.sockets.delete(handle);
+        finishConnect(false);
         onClosed();
       });
       tls.on('error', (err) => {
         hilog.warn(LOG_DOMAIN, LOG_TAG, 'tls error handle=%{public}d err=%{public}s', handle, JSON.stringify(err));
         OhosVpnTlsBridge.sockets.delete(handle);
+        finishConnect(false);
         onClosed();
       });
 
-      tls.bind({ address: '0.0.0.0', port: 0, family: 1 }).then(() => {
+      const connectFlow = async (): Promise<void> => {
+        // HarmonyOS TLSSocket.connect(family=1) 要求传入解析后的 IPv4 地址，直接传域名易挂死或失败
+        const targetIp = await OhosVpnTlsBridge.resolveHostIpv4(host);
+        await tls.bind({ address: '0.0.0.0', port: 0, family: 1 });
         const options: socket.TLSConnectOptions = {
           address: {
-            address: host,
+            address: targetIp,
             port,
             family: 1,
           },
-          secureOptions: {},
+          secureOptions: {
+            useRemoteCipherPrefer: true,
+          },
         };
-        return tls.connect(options);
-      }).then(() => {
-        onConnected(true);
+        await tls.connect(options);
+      };
+
+      const timeoutPromise = new Promise<void>((_resolve, reject) => {
+        setTimeout(() => reject(new Error('tls connect timeout (12s)')), 12000);
+      });
+
+      Promise.race([connectFlow(), timeoutPromise]).then(() => {
+        finishConnect(true);
       }).catch((e: Error) => {
         hilog.warn(LOG_DOMAIN, LOG_TAG, 'tls connect failed %{public}s:%{public}d err=%{public}s', host, port, String(e));
         OhosVpnTlsBridge.sockets.delete(handle);
         try {
           tls.close().catch(() => {});
         } catch (_ignored) {}
-        onConnected(false);
+        finishConnect(false);
         onClosed();
       });
     } catch (e) {
       hilog.warn(LOG_DOMAIN, LOG_TAG, 'tls construct error: %{public}s', String(e));
       OhosVpnTlsBridge.sockets.delete(handle);
-      onConnected(false);
+      finishConnect(false);
       onClosed();
     }
   }

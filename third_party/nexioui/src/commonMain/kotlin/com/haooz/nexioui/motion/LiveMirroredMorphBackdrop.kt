@@ -1,6 +1,7 @@
 package com.haooz.nexioui.motion
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -20,7 +21,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -86,27 +86,61 @@ fun LiveMirroredMorphBackdrop(
         onDispose { exclusions.clearHiddenSources(hideOwner) }
     }
     var mirrorReady by remember { mutableStateOf(false) }
+    var snapshotCaptured by remember { mutableStateOf(false) }
     val currentCovered = rememberUpdatedState(covered)
     LaunchedEffect(recording.value) {
         if (recording.value) {
+            snapshotCaptured = false
             do {
                 withFrameNanos { }
             } while (recording.value && currentCovered.value())
             if (recording.value) mirrorReady = true
         } else {
             mirrorReady = false
+            snapshotCaptured = false
         }
     }
 
+    // 不支持 RenderEffect 的设备（Android < 13 / 鸿蒙 2·3·4 等）：
+    // 跳过离屏录制与 3×3 镜像平铺，直接走纯 GPU 矩阵缩放 + 压暗层，彻底消除华为/旧安卓掉帧。
+    if (!effectSupported) {
+        Box(modifier.fillMaxSize().clipToBounds().background(backgroundColor)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val factor = if (covered()) 1f else shrink().coerceIn(0.8f, 1f)
+                        scaleX = factor
+                        scaleY = factor
+                        alpha = if (covered()) 0f else 1f
+                    },
+            ) {
+                content()
+            }
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = if (covered()) 0f else dimAlpha().coerceIn(0f, 1f) },
+            ) {
+                if (!covered()) drawRect(dimColor)
+            }
+        }
+        return
+    }
+
     Box(modifier.fillMaxSize().clipToBounds()) {
-        // 实时内容：形变中只录进 liveLayer、不直接画；空闲时直接画
+        // 实时内容：形变开始瞬间仅录 1 次冻结快照，动画期间直接复用纹理，
+        // 避免服务页动态天气等 60fps 动画触发每帧全屏重录导致掉帧。
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .drawWithContent {
                     if (recording.value) {
                         if (!covered()) {
-                            liveLayer.record { this@drawWithContent.drawContent() }
+                            if (!snapshotCaptured) {
+                                liveLayer.record { this@drawWithContent.drawContent() }
+                                snapshotCaptured = true
+                            }
                             if (!mirrorReady) drawContent()
                         }
                     } else {
@@ -114,14 +148,7 @@ fun LiveMirroredMorphBackdrop(
                     }
                 },
         ) {
-            // 形变期间给实时内容套一层离屏合成层：内容没变时复用栅格结果，
-            // 镜像平铺只重放这一张纹理，不再每帧重放主页完整绘制命令；内容变化会正常失效重录。
-            val cachedLayer = if (recording.value) {
-                Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            } else {
-                Modifier
-            }
-            Box(modifier = Modifier.fillMaxSize().then(cachedLayer)) {
+            Box(modifier = Modifier.fillMaxSize()) {
                 content()
             }
         }
@@ -136,7 +163,7 @@ fun LiveMirroredMorphBackdrop(
                     transformOrigin = TransformOrigin(0f, 0f)
                     // 半径按缓冲尺寸折算，放大后视觉半径与整屏一致
                     val radius = blurRadiusPx() * resolution
-                    renderEffect = if (!covered() && radius > 0.01f && effectSupported) {
+                    renderEffect = if (!covered() && radius > 0.01f) {
                         BlurEffect(null, radius, radius, TileMode.Clamp)
                     } else {
                         null
@@ -161,7 +188,9 @@ fun LiveMirroredMorphBackdrop(
             val baseX = size.width / source.width
             val baseY = size.height / source.height
 
-            for (xi in -1..1) {
+            // 仅在真正缩小时才补齐周围镜像，未缩小时只画中心 1 份
+            val range = if (factor < 0.998f) -1..1 else 0..0
+            for (xi in range) {
                 val clipLeft = when (xi) {
                     -1 -> 0f
                     0 -> left
@@ -174,7 +203,7 @@ fun LiveMirroredMorphBackdrop(
                 }
                 if (clipRight <= clipLeft) continue
 
-                for (yi in -1..1) {
+                for (yi in range) {
                     val clipTop = when (yi) {
                         -1 -> 0f
                         0 -> top

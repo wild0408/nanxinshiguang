@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeout
 import kotlin.math.min
 import kotlin.concurrent.Volatile
 
@@ -61,13 +62,19 @@ class CampusVpnGateway(
             }
             state = State.Connecting(currentTimeMillis())
             try {
-                val session = tunnel.establish()
+                val session = withTimeout(ESTABLISH_TIMEOUT_MS) {
+                    tunnel.establish()
+                }
                 state = State.Ready(session)
                 consecutiveFailures = 0
                 blockedUntilMillis = 0L
                 session
             } catch (e: CancellationException) {
                 state = State.Disconnected
+                if (e is kotlinx.coroutines.TimeoutCancellationException) {
+                    recordFailure()
+                    throw VpnSocketException("校园 VPN 建链超时，请检查网络后重试", e)
+                }
                 throw e
             } catch (e: Throwable) {
                 state = State.Disconnected
@@ -104,5 +111,6 @@ class CampusVpnGateway(
 
     private companion object {
         const val MAX_FAILURE_SHIFT = 5
+        const val ESTABLISH_TIMEOUT_MS = 18_000L
     }
 }
