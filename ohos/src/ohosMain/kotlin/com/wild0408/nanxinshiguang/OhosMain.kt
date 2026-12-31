@@ -48,8 +48,13 @@ object OhosHostRegistry {
     ) {
         installStoragePaths(filesDirPath, cacheDirPath)
         AppLog.install(debugEnabled = debugEnabled) { level, tag, message, throwable ->
-            println("[$level][$tag] $message")
-            throwable?.printStackTrace()
+            val text = if (throwable != null) {
+                "$message (${throwable::class.simpleName}: ${throwable.message})"
+            } else {
+                message
+            }
+            com.wild0408.nanxinshiguang.core.ui.platform.OhosNativeBridge.hilog(level.ordinal, tag, text)
+            println("[$level][$tag] $text")
         }
     }
 

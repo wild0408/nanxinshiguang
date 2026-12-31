@@ -93,6 +93,9 @@ internal object OhosNativeBridge {
     private val vpnTlsCloseFn: CPointer<CFunction<(Int) -> Unit>>? by lazy {
         sym("nanxin_vpn_tls_close")?.reinterpret()
     }
+    private val hilogFn: CPointer<CFunction<(Int, CPointer<ByteVar>?, CPointer<ByteVar>?) -> Unit>>? by lazy {
+        sym("nanxin_hilog")?.reinterpret()
+    }
 
     fun file(id: Int, name: String?, data: ByteArray?): Boolean {
         val fn = fileFn ?: return false
@@ -180,6 +183,11 @@ internal object OhosNativeBridge {
 
     fun vpnTlsClose(handle: Int) {
         vpnTlsCloseFn?.invoke(handle)
+    }
+
+    fun hilog(level: Int, tag: String, message: String) {
+        val fn = hilogFn ?: return
+        memScoped { fn.invoke(level, tag.cstr.ptr, message.cstr.ptr) }
     }
 
     fun showToast(message: String) {

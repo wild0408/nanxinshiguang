@@ -120,6 +120,10 @@ class CampusVpnEngine(
             AppLog.i(TAG, "$reason -> on campus, keep VPN disconnected")
             return
         }
+        if (detected != VpnNetworkState.OffCampus) {
+            AppLog.i(TAG, "$reason -> probe unknown, skip pre-connect")
+            return
+        }
         var attempt = 0
         while (attempt < SYNC_MAX_ATTEMPTS) {
             attempt++
@@ -147,26 +151,29 @@ class CampusVpnEngine(
         if (!isSharedVpnPlatformEnabled) return null
         val host = CampusVpnRoutePolicy.hostOfUrl(url)
         if (!CampusVpnRoutePolicy.needsTunnel(host)) return null
-        return resolveTunnelWhenOffCampus()
+        return resolveTunnelWhenOffCampus(allowWhenUnknown = false)
     }
 
     override suspend fun resolveFallbackTunnelRoute(url: String): CampusVpnRoute? {
         if (!isSharedVpnPlatformEnabled) return null
         val host = CampusVpnRoutePolicy.hostOfUrl(url)
-        if (!CampusVpnRoutePolicy.supportsTunnelFallback(host)) return null
-        return resolveTunnelWhenOffCampus()
+        if (!CampusVpnRoutePolicy.needsTunnel(host) &&
+            !CampusVpnRoutePolicy.supportsTunnelFallback(host)
+        ) return null
+        return resolveTunnelWhenOffCampus(allowWhenUnknown = true)
     }
 
-    private suspend fun resolveTunnelWhenOffCampus(): CampusVpnRoute? {
+    private suspend fun resolveTunnelWhenOffCampus(allowWhenUnknown: Boolean): CampusVpnRoute? {
         if (!gateway.isAvailable) return null
-        val onCampus = try {
-            withTimeoutOrNull(ROUTE_PROBE_TIMEOUT_MS) { detector.detect() } == VpnNetworkState.OnCampus
+        val detected = try {
+            withTimeoutOrNull(ROUTE_PROBE_TIMEOUT_MS) { detector.detect() } ?: VpnNetworkState.Unknown
         } catch (e: CancellationException) {
             throw e
         } catch (_: Throwable) {
-            false
+            VpnNetworkState.Unknown
         }
-        if (onCampus) return null
+        if (detected == VpnNetworkState.OnCampus) return null
+        if (detected != VpnNetworkState.OffCampus && !allowWhenUnknown) return null
         return try {
             val session = gateway.ensureReady(userInitiated = true)
             CampusVpnRoute(proxyPort = session.proxyPort, engineId = session.engineId)
@@ -200,8 +207,8 @@ class CampusVpnEngine(
     private companion object {
         const val TAG = "CampusVpnEngine"
         const val NETWORK_CHANGE_DEBOUNCE_MS = 450L
-        const val PROBE_TIMEOUT_MS = 2_500L
-        const val ROUTE_PROBE_TIMEOUT_MS = 2_500L
+        const val PROBE_TIMEOUT_MS = 5_000L
+        const val ROUTE_PROBE_TIMEOUT_MS = 5_000L
         const val ROUTE_RECOVERY_DELAY_MS = 300L
         const val SYNC_MAX_ATTEMPTS = 3
         val SYNC_RETRY_DELAYS_MS = longArrayOf(1_500L, 4_000L)

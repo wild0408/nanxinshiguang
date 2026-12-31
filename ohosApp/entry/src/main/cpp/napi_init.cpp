@@ -351,6 +351,28 @@ extern "C" int nanxin_bridge_send_local_notification(const char* title, const ch
         napi_get_value_bool(env, result, &sent) == napi_ok && sent;
 }
 
+extern "C" void nanxin_hilog(int level, const char* tag, const char* msg) {
+    const char* safeTag = (tag && tag[0]) ? tag : "Nanxin";
+    const char* safeMsg = msg ? msg : "";
+    LogLevel logLevel = LOG_INFO;
+    switch (level) {
+        case 0:
+        case 1:
+            logLevel = LOG_DEBUG;
+            break;
+        case 2:
+            logLevel = LOG_INFO;
+            break;
+        case 3:
+            logLevel = LOG_WARN;
+            break;
+        default:
+            logLevel = LOG_ERROR;
+            break;
+    }
+    OH_LOG_Print(LOG_APP, logLevel, 0x0408, safeTag, "%{public}s", safeMsg);
+}
+
 extern "C" int nanxin_vpn_tls_connect(const char* host, int port, int timeout_ms) {
     if (!g_vpnTsfn || !host || port <= 0) return 0;
     int handle = g_vpnNextHandle.fetch_add(1);

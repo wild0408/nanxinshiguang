@@ -1,14 +1,16 @@
 package com.wild0408.nanxinshiguang.core.vpn.tunnel
 
 import com.wild0408.nanxinshiguang.core.common.AppLog
-import com.wild0408.nanxinshiguang.core.platform.platformIoDispatcher
 import com.wild0408.nanxinshiguang.core.vpn.VpnBlockingLock
 import com.wild0408.nanxinshiguang.core.vpn.VpnSocketException
 import com.wild0408.nanxinshiguang.core.vpn.VpnTlsSocket
 import com.wild0408.nanxinshiguang.core.vpn.connectVpnTlsSocket
+import com.wild0408.nanxinshiguang.core.vpn.spawnVpnThread
 import com.wild0408.nanxinshiguang.core.vpn.withLock
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.concurrent.Volatile
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * 一条已认证的校园 VPN 隧道连接：TLS 建连 → Enlink 握手 → 收发 IPv4 帧。
@@ -62,8 +64,35 @@ class TunnelConnection private constructor(
             port: Int,
             user: String,
             token: String,
-        ): TunnelConnection = withContext(platformIoDispatcher) {
-            connectBlocking(host, port, user, token)
+        ): TunnelConnection = suspendCancellableCoroutine { cont ->
+            var activeSocket: VpnTlsSocket? = null
+            var cancelled = false
+            val lock = VpnBlockingLock()
+            cont.invokeOnCancellation {
+                val toClose = lock.withLock {
+                    cancelled = true
+                    activeSocket
+                }
+                if (toClose != null) runCatching { toClose.close() }
+            }
+            spawnVpnThread("vpn-handshake") {
+                try {
+                    val conn = connectBlocking(host, port, user, token) { socket ->
+                        val alreadyCancelled = lock.withLock {
+                            activeSocket = socket
+                            cancelled
+                        }
+                        if (alreadyCancelled) runCatching { socket.close() }
+                    }
+                    if (cont.isActive) {
+                        cont.resume(conn)
+                    } else {
+                        conn.close()
+                    }
+                } catch (t: Throwable) {
+                    if (cont.isActive) cont.resumeWithException(t)
+                }
+            }
         }
 
         fun connectBlocking(
@@ -71,8 +100,10 @@ class TunnelConnection private constructor(
             port: Int,
             user: String,
             token: String,
+            onSocketOpened: ((VpnTlsSocket) -> Unit)? = null,
         ): TunnelConnection {
             val socket = connectVpnTlsSocket(host, port, CONNECT_TIMEOUT_MS)
+            onSocketOpened?.invoke(socket)
             try {
                 val handshake = TunnelFrame.encodeHandshake(user, token)
                 if (!socket.write(handshake)) throw VpnSocketException("隧道握手写入失败")

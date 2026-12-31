@@ -68,7 +68,7 @@ class CampusVpnHttpRoute(
             }
             engine.invalidateNetworkCache()
             route = try {
-                if (needsTunnel) engine.resolveRoute(url) else engine.resolveFallbackTunnelRoute(url)
+                engine.resolveFallbackTunnelRoute(url)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {

@@ -12,6 +12,8 @@ const LOG_TAG = 'OhosVpnTlsBridge';
 export class OhosVpnTlsBridge {
   private static sockets: Map<number, socket.TLSSocket> = new Map();
   private static netCon: connection.NetConnection | null = null;
+  private static lastNetId: number = -1;
+  private static netMonitorInitialized: boolean = false;
 
   private static isIpv4(host: string): boolean {
     return /^(\d{1,3}\.){3}\d{1,3}$/.test(host.trim());
@@ -70,7 +72,9 @@ export class OhosVpnTlsBridge {
 
       const connectFlow = async (): Promise<void> => {
         // HarmonyOS TLSSocket.connect(family=1) 要求传入解析后的 IPv4 地址，直接传域名易挂死或失败
+        hilog.info(LOG_DOMAIN, LOG_TAG, 'tls connect start handle=%{public}d %{public}s:%{public}d', handle, host, port);
         const targetIp = await OhosVpnTlsBridge.resolveHostIpv4(host);
+        hilog.info(LOG_DOMAIN, LOG_TAG, 'tls resolved handle=%{public}d targetIp=%{public}s:%{public}d', handle, targetIp, port);
         await tls.bind({ address: '0.0.0.0', port: 0, family: 1 });
         const options: socket.TLSConnectOptions = {
           address: {
@@ -90,6 +94,7 @@ export class OhosVpnTlsBridge {
       });
 
       Promise.race([connectFlow(), timeoutPromise]).then(() => {
+        hilog.info(LOG_DOMAIN, LOG_TAG, 'tls connect ok handle=%{public}d %{public}s:%{public}d', handle, host, port);
         finishConnect(true);
       }).catch((e: Error) => {
         hilog.warn(LOG_DOMAIN, LOG_TAG, 'tls connect failed %{public}s:%{public}d err=%{public}s', host, port, String(e));
@@ -148,9 +153,28 @@ export class OhosVpnTlsBridge {
     try {
       const con = connection.createNetConnection();
       OhosVpnTlsBridge.netCon = con;
-      con.on('netAvailable', () => onChanged());
-      con.on('netLost', () => onChanged());
-      con.on('netCapabilitiesChange', () => onChanged());
+      con.on('netAvailable', (handle: connection.NetHandle) => {
+        const netId = handle ? handle.netId : -1;
+        if (!OhosVpnTlsBridge.netMonitorInitialized) {
+          OhosVpnTlsBridge.netMonitorInitialized = true;
+          OhosVpnTlsBridge.lastNetId = netId;
+          hilog.info(LOG_DOMAIN, LOG_TAG, 'net monitor init netId=%{public}d', netId);
+          return;
+        }
+        if (netId !== OhosVpnTlsBridge.lastNetId) {
+          hilog.info(LOG_DOMAIN, LOG_TAG, 'net switched %{public}d -> %{public}d', OhosVpnTlsBridge.lastNetId, netId);
+          OhosVpnTlsBridge.lastNetId = netId;
+          onChanged();
+        }
+      });
+      con.on('netLost', (handle: connection.NetHandle) => {
+        const netId = handle ? handle.netId : -1;
+        hilog.info(LOG_DOMAIN, LOG_TAG, 'net lost netId=%{public}d', netId);
+        if (OhosVpnTlsBridge.lastNetId === netId) {
+          OhosVpnTlsBridge.lastNetId = -1;
+        }
+        onChanged();
+      });
       con.register((err) => {
         if (err) {
           hilog.warn(LOG_DOMAIN, LOG_TAG, 'netConnection register warn: %{public}s', JSON.stringify(err));
