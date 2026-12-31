@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import com.haooz.softglass.GlassTransitionThrottle
 import com.haooz.softglass.backdrop.shadow.Shadow
 import com.haooz.softglass.backdrop.shadow.ShadowElement
 import com.haooz.softglass.glass.GlassMeltAppearance
@@ -304,6 +305,14 @@ private class DrawBackdropNode(
         }
     }
     override fun ContentDrawScope.draw() {
+        // 卡片形变过渡动画期间暂停高开销的实时 Backdrop 重录与 Shader 折射/模糊，动画停稳瞬间自动恢复。
+        if (GlassTransitionThrottle.isThrottled) {
+            clipToOwnShape {
+                onDrawSurface?.invoke(this)
+                drawContent()
+            }
+            return
+        }
         backdrop.contentVersion
         if (effectScope.update(this)) observeEffects()
         // 仅当 AGSL RuntimeShader 实际生效并由着色器负责 G2 SDF 轮廓裁切（及融球/水滴外扩）时，

@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.softglass.GlassTransitionThrottle
 import com.haooz.softglass.platform.isRenderEffectSupported
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -103,8 +104,20 @@ fun LiveMirroredMorphBackdrop(
     }
 
     // 不支持 RenderEffect 或 Skiko（含 HarmonyOS NEXT）平台：
-    // 跳过离屏录层、逐帧动态模糊与 3×3 九宫格指令重放，直接走纯 GPU 矩阵缩放 + 压暗层，消除掉帧。
+    // 跳过离屏录层、逐帧动态模糊与 3×3 九宫格指令重放，直接走纯 GPU 矩阵缩放 + 压暗层，
+    // 并在过渡缩放进行中（非全屏遮盖期）临时节流上下两层的实时 SoftGlass 重录与模糊 Shader。
     if (!effectSupported) {
+        val throttlingGlass = remember {
+            derivedStateOf { recording.value && !currentCovered.value() }
+        }
+        DisposableEffect(throttlingGlass.value) {
+            if (throttlingGlass.value) {
+                GlassTransitionThrottle.enter()
+                onDispose { GlassTransitionThrottle.exit() }
+            } else {
+                onDispose { }
+            }
+        }
         Box(modifier.fillMaxSize().clipToBounds().background(backgroundColor)) {
             Box(
                 modifier = Modifier

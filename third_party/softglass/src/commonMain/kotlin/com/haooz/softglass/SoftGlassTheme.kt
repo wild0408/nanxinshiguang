@@ -6,6 +6,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -49,6 +50,26 @@ val LocalGlassSurfaceAlphaDrop = compositionLocalOf {
 }
 val LocalGlassEffectsEnabled = compositionLocalOf { true }
 val LocalGlassRedrawSignal = staticCompositionLocalOf<() -> Unit> { {} }
+
+/**
+ * 过渡动画期玻璃渲染节流阀：
+ * 在 Skiko / HarmonyOS NEXT 等平台上，卡片形变展开/收起的 ~300ms 内临时跳过实时 Backdrop 重录与
+ * AGSL RuntimeShader 折射/模糊 pass，改绘半透明表面色，动画停稳瞬间无缝恢复完整液态玻璃。
+ */
+object GlassTransitionThrottle {
+    private val activeCount = mutableIntStateOf(0)
+
+    val isThrottled: Boolean
+        get() = activeCount.intValue > 0
+
+    fun enter() {
+        activeCount.intValue += 1
+    }
+
+    fun exit() {
+        activeCount.intValue = (activeCount.intValue - 1).coerceAtLeast(0)
+    }
+}
 
 /** 一次注入档位、色调与全部降级口径。 */
 @Composable
