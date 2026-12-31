@@ -36,13 +36,13 @@ kotlin {
         freeCompilerArgs.add("-Xexpect-actual-classes")
     }
 
+    val ohosOptimized = (findProperty("ohosOptimized") as? String)?.toBooleanStrictOrNull() ?: true
     val ohosTargets = listOf(ohosArm64(), ohosX64())
     ohosTargets.forEach { target ->
         target.binaries.sharedLib {
             baseName = "kn"
             if (buildType == NativeBuildType.RELEASE) {
-                // 防止 Release 链接阶段因 DevirtualizationAnalysis 占用过多内存而 OOM。
-                optimized = false
+                optimized = ohosOptimized
             }
             export("org.jetbrains.compose.export:export:$composeVersion")
         }
