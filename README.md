@@ -163,7 +163,7 @@ APK 按 ABI 分别输出到 `app/build/outputs/apk/debug/` 与 `app/build/output
 | 文档与渲染 | 系统 `PdfRenderer`、`ZipFile` 解析 OOXML、纯 Compose 瓦片地图渲染、跨端高清 PNG 长图渲染（Android Canvas / Skia Surface） |
 | 系统集成 | WorkManager、精确闹钟、AppWidget 桌面小组件、AboutLibraries 离线许可证 |
 
-工程模块结构（架构规范详见 [`docs/architecture.md`](docs/architecture.md)）：
+工程模块结构（架构规范详见 [`docs/architecture.md`](docs/architecture.md)，校园服务与认证接口参考详见 [`docs/api-reference.md`](docs/api-reference.md)）：
 
 - `build-logic/`：KMP 库与 Compose 约定插件
 - `shared/`：纯 KMP 领域层与数据层（客户端、解析器、加密凭据、课表/电费预测/学期报告引擎、跨端持久化仓库）
