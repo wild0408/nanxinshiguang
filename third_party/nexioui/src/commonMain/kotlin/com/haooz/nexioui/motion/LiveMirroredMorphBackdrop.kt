@@ -56,7 +56,8 @@ fun LiveMirroredMorphBackdrop(
     covered: () -> Boolean = { false },
     content: @Composable () -> Unit,
 ) {
-    val effectSupported = remember { isRenderEffectSupported() }
+    val lightweightBackdrop = remember { useLightweightMorphBackdrop() }
+    val effectSupported = remember { !lightweightBackdrop && isRenderEffectSupported() }
     // 与镜像背景同口径：模糊在离屏缓冲上按半分辨率做，GPU 成本约降到 1/4
     val resolution = if (effectSupported) 0.5f else 1f
     val liveLayer = rememberGraphicsLayer()
@@ -101,8 +102,8 @@ fun LiveMirroredMorphBackdrop(
         }
     }
 
-    // 不支持 RenderEffect 的设备（Android < 13 / 鸿蒙 2·3·4 等）：
-    // 跳过离屏录制与 3×3 镜像平铺，直接走纯 GPU 矩阵缩放 + 压暗层，彻底消除华为/旧安卓掉帧。
+    // 不支持 RenderEffect 或 Skiko（含 HarmonyOS NEXT）平台：
+    // 跳过离屏录层、逐帧动态模糊与 3×3 九宫格指令重放，直接走纯 GPU 矩阵缩放 + 压暗层，消除掉帧。
     if (!effectSupported) {
         Box(modifier.fillMaxSize().clipToBounds().background(backgroundColor)) {
             Box(

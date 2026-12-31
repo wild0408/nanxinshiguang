@@ -5,11 +5,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import com.haooz.nexioui.motion.MorphOverlayPage
@@ -187,6 +192,15 @@ fun <T> ConcurrentMorphOverlayHost(
                     controller.transitions[entry.id] = morph
                     onDispose { controller.transitions.remove(entry.id) }
                 }
+                // 有源卡片快照时，起手前 2 帧先仅展示快照形变，错开「点击起手动画」与「二级页冷组合」CPU 峰值。
+                var mountContent by remember(entry.id) { mutableStateOf(entry.snapshot == null) }
+                LaunchedEffect(entry.id) {
+                    if (!mountContent) {
+                        withFrameNanos { }
+                        withFrameNanos { }
+                        mountContent = true
+                    }
+                }
                 MorphOverlayPage(
                     morph = morph,
                     snapshot = entry.snapshot,
@@ -194,8 +208,10 @@ fun <T> ConcurrentMorphOverlayHost(
                     backgroundColor = NexioTheme.colorScheme.surface,
                     exitPassthrough = entry.isClosing,
                 ) {
-                    content(entry.route) {
-                        controller.closeEntry(entry.id)
+                    if (mountContent) {
+                        content(entry.route) {
+                            controller.closeEntry(entry.id)
+                        }
                     }
                 }
             }
