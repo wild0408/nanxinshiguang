@@ -21,8 +21,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -32,8 +30,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.platform.isRenderEffectSupported
@@ -60,8 +56,7 @@ fun LiveMirroredMorphBackdrop(
     covered: () -> Boolean = { false },
     content: @Composable () -> Unit,
 ) {
-    val lightweightBackdrop = remember { useLightweightMorphBackdrop() }
-    val effectSupported = remember { !lightweightBackdrop && isRenderEffectSupported() }
+    val effectSupported = remember { isRenderEffectSupported() }
     // 与镜像背景同口径：模糊在离屏缓冲上按半分辨率做，GPU 成本约降到 1/4
     val resolution = if (effectSupported) 0.5f else 1f
     val liveLayer = rememberGraphicsLayer()
@@ -106,25 +101,9 @@ fun LiveMirroredMorphBackdrop(
         }
     }
 
-    // 不支持 RenderEffect 或 Skiko（含 HarmonyOS NEXT）平台：
-    // 动画启动瞬间将底层页面（含完整液态玻璃底栏与渐进模糊顶栏）按 0.5x 分辨率单次光栅化为静态 ImageBitmap，
-    // 过渡全程底层停止重绘、只对单张 GPU 纹理做缩放与压暗，兼顾原汁原味液态玻璃观感与高帧率。
+    // 不支持 RenderEffect 的设备（Android < 13 / 鸿蒙 2·3·4 等）：
+    // 跳过离屏录制与 3×3 镜像平铺，直接走纯 GPU 矩阵缩放 + 压暗层，彻底消除华为/旧安卓掉帧。
     if (!effectSupported) {
-        var frozenBackdrop by remember { mutableStateOf<ImageBitmap?>(null) }
-        LaunchedEffect(recording.value) {
-            if (recording.value) {
-                frozenBackdrop = null
-                snapshotCaptured = false
-                // 等待首帧完成 liveLayer.record 后再光栅化，确保捕获完整玻璃与顶栏画面。
-                withFrameNanos { }
-                if (recording.value && snapshotCaptured && liveLayer.size.width > 0 && liveLayer.size.height > 0) {
-                    frozenBackdrop = runCatching { liveLayer.toImageBitmap() }.getOrNull()
-                }
-            } else {
-                frozenBackdrop = null
-                snapshotCaptured = false
-            }
-        }
         Box(modifier.fillMaxSize().clipToBounds().background(backgroundColor)) {
             Box(
                 modifier = Modifier
@@ -134,40 +113,6 @@ fun LiveMirroredMorphBackdrop(
                         scaleX = factor
                         scaleY = factor
                         alpha = if (covered()) 0f else 1f
-                    }
-                    .drawWithContent {
-                        if (recording.value) {
-                            if (!covered()) {
-                                if (!snapshotCaptured && size.width >= 2f && size.height >= 2f) {
-                                    val halfW = (size.width * 0.5f).toInt().coerceAtLeast(1)
-                                    val halfH = (size.height * 0.5f).toInt().coerceAtLeast(1)
-                                    liveLayer.record(size = IntSize(halfW, halfH)) {
-                                        scale(0.5f, 0.5f, pivot = Offset.Zero) {
-                                            this@drawWithContent.drawContent()
-                                        }
-                                    }
-                                    snapshotCaptured = true
-                                }
-                                val bitmap = frozenBackdrop
-                                if (bitmap != null) {
-                                    drawImage(
-                                        image = bitmap,
-                                        srcOffset = IntOffset.Zero,
-                                        srcSize = IntSize(bitmap.width, bitmap.height),
-                                        dstOffset = IntOffset.Zero,
-                                        dstSize = IntSize(
-                                            size.width.toInt().coerceAtLeast(1),
-                                            size.height.toInt().coerceAtLeast(1),
-                                        ),
-                                        filterQuality = FilterQuality.Low,
-                                    )
-                                } else {
-                                    drawContent()
-                                }
-                            }
-                        } else {
-                            drawContent()
-                        }
                     },
             ) {
                 content()

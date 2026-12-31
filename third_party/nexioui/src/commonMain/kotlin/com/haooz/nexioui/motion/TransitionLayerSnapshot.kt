@@ -144,13 +144,7 @@ internal fun Modifier.morphSnapshotBackground(
     // 烘焙要读回 1px 位图，展开起步时实时背景首次录层 + 建模糊缓冲也在同一帧，三者叠在一起
     // 会把起步帧顶出预算；先等形变基本落定（progress 连续两帧 ≥ 0.999）再烘焙，起步阶段继续
     // 走图层重放兜底。停稳后组合仍按源图层/圆角变更重新烘焙。
-    val lightweight = remember { useLightweightMorphBackdrop() }
-    LaunchedEffect(snapshot, sourceShape, density, layoutDirection, lightweight) {
-        if (lightweight) {
-            bandState.value = null
-            onBandReady?.invoke(null)
-            return@LaunchedEffect
-        }
+    LaunchedEffect(snapshot, sourceShape, density, layoutDirection) {
         val target = snapshot
         val band = if (target == null) null else try {
             // frozen 快照的兜底路径每帧重放边缘图层代价高，仍立即烘焙。
@@ -170,14 +164,10 @@ internal fun Modifier.morphSnapshotBackground(
         onBandReady?.invoke(band)
     }
     return drawWithCache {
-        val drawSource = snapshot?.let {
-            morphSnapshotPainter(it, sourceShape, skipEdgeBand = lightweight) { bandState.value }
-        }
+        val drawSource = snapshot?.let { morphSnapshotPainter(it, sourceShape) { bandState.value } }
         onDrawBehind {
             drawRect(background)
-            if (!lightweight || morph.state.value.contentAlpha < 0.999f) {
-                drawSource?.invoke(this, morph.state.value.clipBottom)
-            }
+            drawSource?.invoke(this, morph.state.value.clipBottom)
         }
     }
 }
@@ -188,12 +178,10 @@ internal fun Modifier.morphSnapshotBackground(
  *
  * [shape] 必须与抓取快照时的圆角一致，否则贴图与拉伸带的边界会错开。
  * [band] 返回烘焙好的拉伸带；尚未就绪（或烘焙失败）时退回按图层重放。
- * [skipEdgeBand] 为 true 时跳过逐列 PathHitTester 扫描与边缘多段图层重放（Skiko/OHOS 关键优化）。
  */
 internal fun CacheDrawScope.morphSnapshotPainter(
     snapshot: TransitionLayerSnapshot,
     shape: Shape,
-    skipEdgeBand: Boolean = false,
     band: () -> SnapshotEdgeBand? = { null },
 ): (DrawScope.(Float) -> Unit)? {
     val source = snapshot.sourceBounds
@@ -202,7 +190,7 @@ internal fun CacheDrawScope.morphSnapshotPainter(
     val path = Path().apply { addOutline(outline) }
     val factor = size.width / source.width
     val width = source.width.toInt().coerceAtLeast(1)
-    val edge = if (!skipEdgeBand && band() == null) {
+    val edge = if (band() == null) {
         snapshotEdgeRuns(source, outline, width)?.let { runs ->
             obtainGraphicsLayer().also { layer ->
                 layer.record(size = IntSize(width, 1)) { drawSnapshotEdgeRuns(snapshot, runs) }

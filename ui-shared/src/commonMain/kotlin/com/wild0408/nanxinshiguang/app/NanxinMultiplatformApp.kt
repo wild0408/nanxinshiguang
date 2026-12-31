@@ -304,6 +304,10 @@ fun NanxinMultiplatformRoot(
                             app.push(it)
                         },
                         onOpenServiceMorph = { route, sourceId, rect, snapshot ->
+                            if (!platformHost.capabilities.supportsCardMorphTransition) {
+                                if (app.subRoutes.isEmpty()) app.push(route)
+                                return@SharedMainTabShell
+                            }
                             val handled = morphController.open(
                                 route = route,
                                 sourceId = sourceId,
@@ -323,14 +327,16 @@ fun NanxinMultiplatformRoot(
                     )
                 }
 
-                ConcurrentMorphOverlayHost(
-                    controller = morphController,
-                    rootWidthPx = rootWidthPx,
-                    rootHeightPx = rootHeightPx,
-                    screenCornerRadius = ScreenCornerRadiiPx.Zero,
-                    hasHigherOverlay = app.subRoutes.isNotEmpty(),
-                ) { route, _ ->
-                    SharedSecondaryRouteHost(route)
+                if (platformHost.capabilities.supportsCardMorphTransition) {
+                    ConcurrentMorphOverlayHost(
+                        controller = morphController,
+                        rootWidthPx = rootWidthPx,
+                        rootHeightPx = rootHeightPx,
+                        screenCornerRadius = ScreenCornerRadiiPx.Zero,
+                        hasHigherOverlay = app.subRoutes.isNotEmpty(),
+                    ) { route, _ ->
+                        SharedSecondaryRouteHost(route)
+                    }
                 }
 
                 Box(

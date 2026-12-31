@@ -45,6 +45,7 @@ class OhosPlatformUiHost(
         supportsInAppFilePreview = true,
         supportsLocalNotifications = true,
         supportsInboundSharedText = true,
+        supportsCardMorphTransition = false,
     )
 
     override fun openUrl(url: String) {

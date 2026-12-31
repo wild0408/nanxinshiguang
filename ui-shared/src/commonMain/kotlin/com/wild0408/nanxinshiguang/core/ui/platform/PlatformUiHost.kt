@@ -61,6 +61,8 @@ data class PlatformCapabilities(
     val supportsLocalNotifications: Boolean = false,
     /** 是否支持通过系统分享面板向应用传入取件短信等纯文本（HarmonyOS Share Kit 等）。 */
     val supportsInboundSharedText: Boolean = false,
+    /** 是否启用服务页卡片形变展开过渡动画；关闭时直接以普通二级页推入跳转。 */
+    val supportsCardMorphTransition: Boolean = true,
 )
 
 /**

@@ -20,8 +20,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.LayoutDirection
@@ -74,29 +72,9 @@ fun Modifier.morphPage(
             translationX = s.translationX
             translationY = s.translationY
         }
+        .morphClip(morph)
         .drawWithContent {
-            // 合并裁剪与描边：每帧只计算一次 Outline，避免重复构建 G2 连续圆角 Path。
-            val outline = morph.clipShape.createOutline(size, LayoutDirection.Ltr, this)
-            var cachedPath: Path? = null
-            when (outline) {
-                is Outline.Rectangle -> {
-                    val r = outline.rect
-                    if (r.left <= 0f && r.top <= 0f && r.right >= size.width && r.bottom >= size.height) {
-                        drawContent()
-                    } else {
-                        clipRect(r.left, r.top, r.right, r.bottom) { this@drawWithContent.drawContent() }
-                    }
-                }
-                is Outline.Rounded -> {
-                    val path = Path().apply { addRoundRect(outline.roundRect) }
-                    cachedPath = path
-                    clipPath(path) { this@drawWithContent.drawContent() }
-                }
-                is Outline.Generic -> {
-                    cachedPath = outline.path
-                    clipPath(outline.path) { this@drawWithContent.drawContent() }
-                }
-            }
+            drawContent()
             // 形变展开/收起期间绘制清晰的 G2 边界描边与柔和景深轮廓，满屏后自然淡隐
             val p = morph.state.value.progress.coerceIn(0f, 1f)
             val edgeVis = (1f - ((p - 0.82f) / 0.18f).coerceIn(0f, 1f))
@@ -106,17 +84,15 @@ fun Modifier.morphPage(
                 } else {
                     Color.Black.copy(alpha = 0.14f * edgeVis)
                 }
+                val outline = morph.clipShape.createOutline(size, LayoutDirection.Ltr, this)
                 val borderStroke = Stroke(width = 1.5.dp.toPx())
                 when (outline) {
-                    is Outline.Rounded, is Outline.Generic -> {
-                        val path = cachedPath ?: when (outline) {
-                            is Outline.Rounded -> Path().apply { addRoundRect(outline.roundRect) }
-                            is Outline.Generic -> outline.path
-                            else -> null
-                        }
-                        if (path != null) {
-                            drawPath(path = path, color = borderColor, style = borderStroke)
-                        }
+                    is Outline.Rounded -> {
+                        val path = Path().apply { addRoundRect(outline.roundRect) }
+                        drawPath(path = path, color = borderColor, style = borderStroke)
+                    }
+                    is Outline.Generic -> {
+                        drawPath(path = outline.path, color = borderColor, style = borderStroke)
                     }
                     is Outline.Rectangle -> {
                         drawRect(
@@ -136,20 +112,25 @@ fun Modifier.morphPage(
         }
 }
 
-/**
- * 按形变进度整页淡入淡出：
- * - 透明度 <= 0 时短路跳过整棵子树的绘制，避免无谓重绘；
- * - 使用 GPU `graphicsLayer { alpha }` 合成，彻底替代每帧分配整屏 FBO 的 `canvas.saveLayer`。
- */
-fun Modifier.morphContentAlpha(morph: MorphTransition): Modifier = this
-    .graphicsLayer {
-        alpha = morph.state.value.contentAlpha.coerceIn(0f, 1f)
-    }
-    .drawWithContent {
-        if (morph.state.value.contentAlpha > 0.001f) {
-            drawContent()
+/** 按形变进度整页淡入淡出；完全显示时不多套图层，淡入淡出期间复用 Paint 与边界矩形。 */
+fun Modifier.morphContentAlpha(morph: MorphTransition): Modifier = drawWithCache {
+    val paint = Paint()
+    val bounds = Rect(0f, 0f, size.width, size.height)
+    onDrawWithContent {
+        val alpha = morph.state.value.contentAlpha
+        when {
+            alpha <= 0f -> Unit
+            alpha >= 1f -> drawContent()
+            else -> {
+                paint.alpha = alpha
+                val canvas = drawContext.canvas
+                canvas.saveLayer(bounds, paint)
+                drawContent()
+                canvas.restore()
+            }
         }
     }
+}
 
 /**
  * 标准形变页容器：应用 [morphPage]、可选快照底、页面整体淡入淡出与退出命中隔离。
