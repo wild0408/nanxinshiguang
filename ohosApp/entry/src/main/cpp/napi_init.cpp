@@ -14,6 +14,125 @@
 #include <mutex>
 #include <unordered_map>
 #include <vector>
+#include <sys/types.h>
+#include <sys/socket.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <arpa/inet.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <errno.h>
+
+extern "C" {
+    struct SSL_METHOD;
+    struct SSL_CTX;
+    struct SSL;
+    const SSL_METHOD* TLS_client_method(void);
+    SSL_CTX* SSL_CTX_new(const SSL_METHOD* meth);
+    void SSL_CTX_free(SSL_CTX* ctx);
+    void SSL_CTX_set_verify(SSL_CTX* ctx, int mode, void* callback);
+    int SSL_CTX_load_verify_locations(SSL_CTX* ctx, const char* CAfile, const char* CApath);
+    int SSL_CTX_set_default_verify_paths(SSL_CTX* ctx);
+    SSL* SSL_new(SSL_CTX* ctx);
+    void SSL_free(SSL* ssl);
+    int SSL_set_fd(SSL* ssl, int fd);
+    long SSL_ctrl(SSL* ssl, int cmd, long larg, void* parg);
+    int SSL_connect(SSL* ssl);
+    int SSL_read(SSL* ssl, void* buf, int num);
+    int SSL_write(SSL* ssl, const void* buf, int num);
+    int SSL_shutdown(SSL* ssl);
+    int SSL_get_error(const SSL* ssl, int ret);
+}
+
+namespace {
+constexpr int kSslVerifyPeer = 1;
+constexpr int kSslCtrlSetTlsextHostname = 55;
+constexpr long kTlsextNametypeHostName = 0;
+constexpr int kSslErrorWantRead = 2;
+constexpr int kSslErrorWantWrite = 3;
+
+struct NativeTlsChannel {
+    std::mutex ioMu;
+    SSL_CTX* ctx = nullptr;
+    SSL* ssl = nullptr;
+    int fd = -1;
+    int wakePipe[2] = {-1, -1};
+    std::atomic<bool> closed{false};
+
+    ~NativeTlsChannel() {
+        if (ssl) {
+            SSL_shutdown(ssl);
+            SSL_free(ssl);
+            ssl = nullptr;
+        }
+        if (ctx) {
+            SSL_CTX_free(ctx);
+            ctx = nullptr;
+        }
+        if (fd >= 0) {
+            close(fd);
+            fd = -1;
+        }
+        if (wakePipe[0] >= 0) {
+            close(wakePipe[0]);
+            wakePipe[0] = -1;
+        }
+        if (wakePipe[1] >= 0) {
+            close(wakePipe[1]);
+            wakePipe[1] = -1;
+        }
+    }
+
+    void signalClose() {
+        if (!closed.exchange(true)) {
+            if (wakePipe[1] >= 0) {
+                uint8_t b = 1;
+                (void)write(wakePipe[1], &b, 1);
+            }
+        }
+    }
+};
+
+static std::mutex g_nativeTlsMu;
+static std::unordered_map<int, std::shared_ptr<NativeTlsChannel>> g_nativeTlsChannels;
+static std::atomic<int> g_nativeTlsNextHandle{1};
+
+static bool IsIpv4Literal(const char* host) {
+    struct in_addr addr{};
+    return host && inet_pton(AF_INET, host, &addr) == 1;
+}
+
+static bool SetNonBlocking(int fd) {
+    int flags = fcntl(fd, F_GETFL, 0);
+    if (flags < 0) return false;
+    return fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0;
+}
+
+static int PollFdOrWake(int fd, short events, int wakeFd, int timeoutMs) {
+    struct pollfd pfds[2];
+    pfds[0].fd = fd;
+    pfds[0].events = events;
+    pfds[0].revents = 0;
+    nfds_t nfds = 1;
+    if (wakeFd >= 0) {
+        pfds[1].fd = wakeFd;
+        pfds[1].events = POLLIN;
+        pfds[1].revents = 0;
+        nfds = 2;
+    }
+    while (true) {
+        int rc = poll(pfds, nfds, timeoutMs);
+        if (rc < 0 && errno == EINTR) continue;
+        if (rc <= 0) return rc;
+        if (nfds == 2 && (pfds[1].revents & (POLLIN | POLLERR | POLLHUP | POLLNVAL))) {
+            return -2; // woken by close
+        }
+        return rc;
+    }
+}
+} // namespace
 
 #ifndef LOG_DOMAIN
 #define LOG_DOMAIN 0x0000
@@ -374,110 +493,208 @@ extern "C" void nanxin_hilog(int level, const char* tag, const char* msg) {
 }
 
 extern "C" int nanxin_vpn_tls_connect(const char* host, int port, int timeout_ms) {
-    if (!g_vpnTsfn || !host || port <= 0) return 0;
-    int handle = g_vpnNextHandle.fetch_add(1);
-    auto ch = std::make_shared<VpnTlsChannel>();
+    if (!host || !host[0] || port <= 0 || port > 65535) return 0;
+    int totalMs = std::max(3000, std::min(15000, timeout_ms > 0 ? timeout_ms : 15000));
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(totalMs);
+    auto remainingMs = [&]() -> int {
+        auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
+            deadline - std::chrono::steady_clock::now()).count();
+        return left > 0 ? static_cast<int>(left) : 0;
+    };
+
+    struct addrinfo hints{};
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+    struct addrinfo* res = nullptr;
+    std::string portStr = std::to_string(port);
+    int gai = getaddrinfo(host, portStr.c_str(), &hints, &res);
+    if (gai != 0 || !res) {
+        OH_LOG_Print(LOG_APP, LOG_WARN, 0x0408, "OhosVpnNativeTls",
+            "getaddrinfo failed host=%{public}s port=%{public}d gai=%{public}d", host, port, gai);
+        return 0;
+    }
+
+    int fd = -1;
+    for (struct addrinfo* p = res; p != nullptr; p = p->ai_next) {
+        int cand = socket(p->ai_family, p->ai_socktype, p->ai_protocol);
+        if (cand < 0) continue;
+        int one = 1;
+        setsockopt(cand, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+        SetNonBlocking(cand);
+        int rc = connect(cand, p->ai_addr, p->ai_addrlen);
+        if (rc == 0) {
+            fd = cand;
+            break;
+        }
+        if (errno == EINPROGRESS) {
+            int rem = remainingMs();
+            if (rem > 0 && PollFdOrWake(cand, POLLOUT, -1, rem) > 0) {
+                int soErr = 0;
+                socklen_t len = sizeof(soErr);
+                if (getsockopt(cand, SOL_SOCKET, SO_ERROR, &soErr, &len) == 0 && soErr == 0) {
+                    fd = cand;
+                    break;
+                }
+            }
+        }
+        close(cand);
+    }
+    freeaddrinfo(res);
+    if (fd < 0) {
+        OH_LOG_Print(LOG_APP, LOG_WARN, 0x0408, "OhosVpnNativeTls",
+            "tcp connect failed host=%{public}s port=%{public}d", host, port);
+        return 0;
+    }
+
+    auto ch = std::make_shared<NativeTlsChannel>();
+    ch->fd = fd;
+    if (pipe(ch->wakePipe) == 0) {
+        SetNonBlocking(ch->wakePipe[0]);
+        SetNonBlocking(ch->wakePipe[1]);
+    }
+
+    ch->ctx = SSL_CTX_new(TLS_client_method());
+    if (!ch->ctx) {
+        OH_LOG_Print(LOG_APP, LOG_WARN, 0x0408, "OhosVpnNativeTls", "SSL_CTX_new failed");
+        return 0;
+    }
+    const char* caFile = (access("/etc/ssl/certs/cacert.pem", R_OK) == 0)
+        ? "/etc/ssl/certs/cacert.pem"
+        : ((access("/system/etc/ssl/certs/cacert.pem", R_OK) == 0) ? "/system/etc/ssl/certs/cacert.pem" : nullptr);
+    const char* caPath = (access("/etc/security/certificates", R_OK) == 0)
+        ? "/etc/security/certificates"
+        : ((access("/system/etc/security/certificates", R_OK) == 0) ? "/system/etc/security/certificates" : nullptr);
+    if (caFile || caPath) {
+        SSL_CTX_load_verify_locations(ch->ctx, caFile, caPath);
+    }
+    SSL_CTX_set_default_verify_paths(ch->ctx);
+    SSL_CTX_set_verify(ch->ctx, kSslVerifyPeer, nullptr);
+
+    ch->ssl = SSL_new(ch->ctx);
+    if (!ch->ssl) {
+        OH_LOG_Print(LOG_APP, LOG_WARN, 0x0408, "OhosVpnNativeTls", "SSL_new failed");
+        return 0;
+    }
+    if (!IsIpv4Literal(host) && std::strchr(host, ':') == nullptr) {
+        SSL_ctrl(ch->ssl, kSslCtrlSetTlsextHostname, kTlsextNametypeHostName, const_cast<char*>(host));
+    }
+    SSL_set_fd(ch->ssl, ch->fd);
+
+    while (true) {
+        int r = SSL_connect(ch->ssl);
+        if (r == 1) break;
+        int err = SSL_get_error(ch->ssl, r);
+        int rem = remainingMs();
+        if (rem <= 0) {
+            OH_LOG_Print(LOG_APP, LOG_WARN, 0x0408, "OhosVpnNativeTls",
+                "SSL_connect timeout host=%{public}s port=%{public}d err=%{public}d", host, port, err);
+            return 0;
+        }
+        if (err == kSslErrorWantRead || err == kSslErrorWantWrite) {
+            short ev = (err == kSslErrorWantRead) ? POLLIN : POLLOUT;
+            if (PollFdOrWake(ch->fd, ev, -1, rem) <= 0) {
+                OH_LOG_Print(LOG_APP, LOG_WARN, 0x0408, "OhosVpnNativeTls",
+                    "SSL_connect poll timeout host=%{public}s port=%{public}d", host, port);
+                return 0;
+            }
+        } else {
+            OH_LOG_Print(LOG_APP, LOG_WARN, 0x0408, "OhosVpnNativeTls",
+                "SSL_connect failed host=%{public}s port=%{public}d r=%{public}d err=%{public}d errno=%{public}d",
+                host, port, r, err, errno);
+            return 0;
+        }
+    }
+
+    int handle = g_nativeTlsNextHandle.fetch_add(1);
     {
-        std::lock_guard<std::mutex> lk(g_vpnMapMu);
-        g_vpnChannels[handle] = ch;
+        std::lock_guard<std::mutex> lk(g_nativeTlsMu);
+        g_nativeTlsChannels[handle] = ch;
     }
-    auto* cmd = new VpnCmd{VpnCmdKind::Connect, handle, std::string(host), port, {}};
-    if (napi_call_threadsafe_function(g_vpnTsfn, cmd, napi_tsfn_blocking) != napi_ok) {
-        delete cmd;
-        std::lock_guard<std::mutex> lk(g_vpnMapMu);
-        g_vpnChannels.erase(handle);
-        return 0;
-    }
-    int waitMs = timeout_ms > 0 ? timeout_ms : 15000;
-    std::unique_lock<std::mutex> clk(ch->mu);
-    bool finished = ch->cv.wait_for(clk, std::chrono::milliseconds(waitMs), [&] {
-        return ch->connectDone || ch->closed;
-    });
-    if (!finished || !ch->connectOk) {
-        ch->closed = true;
-        clk.unlock();
-        {
-            std::lock_guard<std::mutex> lk(g_vpnMapMu);
-            g_vpnChannels.erase(handle);
-        }
-        auto* closeCmd = new VpnCmd{VpnCmdKind::Close, handle, {}, 0, {}};
-        if (napi_call_threadsafe_function(g_vpnTsfn, closeCmd, napi_tsfn_nonblocking) != napi_ok) {
-            delete closeCmd;
-        }
-        return 0;
-    }
+    OH_LOG_Print(LOG_APP, LOG_INFO, 0x0408, "OhosVpnNativeTls",
+        "native tls connected handle=%{public}d host=%{public}s port=%{public}d", handle, host, port);
     return handle;
 }
 
 extern "C" int nanxin_vpn_tls_read(int handle, void* buf, int max_len) {
     if (!buf || max_len <= 0) return -1;
-    std::shared_ptr<VpnTlsChannel> ch;
+    std::shared_ptr<NativeTlsChannel> ch;
     {
-        std::lock_guard<std::mutex> lk(g_vpnMapMu);
-        auto it = g_vpnChannels.find(handle);
-        if (it == g_vpnChannels.end()) return -1;
+        std::lock_guard<std::mutex> lk(g_nativeTlsMu);
+        auto it = g_nativeTlsChannels.find(handle);
+        if (it == g_nativeTlsChannels.end()) return -1;
         ch = it->second;
     }
-    std::unique_lock<std::mutex> clk(ch->mu);
-    ch->cv.wait(clk, [&] { return !ch->readBuf.empty() || ch->closed; });
-    if (ch->readBuf.empty()) return -1;
-    int count = static_cast<int>(std::min<size_t>(static_cast<size_t>(max_len), ch->readBuf.size()));
-    uint8_t* dst = static_cast<uint8_t*>(buf);
-    for (int i = 0; i < count; ++i) {
-        dst[i] = ch->readBuf.front();
-        ch->readBuf.pop_front();
+    while (!ch->closed.load()) {
+        int err = 0;
+        {
+            std::lock_guard<std::mutex> lk(ch->ioMu);
+            if (ch->closed.load() || !ch->ssl) return -1;
+            int r = SSL_read(ch->ssl, buf, max_len);
+            if (r > 0) return r;
+            err = SSL_get_error(ch->ssl, r);
+        }
+        if (err == kSslErrorWantRead || err == kSslErrorWantWrite) {
+            short ev = (err == kSslErrorWantRead) ? POLLIN : POLLOUT;
+            int pr = PollFdOrWake(ch->fd, ev, ch->wakePipe[0], -1);
+            if (pr <= 0) return -1;
+        } else {
+            return -1;
+        }
     }
-    return count;
+    return -1;
 }
 
 extern "C" int nanxin_vpn_tls_write(int handle, const void* buf, int len) {
-    if (!g_vpnTsfn || !buf || len < 0) return 0;
+    if (!buf || len < 0) return 0;
     if (len == 0) return 1;
-    std::shared_ptr<VpnTlsChannel> ch;
+    std::shared_ptr<NativeTlsChannel> ch;
     {
-        std::lock_guard<std::mutex> lk(g_vpnMapMu);
-        auto it = g_vpnChannels.find(handle);
-        if (it == g_vpnChannels.end()) return 0;
+        std::lock_guard<std::mutex> lk(g_nativeTlsMu);
+        auto it = g_nativeTlsChannels.find(handle);
+        if (it == g_nativeTlsChannels.end()) return 0;
         ch = it->second;
     }
-    std::unique_lock<std::mutex> clk(ch->mu);
-    if (ch->closed) return 0;
-    ch->writeDone = false;
-    ch->writeOk = false;
-    const uint8_t* src = static_cast<const uint8_t*>(buf);
-    auto* cmd = new VpnCmd{VpnCmdKind::Send, handle, {}, 0, std::vector<uint8_t>(src, src + len)};
-    clk.unlock();
-    if (napi_call_threadsafe_function(g_vpnTsfn, cmd, napi_tsfn_blocking) != napi_ok) {
-        delete cmd;
-        return 0;
+    const uint8_t* ptr = static_cast<const uint8_t*>(buf);
+    int sent = 0;
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+    while (sent < len && !ch->closed.load()) {
+        int err = 0;
+        {
+            std::lock_guard<std::mutex> lk(ch->ioMu);
+            if (ch->closed.load() || !ch->ssl) return 0;
+            int r = SSL_write(ch->ssl, ptr + sent, len - sent);
+            if (r > 0) {
+                sent += r;
+                continue;
+            }
+            err = SSL_get_error(ch->ssl, r);
+        }
+        if (err == kSslErrorWantRead || err == kSslErrorWantWrite) {
+            auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
+                deadline - std::chrono::steady_clock::now()).count();
+            if (left <= 0) return 0;
+            short ev = (err == kSslErrorWantRead) ? POLLIN : POLLOUT;
+            int pr = PollFdOrWake(ch->fd, ev, ch->wakePipe[0], static_cast<int>(left));
+            if (pr <= 0) return 0;
+        } else {
+            return 0;
+        }
     }
-    clk.lock();
-    bool finished = ch->cv.wait_for(clk, std::chrono::seconds(15), [&] {
-        return ch->writeDone || ch->closed;
-    });
-    return (finished && ch->writeOk) ? 1 : 0;
+    return (sent == len) ? 1 : 0;
 }
 
 extern "C" void nanxin_vpn_tls_close(int handle) {
-    std::shared_ptr<VpnTlsChannel> ch;
+    std::shared_ptr<NativeTlsChannel> ch;
     {
-        std::lock_guard<std::mutex> lk(g_vpnMapMu);
-        auto it = g_vpnChannels.find(handle);
-        if (it != g_vpnChannels.end()) {
+        std::lock_guard<std::mutex> lk(g_nativeTlsMu);
+        auto it = g_nativeTlsChannels.find(handle);
+        if (it != g_nativeTlsChannels.end()) {
             ch = it->second;
-            g_vpnChannels.erase(it);
+            g_nativeTlsChannels.erase(it);
         }
     }
     if (ch) {
-        std::lock_guard<std::mutex> clk(ch->mu);
-        ch->closed = true;
-        ch->cv.notify_all();
-    }
-    if (g_vpnTsfn) {
-        auto* cmd = new VpnCmd{VpnCmdKind::Close, handle, {}, 0, {}};
-        if (napi_call_threadsafe_function(g_vpnTsfn, cmd, napi_tsfn_nonblocking) != napi_ok) {
-            delete cmd;
-        }
+        ch->signalClose();
     }
 }
 
