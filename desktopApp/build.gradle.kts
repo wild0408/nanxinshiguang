@@ -17,7 +17,8 @@ kotlin {
     sourceSets {
         jvmMain.dependencies {
             implementation(project(":ui-shared"))
-            implementation(compose.desktop.currentOs)
+            implementation(libs.compose.ui)
+            implementation(libs.compose.foundation)
             implementation(libs.kotlinx.coroutines.swing)
         }
     }
@@ -25,6 +26,7 @@ kotlin {
 
 compose.desktop {
     application {
+        jvmArgs += listOf("--enable-native-access=ALL-UNNAMED")
         mainClass = "com.wild0408.nanxinshiguang.desktop.MainKt"
 
         nativeDistributions {

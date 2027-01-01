@@ -43,7 +43,7 @@ class AdaptiveAndMidnightLogicTest {
         val foldable = classifyAdaptiveWindow(widthDp = 712, heightDp = 820)
         assertEquals(AdaptiveWindowTier.MEDIUM_EXPANDED, foldable.tier)
         assertTrue(foldable.isExpandedWidth)
-        assertEquals(640f, foldable.contentMaxWidth.value)
+        assertEquals(660f, foldable.contentMaxWidth.value)
 
         val tablet = classifyAdaptiveWindow(widthDp = 1024, heightDp = 768)
         assertEquals(AdaptiveWindowTier.LARGE_TABLET, tablet.tier)

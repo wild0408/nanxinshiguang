@@ -154,8 +154,8 @@ fun AdaptiveContentContainer(
         Box(
             modifier = if (maxW != Dp.Unspecified) {
                 Modifier
-                    .fillMaxSize()
                     .widthIn(max = maxW)
+                    .fillMaxSize()
             } else {
                 Modifier.fillMaxSize()
             },

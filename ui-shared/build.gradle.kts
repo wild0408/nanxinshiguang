@@ -46,3 +46,8 @@ kotlin {
         }
     }
 }
+
+// Skiko loads its native renderer from the JVM test classpath.
+tasks.withType<Test>().matching { it.name == "jvmTest" }.configureEach {
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
+}
