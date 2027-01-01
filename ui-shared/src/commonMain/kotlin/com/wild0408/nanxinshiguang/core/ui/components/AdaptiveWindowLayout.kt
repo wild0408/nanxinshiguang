@@ -15,20 +15,37 @@ import com.wild0408.nanxinshiguang.core.ui.platform.rememberPlatformTopSystemBar
 import com.wild0408.nanxinshiguang.core.ui.platform.rememberPlatformWindowMetrics
 
 /**
- * 窗口自适应形态分类（折叠屏展开态、平板横竖屏、国产 ROM 自由小窗/迷你窗、直板机）。
+ * 窗口自适应形态分类（折叠屏展开态、平板横竖屏、国产 ROM 自由小窗/迷你窗、直板机横竖屏）。
  */
 enum class AdaptiveWindowTier {
     /** 自由小窗 / 迷你窗 / 分屏紧凑窗口 */
     FREEFORM_COMPACT,
 
-    /** 标准直板手机 */
+    /** 标准直板手机（含手机横屏） */
     PHONE,
 
-    /** 折叠屏展开态 / 中等宽度窗口（600dp..839dp） */
+    /** 折叠屏展开态 / 中等宽度窗口（600dp..839dp 且高度充足） */
     MEDIUM_EXPANDED,
 
-    /** 平板 / 大屏宽窗口（>= 840dp） */
+    /** 平板 / 大屏宽窗口（>= 840dp 且高度充足） */
     LARGE_TABLET,
+}
+
+/**
+ * 主导航形态（结合横竖屏与窗口宽高自动切换）。
+ */
+enum class AdaptiveNavigationMode {
+    /** 标准悬浮液态玻璃底栏（手机竖屏、折叠屏/平板竖屏） */
+    BOTTOM_BAR,
+
+    /** 紧凑悬浮底栏（自由小窗、极窄窗） */
+    COMPACT_BOTTOM_BAR,
+
+    /** 紧凑左侧栏（手机横屏等宽而矮场景：仅图标 + 徽章，彻底释放纵向空间） */
+    COMPACT_RAIL,
+
+    /** 标准悬浮液态玻璃侧栏（平板横屏 / 桌面宽窗：图标 + 文字 + 滑动胶囊指示器） */
+    FLOATING_RAIL,
 }
 
 @Immutable
@@ -37,7 +54,13 @@ data class AdaptiveWindowMetrics(
     val heightDp: Int,
     val tier: AdaptiveWindowTier,
     val isInMultiWindowMode: Boolean = false,
+    val isLandscape: Boolean = widthDp > heightDp,
+    val navigationMode: AdaptiveNavigationMode = AdaptiveNavigationMode.BOTTOM_BAR,
 ) {
+    /** 是否为矮屏（手机横屏、上下分屏或小窗） */
+    val isCompactHeight: Boolean
+        get() = heightDp < 500
+
     /** 自由小窗/分屏或极矮窗口下自动折叠大标题顶栏，腾出垂直浏览空间 */
     val preferCollapsedTopBar: Boolean
         get() = tier == AdaptiveWindowTier.FREEFORM_COMPACT || isInMultiWindowMode || heightDp < 640
@@ -46,11 +69,16 @@ data class AdaptiveWindowMetrics(
     val isExpandedWidth: Boolean
         get() = tier == AdaptiveWindowTier.MEDIUM_EXPANDED || tier == AdaptiveWindowTier.LARGE_TABLET
 
+    /** 当前导航形态是否使用左侧栏（区分横竖屏：平板竖屏/折叠屏竖屏保留居中底栏，横屏大屏/手机横屏使用侧栏） */
+    val usesSidebar: Boolean
+        get() = navigationMode == AdaptiveNavigationMode.COMPACT_RAIL ||
+            navigationMode == AdaptiveNavigationMode.FLOATING_RAIL
+
     /** 文档/设置/表单类页面的居中可读最大宽度 */
     val contentMaxWidth: Dp
         get() = when (tier) {
             AdaptiveWindowTier.LARGE_TABLET -> 760.dp
-            AdaptiveWindowTier.MEDIUM_EXPANDED -> 640.dp
+            AdaptiveWindowTier.MEDIUM_EXPANDED -> 660.dp
             else -> Dp.Unspecified
         }
 }
@@ -60,19 +88,32 @@ fun classifyAdaptiveWindow(
     heightDp: Int,
     isInMultiWindowMode: Boolean = false,
 ): AdaptiveWindowMetrics {
+    val isLandscape = widthDp > heightDp
+    val isCompactHeight = heightDp < 500
     val tier = when {
         // HyperOS / ColorOS / OriginOS 自由小窗常保持 384dp 虚拟宽、600dp 左右高并置位 multiWindow
-        (isInMultiWindowMode && widthDp < 600) || widthDp < 340 || heightDp < 480 ->
+        (isInMultiWindowMode && widthDp < 600) || widthDp < 340 ->
             AdaptiveWindowTier.FREEFORM_COMPACT
+        // 直板手机横屏（宽而矮，如 840x390dp）归类为 PHONE，不再误判为平板
+        isLandscape && isCompactHeight -> AdaptiveWindowTier.PHONE
+        isCompactHeight -> AdaptiveWindowTier.FREEFORM_COMPACT
         widthDp >= 840 -> AdaptiveWindowTier.LARGE_TABLET
         widthDp >= 600 -> AdaptiveWindowTier.MEDIUM_EXPANDED
         else -> AdaptiveWindowTier.PHONE
+    }
+    val navigationMode = when {
+        tier == AdaptiveWindowTier.FREEFORM_COMPACT -> AdaptiveNavigationMode.COMPACT_BOTTOM_BAR
+        isLandscape && isCompactHeight && widthDp >= 540 -> AdaptiveNavigationMode.COMPACT_RAIL
+        isLandscape && widthDp >= 720 && !isCompactHeight -> AdaptiveNavigationMode.FLOATING_RAIL
+        else -> AdaptiveNavigationMode.BOTTOM_BAR
     }
     return AdaptiveWindowMetrics(
         widthDp = widthDp,
         heightDp = heightDp,
         tier = tier,
         isInMultiWindowMode = isInMultiWindowMode,
+        isLandscape = isLandscape,
+        navigationMode = navigationMode,
     )
 }
 

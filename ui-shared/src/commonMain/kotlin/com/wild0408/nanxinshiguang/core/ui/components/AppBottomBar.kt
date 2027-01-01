@@ -30,13 +30,20 @@ import com.haooz.softglass.shape.ContinuousCapsule
 
 private val BOTTOM_BAR_HEIGHT = BottomBarDefaults.Height
 private const val TAB_WIDTH_FRACTION = BottomBarDefaults.TabWidthFraction
+private val MAX_BOTTOM_PILL_WIDTH = 380.dp
 
 @Composable
 fun bottomFloatingPadding(): Dp {
     val navBarBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val trim = LocalPlatformUiHost.current.bottomBarBottomInsetTrim
     val adjustedInset = (navBarBottomInset - trim).coerceAtLeast(0.dp)
-    return maxOf(adjustedInset + 2.dp, 22.dp)
+    val metrics = rememberAdaptiveWindowMetrics()
+    val minPad = if (metrics.navigationMode == AdaptiveNavigationMode.COMPACT_BOTTOM_BAR || metrics.isCompactHeight) {
+        10.dp
+    } else {
+        22.dp
+    }
+    return maxOf(adjustedInset + 2.dp, minPad)
 }
 
 @Composable
@@ -64,7 +71,7 @@ fun AppBottomBar(
             .padding(bottom = bottomPadding)
             .height(BOTTOM_BAR_HEIGHT),
     ) {
-        val maxPillWidth = (maxWidth - 32.dp).coerceAtLeast(200.dp)
+        val maxPillWidth = (maxWidth - 32.dp).coerceAtLeast(200.dp).coerceAtMost(MAX_BOTTOM_PILL_WIDTH)
         val pillWidth = (maxWidth * (TAB_WIDTH_FRACTION * tabCount)).coerceAtMost(maxPillWidth)
         val effectiveFraction = (pillWidth / maxWidth) / tabCount
 

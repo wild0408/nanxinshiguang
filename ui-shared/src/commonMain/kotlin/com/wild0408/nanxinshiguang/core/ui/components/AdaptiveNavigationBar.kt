@@ -8,7 +8,10 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,6 +21,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -61,26 +65,31 @@ import com.haooz.softglass.backdrop.effects.runtimeShaderEffect
 import com.haooz.softglass.glass.SOFT_GLASS_LIVE_SHADER
 import com.haooz.softglass.glass.ThemeFill
 import com.haooz.softglass.glass.applySoftGlass
-import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.haooz.softglass.shape.ContinuousCapsule
+import com.haooz.softglass.shape.ContinuousRoundedRectangle
 
-private val SIDEBAR_WIDTH = 88.dp
+private val SIDEBAR_WIDTH = 84.dp
+private val COMPACT_SIDEBAR_WIDTH = 64.dp
 private val SIDEBAR_CORNER = 28.dp
-private val SIDEBAR_ITEM_HEIGHT = 64.dp
+private val COMPACT_SIDEBAR_CORNER = 22.dp
+private val SIDEBAR_ITEM_HEIGHT = 62.dp
+private val COMPACT_SIDEBAR_ITEM_HEIGHT = 48.dp
 private val SIDEBAR_VERTICAL_PADDING = 8.dp
 private val SIDEBAR_MARGIN = 12.dp
+private val COMPACT_SIDEBAR_MARGIN = 10.dp
 
-/** 宽屏（折叠屏展开态 / 平板 / 宽窗口）使用左侧导航栏。 */
+/** 横屏大屏 / 手机横屏使用左侧导航栏；竖屏（含平板竖屏、折叠屏竖屏）保留居中悬浮底栏。 */
 @Composable
-fun adaptiveNavUsesSidebar(): Boolean = rememberAdaptiveWindowMetrics().isExpandedWidth
+fun adaptiveNavUsesSidebar(): Boolean = rememberAdaptiveWindowMetrics().usesSidebar
 
-/** 当前导航形态下的内容底部避让。宽屏侧栏模式不再为底部胶囊预留大块空白。 */
+/** 当前导航形态下的内容底部避让。侧栏模式不再为底部胶囊预留大块空白。 */
 @Composable
 fun adaptiveNavBottomReserve(): Dp {
-    val target = if (adaptiveNavUsesSidebar()) {
-        bottomFloatingPadding() + 12.dp
+    val metrics = rememberAdaptiveWindowMetrics()
+    val target = if (metrics.usesSidebar) {
+        bottomFloatingPadding() + if (metrics.isCompactHeight) 6.dp else 12.dp
     } else {
-        appBottomBarHeight() + 24.dp
+        appBottomBarHeight() + if (metrics.isCompactHeight) 14.dp else 24.dp
     }
     val reserve by animateDpAsState(
         targetValue = target,
@@ -97,7 +106,12 @@ fun adaptiveNavBottomReserve(): Dp {
 /** 当前导航形态下的内容左侧避让（在安全区横向 padding 之内）。 */
 @Composable
 fun adaptiveNavContentStartReserve(): Dp {
-    val target = if (adaptiveNavUsesSidebar()) SIDEBAR_WIDTH + SIDEBAR_MARGIN * 2 else 0.dp
+    val metrics = rememberAdaptiveWindowMetrics()
+    val target = when (metrics.navigationMode) {
+        AdaptiveNavigationMode.COMPACT_RAIL -> COMPACT_SIDEBAR_WIDTH + COMPACT_SIDEBAR_MARGIN * 2
+        AdaptiveNavigationMode.FLOATING_RAIL -> SIDEBAR_WIDTH + SIDEBAR_MARGIN * 2
+        else -> 0.dp
+    }
     val reserve by animateDpAsState(
         targetValue = target,
         animationSpec = spring(
@@ -111,10 +125,11 @@ fun adaptiveNavContentStartReserve(): Dp {
 }
 
 /**
- * 自适应主 Tab 导航：
- * - 窄屏：保持原有悬浮液态玻璃底栏；
- * - 宽屏（>=600dp）：平滑滑向左侧并过渡为纵向侧栏；
- * - 尺寸变化（折叠屏展开/合拢、平板横竖屏、桌面窗口缩放）时使用弹簧进度连续过渡。
+ * 自适应主 Tab 导航（区分横竖屏与大屏形态）：
+ * - 手机竖屏 / 折叠屏竖屏 / 平板竖屏 / 自由小窗：居中限宽液态玻璃悬浮底栏；
+ * - 手机横屏（宽而矮）：左侧紧凑图标导航栏（Compact Rail），释放纵向空间；
+ * - 平板横屏 / 桌面宽窗：左侧标准液态玻璃导航栏（Floating Rail），带连续弹簧滑动指示胶囊；
+ * - 形态切换采用分阶段交错退入场动效，避免底栏与侧栏半透明重叠重影。
  */
 @Composable
 fun AdaptiveNavigationBar(
@@ -126,55 +141,66 @@ fun AdaptiveNavigationBar(
     entranceProgress: () -> Float = { 1f },
 ) {
     if (items.isEmpty()) return
-    val useSidebar = adaptiveNavUsesSidebar()
+    val metrics = rememberAdaptiveWindowMetrics()
+    val useSidebar = metrics.usesSidebar
+    val isCompactRail = metrics.navigationMode == AdaptiveNavigationMode.COMPACT_RAIL
     val progress by animateFloatAsState(
         targetValue = if (useSidebar) 1f else 0f,
         animationSpec = spring(
-            dampingRatio = 0.88f,
+            dampingRatio = 0.86f,
             stiffness = Spring.StiffnessMediumLow,
             visibilityThreshold = 0.001f,
         ),
         label = "adaptiveNavigationMorph",
     )
+    val railWidth by animateDpAsState(
+        targetValue = if (isCompactRail) COMPACT_SIDEBAR_WIDTH else SIDEBAR_WIDTH,
+        animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMedium),
+        label = "adaptiveRailWidth",
+    )
+    val railItemHeight by animateDpAsState(
+        targetValue = if (isCompactRail) COMPACT_SIDEBAR_ITEM_HEIGHT else SIDEBAR_ITEM_HEIGHT,
+        animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMedium),
+        label = "adaptiveRailItemHeight",
+    )
+    val railMargin = if (isCompactRail) COMPACT_SIDEBAR_MARGIN else SIDEBAR_MARGIN
+    val railCorner = if (isCompactRail) COMPACT_SIDEBAR_CORNER else SIDEBAR_CORNER
+
     val safePadding = WindowInsets.safeDrawing.asPaddingValues()
     val layoutDirection = LocalLayoutDirection.current
     val safeStart = safePadding.calculateStartPadding(layoutDirection)
     val safeTop = safePadding.calculateTopPadding()
     val safeBottom = safePadding.calculateBottomPadding()
-    val bottomPadding = bottomFloatingPadding()
-    val sidebarHeight = SIDEBAR_ITEM_HEIGHT * items.size + SIDEBAR_VERTICAL_PADDING * 2
+    val sidebarHeight = railItemHeight * items.size + SIDEBAR_VERTICAL_PADDING * 2
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val pillCenterX = maxWidth / 2f
-        val pillCenterY = maxHeight - bottomPadding - BottomBarDefaults.Height / 2f
-
-        val sidebarLeft = safeStart + SIDEBAR_MARGIN
+        val sidebarLeft = safeStart + railMargin
         val centeredSidebarTop = (maxHeight - sidebarHeight) / 2f
-        val minSidebarTop = safeTop + SIDEBAR_MARGIN
-        val maxSidebarTop = (maxHeight - sidebarHeight - safeBottom - SIDEBAR_MARGIN)
+        val minSidebarTop = safeTop + railMargin
+        val maxSidebarTop = (maxHeight - sidebarHeight - safeBottom - railMargin)
             .coerceAtLeast(minSidebarTop)
         val sidebarTop = centeredSidebarTop.coerceIn(minSidebarTop, maxSidebarTop)
-        val sidebarCenterX = sidebarLeft + SIDEBAR_WIDTH / 2f
-        val sidebarCenterY = sidebarTop + sidebarHeight / 2f
 
-        val pillDx = sidebarCenterX - pillCenterX
-        val pillDy = sidebarCenterY - pillCenterY
         val entrance = entranceProgress().coerceIn(0f, 1f)
         val entranceAlpha = (entrance * 1.4f).coerceIn(0f, 1f)
         val entranceScale = 0.88f + 0.12f * entrance
 
-        if (!useSidebar || progress < 0.999f) {
+        // 分阶段交错透明度：底栏在前 45% 快速下沉退场，侧栏在 35%..100% 弹性滑入，避免两块玻璃重叠重影
+        val bottomPhase = ((1f - progress) / 0.45f).coerceIn(0f, 1f)
+        val railPhase = ((progress - 0.35f) / 0.65f).coerceIn(0f, 1f)
+
+        if (!useSidebar || bottomPhase > 0.001f) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .graphicsLayer {
-                        alpha = (1f - progress) * entranceAlpha
-                        translationX = pillDx.toPx() * progress
-                        translationY = pillDy.toPx() * progress + 64.dp.toPx() * (1f - entrance)
-                        val s = entranceScale * (1f - 0.06f * progress)
+                        alpha = bottomPhase * entranceAlpha
+                        translationY = 20.dp.toPx() * (1f - bottomPhase) + 64.dp.toPx() * (1f - entrance)
+                        val s = entranceScale * (0.94f + 0.06f * bottomPhase)
                         scaleX = s
                         scaleY = s
+                        transformOrigin = TransformOrigin(0.5f, 1f)
                     },
             ) {
                 AppBottomBar(
@@ -187,15 +213,15 @@ fun AdaptiveNavigationBar(
             }
         }
 
-        if (useSidebar || progress > 0.001f) {
+        if (useSidebar || railPhase > 0.001f) {
             Box(
                 modifier = Modifier
                     .offset(x = sidebarLeft, y = sidebarTop)
-                    .size(SIDEBAR_WIDTH, sidebarHeight)
+                    .size(railWidth, sidebarHeight)
                     .graphicsLayer {
-                        alpha = progress * entranceAlpha
-                        translationX = -20.dp.toPx() * (1f - progress)
-                        val s = (0.90f + 0.10f * progress) * entranceScale
+                        alpha = railPhase * entranceAlpha
+                        translationX = -24.dp.toPx() * (1f - railPhase)
+                        val s = (0.92f + 0.08f * railPhase) * entranceScale
                         scaleX = s
                         scaleY = s
                         transformOrigin = TransformOrigin(0f, 0.5f)
@@ -207,6 +233,9 @@ fun AdaptiveNavigationBar(
                     onTabSelected = onTabSelected,
                     liquidGlassBackdrop = liquidGlassBackdrop,
                     badgeIndices = badgeIndices,
+                    compact = isCompactRail,
+                    itemHeight = railItemHeight,
+                    cornerRadius = railCorner,
                 )
             }
         }
@@ -220,8 +249,11 @@ private fun AdaptiveSidebarSurface(
     onTabSelected: (Int) -> Unit,
     liquidGlassBackdrop: GlassBackdrop,
     badgeIndices: Set<Int>,
+    compact: Boolean,
+    itemHeight: Dp,
+    cornerRadius: Dp,
 ) {
-    val shape = remember { ContinuousRoundedRectangle(SIDEBAR_CORNER) }
+    val shape = remember(cornerRadius) { ContinuousRoundedRectangle(cornerRadius) }
     val shapeBlock: () -> Shape = remember(shape) { { shape } }
     val layerBlock: GraphicsLayerScope.() -> Unit = remember { { alpha = 1f } }
     val noSurface: DrawScope.() -> Unit = remember { {} }
@@ -232,7 +264,7 @@ private fun AdaptiveSidebarSurface(
         isDark = isDark,
         fill = ThemeFill,
     )
-    val glassEffects: GlassEffectScope.() -> Unit = remember(glassBlur, glassEffectsOn, glassStyle) {
+    val glassEffects: GlassEffectScope.() -> Unit = remember(glassBlur, glassEffectsOn, glassStyle, cornerRadius) {
         {
             if (glassEffectsOn) {
                 blur(glassBlur.dp.toPx())
@@ -245,7 +277,7 @@ private fun AdaptiveSidebarSurface(
                         style = glassStyle,
                         width = size.width,
                         height = size.height,
-                        radiusPx = SIDEBAR_CORNER.toPx(),
+                        radiusPx = cornerRadius.toPx(),
                     )
                 }
             }
@@ -259,6 +291,20 @@ private fun AdaptiveSidebarSurface(
             ),
         )
     }
+
+    val safeSelected = selectedTab.coerceIn(0, (items.size - 1).coerceAtLeast(0))
+    val indicatorWidth = if (compact) 48.dp else 68.dp
+    val indicatorHeight = if (compact) 40.dp else 52.dp
+    val indicatorShape = remember(compact) { ContinuousRoundedRectangle(if (compact) 15.dp else 18.dp) }
+    val indicatorOffsetY by animateDpAsState(
+        targetValue = SIDEBAR_VERTICAL_PADDING + itemHeight * safeSelected + (itemHeight - indicatorHeight) / 2f,
+        animationSpec = spring(
+            dampingRatio = 0.78f,
+            stiffness = 420f,
+            visibilityThreshold = 0.5.dp,
+        ),
+        label = "adaptiveSidebarIndicatorY",
+    )
 
     Box(
         modifier = Modifier
@@ -302,22 +348,33 @@ private fun AdaptiveSidebarSurface(
                 },
             ),
     ) {
+        // 连续弹簧滑动的选中胶囊指示器，与底栏液态指示块动效语言一致
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .offset(y = indicatorOffsetY)
+                .size(width = indicatorWidth, height = indicatorHeight)
+                .clip(indicatorShape)
+                .background(NexioTheme.colorScheme.primary.copy(alpha = if (isDark) 0.18f else 0.13f)),
+        )
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(vertical = SIDEBAR_VERTICAL_PADDING),
-            verticalArrangement = Arrangement.SpaceEvenly,
+            verticalArrangement = Arrangement.Top,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             items.forEachIndexed { index, item ->
                 AdaptiveSidebarItem(
                     item = item,
-                    selected = index == selectedTab,
+                    selected = index == safeSelected,
                     showBadge = index in badgeIndices,
+                    compact = compact,
                     onClick = { onTabSelected(index) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f),
+                        .height(itemHeight),
                 )
             }
         }
@@ -329,11 +386,19 @@ private fun AdaptiveSidebarItem(
     item: BottomBarItem,
     selected: Boolean,
     showBadge: Boolean,
+    compact: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val hovered by interactionSource.collectIsHoveredAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.92f else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 520f),
+        label = "adaptiveSidebarItemScale",
+    )
     val tint by animateColorAsState(
         targetValue = if (selected) {
             NexioTheme.colorScheme.primary
@@ -342,11 +407,15 @@ private fun AdaptiveSidebarItem(
         },
         label = "adaptiveSidebarItemTint",
     )
-    val indicatorColor by animateColorAsState(
-        targetValue = if (selected) NexioTheme.colorScheme.primary.copy(alpha = 0.13f) else Color.Transparent,
-        label = "adaptiveSidebarItemIndicator",
+    val hoverBg by animateColorAsState(
+        targetValue = if (hovered && !selected) {
+            NexioTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+        } else {
+            Color.Transparent
+        },
+        label = "adaptiveSidebarItemHover",
     )
-    val indicatorShape = remember { ContinuousRoundedRectangle(18.dp) }
+    val hoverShape = remember(compact) { ContinuousRoundedRectangle(if (compact) 15.dp else 18.dp) }
     val contentDescriptionText = item.contentDescription?.takeIf { it.isNotBlank() } ?: item.label
 
     Box(
@@ -355,6 +424,7 @@ private fun AdaptiveSidebarItem(
                 this.selected = selected
                 contentDescription = contentDescriptionText
             }
+            .hoverable(interactionSource)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -367,35 +437,41 @@ private fun AdaptiveSidebarItem(
     ) {
         Box(
             modifier = Modifier
-                .size(width = 72.dp, height = 52.dp)
-                .clip(indicatorShape)
-                .background(indicatorColor),
+                .size(width = if (compact) 48.dp else 68.dp, height = if (compact) 40.dp else 52.dp)
+                .graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
+                }
+                .clip(hoverShape)
+                .background(hoverBg),
             contentAlignment = Alignment.Center,
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 3.dp),
             ) {
                 NexioIcon(
                     imageVector = item.icon,
                     contentDescription = null,
                     tint = tint,
-                    modifier = Modifier.size(BottomBarDefaults.IconSize),
+                    modifier = Modifier.size(if (compact) 22.dp else BottomBarDefaults.IconSize),
                 )
-                NexioText(
-                    text = item.label,
-                    fontSize = 11.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = tint,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (!compact) {
+                    NexioText(
+                        text = item.label,
+                        fontSize = 11.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = tint,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             if (showBadge) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .offset(x = (-5).dp, y = 4.dp)
+                        .offset(x = if (compact) (-6).dp else (-5).dp, y = if (compact) 5.dp else 4.dp)
                         .size(8.dp)
                         .clip(ContinuousCapsule)
                         .background(Color(0xFFFF3B30))
