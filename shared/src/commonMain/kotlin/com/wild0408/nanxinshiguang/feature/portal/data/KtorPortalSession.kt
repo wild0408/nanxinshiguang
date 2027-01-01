@@ -29,6 +29,7 @@ import io.ktor.http.encodeURLParameter
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -191,6 +192,8 @@ class KtorPortalSession(
                         landedHtml = landed.body,
                         confirmSpec = confirmSpec,
                     )
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     AppLog.w(KTOR_SESSION_TAG, "qr authorize failed: ${e.message}")
                     KtorPortalQrScanResult.NetworkError("无法加载扫码确认页，请检查网络后重试")
@@ -256,6 +259,8 @@ class KtorPortalSession(
                     "确认登录失败（${res?.let { "res=$it" } ?: "HTTP ${resp.status}"}）",
                 )
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             AppLog.w(KTOR_SESSION_TAG, "confirmPortalQr failed: ${e.message}")
             KtorPortalQrConfirmResult.Error("网络连接异常，请重试")
@@ -771,6 +776,8 @@ class KtorPortalSession(
             recordRateLimitAndFail()
         } catch (e: InvalidCredentialError) {
             KtorPortalLoginOutcome.CredentialInvalid(e.message ?: "通行密钥已失效")
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             AppLog.w(KTOR_SESSION_TAG, "portal login failed: ${e.message}")
             KtorPortalLoginOutcome.NetworkError(e.message ?: "无法连接统一门户，请检查网络")

@@ -5,6 +5,7 @@ import com.wild0408.nanxinshiguang.core.common.DefaultAppDispatchers
 import com.wild0408.nanxinshiguang.core.storage.SecureVault
 import com.wild0408.nanxinshiguang.feature.schedule.data.CourseImportExport
 import com.wild0408.nanxinshiguang.feature.schedule.data.MultiplatformScheduleRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -185,6 +186,8 @@ class SharedWebDavBackupService(
                     return@withContext Result.failure(IllegalStateException("上传课表数据失败"))
                 }
                 Result.success(envelope.allTables.size)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Result.failure(e)
             } finally {
@@ -222,6 +225,8 @@ class SharedWebDavBackupService(
                 }
                 val bytes = FileSystem.SYSTEM.read(courseFile) { readByteArray() }
                 Result.success(bytes)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Result.failure(e)
             } finally {
@@ -238,6 +243,8 @@ class SharedWebDavBackupService(
                 bytes,
             )
             scheduleRepository.restoreAllTablesBackupEnvelope(envelope)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(IllegalStateException("解析云端备份失败：${e.message ?: "格式异常"}", e))
         }

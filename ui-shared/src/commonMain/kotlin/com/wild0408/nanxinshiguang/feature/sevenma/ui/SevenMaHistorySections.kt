@@ -316,7 +316,10 @@ internal fun LazyListScope.sevenMaOrderHistorySection(
         overviewState.shouldShowOrdersPlaceholder() -> item(key = "sevenma_orders_loading") {
             NexioSkeletonListCard(rows = 3)
         }
-        overviewState.orders.isNotEmpty() -> items(overviewState.orders) { record ->
+        overviewState.orders.isNotEmpty() -> items(
+            items = overviewState.orders,
+            key = { "order_${it.orderId}_${it.orderSn}_${it.createdAt}" },
+        ) { record ->
             Card(modifier = Modifier.fillMaxWidth()) {
                 SevenMaOrderHistoryRow(
                     record = record,

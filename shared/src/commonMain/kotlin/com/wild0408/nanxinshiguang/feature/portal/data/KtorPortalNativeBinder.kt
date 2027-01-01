@@ -11,6 +11,7 @@ import io.ktor.client.HttpClient
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
 import io.ktor.http.encodeURLParameter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -130,6 +131,8 @@ class KtorPortalNativeBinder(
 
             val resp = followPostForm(PORTAL_IDS_LOGIN_URL, form, referer = PORTAL_IDS_LOGIN_URL)
             handlePostLoginResponse(resp, defaultError = "登录未通过，请检查学号、密码或验证码")
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             AppLog.w(KTOR_BINDER_TAG, "loginAndRegisterPasskey failed: ${e.message}")
             NativeLoginOutcome.Failed(
@@ -199,6 +202,8 @@ class KtorPortalNativeBinder(
                     freshCaptchaBytes = freshBytes,
                 )
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             AppLog.w(KTOR_BINDER_TAG, "sendDynamicLoginCode failed: ${e.message}")
             NativeDynamicCodeSendResult.Failed(e.message ?: "网络连接异常，请稍后重试")
@@ -238,6 +243,8 @@ class KtorPortalNativeBinder(
                 referer = "$PORTAL_IDS_LOGIN_URL?type=dynamicLogin",
             )
             handlePostLoginResponse(resp, defaultError = "短信登录未通过，请检查手机号/学号或验证码")
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             AppLog.w(KTOR_BINDER_TAG, "loginWithDynamicCode failed: ${e.message}")
             NativeLoginOutcome.Failed(
@@ -325,6 +332,8 @@ class KtorPortalNativeBinder(
                 referer = "$PORTAL_IDS_LOGIN_URL?type=qrLogin",
             )
             handlePostLoginResponse(resp, defaultError = "扫码登录未通过，请刷新二维码重试")
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             AppLog.w(KTOR_BINDER_TAG, "loginWithQrCode failed: ${e.message}")
             NativeLoginOutcome.Failed(
@@ -513,6 +522,8 @@ class KtorPortalNativeBinder(
                 outcome = reloginWithTrustedCookies(retryUsername, retryPassword, outcome)
             }
             NativeMultiFactorSubmitResult.Completed(outcome)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             NativeMultiFactorSubmitResult.NetworkError(e.message ?: "网络连接异常，请检查网络后重试")
         }
@@ -553,6 +564,8 @@ class KtorPortalNativeBinder(
             }
             val bundle = registerPasskeyNatively()
             NativeRecheckSubmitResult.Bound(bundle)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             AppLog.w(KTOR_BINDER_TAG, "submitNativeRecheck failed: ${e.message}")
             NativeRecheckSubmitResult.Rejected(

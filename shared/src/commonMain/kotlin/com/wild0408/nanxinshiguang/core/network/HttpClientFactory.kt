@@ -28,6 +28,19 @@ object HttpClientFactory {
     }
 
     /**
+     * 共享底层直连引擎的基座客户端：
+     * 通过 `sharedDirectBaseClient.config { ... }` 派生的客户端复用同一引擎连接池与 TLS 会话，
+     * 且派生客户端 `close()` 时不会关闭共享引擎，避免 15+ 个业务客户端各自创建独立连接池与线程。
+     */
+    private val sharedDirectBaseClient: HttpClient by lazy {
+        createPlatformHttpClient(
+            keepAliveMs = null,
+            connectAttempts = null,
+            proxyPort = null,
+        ) {}
+    }
+
+    /**
      * 创建一个基于当前平台默认引擎的直连 [HttpClient]。
      *
      * @param connectTimeoutMs TCP 建连超时（毫秒）
@@ -50,23 +63,31 @@ object HttpClientFactory {
         keepAliveMs: Long? = null,
         connectAttempts: Int? = null,
         extraConfig: HttpClientConfig<*>.() -> Unit = {},
-    ): HttpClient = createPlatformHttpClient(
-        keepAliveMs = keepAliveMs,
-        connectAttempts = connectAttempts,
-        proxyPort = null,
-    ) {
-        this.followRedirects = followRedirects
-        if (installJson) {
-            install(ContentNegotiation) {
-                json(json)
+    ): HttpClient {
+        val configureBlock: HttpClientConfig<*>.() -> Unit = {
+            this.followRedirects = followRedirects
+            if (installJson) {
+                install(ContentNegotiation) {
+                    json(json)
+                }
             }
+            install(HttpTimeout) {
+                connectTimeoutMillis = connectTimeoutMs
+                requestTimeoutMillis = requestTimeoutMs
+                socketTimeoutMillis = socketTimeoutMs
+            }
+            extraConfig()
         }
-        install(HttpTimeout) {
-            connectTimeoutMillis = connectTimeoutMs
-            requestTimeoutMillis = requestTimeoutMs
-            socketTimeoutMillis = socketTimeoutMs
+        return if (keepAliveMs == null && connectAttempts == null) {
+            sharedDirectBaseClient.config(configureBlock)
+        } else {
+            createPlatformHttpClient(
+                keepAliveMs = keepAliveMs,
+                connectAttempts = connectAttempts,
+                proxyPort = null,
+                configure = configureBlock,
+            )
         }
-        extraConfig()
     }
 
     /**

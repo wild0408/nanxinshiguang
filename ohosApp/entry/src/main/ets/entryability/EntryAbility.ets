@@ -102,10 +102,14 @@ export default class EntryAbility extends UIAbility {
   }
 
   private syncAvoidAreas(win: window.Window): void {
-    const sysArea = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
-    const navArea = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
-    AppStorage.setOrCreate('ohosStatusBarTopPx', sysArea.topRect.height);
-    AppStorage.setOrCreate('ohosNavBarBottomPx', navArea.bottomRect.height);
+    try {
+      const sysArea = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
+      const navArea = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
+      AppStorage.setOrCreate('ohosStatusBarTopPx', sysArea.topRect.height);
+      AppStorage.setOrCreate('ohosNavBarBottomPx', navArea.bottomRect.height);
+    } catch (e) {
+      hilog.warn(LOG_DOMAIN, LOG_TAG, 'syncAvoidAreas failed: %{public}s', JSON.stringify(e));
+    }
   }
 
   /**

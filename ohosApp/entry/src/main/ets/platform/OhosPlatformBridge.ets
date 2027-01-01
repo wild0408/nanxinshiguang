@@ -152,42 +152,47 @@ export class OhosPlatformBridge {
 
   private static async transfer(ctx: common.UIAbilityContext, name: string,
     bytes: ArrayBuffer): Promise<ArrayBuffer | null> {
-    const dialog = new picker.DocumentViewPicker(ctx);
-    if (name.length === 0) {
-      const selected = await dialog.select({ maxSelectNumber: 1 });
-      if (selected.length === 0) return null;
-      const file = await fileIo.open(selected[0], fileIo.OpenMode.READ_ONLY);
+    try {
+      const dialog = new picker.DocumentViewPicker(ctx);
+      if (name.length === 0) {
+        const selected = await dialog.select({ maxSelectNumber: 1 });
+        if (selected.length === 0) return null;
+        const file = await fileIo.open(selected[0], fileIo.OpenMode.READ_ONLY);
+        try {
+          const length = (await fileIo.stat(file.fd)).size;
+          if (length <= 0 || length > 16 * 1024 * 1024) return null;
+          const out = new Uint8Array(length);
+          let offset = 0;
+          while (offset < length) {
+            const part = new ArrayBuffer(Math.min(262144, length - offset));
+            const count = await fileIo.read(file.fd, part);
+            if (count <= 0) return null;
+            out.set(new Uint8Array(part, 0, count), offset);
+            offset += count;
+          }
+          return out.buffer;
+        } finally {
+          await fileIo.close(file);
+        }
+      }
+
+      const saved = await dialog.save({ newFileNames: [name] });
+      if (saved.length === 0) return null;
+      const file = await fileIo.open(saved[0], fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.TRUNC);
       try {
-        const length = (await fileIo.stat(file.fd)).size;
-        if (length <= 0 || length > 16 * 1024 * 1024) return null;
-        const out = new Uint8Array(length);
         let offset = 0;
-        while (offset < length) {
-          const part = new ArrayBuffer(Math.min(262144, length - offset));
-          const count = await fileIo.read(file.fd, part);
+        while (offset < bytes.byteLength) {
+          const count = await fileIo.write(file.fd, bytes.slice(offset, offset + 262144));
           if (count <= 0) return null;
-          out.set(new Uint8Array(part, 0, count), offset);
           offset += count;
         }
-        return out.buffer;
+        return new ArrayBuffer(0);
       } finally {
         await fileIo.close(file);
       }
-    }
-
-    const saved = await dialog.save({ newFileNames: [name] });
-    if (saved.length === 0) return null;
-    const file = await fileIo.open(saved[0], fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.TRUNC);
-    try {
-      let offset = 0;
-      while (offset < bytes.byteLength) {
-        const count = await fileIo.write(file.fd, bytes.slice(offset, offset + 262144));
-        if (count <= 0) return null;
-        offset += count;
-      }
-      return new ArrayBuffer(0);
-    } finally {
-      await fileIo.close(file);
+    } catch (e) {
+      hilog.warn(LOG_DOMAIN, LOG_TAG, 'file transfer failed: %{public}s', String(e));
+      return null;
     }
   }
 
@@ -197,7 +202,11 @@ export class OhosPlatformBridge {
    */
   static scanQrCode(onResult: (text: string | null) => void): boolean {
     const ctx = OhosPlatformBridge.abilityContext;
-    if (!ctx || !canIUse('SystemCapability.Multimedia.Scan.ScanBarcode')) {
+    if (
+      !ctx ||
+      !canIUse('SystemCapability.Multimedia.Scan.Core') ||
+      !canIUse('SystemCapability.Multimedia.Scan.ScanBarcode')
+    ) {
       return false;
     }
     try {
@@ -243,42 +252,45 @@ export class OhosPlatformBridge {
     mimeType: string,
     bytes: ArrayBuffer,
   ): Promise<boolean> {
-    const safeName = name.replace(/[\\/:*?"<>|]/g, '_').trim() || 'preview';
-    const dir = `${ctx.cacheDir}/nanxin_preview`;
     try {
-      fileIo.mkdirSync(dir, true);
-    } catch (_e) {
-      // 目录已存在
-    }
-    const targetPath = `${dir}/${safeName}`;
-    const file = await fileIo.open(
-      targetPath,
-      fileIo.OpenMode.CREATE | fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.TRUNC,
-    );
-    try {
-      let offset = 0;
-      while (offset < bytes.byteLength) {
-        const count = await fileIo.write(file.fd, bytes.slice(offset, offset + 262144));
-        if (count <= 0) return false;
-        offset += count;
+      const safeName = name.replace(/[\\/:*?"<>|]/g, '_').trim() || 'preview';
+      const dir = `${ctx.cacheDir}/nanxin_preview`;
+      if (!fileIo.accessSync(dir)) {
+        fileIo.mkdirSync(dir, true);
       }
-    } finally {
-      await fileIo.close(file);
-    }
-    const uri = fileUri.getUriFromPath(targetPath);
-    const resolvedMime = mimeType.trim().length > 0
-      ? mimeType.trim()
-      : OhosPlatformBridge.guessMimeType(safeName);
-    const canOpen = await filePreview.canPreview(ctx, uri);
-    if (!canOpen) {
+      const targetPath = `${dir}/${safeName}`;
+      const file = await fileIo.open(
+        targetPath,
+        fileIo.OpenMode.CREATE | fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.TRUNC,
+      );
+      try {
+        let offset = 0;
+        while (offset < bytes.byteLength) {
+          const count = await fileIo.write(file.fd, bytes.slice(offset, offset + 262144));
+          if (count <= 0) return false;
+          offset += count;
+        }
+      } finally {
+        await fileIo.close(file);
+      }
+      const uri = fileUri.getUriFromPath(targetPath);
+      const resolvedMime = mimeType.trim().length > 0
+        ? mimeType.trim()
+        : OhosPlatformBridge.guessMimeType(safeName);
+      const canOpen = await filePreview.canPreview(ctx, uri);
+      if (!canOpen) {
+        return false;
+      }
+      await filePreview.openPreview(ctx, {
+        title: safeName,
+        uri,
+        mimeType: resolvedMime,
+      });
+      return true;
+    } catch (e) {
+      hilog.warn(LOG_DOMAIN, LOG_TAG, 'runPreview error: %{public}s', String(e));
       return false;
     }
-    await filePreview.openPreview(ctx, {
-      title: safeName,
-      uri,
-      mimeType: resolvedMime,
-    });
-    return true;
   }
 
   private static guessMimeType(name: string): string {
@@ -327,7 +339,8 @@ export class OhosPlatformBridge {
       'ohos.permission.LOCATION',
     ];
     const atManager = abilityAccessCtrl.createAtManager();
-    atManager.requestPermissionsFromUser(ctx, permissions).then((grant) => {
+    try {
+      atManager.requestPermissionsFromUser(ctx, permissions).then((grant) => {
       if (!OhosPlatformBridge.locationActive) {
         return;
       }
@@ -370,6 +383,12 @@ export class OhosPlatformBridge {
       hilog.warn(LOG_DOMAIN, LOG_TAG, 'requestPermissionsFromUser failed: %{public}s', String(e));
       onError('未授予定位权限');
     });
+    } catch (e) {
+      OhosPlatformBridge.locationActive = false;
+      hilog.warn(LOG_DOMAIN, LOG_TAG, 'requestPermissionsFromUser error: %{public}s', String(e));
+      onError('定位权限请求失败');
+      return false;
+    }
     return true;
   }
 

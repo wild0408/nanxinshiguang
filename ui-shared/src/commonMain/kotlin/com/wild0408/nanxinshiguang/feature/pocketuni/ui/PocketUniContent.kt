@@ -354,7 +354,7 @@ private fun PocketUniDashboardContent(
                                 LazyRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    items(PocketUniActivitySort.entries) { sort ->
+                                    items(PocketUniActivitySort.entries, key = { it.name }) { sort ->
                                         PocketUniFilterPill(
                                             label = sort.label,
                                             selected = uiState.activitySort == sort,
