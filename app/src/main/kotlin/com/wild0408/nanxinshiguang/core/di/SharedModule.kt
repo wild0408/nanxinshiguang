@@ -164,14 +164,17 @@ class SharedModule {
     fun provideCampusVpnGateway(
         authClient: VpnAuthClient,
         vpnRuntimeBridge: CampusVpnRuntimeBridge,
+        repository: PortalCredentialRepository,
+        detector: CampusNetworkDetector,
     ): CampusVpnGateway {
         val tunnel = KotlinVpnTunnel(authClient)
         val gateway = CampusVpnGateway(tunnel = tunnel)
         // 隧道保活判定死亡后，精确作废该引擎，让下次请求重建。
+        tunnel.onTargetConnected = gateway::targetConnected
         tunnel.onTunnelDead = { engineId ->
             gateway.invalidate(engineId)
         }
-        vpnRuntimeBridge.attachGateway(gateway)
+        vpnRuntimeBridge.attachGateway(gateway, repository, detector, authClient)
         return gateway
     }
 

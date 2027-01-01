@@ -13,6 +13,7 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -40,7 +41,7 @@ class VpnAuthClient(
     ),
 ) {
     private data class CachedRules(
-        val studentId: String?,
+        val accountId: String,
         val rules: VpnRules,
         val cachedAt: Long,
     )
@@ -50,12 +51,14 @@ class VpnAuthClient(
     @Volatile
     private var cachedRules: CachedRules? = null
 
+    fun currentOwner(): String? = (repository.state.value as? PortalBindingState.Bound)?.bundle?.userId
+
     suspend fun obtain(forceRefresh: Boolean = false): VpnRules {
         val bundle = awaitBundle() ?: throw VpnAuthException.NotBound()
         if (!forceRefresh) {
             val hit = cachedRules
             if (hit != null &&
-                hit.studentId == bundle.studentId &&
+                hit.accountId == bundle.userId &&
                 currentTimeMillis() - hit.cachedAt < RULES_CACHE_TTL_MS
             ) {
                 AppLog.d(TAG, "rules cache hit endpoint=${hit.rules.credentials.host}:${hit.rules.credentials.port}")
@@ -65,8 +68,8 @@ class VpnAuthClient(
             cachedRules = null
         }
 
-        readRules(bundle.studentId)?.let { rules ->
-            cacheRules(bundle.studentId, rules)
+        readRules(bundle.studentId)?.copy(owner = bundle.userId)?.let { rules ->
+            cacheRules(bundle.userId, rules)
             return rules
         }
 
@@ -85,9 +88,9 @@ class VpnAuthClient(
             )
         }
 
-        val rules = readRules(bundle.studentId)
+        val rules = readRules(bundle.studentId)?.copy(owner = bundle.userId)
             ?: throw VpnAuthException.RulesRejected("登录成功但未拿到 controller 会话或 tunnel token")
-        cacheRules(bundle.studentId, rules)
+        cacheRules(bundle.userId, rules)
         return rules
     }
 
@@ -95,8 +98,12 @@ class VpnAuthClient(
         cachedRules = null
     }
 
-    private fun cacheRules(studentId: String?, rules: VpnRules) {
-        cachedRules = CachedRules(studentId = studentId, rules = rules, cachedAt = currentTimeMillis())
+    private suspend fun cacheRules(accountId: String, rules: VpnRules) {
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        if ((repository.state.value as? PortalBindingState.Bound)?.bundle?.userId != accountId) {
+            throw VpnAuthException.IdentityMismatch()
+        }
+        cachedRules = CachedRules(accountId = accountId, rules = rules, cachedAt = currentTimeMillis())
     }
 
     private suspend fun awaitBundle(): com.wild0408.nanxinshiguang.feature.portal.data.PortalPasskeyBundle? {
@@ -134,7 +141,8 @@ class VpnAuthClient(
         val token = data["token"]?.jsonPrimitive?.contentOrNull.orEmpty()
         if (token.isEmpty()) return null
 
-        val endpoint = parseVpnEndpoints(data["server"]?.jsonPrimitive?.contentOrNull.orEmpty()).firstOrNull()
+        val endpoints = parseVpnEndpoints(data["server"]?.jsonPrimitive?.contentOrNull.orEmpty()).distinct()
+        val endpoint = endpoints.firstOrNull()
             ?: throw VpnAuthException.RulesRejected("控制器未返回可用网关")
         val spaRaw = data["spa_status"]?.jsonPrimitive?.contentOrNull.orEmpty()
         val spaStatus = spaRaw == "true" || spaRaw == "1"
@@ -154,6 +162,7 @@ class VpnAuthClient(
                 user = username,
                 token = token,
             ),
+            endpoints = endpoints,
             requiresSpa = spaStatus,
             spaPort = spaPort,
             inDomainFilters = filters,

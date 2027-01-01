@@ -1,5 +1,6 @@
 package com.wild0408.nanxinshiguang.feature.portal.data
 
+import com.wild0408.nanxinshiguang.core.vpn.PortalLoginHeld
 import com.wild0408.nanxinshiguang.core.common.AppDispatchers
 import com.wild0408.nanxinshiguang.core.common.AppLog
 import com.wild0408.nanxinshiguang.core.common.DefaultAppDispatchers
@@ -645,8 +646,9 @@ class KtorPortalSession(
         if (coroutineContext[InLoginMutexContext.Key] != null) {
             loginLocked(service, force)
         } else {
+            vpnRoute?.prepareLoginRoute(service.landingUrl)
             loginMutex.withLock {
-                withContext(InLoginMutexContext) {
+                withContext(InLoginMutexContext + PortalLoginHeld) {
                     loginLocked(service, force)
                 }
             }

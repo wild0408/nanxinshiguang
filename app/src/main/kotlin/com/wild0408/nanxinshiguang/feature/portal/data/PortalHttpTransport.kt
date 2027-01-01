@@ -17,7 +17,8 @@ import java.net.URL
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
-import java.util.concurrent.atomic.AtomicBoolean
+import com.wild0408.nanxinshiguang.core.vpn.VpnBootstrap
+import kotlin.coroutines.coroutineContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 
@@ -106,10 +107,7 @@ internal class PortalHttpTransport {
     var campusVpnGatewayProvider: (() -> CampusVpnGateway?)? = null
     var campusNetworkDetectorProvider: (() -> CampusNetworkDetector?)? = null
 
-    /** 正在建立隧道；期间的同域请求必须直连，避免自锁。 */
-    private val establishingTunnel = AtomicBoolean(false)
-
-    private val cookies = linkedMapOf<String, String>()
+    private val cookies = ConcurrentHashMap<String, String>()
 
     fun cookieSnapshot(): Map<String, String> = cookies.toMap()
 
@@ -232,7 +230,7 @@ internal class PortalHttpTransport {
 
     suspend fun request(request: PortalHttpRequest): PortalHttpResponse {
         val host = runCatching { URL(request.url).host }.getOrNull().orEmpty().lowercase()
-        val firstConn = openCampusAware(request.url, host = host, forceTunnel = false)
+        val firstConn = openCampusAware(request.url, host = host)
         return try {
             executeHttpRequest(firstConn, request)
         } catch (e: CancellationException) {
@@ -315,43 +313,37 @@ internal class PortalHttpTransport {
     private suspend fun openCampusAware(
         url: String,
         host: String,
-        forceTunnel: Boolean,
     ): HttpURLConnection {
         val whitelisted = CampusRoutePolicy.needsTunnel(host)
         val tempTunneled = !whitelisted && isTemporaryTunnelHost(host)
-        if (!forceTunnel && !whitelisted && !tempTunneled) {
+        if (coroutineContext[VpnBootstrap.Key] != null || (!whitelisted && !tempTunneled)) {
             return URL(url).openConnection() as HttpURLConnection
         }
-        // 防重入：建立隧道的过程中会回调 CAS 登录（经由本类发起请求）。
-        // 若此时再次走隧道就会自锁，因此同一线程内的隧道建立期一律直连。
-        if (!establishingTunnel.compareAndSet(false, true)) {
-            return URL(url).openConnection() as HttpURLConnection
-        }
-        try {
-            val gateway = campusVpnGatewayProvider?.invoke()
-                ?: return URL(url).openConnection() as HttpURLConnection
-            val detector = campusNetworkDetectorProvider?.invoke()
-                ?: return URL(url).openConnection() as HttpURLConnection
-            if (tempTunneled && !forceTunnel) {
-                val onCampus = runCatching { detector.detect() == CampusNetworkState.OnCampus }.getOrDefault(false)
-                if (onCampus) {
-                    temporaryTunnelHosts.remove(host)
-                    return URL(url).openConnection() as HttpURLConnection
-                }
-                return runCatching {
-                    CampusRequest.openForcedTunnelConnection(url, gateway, timeoutMs = TUNNEL_TIMEOUT_MS)
-                }.getOrElse {
-                    URL(url).openConnection() as HttpURLConnection
-                }
+        val gateway = campusVpnGatewayProvider?.invoke()
+            ?: return URL(url).openConnection() as HttpURLConnection
+        val detector = campusNetworkDetectorProvider?.invoke()
+            ?: return URL(url).openConnection() as HttpURLConnection
+        if (tempTunneled) {
+            if (detector.detect() == CampusNetworkState.OnCampus) {
+                temporaryTunnelHosts.remove(host)
+                return URL(url).openConnection() as HttpURLConnection
             }
-            return CampusRequest.openConnection(
-                url = url,
-                gateway = gateway,
-                detector = detector,
-                timeoutMs = TUNNEL_TIMEOUT_MS,
-            )
-        } finally {
-            establishingTunnel.set(false)
+            return openForcedTunnelOrNull(url) ?: URL(url).openConnection() as HttpURLConnection
+        }
+        return CampusRequest.openConnection(url, gateway, detector, timeoutMs = TUNNEL_TIMEOUT_MS)
+    }
+
+    // 必须在进入 CAS 登录互斥区前建联，控制器认证本身也会使用该锁。
+    suspend fun prepareLoginRoute(url: String) {
+        val host = URL(url).host
+        if (!CampusRoutePolicy.needsTunnel(host) && !isTemporaryTunnelHost(host)) return
+        if (campusNetworkDetectorProvider?.invoke()?.detect() == CampusNetworkState.OnCampus) return
+        try {
+            campusVpnGatewayProvider?.invoke()?.ensureReady()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // 保持原有直连降级策略。
         }
     }
 
@@ -366,7 +358,7 @@ internal class PortalHttpTransport {
     }
 
     private suspend fun openForcedTunnelOrNull(url: String): HttpURLConnection? {
-        if (!establishingTunnel.compareAndSet(false, true)) return null
+        if (coroutineContext[VpnBootstrap.Key] != null) return null
         return try {
             val gateway = campusVpnGatewayProvider?.invoke() ?: return null
             if (!gateway.isAvailable) return null
@@ -376,8 +368,6 @@ internal class PortalHttpTransport {
         } catch (e: Throwable) {
             AppLog.w(PORTAL_LOG_TAG, "vpn tunnel fallback failed: ${e::class.simpleName}: ${e.message}")
             null
-        } finally {
-            establishingTunnel.set(false)
         }
     }
 

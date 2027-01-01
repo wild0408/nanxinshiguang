@@ -55,6 +55,7 @@ class AndroidCampusNetworkDetector(
         }
 
         override fun onLost(network: Network) {
+            if (lastNetworkKey?.substringBefore(':') != network.networkHandle.toString()) return
             lastNetworkKey = null
             invalidateCache()
             _networkChangeVersion.value += 1L
@@ -81,13 +82,12 @@ class AndroidCampusNetworkDetector(
         }
         val key = "${network.networkHandle}:$transportMask"
         if (key == lastNetworkKey) return
-        // 首次拿到有效网络且此前为 null 时，若尚未探测过也递增一次确保 UI 刷新
         val prev = lastNetworkKey
         lastNetworkKey = key
+        // onAvailable 后首次补齐网络能力，属于同一张网络。
+        if (prev == "${network.networkHandle}:-1") return
         invalidateCache()
-        if (prev != null || cached == CampusNetworkState.Unknown) {
-            _networkChangeVersion.value += 1L
-        }
+        _networkChangeVersion.value += 1L
     }
 
     @Volatile

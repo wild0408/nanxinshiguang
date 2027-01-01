@@ -135,6 +135,7 @@
     <string name="service_portal_loading_subtitle">Checking portal status...</string>
     <string name="service_portal_unbound_subtitle">Not bound, tap to sign in to NUIST Portal</string>
     <string name="service_net_vpn_connecting">Connecting tunnel...</string>
+    <string name="service_net_vpn_established">Tunnel established</string>
     <string name="service_net_vpn_ready">Tunnel connected</string>
     <string name="service_net_probing">Checking network...</string>
     <string name="service_net_on_campus">On Campus</string>

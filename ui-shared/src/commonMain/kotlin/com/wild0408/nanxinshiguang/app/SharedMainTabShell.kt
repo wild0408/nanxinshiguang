@@ -69,6 +69,7 @@ import com.wild0408.nanxinshiguang.uishared.resources.service_net_on_campus
 import com.wild0408.nanxinshiguang.uishared.resources.service_net_probing
 import com.wild0408.nanxinshiguang.uishared.resources.service_net_vpn_connecting
 import com.wild0408.nanxinshiguang.uishared.resources.service_net_vpn_ready
+import com.wild0408.nanxinshiguang.uishared.resources.service_net_vpn_established
 import com.wild0408.nanxinshiguang.uishared.resources.wb_sunny_24px
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
@@ -475,12 +476,13 @@ internal fun SharedMainTabShell(
                                 vpnState !is CampusVpnGateway.State.Disconnected
                             )
                         val isOnCampus = networkState == VpnNetworkState.OnCampus
+                        val verified = (vpnState as? CampusVpnGateway.State.Ready)?.reachedTarget == true
                         val pillText = if (showNetworkPill) {
                             when {
                                 vpnState is CampusVpnGateway.State.Connecting ->
                                     stringResource(Res.string.service_net_vpn_connecting)
                                 vpnState is CampusVpnGateway.State.Ready && !isOnCampus ->
-                                    stringResource(Res.string.service_net_vpn_ready)
+                                    stringResource(if (verified) Res.string.service_net_vpn_ready else Res.string.service_net_vpn_established)
                                 networkProbing && networkState == VpnNetworkState.Unknown ->
                                     stringResource(Res.string.service_net_probing)
                                 isOnCampus -> stringResource(Res.string.service_net_on_campus)
@@ -492,7 +494,7 @@ internal fun SharedMainTabShell(
                         val passportGreen = Color(0xFF2E9E5B)
                         val pillColor = when {
                             vpnState is CampusVpnGateway.State.Connecting -> NexioTheme.colorScheme.primary
-                            vpnState is CampusVpnGateway.State.Ready && !isOnCampus -> passportGreen
+                            verified && !isOnCampus -> passportGreen
                             networkProbing && networkState == VpnNetworkState.Unknown ->
                                 NexioTheme.colorScheme.onSurfaceVariantSummary
                             isOnCampus -> passportGreen

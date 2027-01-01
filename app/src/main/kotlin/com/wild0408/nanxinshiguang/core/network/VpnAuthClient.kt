@@ -9,6 +9,7 @@ import com.wild0408.nanxinshiguang.feature.portal.data.PortalSession
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalCredentialRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -16,27 +17,11 @@ import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
-
-/**
- * VPN 控制器下发的短期隧道凭据。只存在于内存，不落盘。
- */
-data class VpnCredentials(
-    val host: String,
-    val port: Int,
-    val user: String,
-    val token: String,
-)
-
-/**
- * 一次 `rules` 查询的完整结果，除凭据外还带上网关策略。
- */
-data class VpnRules(
-    val credentials: VpnCredentials,
-    val requiresSpa: Boolean,
-    val spaPort: Int,
-    /** 网关允许的域名过滤规则，便于上层按需收紧路由。 */
-    val inDomainFilters: List<String>,
-)
+import com.wild0408.nanxinshiguang.core.vpn.VpnCredentials
+import com.wild0408.nanxinshiguang.core.vpn.VpnRules
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /** VPN 凭据链路的可分类失败，便于 UI 给出不同引导。 */
 sealed class VpnAuthException(message: String) : IOException(message) {
@@ -64,7 +49,7 @@ sealed class VpnAuthException(message: String) : IOException(message) {
  *   不能用普通站点 Cookie 顶替，实测验证见项目笔记）；
  * - 从会话 Cookie 读取 [CLIENT_INFO_COOKIE]，解出 `userId` 作为控制器 `uid`；
  * - 请求 `rules/{uid}` 换 `token` 与网关地址；
- * - 解析 `spa_status / spa_port`，本账号实测为 false，故 SPA 仅在需要时触发。
+ * - 解析 `spa_status / spa_port`，本账号实测为 false，要求 SPA 时提示使用官方客户端。
  *
  * 注意：控制器接口本身必须**直连**，因为它正是建立隧道的引导出口。
  */
@@ -75,7 +60,7 @@ class VpnAuthClient(
 ) {
 
     private data class CachedRules(
-        val studentId: String?,
+        val accountId: String,
         val rules: VpnRules,
         val cachedAt: Long,
     )
@@ -88,6 +73,8 @@ class VpnAuthClient(
      *
      * @param forceRefresh 为 true 时忽略短期内存缓存，强制重新向控制器拉取 rules
      */
+    fun currentOwner(): String? = (repository.state.value as? PortalBindingState.Bound)?.bundle?.userId
+
     suspend fun obtain(forceRefresh: Boolean = false): VpnRules = withContext(Dispatchers.IO) {
         val bundle = awaitBundle()
             ?: throw VpnAuthException.NotBound()
@@ -95,7 +82,7 @@ class VpnAuthClient(
         if (!forceRefresh) {
             val hit = cachedRules
             if (hit != null &&
-                hit.studentId == bundle.studentId &&
+                hit.accountId == bundle.userId &&
                 System.currentTimeMillis() - hit.cachedAt < RULES_CACHE_TTL_MS
             ) {
                 AppLog.d(TAG, "rules cache hit endpoint=${hit.rules.credentials.host}:${hit.rules.credentials.port}")
@@ -106,8 +93,8 @@ class VpnAuthClient(
         }
 
         // 1. 已有控制器会话时先直接取 rules，省掉一次完整 CAS 登录。
-        readRules(bundle.studentId)?.let { rules ->
-            cacheRules(bundle.studentId, rules)
+        readRules(bundle.studentId)?.copy(owner = bundle.userId)?.let { rules ->
+            cacheRules(bundle.userId, rules)
             return@withContext rules
         }
 
@@ -128,9 +115,9 @@ class VpnAuthClient(
         }
 
         // 3. 重新读取并解析。
-        val rules = readRules(bundle.studentId)
+        val rules = readRules(bundle.studentId)?.copy(owner = bundle.userId)
             ?: throw VpnAuthException.RulesRejected("登录成功但未拿到 controller 会话或 tunnel token")
-        cacheRules(bundle.studentId, rules)
+        cacheRules(bundle.userId, rules)
         rules
     }
 
@@ -139,9 +126,13 @@ class VpnAuthClient(
         cachedRules = null
     }
 
-    private fun cacheRules(studentId: String?, rules: VpnRules) {
+    private suspend fun cacheRules(accountId: String, rules: VpnRules) {
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        if ((repository.state.value as? PortalBindingState.Bound)?.bundle?.userId != accountId) {
+            throw VpnAuthException.IdentityMismatch()
+        }
         cachedRules = CachedRules(
-            studentId = studentId,
+            accountId = accountId,
             rules = rules,
             cachedAt = System.currentTimeMillis(),
         )
@@ -178,7 +169,7 @@ class VpnAuthClient(
      *
      * @param expectedStudentId 本地凭据中的学号，用于校验控制器身份
      */
-    private fun readRules(expectedStudentId: String?): VpnRules? {
+    private suspend fun readRules(expectedStudentId: String?): VpnRules? {
         val info = cookieReader()[CLIENT_INFO_COOKIE]
         if (info == null) {
             AppLog.w(TAG, "readRules: missing $CLIENT_INFO_COOKIE cookie")
@@ -226,7 +217,8 @@ class VpnAuthClient(
             return null
         }
 
-        val endpoint = parseEndpoints(data.optString("server")).firstOrNull()
+        val endpoints = parseEndpoints(data.optString("server")).distinct()
+        val endpoint = endpoints.firstOrNull()
             ?: throw VpnAuthException.RulesRejected("控制器未返回可用网关")
 
         val spaStatus = data.optString("spa_status").let { it == "true" || it == "1" }
@@ -245,6 +237,7 @@ class VpnAuthClient(
                 user = username,
                 token = token,
             ),
+            endpoints = endpoints,
             requiresSpa = spaStatus,
             spaPort = spaPort,
             inDomainFilters = domainFilters,
@@ -268,8 +261,20 @@ class VpnAuthClient(
         JSONObject(Base64.decode(normalized, Base64.DEFAULT).decodeToString())
     }.getOrNull()
 
-    private fun httpGet(url: String): Pair<Int, String> {
+    private suspend fun httpGet(url: String): Pair<Int, String> = suspendCancellableCoroutine { cont ->
         val conn = URL(url).openConnection() as HttpURLConnection
+        cont.invokeOnCancellation { runCatching { conn.disconnect() } }
+        Dispatchers.IO.dispatch(cont.context, Runnable {
+            if (!cont.isActive) return@Runnable
+            try {
+                cont.resume(readResponse(conn))
+            } catch (e: Exception) {
+                if (cont.isActive) cont.resumeWithException(e)
+            }
+        })
+    }
+
+    private fun readResponse(conn: HttpURLConnection): Pair<Int, String> {
         return try {
             conn.instanceFollowRedirects = false
             conn.connectTimeout = CONNECT_TIMEOUT_MS

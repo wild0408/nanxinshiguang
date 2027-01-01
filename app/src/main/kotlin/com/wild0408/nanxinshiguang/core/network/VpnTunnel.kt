@@ -1,20 +1,6 @@
 package com.wild0408.nanxinshiguang.core.network
 
-/**
- * 一次已建立的校园 VPN 隧道。
- *
- * 业务侧只关心「本地 HTTP 代理地址 + 认证凭据」，
- * 不应依赖底层究竟是原生内核、纯 Kotlin 实现还是外部进程。
- *
- * @param engineId 隧道标识，用于精确作废某一次失败请求所用的旧隧道
- * @param proxyPort 本地回环代理端口
- * @param proxyToken 代理认证令牌，只存在于内存
- */
-data class VpnSession(
-    val engineId: Long,
-    val proxyPort: Int,
-    val proxyToken: String,
-)
+typealias VpnSession = com.wild0408.nanxinshiguang.core.vpn.VpnSession
 
 /**
  * 隧道实现接口。
@@ -29,6 +15,8 @@ interface VpnTunnel {
 
     /** 建立隧道；失败应抛出异常，由网关统一记账与退避。 */
     suspend fun establish(): VpnSession
+
+    fun isHealthy(session: VpnSession): Boolean = true
 
     /** 释放隧道；实现方必须容忍重复调用。 */
     suspend fun release(session: VpnSession)

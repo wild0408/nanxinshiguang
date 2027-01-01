@@ -136,6 +136,7 @@
     <string name="service_portal_loading_subtitle">正在读取认证状态...</string>
     <string name="service_portal_unbound_subtitle">未绑定，点击登录南信大统一门户</string>
     <string name="service_net_vpn_connecting">连接校园通道...</string>
+    <string name="service_net_vpn_established">隧道已建立</string>
     <string name="service_net_vpn_ready">校园通道已连接</string>
     <string name="service_net_probing">检测网络...</string>
     <string name="service_net_on_campus">校内直连</string>

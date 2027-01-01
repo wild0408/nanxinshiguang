@@ -56,7 +56,7 @@ object CampusRequest {
         if (!gateway.isAvailable) {
             throw IOException("校园 VPN 隧道不可用")
         }
-        val session = gateway.ensureReady(userInitiated = true)
+        val session = gateway.ensureReady()
         newConnection(url, session, timeoutMs)
     }
 
@@ -64,8 +64,8 @@ object CampusRequest {
      * 在校园路由连接上执行一次请求，并在「命中死隧道」时失效旧引擎后自动重试 1 次。
      *
      * 适用场景：应用从后台唤醒瞬间底层隧道恰好已断，首次代理请求会抛出 [IOException]；
-     * 若只依赖异步 `onDead` 回调，调用方仍会失败一次。这里挂起等待 `invalidate(engineId)`
-     * 后再建新隧道重试，消除首刷必败问题。
+     * 若只依赖异步 `onDead` 回调，调用方仍会失败一次。这里由网关检查底层隧道状态
+     * 后选择是否重建并重试，消除首刷必败问题。
      *
      * 注意：[block] 仅应在传输层异常（连接/读写失败）时抛出 [IOException]；
      * 业务 HTTP 状态码错误（如 404/500）建议通过返回值在外部处理，避免误杀健康隧道。
@@ -88,18 +88,8 @@ object CampusRequest {
             return@withContext block(firstConn)
         } catch (e: IOException) {
             if (firstRoute !is Route.Tunnel) throw e
-            AppLog.w(
-                TAG,
-                "tunnel request failed (${e::class.simpleName}: ${e.message}), invalidating engine=${firstRoute.session.engineId} and retrying once",
-            )
-            // 先失效旧引擎，避免与异步 onDead 回调竞态导致重试仍拿到同一条死隧道。
-            try {
-                gateway.invalidate(firstRoute.session.engineId)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (_: Throwable) {
-                // 失效旧引擎异常不阻断后续重建与重试
-            }
+            // 目标连接失败不代表底层隧道死亡，重试时由网关核对传输状态。
+            AppLog.w(TAG, "tunnel request failed, rechecking transport before retry")
             val retryRoute = decideRoute(url, gateway, detector)
             val retryTimeout = if (retryRoute is Route.DirectFallback) {
                 minOf(timeoutMs, FALLBACK_DIRECT_TIMEOUT_MS)

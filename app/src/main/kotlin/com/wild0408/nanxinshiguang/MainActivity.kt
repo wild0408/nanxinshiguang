@@ -32,6 +32,7 @@ import org.koin.android.ext.android.inject
  */
 class MainActivity : ComponentActivity() {
 
+    private val vpnRuntime: com.wild0408.nanxinshiguang.core.network.CampusVpnRuntimeBridge by inject()
     private val documents = AndroidDocuments(this)
     private val targetDestinationFlow = MutableStateFlow<Destination?>(null)
     private val dailyScheduleAutoSync: DailyScheduleAutoSync by inject()
@@ -58,6 +59,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        vpnRuntime.setForeground(true)
         dailyScheduleAutoSync.triggerIfDue()
         lifecycleScope.launch(Dispatchers.IO) {
             realtimeServiceRefreshCoordinator.refreshOnAppStart()
@@ -65,6 +67,11 @@ class MainActivity : ComponentActivity() {
         updateCoordinator.triggerAutoCheckIfDue(BuildConfig.VERSION_NAME)
         CourseAlarmReceiver.reconcileActiveLiveNotification(this)
         WidgetMidnightRefreshReceiver.scheduleNextMidnight(this)
+    }
+
+    override fun onStop() {
+        vpnRuntime.setForeground(false)
+        super.onStop()
     }
 
     override fun onNewIntent(intent: Intent) {

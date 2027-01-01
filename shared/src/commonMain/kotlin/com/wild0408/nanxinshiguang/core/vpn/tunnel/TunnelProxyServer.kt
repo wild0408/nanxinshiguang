@@ -19,6 +19,7 @@ class TunnelProxyServer(
     private val mux: TunnelMultiplexer,
     private val expectedUser: String = "vpn",
     private val expectedToken: String,
+    private val onTargetConnected: () -> Unit = {},
 ) {
     private var listener: VpnLoopbackListener? = null
 
@@ -30,6 +31,8 @@ class TunnelProxyServer(
 
     @Volatile
     private var running = false
+
+    val isRunning: Boolean get() = running
 
     fun start(): Int {
         val opened = openVpnLoopbackListener()
@@ -104,13 +107,14 @@ class TunnelProxyServer(
             try {
                 conn.connect()
             } catch (e: Throwable) {
-                AppLog.w(TAG, "tunnel tcp connect failed, marking tunnel dead: ${e.message}")
-                mux.markDead()
+                // 单个目标的 DNS、RST 或超时不代表共享传输已经断开。
+                AppLog.w(TAG, "target tcp connect failed: ${e.message}")
                 runCatching { writeResponse(client, 502, "Bad Gateway") }
                 throw e
             }
 
             writeResponse(client, 200, "Connection Established")
+            onTargetConnected()
             AppLog.i(TAG, "CONNECT ${target.host}:${target.port} established")
 
             spawnVpnThread("vpn-proxy-upstream") {

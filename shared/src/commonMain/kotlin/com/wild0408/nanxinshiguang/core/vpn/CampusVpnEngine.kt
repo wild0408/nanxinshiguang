@@ -25,7 +25,7 @@ data class CampusVpnRoute(
 /**
  * 共享端校园 VPN 运行时：持有隧道网关、校园网探测器与认证客户端。
  *
- * 仅在 [isSharedVpnPlatformEnabled] 为 true 的平台（iOS）实际建立隧道；
+ * 仅在 [isSharedVpnPlatformEnabled] 为 true 的平台（iOS、HarmonyOS）实际建立隧道；
  * 其他平台 [resolveRoute] 直接返回 null，保持直连零回归。
  */
 class CampusVpnEngine(
@@ -40,6 +40,7 @@ class CampusVpnEngine(
     private val tunnel = KotlinVpnTunnel(authClient)
 
     val gateway: CampusVpnGateway = CampusVpnGateway(tunnel).also { created ->
+        tunnel.onTargetConnected = created::targetConnected
         tunnel.onTunnelDead = { engineId -> created.invalidate(engineId) }
     }
 
@@ -65,7 +66,7 @@ class CampusVpnEngine(
         authClient.invalidateCache()
         networkJob?.cancel()
         networkJob = scope.launch {
-            runCatching { gateway.reset() }
+            gateway.reset()
             delay(NETWORK_CHANGE_DEBOUNCE_MS)
             syncVpnForCurrentNetwork("network changed")
         }
@@ -79,21 +80,20 @@ class CampusVpnEngine(
     private fun onAppForeground() {
         detector.invalidateCache()
         authClient.invalidateCache()
-        if (gateway.currentState() is CampusVpnGateway.State.Ready) return
         if (networkJob?.isActive == true) return
         networkJob = scope.launch {
             syncVpnForCurrentNetwork("app foreground")
         }
     }
 
-    /** 应用启动并加载完本地凭据后调用：若已绑定且处于校外（含 Unknown），立即提前建立隧道。 */
+    /** 应用启动并加载完本地凭据后调用：若已绑定且确认处于校外，立即提前建立隧道。 */
     fun onAppReady() {
         networkJob?.cancel()
         networkJob = scope.launch {
             val bound = repository.state.value as? PortalBindingState.Bound ?: return@launch
             val accountId = bound.bundle.resolvedAccountId()
             if (activeAccountId != null && activeAccountId != accountId) {
-                runCatching { gateway.reset() }
+                gateway.reset()
                 authClient.invalidateCache()
             }
             activeAccountId = accountId
@@ -115,8 +115,8 @@ class CampusVpnEngine(
         if (repository.state.value !is PortalBindingState.Bound) return
         val detected = probeFreshNetworkState()
         if (detected == VpnNetworkState.OnCampus) {
-            if (gateway.currentState() is CampusVpnGateway.State.Ready) {
-                runCatching { gateway.reset() }
+            if (gateway.currentState() !is CampusVpnGateway.State.Disconnected) {
+                gateway.reset()
             }
             AppLog.i(TAG, "$reason -> on campus, keep VPN disconnected")
             return
@@ -129,7 +129,7 @@ class CampusVpnEngine(
         while (attempt < SYNC_MAX_ATTEMPTS) {
             attempt++
             try {
-                val session = gateway.ensureReady(userInitiated = true)
+                val session = gateway.ensureReady()
                 AppLog.i(TAG, "$reason -> VPN ready proxyPort=${session.proxyPort} attempt=$attempt")
                 return
             } catch (e: CancellationException) {
@@ -165,7 +165,7 @@ class CampusVpnEngine(
     }
 
     private suspend fun resolveTunnelWhenOffCampus(allowWhenUnknown: Boolean): CampusVpnRoute? {
-        if (!gateway.isAvailable) return null
+        if (!gateway.isAvailable || repository.state.value !is PortalBindingState.Bound) return null
         val detected = try {
             withTimeoutOrNull(ROUTE_PROBE_TIMEOUT_MS) { detector.detect() } ?: VpnNetworkState.Unknown
         } catch (e: CancellationException) {
@@ -176,7 +176,7 @@ class CampusVpnEngine(
         if (detected == VpnNetworkState.OnCampus) return null
         if (detected != VpnNetworkState.OffCampus && !allowWhenUnknown) return null
         return try {
-            val session = gateway.ensureReady(userInitiated = true)
+            val session = gateway.ensureReady()
             CampusVpnRoute(proxyPort = session.proxyPort, engineId = session.engineId)
         } catch (e: CancellationException) {
             throw e
@@ -187,10 +187,13 @@ class CampusVpnEngine(
     }
 
     override suspend fun recoverRoute(url: String, failedEngineId: Long): CampusVpnRoute? {
-        runCatching { gateway.invalidate(failedEngineId) }
+        val active = gateway.currentState() as? CampusVpnGateway.State.Ready
+        if (active?.session?.engineId == failedEngineId && !tunnel.isHealthy(active.session)) {
+            gateway.invalidate(failedEngineId)
+        }
         detector.invalidateCache()
         delay(ROUTE_RECOVERY_DELAY_MS)
-        return resolveRoute(url)
+        return resolveFallbackTunnelRoute(url)
     }
 
     override fun invalidateNetworkCache() {
@@ -202,6 +205,9 @@ class CampusVpnEngine(
     }
 
     suspend fun reset() {
+        networkJob?.cancel()
+        activeAccountId = null
+        authClient.invalidateCache()
         gateway.reset()
     }
 
@@ -209,8 +215,14 @@ class CampusVpnEngine(
         setPlatformNetworkChangeListener(null)
         setPlatformAppForegroundListener(null)
         networkJob?.cancel()
-        scope.cancel()
         tunnel.close()
+        scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            try {
+                gateway.close()
+            } finally {
+                scope.cancel()
+            }
+        }
     }
 
     private companion object {
@@ -220,6 +232,6 @@ class CampusVpnEngine(
         const val ROUTE_PROBE_TIMEOUT_MS = 5_000L
         const val ROUTE_RECOVERY_DELAY_MS = 300L
         const val SYNC_MAX_ATTEMPTS = 3
-        val SYNC_RETRY_DELAYS_MS = longArrayOf(1_500L, 4_000L)
+        val SYNC_RETRY_DELAYS_MS = longArrayOf(2_100L, 4_100L)
     }
 }

@@ -36,11 +36,19 @@ class CampusVpnHttpRoute(
     private val tunneledClients = mutableMapOf<Int, HttpClient>()
     private val tempTunnelHosts = mutableMapOf<String, Long>()
 
+    suspend fun prepareLoginRoute(url: String) {
+        val host = CampusVpnRoutePolicy.hostOfUrl(url)
+        if (CampusVpnRoutePolicy.needsTunnel(host) || isTempTunnelHost(host)) {
+            engineProvider()?.resolveFallbackTunnelRoute(url)
+        }
+    }
+
     suspend fun <T> execute(
         url: String,
         directClient: HttpClient,
         block: suspend (HttpClient) -> T,
     ): T {
+        if (kotlin.coroutines.coroutineContext[VpnBootstrap.Key] != null) return block(directClient)
         val engine = engineProvider() ?: return block(directClient)
         val host = CampusVpnRoutePolicy.hostOfUrl(url)
         val needsTunnel = CampusVpnRoutePolicy.needsTunnel(host)
@@ -94,11 +102,12 @@ class CampusVpnHttpRoute(
                     "tunnel request failed (${e::class.simpleName}: ${e.message}) " +
                         "engine=${active.engineId}, retry=$retries/$MAX_TUNNEL_RETRIES",
                 )
-                evictTunneledClient(active.proxyPort)
                 if (retries >= MAX_TUNNEL_RETRIES) break
                 retries++
                 currentRoute = try {
-                    engine.recoverRoute(url, active.engineId)
+                    engine.recoverRoute(url, active.engineId).also { recovered ->
+                        if (recovered?.engineId != active.engineId) evictTunneledClient(active.proxyPort)
+                    }
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (_: Throwable) {

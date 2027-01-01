@@ -123,10 +123,11 @@ fun SettingsScreen(
                         vpnState !is CampusVpnGateway.State.Disconnected
                     )
                 val isOnCampus = networkState == CampusNetworkState.OnCampus
+                val verified = (vpnState as? CampusVpnGateway.State.Ready)?.reachedTarget == true
                 val pillText = if (showNetworkPill) {
                     when {
                         vpnState is CampusVpnGateway.State.Connecting -> stringResource(R.string.service_net_vpn_connecting)
-                        vpnState is CampusVpnGateway.State.Ready && !isOnCampus -> stringResource(R.string.service_net_vpn_ready)
+                        vpnState is CampusVpnGateway.State.Ready && !isOnCampus -> stringResource(if (verified) R.string.service_net_vpn_ready else R.string.service_net_vpn_established)
                         networkProbing && networkState == CampusNetworkState.Unknown -> stringResource(R.string.service_net_probing)
                         isOnCampus -> stringResource(R.string.service_net_on_campus)
                         else -> stringResource(R.string.service_net_off_campus)
@@ -137,7 +138,7 @@ fun SettingsScreen(
                 val passportGreen = Color(0xFF2E9E5B)
                 val pillColor = when {
                     vpnState is CampusVpnGateway.State.Connecting -> NexioTheme.colorScheme.primary
-                    vpnState is CampusVpnGateway.State.Ready && !isOnCampus -> passportGreen
+                    verified && !isOnCampus -> passportGreen
                     networkProbing && networkState == CampusNetworkState.Unknown ->
                         NexioTheme.colorScheme.onSurfaceVariantSummary
                     isOnCampus -> passportGreen

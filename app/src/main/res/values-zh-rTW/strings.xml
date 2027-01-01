@@ -135,6 +135,7 @@
     <string name="service_portal_loading_subtitle">正在讀取認證狀態...</string>
     <string name="service_portal_unbound_subtitle">未綁定，點擊登入南信大統一門戶</string>
     <string name="service_net_vpn_connecting">連線校園通道...</string>
+    <string name="service_net_vpn_established">通道已建立</string>
     <string name="service_net_vpn_ready">校園通道已連線</string>
     <string name="service_net_probing">偵測網路...</string>
     <string name="service_net_on_campus">校內直連</string>

@@ -1,5 +1,6 @@
 package com.wild0408.nanxinshiguang.feature.portal.data
 
+import com.wild0408.nanxinshiguang.core.vpn.PortalLoginHeld
 import com.wild0408.nanxinshiguang.core.common.AppLog
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
@@ -429,8 +430,9 @@ internal class AndroidPortalSession(
             if (coroutineContext[InLoginMutexContext.Key] != null) {
                 loginLocked(service, force)
             } else {
+                transport.prepareLoginRoute(service.landingUrl)
                 loginMutex.withLock {
-                    withContext(InLoginMutexContext) {
+                    withContext(InLoginMutexContext + PortalLoginHeld) {
                         loginLocked(service, force)
                     }
                 }

@@ -15,6 +15,7 @@ data class VpnSession(
 interface VpnTunnel {
     val isAvailable: Boolean
     suspend fun establish(): VpnSession
+    fun isHealthy(session: VpnSession): Boolean = true
     suspend fun release(session: VpnSession)
 }
 
@@ -44,6 +45,8 @@ data class VpnRules(
     val requiresSpa: Boolean,
     val spaPort: Int,
     val inDomainFilters: List<String>,
+    val owner: String? = null,
+    val endpoints: List<Pair<String, Int>> = listOf(credentials.host to credentials.port),
 )
 
 sealed class VpnAuthException(message: String) : Exception(message) {

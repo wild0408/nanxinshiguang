@@ -19,6 +19,8 @@ class TunnelMultiplexer(val tunnel: TunnelConnection) {
     @Volatile
     private var closed = false
 
+    val isAlive: Boolean get() = !closed
+
     private var deadNotified = false
     private var started = false
 
@@ -139,7 +141,12 @@ class TunnelMultiplexer(val tunnel: TunnelConnection) {
 
     fun send(packet: ByteArray) {
         if (closed) throw VpnSocketException("隧道已关闭")
-        tunnel.sendPacket(packet)
+        try {
+            tunnel.sendPacket(packet)
+        } catch (t: Throwable) {
+            spawnVpnThread("vpn-write-failure") { failTunnel("transport write failed") }
+            throw t
+        }
     }
 
     val activeConnections: Int get() = stateLock.withLock { connections.size }
