@@ -1,9 +1,9 @@
 ﻿; 南信拾光 Windows x64 Inno Setup 6 安装脚本（默认简体中文现代向导）
 ; 编译示例：
-;   ISCC.exe /DAppVersion=2.20.1 /DSourceDir="desktopApp\build\compose\binaries\main\app\NanxinShiguang" /DOutputDir="dist-out" /DIconFile="desktopApp\src\jvmMain\resources\icon.ico" desktopApp\installer\nanxinshiguang.iss
+;   ISCC.exe /DAppVersion=2.21.0 /DSourceDir="desktopApp\build\compose\binaries\main\app\NanxinShiguang" /DOutputDir="dist-out" /DIconFile="desktopApp\src\jvmMain\resources\icon.ico" desktopApp\installer\nanxinshiguang.iss
 
 #ifndef AppVersion
-  #define AppVersion "2.20.1"
+  #define AppVersion "2.21.0"
 #endif
 
 #ifndef SourceDir
