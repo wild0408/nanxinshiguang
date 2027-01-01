@@ -42,6 +42,7 @@ fun LiveBulletinDetail(
             headerItem = item,
             onBack = onBack,
             isVpnConnecting = vpnState is CampusVpnGateway.State.Connecting,
+            isVpnReady = vpnState is CampusVpnGateway.State.Ready,
             fetchDetail = { repo.fetchDetail(it) },
             loadImageBytes = { imageUrl -> repo.loadImageBytes(imageUrl) },
             loadAttachmentBytes = { attachment -> repo.loadAttachmentBytes(attachment) },
@@ -99,6 +100,7 @@ private fun LiveBulletinDetailStateful(
     headerItem: BulletinItem,
     onBack: () -> Unit,
     isVpnConnecting: Boolean,
+    isVpnReady: Boolean = false,
     fetchDetail: suspend (BulletinItem) -> BulletinDetail,
     loadImageBytes: suspend (String) -> ByteArray,
     loadAttachmentBytes: suspend (BulletinAttachment) -> ByteArray,
@@ -128,6 +130,12 @@ private fun LiveBulletinDetailStateful(
 
     LaunchedEffect(controller, headerItem.url) {
         controller.load(headerItem)
+    }
+
+    LaunchedEffect(isVpnReady, detailState.detail?.isCampusRestricted) {
+        if (isVpnReady && detailState.detail?.isCampusRestricted == true && !detailState.isLoading) {
+            controller.load(headerItem, force = true)
+        }
     }
 
     val images = remember(detailState.images) { detailState.images.mapValues { it.value.bitmap } }

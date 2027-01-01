@@ -116,7 +116,7 @@ class VpnAuthClient(
 
     @OptIn(ExperimentalEncodingApi::class)
     private suspend fun readRules(expectedStudentId: String?): VpnRules? {
-        val info = session.cookieValue(CLIENT_INFO_COOKIE, CONTROLLER_HOST) ?: return null
+        val info = session.cookieValue(CLIENT_INFO_COOKIE, CONTROLLER_HOST).takeIf { it.isNotEmpty() } ?: return null
         val decoded = decodeClientInfo(info) ?: return null
         val uid = decoded["userId"]?.jsonPrimitive?.contentOrNull.orEmpty()
         if (!UID_PATTERN.matches(uid)) return null

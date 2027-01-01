@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -144,6 +145,11 @@ class OhosPlatformUiHost(
     override fun cancelCourseReminders() {
         reminderJobs.forEach { it.cancel() }
         reminderJobs.clear()
+    }
+
+    fun close() {
+        cancelCourseReminders()
+        reminderScope.cancel()
     }
 
     override fun registerInboundSharedTextListener(onText: (String) -> Unit): () -> Unit =

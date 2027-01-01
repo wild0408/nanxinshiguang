@@ -119,7 +119,7 @@ class DefaultSharedCampusNetworkDetector(
             """href="([^"]*(?:/info/\d+/\d+\.htm|wbnewsid=\d+)[^"]*)"""",
             RegexOption.IGNORE_CASE,
         )
-        const val CACHE_TTL_MS = 5 * 60_000L
+        const val CACHE_TTL_MS = 90_000L
         const val UNKNOWN_CACHE_TTL_MS = 15_000L
     }
 }

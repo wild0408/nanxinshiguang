@@ -115,9 +115,14 @@ export default class EntryAbility extends UIAbility {
   private copyCaBundle(): void {
     try {
       const dir = this.context.cacheDir + '/nanxin_kmp/ca';
-      fileIo.mkdirSync(dir, true);
+      if (!fileIo.accessSync(dir)) {
+        fileIo.mkdirSync(dir, true);
+      }
       const target = dir + '/bundled-cacert.pem';
       const bytes = this.context.resourceManager.getRawFileContentSync('cacert.pem');
+      if (fileIo.accessSync(target) && fileIo.statSync(target).size === bytes.byteLength) {
+        return;
+      }
       const file = fileIo.openSync(
         target,
         fileIo.OpenMode.CREATE | fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC,

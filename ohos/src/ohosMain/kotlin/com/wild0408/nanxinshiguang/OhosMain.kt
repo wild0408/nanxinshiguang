@@ -54,7 +54,6 @@ object OhosHostRegistry {
                 message
             }
             com.wild0408.nanxinshiguang.core.ui.platform.OhosNativeBridge.hilog(level.ordinal, tag, text)
-            println("[$level][$tag] $text")
         }
     }
 

@@ -231,7 +231,7 @@ actual fun openVpnLoopbackListener(): VpnLoopbackListener = memScoped {
 }
 
 private fun htonlLoopback(): UInt {
-    val v = INADDR_LOOPBACK.toUInt()
+    val v = INADDR_LOOPBACK
     return ((v and 0xFFu) shl 24) or
         (((v shr 8) and 0xFFu) shl 16) or
         (((v shr 16) and 0xFFu) shl 8) or

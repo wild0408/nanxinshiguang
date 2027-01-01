@@ -11,6 +11,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -202,6 +203,14 @@ class CampusVpnEngine(
 
     suspend fun reset() {
         gateway.reset()
+    }
+
+    fun close() {
+        setPlatformNetworkChangeListener(null)
+        setPlatformAppForegroundListener(null)
+        networkJob?.cancel()
+        scope.cancel()
+        tunnel.close()
     }
 
     private companion object {

@@ -10,6 +10,7 @@ import com.wild0408.nanxinshiguang.core.vpn.VpnTunnel
 import com.wild0408.nanxinshiguang.core.vpn.withLock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlin.concurrent.Volatile
 
@@ -75,6 +76,14 @@ class KotlinVpnTunnel(
         runCatching { proxy?.stop() }
         runCatching { mux?.shutdown() }
         AppLog.i(TAG, "tunnel released engine=${session.engineId}")
+    }
+
+    fun close() {
+        val activeProxies = stateLock.withLock { proxies.values.toList().also { proxies.clear() } }
+        val activeMuxes = stateLock.withLock { muxes.values.toList().also { muxes.clear() } }
+        activeProxies.forEach { runCatching { it.stop() } }
+        activeMuxes.forEach { runCatching { it.shutdown() } }
+        scope.cancel()
     }
 
     private var engineCounter: Long = 0L

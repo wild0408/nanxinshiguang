@@ -268,7 +268,7 @@ class LibraryController(
             }
             val detail = detailRes.getOrNull()
             val existingCover = _uiState.value.coverCache[bibId]
-            val needFetchCover = existingCover == null && !detail?.isbns.isNullOrEmpty()
+            val coverIsbns = if (existingCover == null) detail?.isbns?.takeIf { it.isNotEmpty() } else null
             _uiState.update { state ->
                 val sheet = state.detailSheet ?: return@update state
                 if (sheet.bibId != bibId) return@update state
@@ -277,14 +277,14 @@ class LibraryController(
                         loading = false,
                         detail = detail,
                         coverBytes = existingCover ?: sheet.coverBytes,
-                        loadingCover = needFetchCover,
+                        loadingCover = coverIsbns != null,
                         holdings = holdingsRes.getOrNull().orEmpty(),
                         error = errorMsg,
                     ),
                 )
             }
-            if (needFetchCover && detail != null) {
-                val cover = dataSource.fetchCover(bibId, detail.isbns)
+            if (coverIsbns != null) {
+                val cover = dataSource.fetchCover(bibId, coverIsbns)
                 _uiState.update { state ->
                     val nextCache = if (cover != null) state.coverCache + (bibId to cover) else state.coverCache
                     val sheet = state.detailSheet

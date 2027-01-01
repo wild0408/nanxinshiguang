@@ -36,20 +36,6 @@ struct Index {
           (message: string) => nativeApi.deliverLocationError(message),
         ),
         stopLocation: () => OhosPlatformBridge.stopLocation(),
-        vpnTlsConnect: (handle: number, host: string, port: number) => OhosVpnTlsBridge.connect(
-          handle,
-          host,
-          port,
-          (ok: boolean) => nativeApi.deliverVpnTlsConnect(handle, ok),
-          (buf: ArrayBuffer) => nativeApi.deliverVpnTlsData(handle, buf),
-          () => nativeApi.deliverVpnTlsClose(handle),
-        ),
-        vpnTlsSend: (handle: number, data: ArrayBuffer) => OhosVpnTlsBridge.send(
-          handle,
-          data,
-          (ok: boolean) => nativeApi.deliverVpnTlsWrite(handle, ok),
-        ),
-        vpnTlsClose: (handle: number) => OhosVpnTlsBridge.close(handle),
         checkNotificationPermission: (id: number) =>
           OhosPlatformBridge.checkNotificationPermission((granted: boolean) => nativeApi.deliverNotificationPermission(id, granted)),
         requestNotificationPermission: (id: number) =>
