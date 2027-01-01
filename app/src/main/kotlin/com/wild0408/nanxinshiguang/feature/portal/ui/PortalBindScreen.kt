@@ -1,7 +1,7 @@
 package com.wild0408.nanxinshiguang.feature.portal.ui
 
 import android.annotation.SuppressLint
-import androidx.activity.compose.BackHandler
+import com.wild0408.nanxinshiguang.core.ui.components.PlatformBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -130,7 +130,7 @@ fun PortalBindScreen(
         }
     }
 
-    BackHandler(enabled = presentation == PortalBindPresentation.Page || show) {
+    PlatformBackHandler(enabled = presentation == PortalBindPresentation.Page || show) {
         controller.handleBackAction()
     }
 

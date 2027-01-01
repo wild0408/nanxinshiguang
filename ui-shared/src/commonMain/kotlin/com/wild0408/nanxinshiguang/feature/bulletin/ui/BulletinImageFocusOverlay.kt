@@ -30,7 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.backhandler.BackHandler
+import com.wild0408.nanxinshiguang.core.ui.components.PlatformBackHandler
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -85,7 +85,7 @@ internal fun BulletinImagePreviewOverlay(
     onDismiss: () -> Unit,
 ) {
     val displayImage = image ?: return
-    BackHandler {
+    PlatformBackHandler {
         onDismiss()
     }
     Box(
@@ -161,7 +161,7 @@ internal fun BulletinImageFocusOverlay(
         }
     }
 
-    BackHandler(enabled = visible) {
+    PlatformBackHandler(enabled = visible) {
         onDismiss()
     }
 

@@ -1,6 +1,6 @@
 package com.wild0408.nanxinshiguang.feature.servicehub.ui
 
-import androidx.activity.compose.BackHandler
+import com.wild0408.nanxinshiguang.core.ui.components.PlatformBackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -55,7 +55,7 @@ fun ServiceScreen(
         }
     }
 
-    BackHandler(enabled = isEditMode) {
+    PlatformBackHandler(enabled = isEditMode) {
         isEditMode = false
     }
 

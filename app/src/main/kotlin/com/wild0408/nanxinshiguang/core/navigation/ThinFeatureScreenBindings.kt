@@ -1,6 +1,6 @@
 package com.wild0408.nanxinshiguang.core.navigation
 
-import androidx.activity.compose.BackHandler
+import com.wild0408.nanxinshiguang.core.ui.components.PlatformBackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -63,7 +63,7 @@ internal fun CampusBookingScreen(
     val uiState by viewModel.controller.uiState.collectAsStateWithLifecycle()
     val isViewingVenueDetail =
         uiState.activeTab == CampusBookingTab.VENUES && uiState.selectedVenue != null
-    BackHandler(enabled = isViewingVenueDetail) { viewModel.controller.closeVenue() }
+    PlatformBackHandler(enabled = isViewingVenueDetail) { viewModel.controller.closeVenue() }
     CampusBookingContent(
         uiState = uiState,
         actions = viewModel.controller.actions,

@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -13,7 +15,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -22,9 +23,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.motion.TransitionLayerSnapshot
+import com.haooz.nexioui.theme.NexioTheme
 import com.wild0408.nanxinshiguang.core.app.MultiplatformRuntime
 import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
+import com.wild0408.nanxinshiguang.core.ui.components.PlatformBackHandler
 import com.wild0408.nanxinshiguang.core.ui.platform.LocalPlatformUiHost
+import com.wild0408.nanxinshiguang.core.vpn.CampusVpnGateway
+import com.wild0408.nanxinshiguang.core.vpn.VpnNetworkState
 import com.wild0408.nanxinshiguang.feature.bulletin.data.BulletinItem
 import com.wild0408.nanxinshiguang.feature.express.data.ExpressState
 import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
@@ -59,6 +64,11 @@ import com.wild0408.nanxinshiguang.feature.settings.ui.SettingsContentUiState
 import com.wild0408.nanxinshiguang.feature.settings.ui.SharedStartScreen
 import com.wild0408.nanxinshiguang.feature.settings.ui.SharedThemeMode
 import com.wild0408.nanxinshiguang.uishared.resources.Res
+import com.wild0408.nanxinshiguang.uishared.resources.service_net_off_campus
+import com.wild0408.nanxinshiguang.uishared.resources.service_net_on_campus
+import com.wild0408.nanxinshiguang.uishared.resources.service_net_probing
+import com.wild0408.nanxinshiguang.uishared.resources.service_net_vpn_connecting
+import com.wild0408.nanxinshiguang.uishared.resources.service_net_vpn_ready
 import com.wild0408.nanxinshiguang.uishared.resources.wb_sunny_24px
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
@@ -67,6 +77,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
+import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.vectorResource
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -119,7 +130,7 @@ internal fun SharedMainTabShell(
     var settingsReselect by remember { mutableIntStateOf(0) }
     var serviceEditMode by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = isForeground && selectedTab == 2 && serviceEditMode) {
+    PlatformBackHandler(enabled = isForeground && selectedTab == 2 && serviceEditMode) {
         serviceEditMode = false
     }
 
@@ -401,58 +412,120 @@ internal fun SharedMainTabShell(
                 ),
             )
 
-            else -> SettingsContent(
-                uiState = SettingsContentUiState(
-                    dailyAutoSyncSchedule = dailyAutoSyncSchedule,
-                    lastScheduleAutoSyncDate = lastScheduleAutoSyncDate,
-                    showWeekends = showWeekends,
-                    showNonCurrentWeekCourses = showNonCurrentWeek,
-                    showExamsInSchedule = showExamsInSchedule,
-                    themeMode = themeMode,
-                    startScreen = startScreen,
-                    showCourseTableConversionEntry = true,
-                    showManageCourseTablesEntry = true,
-                    showCourseManagementEntry = true,
-                    showScheduleToolsEntry = true,
-                    showBackupEntry = true,
-                    showReminderEntry = LocalPlatformUiHost.current.capabilities.supportsLocalNotifications,
-                    showWidgetEntry = false,
-                    showLanguageSelector = false,
-                ),
-                contentBackdrop = backdrop,
-                reselectCounter = settingsReselect,
-                endAction = if (portalBound && supportsQrScan) {
-                    { backdropAlpha, shadowAlpha, backdrop ->
-                        PortalScanButton(backdropAlpha, shadowAlpha, backdrop, onOpenQrScan)
-                    }
+            else -> {
+                val vpnState by services.vpnState.collectAsState()
+                val detector = runtime.campusVpnEngine?.detector
+                var networkState by remember { mutableStateOf(VpnNetworkState.Unknown) }
+                var networkProbing by remember { mutableStateOf(false) }
+                val networkChangeVersion = if (detector != null) {
+                    detector.networkChangeVersion.collectAsState().value
                 } else {
-                    null
-                },
-                headerCard = {
-                    SharedPortalPassportCard(
-                        portalState = portalState,
-                        profile = portalProfile,
-                        onClick = onOpenPortalAccount,
-                    )
-                },
-                actions = SettingsContentActions(
-                    onOpenCourseTableConversion = { onNavigateSubRoute(SharedRoute.CourseTableConversion) },
-                    onOpenManageCourseTables = { onNavigateSubRoute(SharedRoute.ManageCourseTables) },
-                    onOpenCourseManagement = { onNavigateSubRoute(SharedRoute.CourseManagement) },
-                    onOpenQuickActions = { onNavigateSubRoute(SharedRoute.QuickActions) },
-                    onOpenStyleSettings = { onNavigateSubRoute(SharedRoute.StyleSettings) },
-                    onShowWeekendsChanged = onShowWeekendsChanged,
-                    onShowNonCurrentWeekChanged = onShowNonCurrentWeekChanged,
-                    onShowExamsInScheduleChanged = onShowExamsInScheduleChanged,
-                    onDailyAutoSyncChanged = onDailyAutoSyncChanged,
-                    onOpenThemeSettings = { onNavigateSubRoute(SharedRoute.ThemeSettings) },
-                    onStartScreenChanged = onStartScreenChanged,
-                    onOpenNotificationSettings = { onNavigateSubRoute(SharedRoute.NotificationSettings) },
-                    onOpenBackupAndRestore = { onNavigateSubRoute(SharedRoute.Backup) },
-                    onOpenMoreOptions = { onNavigateSubRoute(SharedRoute.MoreOptions) },
-                    onOpenSemesterReport = { onNavigateSubRoute(SharedRoute.SemesterReport) },
-                ),
-            )
+                    0L
+                }
+
+                fun triggerNetworkProbe(force: Boolean) {
+                    val d = detector ?: return
+                    scope.launch {
+                        networkProbing = true
+                        networkState = runCatching {
+                            if (force) d.refresh() else d.detect()
+                        }.getOrDefault(VpnNetworkState.Unknown)
+                        networkProbing = false
+                    }
+                }
+
+                LaunchedEffect(portalBound, detector, networkChangeVersion) {
+                    if (portalBound && detector != null) {
+                        triggerNetworkProbe(force = false)
+                    }
+                }
+
+                SettingsContent(
+                    uiState = SettingsContentUiState(
+                        dailyAutoSyncSchedule = dailyAutoSyncSchedule,
+                        lastScheduleAutoSyncDate = lastScheduleAutoSyncDate,
+                        showWeekends = showWeekends,
+                        showNonCurrentWeekCourses = showNonCurrentWeek,
+                        showExamsInSchedule = showExamsInSchedule,
+                        themeMode = themeMode,
+                        startScreen = startScreen,
+                        showCourseTableConversionEntry = true,
+                        showManageCourseTablesEntry = true,
+                        showCourseManagementEntry = true,
+                        showScheduleToolsEntry = true,
+                        showBackupEntry = true,
+                        showReminderEntry = LocalPlatformUiHost.current.capabilities.supportsLocalNotifications,
+                        showWidgetEntry = false,
+                        showLanguageSelector = false,
+                    ),
+                    contentBackdrop = backdrop,
+                    reselectCounter = settingsReselect,
+                    extraBackdropKey = listOf(portalState, portalProfile, networkState, networkProbing, vpnState),
+                    endAction = if (portalBound && supportsQrScan) {
+                        { backdropAlpha, shadowAlpha, backdrop ->
+                            PortalScanButton(backdropAlpha, shadowAlpha, backdrop, onOpenQrScan)
+                        }
+                    } else {
+                        null
+                    },
+                    headerCard = {
+                        val showNetworkPill = portalBound && detector != null && (
+                            networkProbing ||
+                                networkState != VpnNetworkState.Unknown ||
+                                vpnState !is CampusVpnGateway.State.Disconnected
+                            )
+                        val isOnCampus = networkState == VpnNetworkState.OnCampus
+                        val pillText = if (showNetworkPill) {
+                            when {
+                                vpnState is CampusVpnGateway.State.Connecting ->
+                                    stringResource(Res.string.service_net_vpn_connecting)
+                                vpnState is CampusVpnGateway.State.Ready && !isOnCampus ->
+                                    stringResource(Res.string.service_net_vpn_ready)
+                                networkProbing && networkState == VpnNetworkState.Unknown ->
+                                    stringResource(Res.string.service_net_probing)
+                                isOnCampus -> stringResource(Res.string.service_net_on_campus)
+                                else -> stringResource(Res.string.service_net_off_campus)
+                            }
+                        } else {
+                            null
+                        }
+                        val passportGreen = Color(0xFF2E9E5B)
+                        val pillColor = when {
+                            vpnState is CampusVpnGateway.State.Connecting -> NexioTheme.colorScheme.primary
+                            vpnState is CampusVpnGateway.State.Ready && !isOnCampus -> passportGreen
+                            networkProbing && networkState == VpnNetworkState.Unknown ->
+                                NexioTheme.colorScheme.onSurfaceVariantSummary
+                            isOnCampus -> passportGreen
+                            else -> NexioTheme.colorScheme.primary
+                        }
+                        SharedPortalPassportCard(
+                            portalState = portalState,
+                            profile = portalProfile,
+                            statusPillText = pillText,
+                            statusPillColor = pillColor,
+                            onStatusPillClick = { triggerNetworkProbe(force = true) },
+                            onClick = onOpenPortalAccount,
+                        )
+                    },
+                    actions = SettingsContentActions(
+                        onOpenCourseTableConversion = { onNavigateSubRoute(SharedRoute.CourseTableConversion) },
+                        onOpenManageCourseTables = { onNavigateSubRoute(SharedRoute.ManageCourseTables) },
+                        onOpenCourseManagement = { onNavigateSubRoute(SharedRoute.CourseManagement) },
+                        onOpenQuickActions = { onNavigateSubRoute(SharedRoute.QuickActions) },
+                        onOpenStyleSettings = { onNavigateSubRoute(SharedRoute.StyleSettings) },
+                        onShowWeekendsChanged = onShowWeekendsChanged,
+                        onShowNonCurrentWeekChanged = onShowNonCurrentWeekChanged,
+                        onShowExamsInScheduleChanged = onShowExamsInScheduleChanged,
+                        onDailyAutoSyncChanged = onDailyAutoSyncChanged,
+                        onOpenThemeSettings = { onNavigateSubRoute(SharedRoute.ThemeSettings) },
+                        onStartScreenChanged = onStartScreenChanged,
+                        onOpenNotificationSettings = { onNavigateSubRoute(SharedRoute.NotificationSettings) },
+                        onOpenBackupAndRestore = { onNavigateSubRoute(SharedRoute.Backup) },
+                        onOpenMoreOptions = { onNavigateSubRoute(SharedRoute.MoreOptions) },
+                        onOpenSemesterReport = { onNavigateSubRoute(SharedRoute.SemesterReport) },
+                    ),
+                )
+            }
         }
     }
 }

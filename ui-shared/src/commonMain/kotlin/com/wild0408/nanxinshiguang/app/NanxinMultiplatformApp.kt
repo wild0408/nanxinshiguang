@@ -18,7 +18,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.backhandler.BackHandler
+import com.wild0408.nanxinshiguang.core.ui.components.PlatformBackHandler
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -148,7 +148,7 @@ fun NanxinMultiplatformRoot(
         onNavigateExpress = { app.push(SharedRoute.Express) },
     )
 
-    BackHandler(
+    PlatformBackHandler(
         enabled = app.showImportKeyPwdDialog ||
             app.showPortalBindSheet ||
             app.showQrScanSheet ||

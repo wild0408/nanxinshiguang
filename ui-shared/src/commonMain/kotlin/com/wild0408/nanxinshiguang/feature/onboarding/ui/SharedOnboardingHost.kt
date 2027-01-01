@@ -54,7 +54,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -81,6 +80,7 @@ import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.wild0408.nanxinshiguang.core.platform.currentTimeMillis
 import com.wild0408.nanxinshiguang.core.ui.components.NexioIcon
+import com.wild0408.nanxinshiguang.core.ui.components.PlatformBackHandler
 import com.wild0408.nanxinshiguang.core.ui.components.pressSpringClickable
 import com.wild0408.nanxinshiguang.feature.onboarding.OnboardingExperienceMode
 import com.wild0408.nanxinshiguang.feature.onboarding.OnboardingReleaseConfig
@@ -168,7 +168,7 @@ fun SharedOnboardingHost(
         }
     }
 
-    BackHandler(enabled = targetScene > 0 && !finalePlaying) {
+    PlatformBackHandler(enabled = targetScene > 0 && !finalePlaying) {
         goToScene(targetScene - 1)
     }
 

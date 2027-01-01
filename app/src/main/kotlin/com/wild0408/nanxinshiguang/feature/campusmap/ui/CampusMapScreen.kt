@@ -15,7 +15,7 @@ import android.location.LocationManager
 import android.net.Uri
 import android.os.Looper
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
+import com.wild0408.nanxinshiguang.core.ui.components.PlatformBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -63,7 +63,7 @@ fun CampusMapScreen(
     val latestUiState by rememberUpdatedState(uiState)
 
     val activeSheetVisible = uiState.selectedPoi != null || controller.toolsSheetVisible
-    BackHandler(enabled = controller.searchExpanded || activeSheetVisible) {
+    PlatformBackHandler(enabled = controller.searchExpanded || activeSheetVisible) {
         when {
             controller.searchExpanded -> {
                 keyboardController?.hide()

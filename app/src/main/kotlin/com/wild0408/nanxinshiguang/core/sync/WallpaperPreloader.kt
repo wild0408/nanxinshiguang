@@ -5,12 +5,14 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.wild0408.nanxinshiguang.core.common.AppCoroutineScope
 import com.wild0408.nanxinshiguang.feature.settings.data.StyleSettingsRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.core.annotation.Single
 import java.io.File
 
@@ -44,6 +46,10 @@ class WallpaperPreloader(
                 .map { it.backgroundImagePath.orEmpty() }
                 .distinctUntilChanged()
                 .collect { path ->
+                    val current = _state.value
+                    if (current.initialCheckDone && current.path == path && (path.isBlank() || current.bitmap != null)) {
+                        return@collect
+                    }
                     val decoded = decodeSampledWallpaper(path)
                     _state.value = PreloadedWallpaper(
                         path = path,
@@ -52,6 +58,16 @@ class WallpaperPreloader(
                     )
                 }
         }
+    }
+
+    /** 壁纸保存或清除后立即在 IO 线程同步刷新内存预解码缓存，确保返回课表首帧零闪烁。 */
+    suspend fun preloadNow(path: String) {
+        val decoded = withContext(Dispatchers.IO) { decodeSampledWallpaper(path) }
+        _state.value = PreloadedWallpaper(
+            path = path,
+            bitmap = decoded,
+            initialCheckDone = true,
+        )
     }
 
     private fun decodeSampledWallpaper(path: String): Bitmap? {

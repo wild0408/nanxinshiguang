@@ -2,7 +2,7 @@ package com.wild0408.nanxinshiguang.core.navigation
 
 import android.content.Intent
 import android.net.Uri
-import androidx.activity.compose.BackHandler
+import com.wild0408.nanxinshiguang.core.ui.components.PlatformBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -199,7 +199,7 @@ fun NanxinApp(
             val backdropBlurPx = with(density) { 12.dp.toPx() }
             val isDarkTheme = NexioTheme.isDark
 
-            BackHandler(enabled = morphController.hasOpenEntry && !router.hasOverlay) {
+            PlatformBackHandler(enabled = morphController.hasOpenEntry && !router.hasOverlay) {
                 morphController.closeTop()
             }
 

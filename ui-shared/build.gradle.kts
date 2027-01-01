@@ -35,7 +35,7 @@ kotlin {
             api(libs.compose.runtime)
             api(libs.compose.foundation)
             api(libs.compose.ui)
-            implementation(libs.compose.ui.backhandler)
+            api(libs.androidx.navigationevent.compose)
             api(libs.compose.animation)
             api(libs.compose.components.resources)
             api(project(":third_party:nexioui"))

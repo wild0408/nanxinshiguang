@@ -37,6 +37,7 @@ import kotlin.time.Clock
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 import com.wild0408.nanxinshiguang.core.common.AppLog
+import com.wild0408.nanxinshiguang.core.sync.WallpaperPreloader
 
 private const val TAG = "StyleSettingsViewModel"
 
@@ -45,6 +46,7 @@ private const val TAG = "StyleSettingsViewModel"
 class StyleSettingsViewModel(
     private val styleRepository: StyleSettingsRepository,
     private val appSettingsRepository: AppSettingsRepository,
+    private val wallpaperPreloader: WallpaperPreloader,
     private val fileSystem: FileSystem,
     @Named("FilesDir") private val filesDir: Path
 ) : ViewModel() {
@@ -127,10 +129,11 @@ class StyleSettingsViewModel(
             val newFileName = "wallpaper_${Uuid.random()}.jpg"
             val newFile = filesDir / newFileName
 
-            // 直接将字节写入文件
+            // 直接将字节写入文件并同步预解码到内存，返回课表首帧即可同步绘制
             fileSystem.write(newFile) {
                 write(imageBytes)
             }
+            wallpaperPreloader.preloadNow(newFile.toString())
 
             styleRepository.setBackgroundImagePath(newFile.toString())
         } catch (e: Exception) {
@@ -153,6 +156,7 @@ class StyleSettingsViewModel(
                     fileSystem.delete(path)
                 }
             }
+            wallpaperPreloader.preloadNow("")
             styleRepository.setBackgroundImagePath("")
         } catch (e: Exception) {
             AppLog.e(TAG, "移除壁纸失败", e)

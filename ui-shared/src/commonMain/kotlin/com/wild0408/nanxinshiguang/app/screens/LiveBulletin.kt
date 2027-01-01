@@ -73,6 +73,12 @@ fun LiveBulletin(
     }
 
     LaunchedEffect(controller, initialTabId) { controller.selectTab(initialTabId) }
+    val isVpnReady = vpnState is CampusVpnGateway.State.Ready
+    LaunchedEffect(isVpnReady) {
+        if (isVpnReady && !uiState.isLoading && (uiState.errorMessage != null || uiState.items.isEmpty())) {
+            controller.refreshCurrentTab()
+        }
+    }
 
     BulletinContent(
         uiState = uiState,

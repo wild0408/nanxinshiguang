@@ -98,6 +98,14 @@ fun LiveGrades(services: CampusServices, bind: () -> Unit, back: () -> Unit) = k
         services.hydrateCache()
         if (services.bound) refresh(target = GradePage.HOME, force = false)
     }
+    val isVpnReady = vpnState is CampusVpnGateway.State.Ready
+    LaunchedEffect(isVpnReady, page) {
+        if (isVpnReady && services.bound && !services.innovation.loading &&
+            services.innovation.error != null && (page == GradePage.INNOVATION || page == GradePage.HOME)
+        ) {
+            refresh(target = GradePage.INNOVATION, force = true)
+        }
+    }
     when (page) {
         GradePage.LABOR -> LaborScoreDetailsContent(
             services.labor,
@@ -166,6 +174,12 @@ fun LiveLibrary(services: CampusServices, bind: () -> Unit, back: () -> Unit) = 
         )
     }
     val state by vm.uiState.collectAsState()
+    val isVpnReady = vpnState is CampusVpnGateway.State.Ready
+    LaunchedEffect(isVpnReady) {
+        if (isVpnReady && !state.searching && state.searchError != null && state.query.isNotBlank()) {
+            vm.submitSearch()
+        }
+    }
     LibraryContent(
         uiState = state,
         isTunnelConnecting = vpnState is CampusVpnGateway.State.Connecting,
