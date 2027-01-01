@@ -12,7 +12,6 @@ import com.wild0408.nanxinshiguang.feature.campuscard.data.ElecLocationOption
 import com.wild0408.nanxinshiguang.feature.campuscard.data.ElecRoomThirdData
 import com.wild0408.nanxinshiguang.feature.campuscard.data.RechargeFeeConfig
 import com.wild0408.nanxinshiguang.feature.campuscard.data.RechargeTargetOption
-import com.wild0408.nanxinshiguang.feature.campuscard.data.SecureNumberKeyboard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -22,17 +21,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-private enum class KeyboardPurpose {
-    UNLOST_CARD,
-    CASHIER_PAY,
-}
-
 /**
- * 跨平台校园一卡通操作控制器（对齐 Android `CampusCardRechargeDelegate` + `CampusCardElectricityLocationHelper`
- * + `CampusCardViewModel` 的充值/挂失/解挂/限额/安全键盘逻辑）：
+ * 跨平台校园一卡通充值控制器（安全键盘与挂失/解挂/限额已拆至 [SharedCampusCardSecurityController]）：
  * - 电子账户充值与宿舍电费充值、收银台下单、直充/密码支付、二维码轮询；
- * - 安全键盘输入挂失解挂密码与支付密码；
- * - 挂失与消费限额修改；
  * - 电费充值宿舍三级联动只读复用当前电费页绑定，不回写电费配置。
  */
 internal class SharedCampusCardRechargeController(
@@ -48,10 +39,19 @@ internal class SharedCampusCardRechargeController(
     private var feeConfigPreloadJob: Job? = null
     private var elecLocationJob: Job? = null
     private var elecBalanceJob: Job? = null
-    private var keyboardJob: Job? = null
     private var cachedElecAccountFeeConfig: RechargeFeeConfig? = null
     private var cachedElectricityFeeConfig: RechargeFeeConfig? = null
-    private var keyboardPurpose: KeyboardPurpose = KeyboardPurpose.UNLOST_CARD
+
+    private val security = SharedCampusCardSecurityController(
+        scope = scope,
+        services = services,
+        getState = getState,
+        setState = setState,
+        onRefreshAll = onRefreshAll,
+        onExecuteCashierPay = { orderId, method, encodedPassword ->
+            executeCashierPay(orderId, method, encodedPassword)
+        },
+    )
 
     private fun update(transform: (CampusCardUiState) -> CampusCardUiState) {
         setState(transform(getState()))
@@ -128,30 +128,6 @@ internal class SharedCampusCardRechargeController(
     private suspend fun facadeCancelOrder(orderId: String) {
         runCatching { withCard { api.deleteOrder(it, orderId) } }
     }
-
-    private suspend fun facadeLostCard(account: String): String = withCard { api.lostCard(it, account) }
-
-    private suspend fun facadeUnlostCard(account: String, encodedPassword: String?): String =
-        withCard { api.unlostCard(it, account, encodedPassword) }
-
-    private suspend fun facadeModifyPayLimit(
-        account: String,
-        accType: String,
-        dayCostLimitYuan: Double,
-        singleLimitYuan: Double,
-        nonPwdLimitYuan: Double,
-    ): String = withCard {
-        api.modifyPayLimit(
-            token = it,
-            account = account,
-            accType = accType,
-            dayCostLimitYuan = dayCostLimitYuan,
-            singleLimitYuan = singleLimitYuan,
-            nonPwdLimitYuan = nonPwdLimitYuan,
-        )
-    }
-
-    private suspend fun facadeSecureKeyboard(): SecureNumberKeyboard = withCard { api.getSecureNumberKeyboard(it) }
 
     // ==================== 充值 ====================
 
@@ -609,8 +585,7 @@ internal class SharedCampusCardRechargeController(
         val order = sheet.orderInfo ?: return
         val method = sheet.selectedPayMethod ?: return
         if (!method.noPassword && method.isCardOrAccount) {
-            keyboardPurpose = KeyboardPurpose.CASHIER_PAY
-            openSecureKeyboard(
+            security.openCashierPayKeyboard(
                 title = "输入支付密码",
                 subtitle = "${method.name} · ¥${formatDecimal(order.tranAmtYuan, 2)}",
             )
@@ -717,8 +692,7 @@ internal class SharedCampusCardRechargeController(
 
                     is CashierPayResult.NeedPassword -> {
                         update { it.copy(rechargeSheet = it.rechargeSheet.copy(loading = false)) }
-                        keyboardPurpose = KeyboardPurpose.CASHIER_PAY
-                        openSecureKeyboard("输入支付密码", result.message)
+                        security.openCashierPayKeyboard("输入支付密码", result.message)
                     }
 
                     is CashierPayResult.Failure -> {
@@ -865,136 +839,19 @@ internal class SharedCampusCardRechargeController(
         }
     }
 
-    // ==================== 挂失 / 解挂 / 限额 / 安全键盘 ====================
+    // ==================== 挂失 / 解挂 / 限额 / 安全键盘（委托至 SharedCampusCardSecurityController） ====================
 
-    fun lostCard() {
-        val account = getState().card?.account ?: return
-        scope.launch {
-            update { it.copy(actionLoading = true) }
-            try {
-                val msg = facadeLostCard(account)
-                update { it.copy(actionLoading = false, toastMessage = msg) }
-                onRefreshAll()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                update { it.copy(actionLoading = false, toastMessage = friendlyErrorMessage(e, "挂失失败")) }
-            }
-        }
-    }
+    fun lostCard() = security.lostCard()
 
-    fun openUnlostKeyboard() {
-        keyboardPurpose = KeyboardPurpose.UNLOST_CARD
-        openSecureKeyboard(
-            title = "输入校园卡密码解挂",
-            subtitle = "请点击下方安全键盘输入 6 位查询密码",
-        )
-    }
+    fun openUnlostKeyboard() = security.openUnlostKeyboard()
 
-    private fun openSecureKeyboard(title: String, subtitle: String) {
-        update {
-            it.copy(
-                keyboardDialog = SecureKeyboardDialogState(
-                    visible = true,
-                    title = title,
-                    subtitle = subtitle,
-                    loading = true,
-                ),
-            )
-        }
-        reloadSecureKeyboard()
-    }
+    fun reloadSecureKeyboard() = security.reloadSecureKeyboard()
 
-    fun reloadSecureKeyboard() {
-        keyboardJob?.cancel()
-        keyboardJob = scope.launch {
-            update {
-                it.copy(keyboardDialog = it.keyboardDialog.copy(loading = true, inputMapped = "", error = null))
-            }
-            try {
-                val kb = facadeSecureKeyboard()
-                update { it.copy(keyboardDialog = it.keyboardDialog.copy(loading = false, keyboard = kb)) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                update {
-                    it.copy(
-                        keyboardDialog = it.keyboardDialog.copy(
-                            loading = false,
-                            error = friendlyErrorMessage(e, "安全键盘加载失败"),
-                        ),
-                    )
-                }
-            }
-        }
-    }
+    fun dismissSecureKeyboard() = security.dismissSecureKeyboard()
 
-    fun dismissSecureKeyboard() {
-        update { it.copy(keyboardDialog = SecureKeyboardDialogState()) }
-    }
+    fun onSecureKeyClick(index: Int) = security.onSecureKeyClick(index)
 
-    fun onSecureKeyClick(index: Int) {
-        val dlg = getState().keyboardDialog
-        if (dlg.submitting || dlg.loading) return
-        val kb = dlg.keyboard ?: return
-        val mapped = kb.charAt(index) ?: return
-        if (dlg.inputMapped.length >= 6) return
-        val updated = dlg.inputMapped + mapped
-        update { it.copy(keyboardDialog = it.keyboardDialog.copy(inputMapped = updated, error = null)) }
-        if (updated.length == 6) {
-            submitSecureKeyboardPassword(kb.encodePassword(updated))
-        }
-    }
-
-    fun onSecureKeyBackspace() {
-        val dlg = getState().keyboardDialog
-        if (dlg.submitting || dlg.inputMapped.isEmpty()) return
-        update {
-            it.copy(keyboardDialog = it.keyboardDialog.copy(inputMapped = dlg.inputMapped.dropLast(1)))
-        }
-    }
-
-    private fun submitSecureKeyboardPassword(encodedPassword: String) {
-        scope.launch {
-            update { it.copy(keyboardDialog = it.keyboardDialog.copy(submitting = true, error = null)) }
-            when (keyboardPurpose) {
-                KeyboardPurpose.UNLOST_CARD -> {
-                    val account = getState().card?.account ?: return@launch
-                    try {
-                        val msg = facadeUnlostCard(account, encodedPassword)
-                        update {
-                            it.copy(
-                                keyboardDialog = SecureKeyboardDialogState(),
-                                toastMessage = msg,
-                            )
-                        }
-                        onRefreshAll()
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Throwable) {
-                        update {
-                            it.copy(
-                                keyboardDialog = it.keyboardDialog.copy(
-                                    submitting = false,
-                                    inputMapped = "",
-                                    error = friendlyErrorMessage(e, "密码错误或解挂失败"),
-                                ),
-                            )
-                        }
-                        reloadSecureKeyboard()
-                    }
-                }
-
-                KeyboardPurpose.CASHIER_PAY -> {
-                    val sheet = getState().rechargeSheet
-                    val order = sheet.orderInfo ?: return@launch
-                    val method = sheet.selectedPayMethod ?: return@launch
-                    update { it.copy(keyboardDialog = SecureKeyboardDialogState()) }
-                    executeCashierPay(order.orderId, method, encodedPassword)
-                }
-            }
-        }
-    }
+    fun onSecureKeyBackspace() = security.onSecureKeyBackspace()
 
     fun modifyPayLimit(
         accType: String,
@@ -1002,34 +859,13 @@ internal class SharedCampusCardRechargeController(
         singleLimitYuan: Double,
         nonPwdLimitYuan: Double,
         onSuccess: () -> Unit,
-    ) {
-        val account = getState().card?.account ?: return
-        scope.launch {
-            update { it.copy(actionLoading = true) }
-            try {
-                val msg = facadeModifyPayLimit(
-                    account = account,
-                    accType = accType,
-                    dayCostLimitYuan = dayCostLimitYuan,
-                    singleLimitYuan = singleLimitYuan,
-                    nonPwdLimitYuan = nonPwdLimitYuan,
-                )
-                update { it.copy(actionLoading = false, toastMessage = msg) }
-                onSuccess()
-                onRefreshAll()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                update { it.copy(actionLoading = false, toastMessage = friendlyErrorMessage(e, "限额修改失败")) }
-            }
-        }
-    }
+    ) = security.modifyPayLimit(accType, dayCostLimitYuan, singleLimitYuan, nonPwdLimitYuan, onSuccess)
 
     fun onCleared() {
         qrPollJob?.cancel()
         feeConfigPreloadJob?.cancel()
         elecLocationJob?.cancel()
         elecBalanceJob?.cancel()
-        keyboardJob?.cancel()
+        security.onCleared()
     }
 }

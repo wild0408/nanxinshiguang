@@ -810,262 +810,94 @@ fun SharedPortalBindSheet(
                     }
                 }
 
-                SharedBindStage.MFA -> {
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            if (mfaMaskedMobile.isNotBlank()) {
-                                NexioText(
-                                    text = "已发送至 $mfaMaskedMobile",
-                                    style = NexioTheme.textStyles.footnote1,
-                                    color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                TextField(
-                                    value = mfaCode,
-                                    onValueChange = { mfaCode = it },
-                                    label = "短信验证码",
-                                    useLabelAsPlaceholder = true,
-                                    singleLine = true,
-                                    maxLength = 6,
-                                    enabled = !mfaVerifying,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                NexioTextButton(
-                                    text = when {
-                                        mfaSending -> "发送中…"
-                                        mfaCountdown > 0 -> "${mfaCountdown}s"
-                                        else -> "重发"
-                                    },
-                                    onClick = {
-                                        scope.launch {
-                                            mfaSending = true
-                                            errorMsg = null
-                                            runCatching { binder?.sendMultiFactorCode() }
-                                                .onSuccess { sent ->
-                                                    if (sent != null) {
-                                                        mfaMaskedMobile = sent.maskedMobile
-                                                        mfaCountdown = sent.cooldownSeconds.coerceAtLeast(30)
-                                                        statusMsg = sent.message
-                                                    }
-                                                }
-                .onFailure { err -> errorMsg = friendlyErrorMessage(err, "重发失败") }
-                                            mfaSending = false
-                                        }
-                                    },
-                                    enabled = !mfaSending && mfaCountdown == 0 && !mfaVerifying,
-                                    primary = false,
-                                )
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                NexioText(
-                                    text = "信任此设备",
-                                    style = NexioTheme.textStyles.body2,
-                                    color = NexioTheme.colorScheme.onSurface,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                NexioSwitch(
-                                    checked = mfaTrustDevice,
-                                    onCheckedChange = { mfaTrustDevice = it },
-                                )
-                            }
-
-                            if (!errorMsg.isNullOrBlank()) {
-                                NexioText(
-                                    text = errorMsg!!,
-                                    style = NexioTheme.textStyles.footnote1,
-                                    color = NexioTheme.colorScheme.error,
-                                )
-                            } else if (!statusMsg.isNullOrBlank()) {
-                                NexioText(
-                                    text = statusMsg!!,
-                                    style = NexioTheme.textStyles.footnote1,
-                                    color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                                )
-                            }
-
-                            NexioTextButton(
-                                text = if (mfaVerifying) "正在校验…" else "验证并继续",
-                                onClick = {
-                                    scope.launch {
-                                        mfaVerifying = true
-                                        errorMsg = null
-                                        val res = binder?.submitMultiFactorCode(
-                                            code = mfaCode,
-                                            trustDevice = mfaTrustDevice,
-                                            retryUsername = username,
-                                            retryPassword = password,
-                                        )
-                                        mfaVerifying = false
-                                        when (res) {
-                                            is NativeMultiFactorSubmitResult.Completed -> handleOutcome(res.outcome)
-                                            is NativeMultiFactorSubmitResult.Rejected -> errorMsg = res.message
-                                            is NativeMultiFactorSubmitResult.NetworkError -> errorMsg = res.message
-                                            null -> errorMsg = "会话已失效，请重新打开"
-                                        }
-                                    }
-                                },
-                                enabled = !mfaVerifying && !mfaSending && mfaCode.isNotBlank(),
-                                primary = true,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
-                }
-
-                SharedBindStage.RECHECK -> {
-                    val recheckBitmap = remember(recheckCaptchaBytes) {
-                        recheckCaptchaBytes?.let { decodeImageBitmap(it) }
-                    }
-                    var recheckPassword by remember(stage) { mutableStateOf(password) }
-                    val needManualPassword = password.isBlank()
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            if (needManualPassword) {
-                                NexioPasswordTextField(
-                                    value = recheckPassword,
-                                    onValueChange = { recheckPassword = it },
-                                    label = "请补填统一身份认证密码以完成二次校验",
-                                    enabled = !recheckSubmitting,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                TextField(
-                                    value = recheckCaptcha,
-                                    onValueChange = { recheckCaptcha = it },
-                                    label = "图形动态码",
-                                    useLabelAsPlaceholder = true,
-                                    singleLine = true,
-                                    enabled = !recheckSubmitting,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .width(116.dp)
-                                        .height(48.dp)
-                                        .clip(ContinuousRoundedRectangle(12.dp))
-                                        .background(NexioTheme.colorScheme.surfaceContainerHigh)
-                                        .clickable(enabled = !recheckSubmitting) {
-                                            scope.launch { recheckCaptchaBytes = binder?.refreshRecheckCaptcha() }
-                                        },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    if (recheckBitmap != null) {
-                                        Image(
-                                            bitmap = recheckBitmap,
-                                            contentDescription = "刷新图形动态码",
-                                            contentScale = ContentScale.Fit,
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .padding(4.dp),
-                                        )
-                                    } else {
-                                        NexioText(
-                                            text = "点击刷新",
-                                            style = NexioTheme.textStyles.footnote1,
-                                            color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                                        )
+                SharedBindStage.MFA -> SharedPortalMfaStage(
+                    maskedMobile = mfaMaskedMobile,
+                    code = mfaCode,
+                    onCodeChange = { mfaCode = it },
+                    trustDevice = mfaTrustDevice,
+                    onTrustDeviceChange = { mfaTrustDevice = it },
+                    sending = mfaSending,
+                    verifying = mfaVerifying,
+                    countdown = mfaCountdown,
+                    errorMsg = errorMsg,
+                    statusMsg = statusMsg,
+                    onResend = {
+                        scope.launch {
+                            mfaSending = true
+                            errorMsg = null
+                            runCatching { binder?.sendMultiFactorCode() }
+                                .onSuccess { sent ->
+                                    if (sent != null) {
+                                        mfaMaskedMobile = sent.maskedMobile
+                                        mfaCountdown = sent.cooldownSeconds.coerceAtLeast(30)
+                                        statusMsg = sent.message
                                     }
                                 }
-                            }
-
-                            if (!errorMsg.isNullOrBlank()) {
-                                NexioText(
-                                    text = errorMsg!!,
-                                    style = NexioTheme.textStyles.footnote1,
-                                    color = NexioTheme.colorScheme.error,
-                                )
-                            } else if (!statusMsg.isNullOrBlank()) {
-                                NexioText(
-                                    text = statusMsg!!,
-                                    style = NexioTheme.textStyles.footnote1,
-                                    color = NexioTheme.colorScheme.onSurfaceVariantSummary,
-                                )
-                            }
-
-                            NexioTextButton(
-                                text = if (recheckSubmitting) "正在完成注册…" else "验证并完成绑定",
-                                onClick = {
-                                    scope.launch {
-                                        recheckSubmitting = true
-                                        errorMsg = null
-                                        val effectivePassword = recheckPassword.ifBlank { password }
-                                        val res = binder?.submitNativeRecheck(effectivePassword, recheckCaptcha)
-                                        recheckSubmitting = false
-                                        when (res) {
-                                            is NativeRecheckSubmitResult.Bound -> {
-                                                stage = SharedBindStage.SUCCESS
-                                                onBound(res.bundle)
-                                            }
-                                            is NativeRecheckSubmitResult.Rejected -> {
-                                                errorMsg = res.message
-                                                if (res.freshCaptchaBytes != null) {
-                                                    recheckCaptchaBytes = res.freshCaptchaBytes
-                                                    recheckCaptcha = ""
-                                                }
-                                            }
-                                            is NativeRecheckSubmitResult.NetworkError -> errorMsg = res.message
-                                            null -> errorMsg = "会话已失效，请重新打开"
-                                        }
-                                    }
-                                },
-                                enabled = !recheckSubmitting && recheckBitmap != null && recheckCaptcha.isNotBlank() &&
-                                    (!needManualPassword || recheckPassword.isNotBlank()),
-                                primary = true,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
+                                .onFailure { err -> errorMsg = friendlyErrorMessage(err, "重发失败") }
+                            mfaSending = false
                         }
-                    }
-                }
+                    },
+                    onSubmit = {
+                        scope.launch {
+                            mfaVerifying = true
+                            errorMsg = null
+                            val res = binder?.submitMultiFactorCode(
+                                code = mfaCode,
+                                trustDevice = mfaTrustDevice,
+                                retryUsername = username,
+                                retryPassword = password,
+                            )
+                            mfaVerifying = false
+                            when (res) {
+                                is NativeMultiFactorSubmitResult.Completed -> handleOutcome(res.outcome)
+                                is NativeMultiFactorSubmitResult.Rejected -> errorMsg = res.message
+                                is NativeMultiFactorSubmitResult.NetworkError -> errorMsg = res.message
+                                null -> errorMsg = "会话已失效，请重新打开"
+                            }
+                        }
+                    },
+                )
 
-                SharedBindStage.SUCCESS -> {
-                    LaunchedEffect(Unit) {
-                        delay(950L)
-                        onDismiss()
-                    }
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(220.dp),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        AnimatedCheckmarkBadge(
-                            color = SharedBindGreen,
-                            modifier = Modifier.size(72.dp),
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        NexioText(
-                            text = "绑定成功",
-                            style = NexioTheme.textStyles.title4,
-                            fontWeight = FontWeight.SemiBold,
-                            color = NexioTheme.colorScheme.onSurface,
-                        )
-                    }
-                }
+                SharedBindStage.RECHECK -> SharedPortalRecheckStage(
+                    initialPassword = password,
+                    captchaBytes = recheckCaptchaBytes,
+                    captchaText = recheckCaptcha,
+                    onCaptchaTextChange = { recheckCaptcha = it },
+                    submitting = recheckSubmitting,
+                    errorMsg = errorMsg,
+                    statusMsg = statusMsg,
+                    onRefreshCaptcha = {
+                        scope.launch { recheckCaptchaBytes = binder?.refreshRecheckCaptcha() }
+                    },
+                    onSubmit = { effectivePassword ->
+                        scope.launch {
+                            recheckSubmitting = true
+                            errorMsg = null
+                            val res = binder?.submitNativeRecheck(effectivePassword, recheckCaptcha)
+                            recheckSubmitting = false
+                            when (res) {
+                                is NativeRecheckSubmitResult.Bound -> {
+                                    stage = SharedBindStage.SUCCESS
+                                    onBound(res.bundle)
+                                }
+                                is NativeRecheckSubmitResult.Rejected -> {
+                                    errorMsg = res.message
+                                    if (res.freshCaptchaBytes != null) {
+                                        recheckCaptchaBytes = res.freshCaptchaBytes
+                                        recheckCaptcha = ""
+                                    }
+                                }
+                                is NativeRecheckSubmitResult.NetworkError -> errorMsg = res.message
+                                null -> errorMsg = "会话已失效，请重新打开"
+                            }
+                        }
+                    },
+                )
+
+                SharedBindStage.SUCCESS -> SharedPortalBindSuccessStage(
+                    accentColor = SharedBindGreen,
+                    onDismiss = onDismiss,
+                )
             }
             Spacer(modifier = Modifier.height(12.dp))
         }
