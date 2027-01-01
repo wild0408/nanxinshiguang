@@ -57,50 +57,45 @@ class DailyScheduleAutoSync(
                 if (!settings.dailyAutoSyncSchedule) return@launch
 
                 val todayStr = todayDateString()
-                if (settings.lastScheduleAutoSyncDate == todayStr) return@launch
+                val scheduleDue = settings.lastScheduleAutoSyncDate != todayStr
+                val examDue = appSettingsRepository.examSyncDate() != todayStr
+                val gradeDue = appSettingsRepository.gradeSyncDate() != todayStr
+                if (!scheduleDue && !examDue && !gradeDue) return@launch
 
-                val tableId = settings.currentCourseTableId
-                if (tableId.isBlank()) return@launch
+                val tableId = appSettingsRepository.portalBinding()
+                    .singleOrNull { it.startsWith("table=") }?.removePrefix("table=")
 
                 portalCredentialRepository.load()
                 if (portalCredentialRepository.state.value !is PortalBindingState.Bound) return@launch
 
                 val changes = mutableListOf<AcademicChangeItem>()
-                var anySucceeded = false
 
                 // 1. 静默同步课表并检测增删改
-                when (val result = portalSession.fetchCurrentCourseSchedule()) {
-                    is CourseScheduleResult.Success -> {
-                        if (result.schedule.courses.isNotEmpty()) {
-                            val diff = courseConversionRepository.importCourseTableFromJson(tableId, result.schedule)
-                            anySucceeded = true
-                            AcademicDataChangeDetector.fromScheduleDiffNames(
-                                previousCount = diff.previousCount,
-                                addedNames = diff.addedNames,
-                                removedNames = diff.removedNames,
-                                updatedNames = diff.updatedNames,
-                            )?.let { changes += it }
-                            AppLog.d(TAG, "Silent daily schedule sync succeeded for $todayStr (${result.schedule.courses.size} courses)")
-                        } else {
-                            AppLog.d(TAG, "Silent daily schedule sync returned empty courses; skipped")
-                        }
+                if (scheduleDue && !tableId.isNullOrBlank()) runCatching {
+                    val result = portalSession.fetchCurrentCourseSchedule()
+                    if (result is CourseScheduleResult.Success && result.schedule.courses.isNotEmpty()) {
+                        val diff = courseConversionRepository.importPortalTable(
+                            tableId, result.schedule, automatic = true,
+                        ) ?: return@runCatching
+                        appSettingsRepository.updateLastScheduleAutoSyncDate(todayStr)
+                        AcademicDataChangeDetector.fromScheduleDiffNames(
+                            previousCount = diff.previousCount,
+                            addedNames = diff.addedNames,
+                            removedNames = diff.removedNames,
+                            updatedNames = diff.updatedNames,
+                        )?.let { changes += it }
                     }
-                    is CourseScheduleResult.NotLoggedIn,
-                    is CourseScheduleResult.NetworkError,
-                    is CourseScheduleResult.Error -> {
-                        AppLog.d(TAG, "Silent daily schedule sync failed; will retry on next app open")
-                    }
-                }
+                }.onFailure { AppLog.d(TAG, "Silent schedule sync failed: ${it.message}") }
 
                 // 2. 静默同步考试安排并检测新增/变更
-                runCatching {
+                if (examDue) runCatching {
                     examScheduleRepository.restoreScheduleCache()
                     val prevSnapshot = examScheduleRepository.state.value.snapshot
                     examScheduleRepository.refresh()
                     val nextState = examScheduleRepository.state.value
                     val nextSnapshot = nextState.snapshot
                     if (nextSnapshot != null && nextState.error == null) {
-                        anySucceeded = true
+                        appSettingsRepository.markExamSync(todayStr)
                         AcademicDataChangeDetector.diffExams(
                             previous = prevSnapshot?.exams.orEmpty(),
                             incoming = nextSnapshot.exams,
@@ -112,13 +107,13 @@ class DailyScheduleAutoSync(
                 }
 
                 // 3. 静默同步成绩并检测新出成绩/分数变更
-                runCatching {
+                if (gradeDue) runCatching {
                     val prevGrades = gradeRepository.observeAll().first()
                     when (val gradeResult = portalSession.fetchGrades()) {
                         is GradeQueryResult.Success -> {
                             if (gradeResult.records.isNotEmpty()) {
                                 gradeRepository.replaceAll(gradeResult.records)
-                                anySucceeded = true
+                                appSettingsRepository.markGradeSync(todayStr)
                                 AcademicDataChangeDetector.diffGrades(
                                     previous = prevGrades,
                                     incoming = gradeResult.records,
@@ -129,10 +124,6 @@ class DailyScheduleAutoSync(
                     }
                 }.onFailure { err ->
                     AppLog.d(TAG, "Silent daily grade sync failed: ${err.message}")
-                }
-
-                if (anySucceeded) {
-                    appSettingsRepository.updateLastScheduleAutoSyncDate(todayStr)
                 }
 
                 AcademicDataChangeDetector.buildNotification(changes)?.let { notice ->

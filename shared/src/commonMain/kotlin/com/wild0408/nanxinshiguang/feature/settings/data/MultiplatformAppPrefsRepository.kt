@@ -58,6 +58,8 @@ data class MultiplatformAppPrefs(
     val lastElectricityAlertAtMs: Long = 0L,
     /** 上次每日自动同步成功的日期（YYYY-MM-DD）。 */
     val lastScheduleAutoSyncDate: String = "",
+    val lastExamAutoSyncDate: String = "",
+    val lastGradeAutoSyncDate: String = "",
 )
 
 class MultiplatformAppPrefsRepository(

@@ -37,6 +37,7 @@ internal data class SharedBackupMeta(
 internal data class SharedBackupModuleInfo(
     val key: String,
     val schemaVersion: Int,
+    val digest: String? = null,
 )
 
 @Serializable
@@ -57,7 +58,7 @@ private data class EncryptedWebDavRecord(
  * 跨平台 WebDAV 云端备份与恢复服务（Desktop / iOS / HarmonyOS 共用）。
  *
  * - WebDAV 账号与密码使用 [SecureVault] 加密落盘，不在磁盘保存明文密码；
- * - 远端目录结构与 Android `BackupViewModel` 保持 100% 一致（`Backup/meta.json` + `Backup/course.cbor`），
+ * - 远端目录结构与 Android `BackupViewModel` 保持 100% 一致（`Backup/meta.json` + `Backup/course-<digest>.cbor`），
  *   四端备份文件可互相恢复。
  */
 class SharedWebDavBackupService(
@@ -164,6 +165,7 @@ class SharedWebDavBackupService(
             modules = listOf(
                 SharedBackupModuleInfo(
                     key = WEBDAV_MODULE_COURSE,
+                    digest = backupDigest(courseBytes),
                     schemaVersion = CourseImportExport.COURSE_SCHEMA_VERSION,
                 ),
             ),
@@ -171,19 +173,10 @@ class SharedWebDavBackupService(
         val metaJson = json.encodeToString(SharedBackupMeta.serializer(), meta)
 
         return withContext(dispatchers.io) {
-            val workDir = cacheDir / "webdav_tmp"
-            FileSystem.SYSTEM.createDirectories(workDir)
-            val metaFile = workDir / "meta.json"
-            val courseFile = workDir / "$WEBDAV_MODULE_COURSE.cbor"
             val client = WebDavClient(cfg)
             try {
-                FileSystem.SYSTEM.write(metaFile) { writeUtf8(metaJson) }
-                FileSystem.SYSTEM.write(courseFile) { write(courseBytes) }
-                if (!client.uploadFile(metaFile, "$WEBDAV_BACKUP_DIR/meta.json")) {
-                    return@withContext Result.failure(IllegalStateException("上传备份元数据失败"))
-                }
-                if (!client.uploadFile(courseFile, "$WEBDAV_BACKUP_DIR/$WEBDAV_MODULE_COURSE.cbor")) {
-                    return@withContext Result.failure(IllegalStateException("上传课表数据失败"))
+                if (!client.publishBackup(mapOf(WEBDAV_MODULE_COURSE to courseBytes), metaJson)) {
+                    return@withContext Result.failure(IllegalStateException("上传或校验课表备份失败"))
                 }
                 Result.success(envelope.allTables.size)
             } catch (e: CancellationException) {
@@ -192,8 +185,6 @@ class SharedWebDavBackupService(
                 Result.failure(e)
             } finally {
                 client.close()
-                runCatching { FileSystem.SYSTEM.delete(metaFile) }
-                runCatching { FileSystem.SYSTEM.delete(courseFile) }
             }
         }
     }
@@ -204,35 +195,23 @@ class SharedWebDavBackupService(
         val cfg = _config.value ?: return Result.failure(IllegalStateException("请先配置并测试 WebDAV 连接"))
 
         val courseBytesResult = withContext(dispatchers.io) {
-            val workDir = cacheDir / "webdav_tmp"
-            FileSystem.SYSTEM.createDirectories(workDir)
-            val metaFile = workDir / "meta_restore.json"
-            val courseFile = workDir / "${WEBDAV_MODULE_COURSE}_restore.cbor"
             val client = WebDavClient(cfg)
             try {
-                if (!client.downloadFile("$WEBDAV_BACKUP_DIR/meta.json", metaFile)) {
-                    return@withContext Result.failure<ByteArray>(IllegalStateException("云端未找到有效备份元数据"))
-                }
-                val metaText = FileSystem.SYSTEM.read(metaFile) { readUtf8() }
+                val metaText = client.downloadBytes("$WEBDAV_BACKUP_DIR/meta.json")?.decodeToString()
+                    ?: return@withContext Result.failure<ByteArray>(IllegalStateException("云端未找到有效备份元数据"))
                 val meta = json.decodeFromString(SharedBackupMeta.serializer(), metaText)
                 val courseInfo = meta.modules.firstOrNull { it.key == WEBDAV_MODULE_COURSE }
                     ?: return@withContext Result.failure(IllegalStateException("云端备份不包含课表模块"))
                 if (courseInfo.schemaVersion > CourseImportExport.COURSE_SCHEMA_VERSION) {
                     return@withContext Result.failure(IllegalStateException("云端备份版本高于当前应用，请先升级应用"))
                 }
-                if (!client.downloadFile("$WEBDAV_BACKUP_DIR/$WEBDAV_MODULE_COURSE.cbor", courseFile)) {
-                    return@withContext Result.failure(IllegalStateException("下载云端课表数据失败"))
-                }
-                val bytes = FileSystem.SYSTEM.read(courseFile) { readByteArray() }
-                Result.success(bytes)
+                Result.success(client.readModule(courseInfo.key, courseInfo.digest))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Result.failure(e)
             } finally {
                 client.close()
-                runCatching { FileSystem.SYSTEM.delete(metaFile) }
-                runCatching { FileSystem.SYSTEM.delete(courseFile) }
             }
         }
 

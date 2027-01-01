@@ -3,6 +3,8 @@ package com.wild0408.nanxinshiguang.feature.settings.data
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.wild0408.nanxinshiguang.core.storage.db.main.CourseTableConfig
 import com.wild0408.nanxinshiguang.core.storage.db.main.CourseTableConfigDao
 import com.wild0408.nanxinshiguang.core.storage.db.main.CourseTableDao
@@ -104,7 +106,6 @@ class AppSettingsRepository(
             prefs[AppSettingsModel.KEY_PREDICTIVE_BACK_ENABLED] = newSettings.predictiveBackEnabled
             prefs[AppSettingsModel.KEY_HAPTIC_FEEDBACK_ENABLED] = newSettings.hapticFeedbackEnabled
             prefs[AppSettingsModel.KEY_DAILY_AUTO_SYNC_SCHEDULE] = newSettings.dailyAutoSyncSchedule
-            prefs[AppSettingsModel.KEY_LAST_SCHEDULE_AUTO_SYNC_DATE] = newSettings.lastScheduleAutoSyncDate
             prefs[AppSettingsModel.KEY_WALLPAPER_DIM_ALPHA] = newSettings.wallpaperDimAlpha.coerceIn(0f, 0.75f)
             prefs[AppSettingsModel.KEY_WALLPAPER_BLUR_DP] = newSettings.wallpaperBlurDp.coerceIn(0f, 24f)
             prefs[AppSettingsModel.KEY_UPDATE_SOURCE] = newSettings.updateSource.value
@@ -197,6 +198,28 @@ class AppSettingsRepository(
             prefs[AppSettingsModel.KEY_DAILY_AUTO_SYNC_SCHEDULE] = enabled
         }
     }
+
+    private val portalKey = stringSetPreferencesKey("portal_table_binding")
+    private val examKey = stringPreferencesKey("exam_sync_date")
+    private val gradeKey = stringPreferencesKey("grade_sync_date")
+
+    suspend fun portalBinding() = dataStore.data.first()[portalKey].orEmpty()
+    suspend fun bindPortalTable(binding: Set<String>) {
+        dataStore.edit { it[portalKey] = binding }
+    }
+
+    suspend fun restoredTable(tableId: String) {
+        dataStore.edit {
+            it[AppSettingsModel.KEY_CURRENT_COURSE_TABLE_ID] = tableId
+            it.remove(portalKey)
+            it.remove(AppSettingsModel.KEY_LAST_SCHEDULE_AUTO_SYNC_DATE)
+        }
+    }
+
+    suspend fun examSyncDate() = dataStore.data.first()[examKey]
+    suspend fun gradeSyncDate() = dataStore.data.first()[gradeKey]
+    suspend fun markExamSync(date: String) { dataStore.edit { it[examKey] = date } }
+    suspend fun markGradeSync(date: String) { dataStore.edit { it[gradeKey] = date } }
 
     /** 原子记录最近一次课表自动同步成功的日期（YYYY-MM-DD）。 */
     suspend fun updateLastScheduleAutoSyncDate(dateStr: String) {

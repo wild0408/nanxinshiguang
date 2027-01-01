@@ -156,4 +156,8 @@ cd iosApp && xcodegen generate
 
 ### 待补齐的功能
 
-Android 的通知设置、微件管理、短信快递监听和相机权限依赖系统专属能力。跨端根入口已全面对齐调课、按周批量删除、多套/组合作息管理与编辑、自定义课表壁纸（选图 / 模糊度 / 遮罩 / 移除）、与 Android 协议互通的 WebDAV 云端备份恢复（`Backup/meta.json` + `Backup/course.cbor`，配置经 `SecureVault` 加密持久化）、公告内嵌网页（Android `WebView` + iOS `WKWebView`）、桌面端附件打开；鸿蒙端已补齐定位（LocationKit）、应用内附件预览（PreviewKit）、系统分享（ShareKit）、扫码（ScanKit + `canIUse` 守卫）、文件导入导出与校园 VPN（`VpnPlatform.ohos.kt` + `OhosVpnTlsBridge.ets` + `HttpClientFactory.ohos.kt` Curl 本地代理）。
+Android 的通知设置、微件管理、短信快递监听和相机权限依赖系统专属能力。跨端根入口已全面对齐调课、按周批量删除、多套/组合作息管理与编辑、自定义课表壁纸（选图 / 模糊度 / 遮罩 / 移除）、与 Android 协议互通的 WebDAV 云端备份恢复（`Backup/meta.json` + `Backup/course-<digest>.cbor`，配置经 `SecureVault` 加密持久化）、公告内嵌网页（Android `WebView` + iOS `WKWebView`）、桌面端附件打开；鸿蒙端已补齐定位（LocationKit）、应用内附件预览（PreviewKit）、系统分享（ShareKit）、扫码（ScanKit + `canIUse` 守卫）、文件导入导出与校园 VPN（`VpnPlatform.ohos.kt` + `OhosVpnTlsBridge.ets` + `HttpClientFactory.ohos.kt` Curl 本地代理）。
+
+WebDAV 每次先写入按 SHA-256 摘要命名的模块文件，回读验证全部成功后才提交 `meta.json`。Android 还可写入 `style-<digest>.cbor`。恢复时，旧清单没有摘要的模块仍按 `course.cbor`、`style.cbor` 读取。共用云端目录的设备应先全部升级，旧客户端可能拒绝新清单或读取历史文件。当前版本保留历史模块，未自动清理。
+
+Android 通过引导导入空课表或手动教务同步建立绑定。后台仅更新最近绑定且账号、学期和课程 ID 集合仍匹配的课表。换学期、恢复备份或增加本地课程后，需在目标课表重新手动同步才会继续自动覆盖。跨平台宿主只按教务来源与学期匹配，后台保留用户当前选中的课表。课表、考试与成绩分别记录成功日期。

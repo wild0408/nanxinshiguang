@@ -112,7 +112,7 @@ class CourseTableConversionViewModel(
                 }
                 when (val result = portalSession.fetchCurrentCourseSchedule()) {
                     is CourseScheduleResult.Success -> {
-                        val diff = courseConversionRepository.importCourseTableFromJson(tableId, result.schedule)
+                        val diff = requireNotNull(courseConversionRepository.importPortalTable(tableId, result.schedule, automatic = false))
                         appSettingsRepository.updateLastScheduleAutoSyncDate(DailyScheduleAutoSync.todayDateString())
                         if (diff.previousCount > 0 && diff.hasChanges) {
                             _uiState.value = _uiState.value.copy(

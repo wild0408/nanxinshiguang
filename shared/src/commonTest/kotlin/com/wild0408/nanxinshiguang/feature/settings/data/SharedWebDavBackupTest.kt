@@ -16,6 +16,43 @@ import kotlin.test.assertTrue
 
 class SharedWebDavBackupTest {
 
+    @Test
+    fun interruptedUploadOrBadReadbackDoesNotPublishManifest() = runBlocking {
+        val modules = linkedMapOf("course" to byteArrayOf(1), "style" to byteArrayOf(2))
+        val remote = mutableMapOf("Backup/meta.json" to "previous".encodeToByteArray())
+        val uploaded = publishModules(modules, "new", { data, path ->
+            if (path.contains("style-")) false else { remote[path] = data; true }
+        }, remote::get)
+        assertTrue(!uploaded)
+        assertEquals("previous", remote.getValue("Backup/meta.json").decodeToString())
+        assertTrue(!publishModules(modules, "new", { data, path -> remote[path] = data; true }, { byteArrayOf(3) }))
+        assertEquals("previous", remote.getValue("Backup/meta.json").decodeToString())
+        assertTrue(publishModules(modules, "new", { data, path -> remote[path] = data; true }, remote::get))
+        assertEquals("new", remote.getValue("Backup/meta.json").decodeToString())
+        assertEquals("Backup/course.cbor", backupModulePath("course", null))
+    }
+
+    @Test
+    fun backgroundImportDoesNotSwitchOrReplaceSameNamedPersonalTable() = runBlocking {
+        val dir = FileSystem.SYSTEM_TEMPORARY_DIRECTORY / "portal_test_${Random.nextInt()}"
+        FileSystem.SYSTEM.createDirectories(dir)
+        try {
+            val repo = MultiplatformScheduleRepository(filesDir = dir)
+            val personal = repo.createTable("2026-2027-1")
+            val target = repo.importPortalSchedule(personal.name, "2026-09-07", 18, emptyList(), emptyList(), activate = false)
+            assertTrue(target.id != personal.id)
+            assertEquals(personal.id, repo.state.value.activeTableId)
+            val envelope = assertNotNull(repo.exportAllTablesBackupEnvelope())
+            val before = repo.state.value
+            assertTrue(repo.restoreAllTablesBackupEnvelope(envelope.copy(allTables = emptyList())).isFailure)
+            assertTrue(repo.restoreAllTablesBackupEnvelope(envelope.copy(allTables = envelope.allTables + envelope.allTables)).isFailure)
+            assertEquals(before, repo.state.value)
+        } finally {
+            FileSystem.SYSTEM.deleteRecursively(dir)
+        }
+    }
+
+
     @OptIn(ExperimentalSerializationApi::class)
     @Test
     fun exportAndRestoreBackupEnvelopeRoundTripsTablesAndCourses() = runBlocking {

@@ -82,49 +82,48 @@ internal fun MultiplatformDailyAutoSyncEffect(
             .toLocalDateTime(TimeZone.currentSystemDefault())
             .date
             .toString()
-        if (prefs.lastScheduleAutoSyncDate == todayIso) return@LaunchedEffect
+        val scheduleDue = prefs.lastScheduleAutoSyncDate != todayIso
+        val examDue = prefs.lastExamAutoSyncDate != todayIso
+        val gradeDue = prefs.lastGradeAutoSyncDate != todayIso
+        if (!scheduleDue && !examDue && !gradeDue) return@LaunchedEffect
 
         dailyAutoSyncRunning = true
         try {
             delay(1500L)
             val changes = mutableListOf<AcademicChangeItem>()
-            var anySucceeded = false
 
-            val prevCourses = runtime.scheduleRepository.state.value.activeCourses
-            runtime.portalSession.fetchCurrentCourseSchedule()
-                .onSuccess { synced ->
-                    if (synced.courses.isNotEmpty()) {
-                        runtime.scheduleRepository.importPortalSchedule(
-                            semesterName = synced.semesterName,
-                            semesterStartDateIso = synced.semesterStartDateIso,
-                            totalWeeks = synced.totalWeeks,
-                            timeSlots = synced.timeSlots,
-                            courses = synced.courses,
-                        )
-                        anySucceeded = true
-                        AcademicDataChangeDetector.diffSchedule(
-                            previous = prevCourses,
-                            incoming = synced.courses,
-                        )?.let { changes += it }
+            if (scheduleDue) runCatching {
+                runtime.portalSession.fetchCurrentCourseSchedule()
+                    .onSuccess { synced ->
+                        if (synced.courses.isNotEmpty()) {
+                            val previous = runtime.scheduleRepository.state.value
+                            val target = runtime.scheduleRepository.importPortalSchedule(
+                                semesterName = synced.semesterName,
+                                semesterStartDateIso = synced.semesterStartDateIso,
+                                totalWeeks = synced.totalWeeks,
+                                timeSlots = synced.timeSlots,
+                                courses = synced.courses,
+                                activate = false,
+                            )
+                            runtime.prefsRepository.update { it.copy(lastScheduleAutoSyncDate = todayIso) }
+                            AcademicDataChangeDetector.diffSchedule(
+                                previous = previous.coursesByTable[target.id].orEmpty(),
+                                incoming = synced.courses,
+                            )?.let { changes += it }
+                        }
                     }
-                }
+            }
 
-            runCatching {
+            if (examDue) runCatching {
                 val (examOk, examChange) = services.syncExamsForDiff()
-                if (examOk) anySucceeded = true
+                if (examOk) runtime.prefsRepository.update { it.copy(lastExamAutoSyncDate = todayIso) }
                 if (examChange != null) changes += examChange
             }
 
-            runCatching {
+            if (gradeDue) runCatching {
                 val (gradeOk, gradeChange) = services.syncGradesForDiff()
-                if (gradeOk) anySucceeded = true
+                if (gradeOk) runtime.prefsRepository.update { it.copy(lastGradeAutoSyncDate = todayIso) }
                 if (gradeChange != null) changes += gradeChange
-            }
-
-            if (anySucceeded) {
-                runtime.prefsRepository.update {
-                    it.copy(lastScheduleAutoSyncDate = todayIso)
-                }
             }
 
             AcademicDataChangeDetector.buildNotification(changes)?.let { notice ->

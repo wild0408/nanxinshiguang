@@ -11,6 +11,19 @@ import kotlin.test.assertTrue
 
 class ScheduleSyncDiffTest {
 
+    @Test
+    fun automaticSyncRequiresTheSameTableAccountTermAndCourseSet() {
+        val binding = setOf("table=A", "user=alice", "term=2026-09-01", "course=1", "course=2")
+        val ids = listOf("2", "1")
+        assertTrue(matchesPortalBinding(binding, "A", "alice", "2026-09-01", ids))
+        assertFalse(matchesPortalBinding(binding, "B", "alice", "2026-09-01", ids))
+        assertFalse(matchesPortalBinding(binding, "A", "bob", "2026-09-01", ids))
+        assertFalse(matchesPortalBinding(binding, "A", "alice", "2027-02-01", ids))
+        assertFalse(matchesPortalBinding(binding, "A", "alice", "2026-09-01", ids + "manual"))
+        assertFalse(matchesPortalBinding(emptySet(), "A", "alice", "2026-09-01", ids))
+    }
+
+
     private fun existingCourse(
         id: String,
         name: String,

@@ -6,7 +6,8 @@ import io.ktor.client.plugins.*
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
-import io.ktor.utils.io.readAvailable
+import io.ktor.client.call.body
+import okio.ByteString.Companion.toByteString
 import kotlinx.coroutines.CancellationException
 import okio.FileSystem
 import okio.Path
@@ -88,6 +89,10 @@ class WebDavClient(
     suspend fun uploadFile(localPath: Path, remoteFileName: String): Boolean {
         if (!FileSystem.SYSTEM.exists(localPath)) return false
 
+        return uploadBytes(FileSystem.SYSTEM.read(localPath) { readByteArray() }, remoteFileName)
+    }
+
+    suspend fun uploadBytes(bytes: ByteArray, remoteFileName: String): Boolean {
         val rootPrefix = config.getCleanRootPath()
         val fileRelativeDir = remoteFileName.substringBeforeLast('/', "")
 
@@ -100,7 +105,6 @@ class WebDavClient(
         if (!ensureRemoteDirChainExists(fullRelativeDirChain)) return false
 
         return try {
-            val bytes = FileSystem.SYSTEM.read(localPath) { readByteArray() }
             val fullUrl = buildFullUrl(remoteFileName)
             val response = client.put(fullUrl) {
                 setBody(bytes)
@@ -117,30 +121,52 @@ class WebDavClient(
      * 下载远端文件 (GET)
      */
     suspend fun downloadFile(remoteFileName: String, targetLocalPath: Path): Boolean {
-        return try {
-            val fullUrl = buildFullUrl(remoteFileName)
-            val response = client.get(fullUrl)
+        val bytes = downloadBytes(remoteFileName) ?: return false
+        return runCatching { FileSystem.SYSTEM.write(targetLocalPath) { write(bytes) } }.isSuccess
+    }
 
-            if (response.status.isSuccess()) {
-                val byteChannel = response.bodyAsChannel()
-                val buffer = ByteArray(8192)
-                FileSystem.SYSTEM.write(targetLocalPath) {
-                    while (!byteChannel.isClosedForRead) {
-                        val read = byteChannel.readAvailable(buffer)
-                        if (read <= 0) break
-                        write(buffer, 0, read)
-                    }
-                }
-                true
-            } else {
-                false
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            false
-        }
+    suspend fun downloadBytes(remoteFileName: String): ByteArray? = try {
+        val response = client.get(buildFullUrl(remoteFileName))
+        if (response.status.isSuccess()) response.body<ByteArray>() else null
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     fun close() = client.close()
+}
+// 新备份按内容寻址，所有模块写入并回读成功后才替换 meta.json。旧清单仍使用固定路径。
+fun backupDigest(bytes: ByteArray): String = bytes.toByteString().sha256().hex()
+
+fun backupModulePath(key: String, digest: String?): String {
+    require(key == "course" || key == "style") { "未知备份模块" }
+    if (digest == null) return "Backup/$key.cbor"
+    require(digest.matches(Regex("[0-9a-f]{64}"))) { "备份校验值无效" }
+    return "Backup/$key-$digest.cbor"
+}
+
+suspend fun WebDavClient.readModule(key: String, digest: String?): ByteArray {
+    val bytes = downloadBytes(backupModulePath(key, digest))
+    require(bytes != null && bytes.isNotEmpty() && (digest == null || backupDigest(bytes) == digest)) {
+        "备份模块缺失或损坏：$key"
+    }
+    return bytes
+}
+
+suspend fun WebDavClient.publishBackup(payloads: Map<String, ByteArray>, manifest: String): Boolean =
+    publishModules(payloads, manifest, ::uploadBytes, ::downloadBytes)
+
+internal suspend fun publishModules(
+    payloads: Map<String, ByteArray>,
+    manifest: String,
+    upload: suspend (ByteArray, String) -> Boolean,
+    download: suspend (String) -> ByteArray?,
+): Boolean {
+    if (payloads.isEmpty()) return false
+    for ((key, bytes) in payloads) {
+        val path = backupModulePath(key, backupDigest(bytes))
+        if (bytes.isEmpty() || !upload(bytes, path) || !bytes.contentEquals(download(path))) return false
+    }
+    return upload(manifest.encodeToByteArray(), "Backup/meta.json")
 }

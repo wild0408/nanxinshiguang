@@ -596,20 +596,24 @@ class MultiplatformScheduleRepository(
         }
     }
 
-    /** 将从教务系统同步的学期课表写入（存在同名课表则覆盖更新，否则新建并切换激活）。 */
+    /** 仅更新同学期的教务课表。后台同步保留当前选择和其他课表的作息。 */
     suspend fun importPortalSchedule(
         semesterName: String,
         semesterStartDateIso: String,
         totalWeeks: Int,
         timeSlots: List<ScheduleTimeSlotModel>,
         courses: List<ScheduleCourseItem>,
+        activate: Boolean = true,
     ): MultiplatformCourseTable {
         ensureLoaded()
         val cleanName = semesterName.trim().ifBlank { "教务同步课表" }
         lateinit var target: MultiplatformCourseTable
         mutex.withLock {
             val cur = _state.value
-            val existing = cur.tables.firstOrNull { it.name == cleanName }
+            val existing = cur.tables.firstOrNull {
+                it.id.startsWith("portal_") && it.name == cleanName &&
+                    (semesterStartDateIso.isBlank() || it.semesterStartDateIso == semesterStartDateIso)
+            }
             val effectiveStart = semesterStartDateIso.ifBlank {
                 existing?.semesterStartDateIso ?: cur.activeTable?.semesterStartDateIso.orEmpty()
             }
@@ -634,13 +638,15 @@ class MultiplatformScheduleRepository(
             }
             val next = cur.copy(
                 tables = nextTables,
-                activeTableId = target.id,
+                activeTableId = if (activate || cur.activeTable == null) target.id else cur.activeTableId,
                 coursesByTable = cur.coursesByTable + (target.id to courses),
-                timeSlots = timeSlots.ifEmpty { cur.timeSlots },
+                timeSlots = if (activate || cur.activeTableId == target.id || cur.activeTable == null) {
+                    timeSlots.ifEmpty { cur.timeSlots }
+                } else cur.timeSlots,
                 isLoaded = true,
             )
-            _state.value = next
             store.write(next)
+            _state.value = next
         }
         return target
     }
@@ -712,6 +718,10 @@ class MultiplatformScheduleRepository(
         ensureLoaded()
         if (envelope.appVersionCode > CourseImportExport.COURSE_SCHEMA_VERSION) {
             return Result.failure(IllegalStateException("备份文件版本高于当前应用，请先升级应用"))
+        }
+        val ids = envelope.allTables.map { it.tableId }
+        if (ids.any { it.isBlank() } || ids.distinct().size != ids.size) {
+            return Result.failure(IllegalStateException("备份课表标识无效或重复"))
         }
         if (envelope.allTables.isEmpty()) {
             return Result.failure(IllegalStateException("备份中不包含任何课表数据"))

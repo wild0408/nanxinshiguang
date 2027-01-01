@@ -59,6 +59,10 @@ interface CourseDao {
     @Query("SELECT EXISTS(SELECT 1 FROM courses WHERE id = :courseId)")
     suspend fun exists(courseId: String): Boolean
 
+    @Transaction
+    @Query("SELECT * FROM courses WHERE courseTableId = :tableId ORDER BY day, startSection, customStartTime")
+    suspend fun coursesWithWeeksOnce(tableId: String): List<CourseWithWeeks>
+
     /**
      * 更新现有的课程信息。
      * 相比 REPLACE，使用 @Update 仅修改字段而不删除行，因此不会触发级联删除。

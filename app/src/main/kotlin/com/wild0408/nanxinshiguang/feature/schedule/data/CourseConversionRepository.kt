@@ -1,6 +1,9 @@
 package com.wild0408.nanxinshiguang.feature.schedule.data
 
-import androidx.room3.Transaction
+import androidx.room3.withWriteTransaction
+import com.wild0408.nanxinshiguang.core.storage.db.main.MainAppDatabase
+import com.wild0408.nanxinshiguang.feature.portal.data.PortalBindingState
+import com.wild0408.nanxinshiguang.feature.portal.data.PortalCredentialRepository
 import com.wild0408.nanxinshiguang.core.storage.db.main.Course
 import com.wild0408.nanxinshiguang.core.storage.db.main.CourseDao
 import com.wild0408.nanxinshiguang.core.storage.db.main.CourseTableConfig
@@ -108,6 +111,8 @@ internal object ScheduleSyncHelper {
 @OptIn(ExperimentalUuidApi::class)
 @Single
 class CourseConversionRepository(
+    private val database: MainAppDatabase,
+    private val credentials: PortalCredentialRepository,
     private val courseDao: CourseDao,
     private val courseWeekDao: CourseWeekDao,
     private val timeSlotDao: TimeSlotDao,
@@ -197,11 +202,10 @@ class CourseConversionRepository(
         return finalColor
     }
 
-    @Transaction
     suspend fun importCoursesFromList(
         tableId: String,
         coursesJsonModel: List<ImportCourseJsonModel>
-    ) {
+    ): Unit = database.withWriteTransaction {
         coursesJsonModel.forEach { validateCustomCourseTimeOrThrow(it) }
 
         val currentStyle = styleSettingsRepository.styleFlow.first()
@@ -272,20 +276,60 @@ class CourseConversionRepository(
      * 2. 时间段数据（timeSlots）：仅在 JSON 包含有效数据时覆盖专属作息（timeTableId = tableId），否则保留本地现状。
      * 3. 配置信息（config）：仅在 JSON 包含有效数据时覆盖，且会保留本地的 showWeekends 设置。
      */
-    @Transaction
     suspend fun importCourseTableFromJson(
         tableId: String,
         courseTableJsonModel: CourseTableImportModel,
         preserveCustomizations: Boolean = true,
+    ): ScheduleSyncDiff = database.withWriteTransaction {
+        replaceTable(tableId, courseTableJsonModel, preserveCustomizations)
+    }
+
+    // 后台写入必须仍匹配上次教务导入的账号、学期及课程集合。
+    suspend fun importPortalTable(
+        tableId: String,
+        model: CourseTableImportModel,
+        automatic: Boolean,
+        allowEmptyTable: Boolean = false,
+    ): ScheduleSyncDiff? {
+        require(model.courses.isNotEmpty()) { "教务课表为空" }
+        val user = (credentials.state.value as? PortalBindingState.Bound)?.bundle?.userId.orEmpty()
+        val term = model.config?.semesterStartDate.orEmpty()
+        val binding = appSettingsRepository.portalBinding()
+        val incoming = model.copy(courses = model.courses.map { it.copy(id = Uuid.random().toString()) })
+        val diff = database.withWriteTransaction<ScheduleSyncDiff?> {
+            if (database.courseTableDao().getCourseTableById(tableId) == null) return@withWriteTransaction null
+            val old = courseDao.coursesWithWeeksOnce(tableId)
+            if (automatic && !(allowEmptyTable && old.isEmpty())) {
+                if (!matchesPortalBinding(binding, tableId, user, term, old.map { it.course.id }) ||
+                    appSettingsRepository.getCourseConfigOnce(tableId)?.semesterStartDate != term
+                ) return@withWriteTransaction null
+            }
+            replaceTable(tableId, incoming, true, keepIds = true)
+        } ?: return null
+        appSettingsRepository.bindPortalTable(
+            setOf("table=$tableId", "user=$user", "term=$term") + incoming.courses.map { "course=${it.id}" }
+        )
+        return diff
+    }
+
+    internal fun validateImport(model: CourseTableImportModel) {
+        model.courses.forEach { validateCustomCourseTimeOrThrow(it) }
+        model.timeSlots?.let { validateTimeSlotsOrThrow(it) }
+    }
+
+    private suspend fun replaceTable(
+        tableId: String,
+        courseTableJsonModel: CourseTableImportModel,
+        preserveCustomizations: Boolean,
+        keepIds: Boolean = false,
     ): ScheduleSyncDiff {
-        courseTableJsonModel.courses.forEach { validateCustomCourseTimeOrThrow(it) }
-        courseTableJsonModel.timeSlots?.let { validateTimeSlotsOrThrow(it) }
+        validateImport(courseTableJsonModel)
 
         val currentStyle = styleSettingsRepository.styleFlow.first()
         val colorSize = currentStyle.courseColorMaps.size
 
         // 快照旧课表：用于保留手动调整的配色/备注以及生成变更摘要
-        val existingCourses = courseDao.getCoursesWithWeeksByTableId(tableId).first()
+        val existingCourses = courseDao.coursesWithWeeksOnce(tableId)
         val existingColorByName = if (preserveCustomizations) {
             existingCourses
                 .mapNotNull { item ->
@@ -341,7 +385,7 @@ class CourseConversionRepository(
         var colorOffset = if (colorSize > 0) Random.nextInt(colorSize) else 0
 
         courseTableJsonModel.courses.forEach { jsonCourse ->
-            val courseId = jsonCourse.id ?: Uuid.random().toString()
+            val courseId = if (keepIds) requireNotNull(jsonCourse.id) else Uuid.random().toString()
             val trimmedName = jsonCourse.name.trim()
 
             // 若导入源未指定颜色，优先沿用旧课表中同名课程的配色
@@ -415,7 +459,7 @@ class CourseConversionRepository(
         if (courseWeekEntities.isNotEmpty()) courseWeekDao.insertAll(courseWeekEntities)
 
         // 处理时间段数据与基础作息时长配置交互
-        val existingTimeTable = timeScheduleRepository.getTimeTableById(tableId).first()
+        val existingTimeTable = database.timeTableDao().getTimeTableById(tableId)
         val configJson = courseTableJsonModel.config
 
         val newClassDuration = configJson?.defaultClassDuration ?: existingTimeTable?.defaultClassDuration ?: 45
@@ -477,11 +521,10 @@ class CourseConversionRepository(
     /**
      * 导入预设时间段（直接存入专属作息）
      */
-    @Transaction
     suspend fun importTimeSlots(
         tableId: String,
         timeSlots: List<TimeSlotJsonModel>
-    ) {
+    ): Unit = database.withWriteTransaction {
         validateTimeSlotsOrThrow(timeSlots)
 
         val timeSlotEntities = timeSlots.map { jsonModel ->
@@ -501,11 +544,10 @@ class CourseConversionRepository(
     /**
      * 从 JSON 模型更新指定课表的配置。
      */
-    @Transaction
     suspend fun importCourseConfig(
         tableId: String,
         configJsonModel: CourseConfigJsonModel
-    ) {
+    ): Unit = database.withWriteTransaction {
         val currentConfig = appSettingsRepository.getCourseConfigOnce(tableId)
 
         val updatedConfig = CourseTableConfig(
@@ -653,3 +695,7 @@ class CourseConversionRepository(
         )
     }
 }
+internal fun matchesPortalBinding(
+    binding: Set<String>, tableId: String, user: String, term: String, ids: List<String>,
+): Boolean = user.isNotBlank() && term.isNotBlank() && ids.isNotEmpty() &&
+    binding == setOf("table=$tableId", "user=$user", "term=$term") + ids.map { "course=$it" }

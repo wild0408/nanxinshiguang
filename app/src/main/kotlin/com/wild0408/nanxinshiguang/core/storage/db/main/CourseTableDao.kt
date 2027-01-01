@@ -51,6 +51,9 @@ interface CourseTableDao {
     @Query("DELETE FROM course_tables WHERE id = :tableId")
     suspend fun deleteById(tableId: String)
 
+    @Query("DELETE FROM course_tables")
+    suspend fun deleteAll()
+
 
     /**
      * 获取最早创建的一张课表。

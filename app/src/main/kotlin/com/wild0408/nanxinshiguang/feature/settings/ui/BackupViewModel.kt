@@ -7,6 +7,9 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wild0408.nanxinshiguang.feature.settings.data.WebDavConfig
+import com.wild0408.nanxinshiguang.feature.settings.data.backupDigest
+import com.wild0408.nanxinshiguang.feature.settings.data.publishBackup
+import com.wild0408.nanxinshiguang.feature.settings.data.readModule
 import com.wild0408.nanxinshiguang.feature.settings.data.ApiConfigRepository
 import com.wild0408.nanxinshiguang.feature.settings.data.AppBackupPackage
 import com.wild0408.nanxinshiguang.feature.settings.data.BackupMeta
@@ -169,24 +172,10 @@ class BackupViewModel(
 
             val success = withContext(Dispatchers.IO) {
                 try {
-                    val tempDir = FileSystem.SYSTEM_TEMPORARY_DIRECTORY
-
-                    // 1. 生成并上传元数据 meta.json
-                    val metaPath = tempDir / "meta.json"
-                    FileSystem.SYSTEM.write(metaPath) {
-                        writeUtf8(Json.encodeToString(BackupMeta.serializer(), backupPackage.meta))
-                    }
-                    if (!client.uploadFile(metaPath, "$FIXED_BACKUP_DIR/meta.json")) return@withContext false
-
-                    // 2. 逐模块生成并上传 cbor 数据文件
-                    for ((key, bytes) in backupPackage.payloadMap) {
-                        val modulePath = tempDir / "$key.cbor"
-                        FileSystem.SYSTEM.write(modulePath) {
-                            write(bytes)
-                        }
-                        if (!client.uploadFile(modulePath, "$FIXED_BACKUP_DIR/$key.cbor")) return@withContext false
-                    }
-                    true
+                    val meta = backupPackage.meta.copy(modules = backupPackage.meta.modules.map {
+                        it.copy(digest = backupDigest(backupPackage.payloadMap.getValue(it.key)))
+                    })
+                    client.publishBackup(backupPackage.payloadMap, Json.encodeToString(BackupMeta.serializer(), meta))
                 } catch (_: Exception) {
                     false
                 }
@@ -218,36 +207,11 @@ class BackupViewModel(
 
             val result = withContext(Dispatchers.IO) {
                 try {
-                    val tempDir = FileSystem.SYSTEM_TEMPORARY_DIRECTORY
-                    val metaPath = tempDir / "meta_restore.json"
-
-                    val corruptedMsg = AppStrings.get(R.string.backup_err_corrupted)
-                    if (!client.downloadFile("$FIXED_BACKUP_DIR/meta.json", metaPath)) {
-                        return@withContext Result.failure(Exception(corruptedMsg))
-                    }
-
-                    // 读取并解析元数据
-                    val metaText = FileSystem.SYSTEM.read(metaPath) { readUtf8() }
+                    val metaText = client.downloadBytes("$FIXED_BACKUP_DIR/meta.json")?.decodeToString()
+                        ?: error(AppStrings.get(R.string.backup_err_corrupted))
                     val meta = Json.decodeFromString(BackupMeta.serializer(), metaText)
-
-                    // 批量下载并校验各模块数据文件
-                    val payloadMap = mutableMapOf<String, ByteArray>()
-                    for (module in meta.modules) {
-                        val modulePath = tempDir / "${module.key}_restore.cbor"
-                        if (client.downloadFile("$FIXED_BACKUP_DIR/${module.key}.cbor", modulePath)) {
-                            val bytes = FileSystem.SYSTEM.read(modulePath) { readByteArray() }
-                            payloadMap[module.key] = bytes
-                        }
-                    }
-
-                    if (payloadMap.isEmpty()) {
-                        return@withContext Result.failure(Exception(corruptedMsg))
-                    }
-
-                    val availableModules = meta.modules.filter { payloadMap.containsKey(it.key) }
-                    val safeMeta = meta.copy(modules = availableModules)
-
-                    val packageObj = AppBackupPackage(safeMeta, payloadMap)
+                    val payloadMap = meta.modules.associate { it.key to client.readModule(it.key, it.digest) }
+                    val packageObj = AppBackupPackage(meta, payloadMap)
                     backupRepository.restoreFullSoftwareBackup(packageObj)
                 } catch (e: Exception) {
                     Result.failure(e)
@@ -362,10 +326,7 @@ class BackupViewModel(
                 throw Exception(corruptedMsg)
             }
 
-            val availableModules = finalMeta.modules.filter { payloadMap.containsKey(it.key) }
-            val safeMeta = finalMeta.copy(modules = availableModules)
-
-            val packageObj = AppBackupPackage(safeMeta, payloadMap)
+            val packageObj = AppBackupPackage(finalMeta, payloadMap)
             backupRepository.restoreFullSoftwareBackup(packageObj).getOrThrow()
 
             _uiState.update { it.copy(isBusy = false, testResult = TestResult.Success) }

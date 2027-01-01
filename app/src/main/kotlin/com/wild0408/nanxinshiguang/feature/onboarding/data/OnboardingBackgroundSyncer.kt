@@ -243,14 +243,11 @@ class OnboardingBackgroundSyncer(
                     if (courses.isNotEmpty()) {
                         val tableId = resolveActiveCourseTableId()
                         if (tableId.isNotBlank()) {
-                            courseConversionRepository.importCourseTableFromJson(
-                                tableId = tableId,
-                                courseTableJsonModel = scheduleRes.schedule,
-                                preserveCustomizations = true,
-                            )
-                            appSettingsRepository.updateLastScheduleAutoSyncDate(
-                                DailyScheduleAutoSync.todayDateString(),
-                            )
+                            courseConversionRepository.importPortalTable(
+                                tableId, scheduleRes.schedule, automatic = true, allowEmptyTable = true,
+                            )?.let {
+                                appSettingsRepository.updateLastScheduleAutoSyncDate(DailyScheduleAutoSync.todayDateString())
+                            }
                         }
                         val preview = courses
                             .distinctBy { it.name.trim() }

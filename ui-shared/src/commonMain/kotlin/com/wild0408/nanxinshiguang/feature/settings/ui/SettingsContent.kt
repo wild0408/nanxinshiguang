@@ -421,9 +421,9 @@ fun SettingsContent(
                                 onCheckedChange = actions.onDailyAutoSyncChanged,
                                 title = "每日自动同步与变动提醒",
                                 summary = buildString {
-                                    append("每天打开应用后台静默更新课表、考试与成绩，有新增或变动时推送提醒")
+                                    append("每日更新教务课表、考试与成绩，变动时推送提醒。Android 仅更新已通过引导或手动教务同步绑定的课表")
                                     if (uiState.lastScheduleAutoSyncDate.isNotBlank()) {
-                                        append("（上次同步：")
+                                        append("（上次课表同步：")
                                         append(uiState.lastScheduleAutoSyncDate)
                                         append("）")
                                     }
