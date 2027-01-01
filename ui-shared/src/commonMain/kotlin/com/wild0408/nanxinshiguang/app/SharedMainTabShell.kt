@@ -242,7 +242,7 @@ internal fun SharedMainTabShell(
                 ),
                 contentBackdrop = backdrop,
                 hasWallpaper = wallpaperBitmap != null,
-                wallpaperContentKey = listOf(wallpaperBitmap != null, wallpaperBlurDp, wallpaperDimAlpha),
+                wallpaperContentKey = listOf(wallpaperBitmap, wallpaperBlurDp, wallpaperDimAlpha),
                 wallpaperBackground = if (wallpaperBitmap != null) {
                     {
                         Image(

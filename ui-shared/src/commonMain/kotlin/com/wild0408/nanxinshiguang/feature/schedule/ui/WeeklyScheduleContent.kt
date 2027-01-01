@@ -365,7 +365,14 @@ fun WeeklyScheduleContent(
                         backdrop = contentBackdrop,
                         height = statusBarTop + measuredBarHeight + style.dayHeaderHeight,
                         tintColor = surfaceColor,
-                        resampleKey = listOf(isDark, surfaceColor.value, windowMetrics.widthDp, windowMetrics.heightDp).hashCode(),
+                        resampleKey = listOf(
+                            isDark,
+                            surfaceColor.value,
+                            windowMetrics.widthDp,
+                            windowMetrics.heightDp,
+                            hasWallpaper,
+                            wallpaperContentKey,
+                        ).hashCode(),
                     ) {
                         Column(
                             modifier = Modifier

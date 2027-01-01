@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
@@ -46,6 +48,10 @@ fun WeeklyScheduleScreen(
 
     val context = LocalContext.current
     val containerSize = LocalWindowInfo.current.containerSize
+    val wallpaperFileStamp = remember(effectiveWallpaperPath, hasWallpaper) {
+        if (hasWallpaper && effectiveWallpaperPath.isNotBlank()) File(effectiveWallpaperPath).lastModified() else 0L
+    }
+    var asyncImageLoadedVersion by remember(effectiveWallpaperPath, wallpaperFileStamp) { mutableIntStateOf(0) }
 
     val sharedTimeSlots = remember(uiState.timeSlots) {
         uiState.timeSlots.map { it.toScheduleTimeSlotModel() }
@@ -99,7 +105,14 @@ fun WeeklyScheduleScreen(
         contentBackdrop = contentBackdrop,
         actions = actions,
         hasWallpaper = hasWallpaper,
-        wallpaperContentKey = listOf(effectiveWallpaperPath, uiState.wallpaperBlurDp, uiState.wallpaperDimAlpha),
+        wallpaperContentKey = listOf(
+            effectiveWallpaperPath,
+            wallpaperFileStamp,
+            preloadedBitmap != null,
+            asyncImageLoadedVersion,
+            uiState.wallpaperBlurDp,
+            uiState.wallpaperDimAlpha,
+        ),
         wallpaperBackground = if (hasWallpaper) {
             {
                 val wallpaperBlurModifier = if (uiState.wallpaperBlurDp > 0.5f) {
@@ -115,10 +128,10 @@ fun WeeklyScheduleScreen(
                         modifier = wallpaperBlurModifier,
                     )
                 } else {
-                    val wallpaperRequest = remember(effectiveWallpaperPath, containerSize) {
+                    val wallpaperRequest = remember(effectiveWallpaperPath, wallpaperFileStamp, containerSize) {
                         ImageRequest.Builder(context)
                             .data(File(effectiveWallpaperPath))
-                            .memoryCacheKey(effectiveWallpaperPath)
+                            .memoryCacheKey("${effectiveWallpaperPath}_$wallpaperFileStamp")
                             .size(
                                 containerSize.width.coerceAtLeast(720),
                                 containerSize.height.coerceAtLeast(1280),
@@ -130,6 +143,7 @@ fun WeeklyScheduleScreen(
                         model = wallpaperRequest,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
+                        onSuccess = { asyncImageLoadedVersion++ },
                         modifier = wallpaperBlurModifier,
                     )
                 }
